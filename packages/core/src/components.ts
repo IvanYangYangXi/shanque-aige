@@ -1,0 +1,56 @@
+// 内置通用组件。禁止在这里加入任何具体玩法概念（见 docs/02 第 3 节）。
+import { defineComponent, t } from './schema';
+
+export const Transform = defineComponent('Transform', {
+  pos: t.vec3([0, 0, 0], { label: '位置', description: '单位米，+Y 朝上' }),
+  rot: t.vec3([0, 0, 0], { label: '旋转', description: '欧拉角，单位度，顺序 XYZ' }),
+  scale: t.vec3([1, 1, 1], { label: '缩放' }),
+}, { label: '变换', category: '基础', description: '相对父实体的位置、旋转和缩放。' }, true);
+
+export const Primitive = defineComponent('Primitive', {
+  shape: t.enum(['box', 'sphere', 'cylinder', 'capsule', 'cone', 'plane'] as const, 'box', { label: '形状' }),
+  size: t.vec3([1, 1, 1], { label: '尺寸', description: '包围盒尺寸（米）：球取 x 为直径；圆柱/胶囊/圆锥取 x 为直径、y 为高度；平面取 x、z' }),
+  color: t.color('#c8c8c8', { label: '颜色' }),
+  roughness: t.number(0.8, { label: '粗糙度', min: 0, max: 1, step: 0.01 }),
+  metallic: t.number(0, { label: '金属度', min: 0, max: 1, step: 0.01 }),
+  castShadow: t.bool(true, { label: '投射阴影' }),
+}, { label: '基础形体', category: '渲染', description: '白盒用的基础几何体（立方体、球、圆柱、胶囊、圆锥、平面）。' }, true);
+
+export const Model = defineComponent('Model', {
+  asset: t.assetRef('model', { label: '模型资产', description: '资产 GUID（a_ 开头）' }),
+  castShadow: t.bool(true, { label: '投射阴影' }),
+}, { label: '模型', category: '渲染', description: '引用一个模型资产。M1 阶段只显示占位体，资产管线在 M2 接入。' }, true);
+
+export const Light = defineComponent('Light', {
+  type: t.enum(['directional', 'point', 'spot', 'ambient', 'hemisphere'] as const, 'point', { label: '类型' }),
+  color: t.color('#ffffff', { label: '颜色' }),
+  intensity: t.number(1, { label: '强度', min: 0, step: 0.1 }),
+  range: t.number(10, { label: '范围', min: 0, description: '点光源和聚光灯的衰减距离（米），0 表示不衰减' }),
+  angle: t.number(45, { label: '张角', min: 1, max: 179, description: '聚光灯张角（度）' }),
+  castShadow: t.bool(false, { label: '投射阴影' }),
+}, { label: '灯光', category: '渲染', description: '平行光朝向由实体旋转决定（默认朝 -Y）。' }, true);
+
+export const Camera = defineComponent('Camera', {
+  fov: t.number(50, { label: '视野', min: 10, max: 120, description: '垂直视野（度）' }),
+  near: t.number(0.1, { label: '近裁剪面', min: 0.01 }),
+  far: t.number(500, { label: '远裁剪面', min: 1 }),
+  main: t.bool(true, { label: '主相机', description: '运行时使用的相机' }),
+}, { label: '相机', category: '渲染', description: '朝向实体的 -Z 方向。' }, true);
+
+export const RigidBody = defineComponent('RigidBody', {
+  type: t.enum(['fixed', 'dynamic', 'kinematic'] as const, 'dynamic', { label: '类型' }),
+  mass: t.number(1, { label: '质量', min: 0, description: '千克' }),
+  linearDamping: t.number(0, { label: '线性阻尼', min: 0 }),
+  angularDamping: t.number(0.05, { label: '角阻尼', min: 0 }),
+  gravityScale: t.number(1, { label: '重力倍率' }),
+  lockRotation: t.bool(false, { label: '锁定旋转' }),
+}, { label: '刚体', category: '物理', description: '参与物理模拟。需要配合 Collider 使用。' }, true);
+
+export const Collider = defineComponent('Collider', {
+  shape: t.enum(['auto', 'box', 'sphere', 'capsule', 'cylinder'] as const, 'auto', { label: '形状', description: 'auto 表示按 Primitive 的形状和尺寸生成' }),
+  size: t.vec3([1, 1, 1], { label: '尺寸', description: 'shape 不是 auto 时使用，含义同 Primitive.size' }),
+  offset: t.vec3([0, 0, 0], { label: '偏移' }),
+  friction: t.number(0.5, { label: '摩擦', min: 0 }),
+  restitution: t.number(0, { label: '弹性', min: 0, max: 1 }),
+  sensor: t.bool(false, { label: '仅触发', description: '只检测重叠，不产生碰撞响应' }),
+}, { label: '碰撞体', category: '物理', description: '碰撞形状，尺寸会乘以实体缩放。' }, true);

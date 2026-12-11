@@ -1,0 +1,370 @@
+// Core 的 HTTP + WS（JSON-RPC 2.0）服务（docs/02 第 5 节）。只监听 127.0.0.1，所有请求都要带 token。
+import { randomBytes } from 'node:crypto';
+import { createReadStream, promises as fs } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { describeComponents, ENGINE_VERSION, queryScene, type EditOp, type SceneQuery } from '@aige/core';
+import { CoreError } from './errors';
+import { atomicWrite, resolveInside } from './fsutil';
+import { ProjectService, toCoreError, type CoreEvent } from './project';
+import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
+import type { TxnSource } from './history';
+
+export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
+
+interface Client {
+  id: number;
+  ws: WebSocket;
+  role: ClientRole;
+  name: string;
+  lastActive: number;
+  pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
+}
+
+export interface LogEntry {
+  seq: number;
+  level: 'log' | 'info' | 'warn' | 'error';
+  msg: string;
+  at: string;
+  source: string;
+}
+
+export interface CoreServerOptions {
+  uiDir: string;
+  port?: number;
+  /** 没有任何客户端连接超过这么多秒就退出；0 表示不自动退出 */
+  idleExitSec?: number;
+  writeSessionFile?: boolean;
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.wasm': 'application/wasm',
+  '.ktx2': 'image/ktx2', '.hdr': 'application/octet-stream', '.map': 'application/json',
+};
+
+type Method = (params: Record<string, unknown>, client: Client) => Promise<unknown>;
+
+export class CoreServer {
+  readonly token = randomBytes(16).toString('hex');
+  readonly pid = process.pid;
+  port = 0;
+  private http: http.Server | null = null;
+  private wss: WebSocketServer | null = null;
+  private clients = new Set<Client>();
+  private clientSeq = 0;
+  private reqSeq = 0;
+  private logs: LogEntry[] = [];
+  private logSeq = 0;
+  running: { scene: string; since: string } | null = null;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private methods: Record<string, Method>;
+  private stopped = false;
+  onStop: (() => void) | null = null;
+
+  constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
+    this.methods = this.buildMethods();
+    project.on((e) => this.broadcast(e));
+  }
+
+  get url(): string {
+    return 'http://127.0.0.1:' + this.port + '/editor/?token=' + this.token;
+  }
+
+  async start(): Promise<void> {
+    this.http = http.createServer((req, res) => { void this.handleHttp(req, res); });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
+    this.http.on('upgrade', (req, socket, head) => {
+      const u = new URL(req.url ?? '/', 'http://x');
+      if (u.pathname !== '/ws' || !this.authorized(req, u)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      this.wss!.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, (u.searchParams.get('role') as ClientRole) || 'tool'));
+    });
+    await new Promise<void>((resolve, reject) => {
+      this.http!.once('error', reject);
+      this.http!.listen(this.opts.port ?? 0, '127.0.0.1', () => resolve());
+    });
+    this.port = (this.http.address() as { port: number }).port;
+    this.project.startWatching();
+    if (this.opts.writeSessionFile !== false) {
+      const s: SessionInfo = { format: SESSION_FORMAT, pid: this.pid, port: this.port, token: this.token, url: this.url, project: this.project.root, engineVersion: ENGINE_VERSION, startedAt: new Date().toISOString() };
+      await writeSession(this.project.root, s);
+    }
+    this.armIdle();
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopped = true;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    for (const c of this.clients) c.ws.close(1001, 'core stopping');
+    await this.project.close();
+    await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
+    this.wss?.close();
+    if (this.opts.writeSessionFile !== false) await removeSession(this.project.root, this.pid);
+    this.onStop?.();
+  }
+
+  private armIdle(): void {
+    if (!this.opts.idleExitSec) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.clients.size > 0) return;
+    this.idleTimer = setTimeout(() => { void this.stop(); }, this.opts.idleExitSec * 1000);
+  }
+
+  private authorized(req: http.IncomingMessage, u: URL): boolean {
+    if (u.searchParams.get('token') === this.token) return true;
+    if (req.headers['x-aige-token'] === this.token) return true;
+    const cookie = req.headers.cookie ?? '';
+    return cookie.split(/;\s*/).some((c) => c === 'aige_token=' + this.token);
+  }
+
+  // ---------------- HTTP ----------------
+  private async handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const u = new URL(req.url ?? '/', 'http://x');
+    if (!this.authorized(req, u)) { res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8' }); res.end('需要 token：请从 aige / MCP 返回的编辑器地址打开'); return; }
+    const headers: Record<string, string> = { 'cache-control': 'no-store' };
+    if (u.searchParams.get('token') === this.token) headers['set-cookie'] = 'aige_token=' + this.token + '; Path=/; HttpOnly; SameSite=Strict';
+    try {
+      if (u.pathname === '/') { res.writeHead(302, { ...headers, location: '/editor/' }); res.end(); return; }
+      if (u.pathname === '/api/health') { this.json(res, 200, { ok: true, name: 'aige-core', project: this.project.manifest.name, pid: this.pid, engineVersion: ENGINE_VERSION }, headers); return; }
+      if (u.pathname === '/editor' ) { res.writeHead(302, { ...headers, location: '/editor/' + u.search }); res.end(); return; }
+      if (u.pathname.startsWith('/editor/')) {
+        const rel = decodeURIComponent(u.pathname.slice('/editor/'.length)) || 'index.html';
+        return this.serveFile(res, resolveInside(this.opts.uiDir, rel), headers);
+      }
+      if (u.pathname.startsWith('/project/')) {
+        const rel = decodeURIComponent(u.pathname.slice('/project/'.length));
+        if (rel.startsWith('.aige/')) { this.json(res, 403, { ok: false }, headers); return; }
+        return this.serveFile(res, resolveInside(this.project.root, rel), headers);
+      }
+      this.json(res, 404, { ok: false, error: 'not found' }, headers);
+    } catch (e) {
+      this.json(res, 400, { ok: false, error: (e as Error).message }, headers);
+    }
+  }
+
+  private async serveFile(res: http.ServerResponse, abs: string, headers: Record<string, string>): Promise<void> {
+    try {
+      const st = await fs.stat(abs);
+      if (!st.isFile()) throw new Error('not a file');
+      res.writeHead(200, { ...headers, 'content-type': MIME[path.extname(abs).toLowerCase()] ?? 'application/octet-stream', 'content-length': String(st.size) });
+      createReadStream(abs).pipe(res);
+    } catch {
+      this.json(res, 404, { ok: false, error: 'not found' }, headers);
+    }
+  }
+
+  private json(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+    res.writeHead(status, { ...headers, 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(body));
+  }
+
+  // ---------------- WS / JSON-RPC ----------------
+  private onConnection(ws: WebSocket, role: ClientRole): void {
+    const c: Client = { id: ++this.clientSeq, ws, role, name: role, lastActive: Date.now(), pending: new Map() };
+    this.clients.add(c);
+    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    ws.on('message', (data) => { void this.onMessage(c, data.toString()); });
+    ws.on('close', () => {
+      this.clients.delete(c);
+      for (const p of c.pending.values()) { clearTimeout(p.timer); p.reject(new CoreError('EDITOR_UNAVAILABLE', '编辑器页面已断开')); }
+      if (c.role === 'editor' && this.running && !this.editors().length) this.running = null;
+      this.armIdle();
+    });
+  }
+
+  private editors(): Client[] {
+    return [...this.clients].filter((c) => c.role === 'editor').sort((a, b) => b.lastActive - a.lastActive);
+  }
+
+  private async onMessage(c: Client, text: string): Promise<void> {
+    let msg: { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string; data?: { code?: string } } };
+    try { msg = JSON.parse(text); } catch { return; }
+    if (msg.method === undefined && msg.id !== undefined) {
+      const p = c.pending.get(Number(msg.id));
+      if (!p) return;
+      c.pending.delete(Number(msg.id));
+      clearTimeout(p.timer);
+      if (msg.error) p.reject(new CoreError((msg.error.data?.code as never) ?? 'INTERNAL', msg.error.message));
+      else p.resolve(msg.result);
+      return;
+    }
+    if (!msg.method) return;
+    if (c.role === 'editor' && msg.method !== 'runtime.log') c.lastActive = Date.now();
+    const fn = this.methods[msg.method];
+    if (msg.id === undefined) { if (fn) fn(msg.params ?? {}, c).catch(() => {}); return; }
+    if (!fn) { this.send(c, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: '未知方法：' + msg.method } }); return; }
+    try {
+      const result = await fn(msg.params ?? {}, c);
+      this.send(c, { jsonrpc: '2.0', id: msg.id, result: result ?? null });
+    } catch (e) {
+      const ce = toCoreError(e);
+      this.send(c, { jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: ce.message, data: { code: ce.code, details: ce.details, hints: ce.hints } } });
+    }
+  }
+
+  private send(c: Client, obj: unknown): void {
+    if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(obj));
+  }
+
+  private broadcast(e: CoreEvent): void {
+    const s = JSON.stringify({ jsonrpc: '2.0', method: 'event', params: e });
+    for (const c of this.clients) if (c.ws.readyState === c.ws.OPEN) c.ws.send(s);
+  }
+
+  /** Core → 编辑器页面的请求（截图、运行、视图）。 */
+  private request(c: Client, method: string, params: unknown, timeoutMs = 15000): Promise<unknown> {
+    const id = ++this.reqSeq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { c.pending.delete(id); reject(new CoreError('EDITOR_UNAVAILABLE', '编辑器页面没有响应（' + method + '）')); }, timeoutMs);
+      c.pending.set(id, { resolve, reject, timer });
+      this.send(c, { jsonrpc: '2.0', id, method, params });
+    });
+  }
+
+  private requireEditor(): Client {
+    const ed = this.editors()[0];
+    if (!ed) throw new CoreError('EDITOR_UNAVAILABLE', '没有打开的编辑器页面，运行和截图需要编辑器', [], ['调用 project_open 拿到编辑器地址，并在预览面板中打开', '打开后再重试']);
+    return ed;
+  }
+
+  private pushLog(level: LogEntry['level'], msg: string, source: string): void {
+    this.logs.push({ seq: ++this.logSeq, level, msg: msg.slice(0, 4000), at: new Date().toISOString(), source });
+    if (this.logs.length > 1000) this.logs.splice(0, this.logs.length - 1000);
+  }
+
+  private async saveScreenshot(dataUrl: string): Promise<string> {
+    const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(dataUrl);
+    if (!m) throw new CoreError('INTERNAL', '截图数据格式错误');
+    const rel = '.aige/screenshots/shot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + (m[1] === 'png' ? 'png' : 'jpg');
+    const abs = resolveInside(this.project.root, rel);
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await fs.writeFile(abs, Buffer.from(m[2]!, 'base64'));
+    return rel;
+  }
+
+  private async projectInfo() {
+    const p = this.project;
+    return {
+      name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name, root: p.root,
+      startScene: p.manifest.startScene, activeScene: p.activeScene, scenes: await p.listScenes(),
+      url: this.url, engineVersion: ENGINE_VERSION,
+    };
+  }
+
+  private buildMethods(): Record<string, Method> {
+    const p = this.project;
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    return {
+      hello: async (params, c) => {
+        c.role = (str(params.role) as ClientRole) ?? c.role;
+        c.name = str(params.name) ?? c.role;
+        c.lastActive = Date.now();
+        return { project: await this.projectInfo(), running: this.running };
+      },
+      'project.info': async () => this.projectInfo(),
+      'project.status': async () => {
+        const st = await p.getScene();
+        const problems = [...p.problems.values()];
+        const editors = this.editors().length;
+        const hints: string[] = [];
+        if (problems.some((x) => x.kind === 'conflict')) hints.push('存在文件冲突：用 project_resolve_conflict 或在编辑器里选择保留哪一份');
+        if (!editors) hints.push('编辑器页面没有打开：把 project_open 返回的 url 打开到预览面板，运行和截图需要它');
+        if (st.doc.entities.length <= 3) hints.push('场景几乎是空的：用 scene_edit 摆放物体');
+        hints.push('摆放后可用 run_start 运行，再用 run_observe 截图检查');
+        return {
+          project: await this.projectInfo(),
+          activeScene: { path: st.rel, entities: st.doc.entities.length, dirty: st.dirty },
+          workflow: await p.readWorkflow(),
+          problems, editors, running: this.running,
+          history: p.history.list(5),
+          hints,
+        };
+      },
+      'project.resolveConflict': async (params) => {
+        const keep = params.keep === 'memory' ? 'memory' : params.keep === 'disk' ? 'disk' : null;
+        if (!keep) throw new CoreError('VALIDATION_FAILED', 'keep 必须是 disk 或 memory');
+        await p.resolveConflict(String(params.scene ?? p.activeScene), keep);
+        return { resolved: true };
+      },
+      'scene.get': async (params) => {
+        const st = await p.getScene(str(params.scene));
+        return { scene: st.rel, doc: st.doc };
+      },
+      'scene.setActive': async (params) => {
+        await p.setActiveScene(String(params.scene));
+        return { activeScene: p.activeScene };
+      },
+      'scene.query': async (params) => {
+        const st = await p.getScene(str(params.scene));
+        return { scene: st.rel, ...queryScene(st.doc, params as SceneQuery) };
+      },
+      'scene.edit': async (params, c) => {
+        const source: TxnSource = c.role === 'mcp' ? 'ai' : params.source === 'ai' ? 'ai' : 'user';
+        const label = str(params.label) ?? '编辑场景';
+        const r = await p.edit(str(params.scene), params.ops as EditOp[], label, source);
+        // 运行中的是场景副本：改动要重新 run_start 才会出现在运行画面里
+        return { scene: str(params.scene) ?? p.activeScene, ...r, running: !!this.running };
+      },
+      'history.list': async (params) => ({ items: p.history.list(Number(params.limit) || 50) }),
+      'history.undo': async (params) => ({ undone: (await p.undo(str(params.txn))).map((t) => ({ id: t.id, label: t.label })) }),
+      'history.redo': async (params) => ({ redone: (await p.redo(str(params.txn))).map((t) => ({ id: t.id, label: t.label })) }),
+      'file.flush': async () => { await p.flush(); return { flushed: true }; },
+      'docs.components': async () => ({ markdown: describeComponents() }),
+      'run.start': async (params) => {
+        const ed = this.requireEditor();
+        const scene = str(params.scene) ?? p.activeScene;
+        await p.getScene(scene);
+        const r = await this.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1 });
+        this.running = { scene, since: new Date().toISOString() };
+        this.pushLog('info', '运行开始：' + scene, 'core');
+        return { running: true, scene, editor: ed.name, ...(r as object) };
+      },
+      'run.stop': async () => {
+        const ed = this.editors()[0];
+        if (ed) await this.request(ed, 'ui.run', { action: 'stop' });
+        this.running = null;
+        this.pushLog('info', '运行停止', 'core');
+        return { running: false };
+      },
+      'run.observe': async (params) => {
+        const out: Record<string, unknown> = { running: this.running };
+        if (params.screenshot) {
+          const ed = this.requireEditor();
+          const shot = (await this.request(ed, 'ui.screenshot', { maxSize: Number(params.maxSize) || 1280 })) as { dataUrl: string; width: number; height: number; view: string };
+          out.screenshot = { path: await this.saveScreenshot(shot.dataUrl), width: shot.width, height: shot.height, view: shot.view, dataUrl: shot.dataUrl };
+        }
+        if (params.state) {
+          const ed = this.requireEditor();
+          out.state = await this.request(ed, 'ui.state', params.state);
+        }
+        const since = Number(params.logsSince) || 0;
+        const logs = this.logs.filter((l) => l.seq > since);
+        out.logs = logs.slice(-(Number(params.logLimit) || 100));
+        out.logCursor = this.logSeq;
+        out.errors = logs.filter((l) => l.level === 'error').length;
+        return out;
+      },
+      'editor.view': async (params) => {
+        const ed = this.requireEditor();
+        const r = (await this.request(ed, 'ui.view', params)) as { screenshot?: { dataUrl: string; width: number; height: number; view: string } };
+        if (r?.screenshot) (r.screenshot as Record<string, unknown>).path = await this.saveScreenshot(r.screenshot.dataUrl);
+        return r;
+      },
+      'runtime.log': async (params) => {
+        const level = (['log', 'info', 'warn', 'error'] as const).find((x) => x === params.level) ?? 'log';
+        this.pushLog(level, String(params.msg ?? ''), String(params.source ?? 'runtime'));
+        return null;
+      },
+      'runtime.status': async (params) => {
+        this.running = params.running ? { scene: String(params.scene ?? p.activeScene), since: new Date().toISOString() } : null;
+        return null;
+      },
+      'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
+    };
+  }
+}
+
+export { atomicWrite };

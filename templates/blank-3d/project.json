@@ -1,0 +1,19 @@
+{
+  "format": "aige.project/1",
+  "name": "blank-3d",
+  "displayName": "空白 3D 项目",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "blank-3d",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/main.scene.json",
+  "modules": {},
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  }
+}

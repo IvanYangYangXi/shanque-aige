@@ -1,0 +1,17 @@
+{
+  "name": "@aige/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "aige": "./bin/aige.mjs"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "@aige/editor-core": "workspace:*",
+    "@aige/mcp": "workspace:*"
+  }
+}

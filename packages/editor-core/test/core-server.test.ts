@@ -1,0 +1,143 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { createProject, readSession, startCore, type CoreServer } from '@aige/editor-core';
+import { parseScene, serializeScene } from '@aige/core';
+
+const TEMPLATE = path.resolve(__dirname, '../../../templates/blank-3d');
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+class RpcClient {
+  private seq = 0;
+  private pending = new Map<number, (m: { result?: unknown; error?: { message: string; data?: { code: string } } }) => void>();
+  events: { type: string; [k: string]: unknown }[] = [];
+  constructor(readonly ws: WebSocket) {
+    ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      if (m.method === 'event') this.events.push(m.params);
+      else if (m.id !== undefined && this.pending.has(m.id)) { this.pending.get(m.id)!(m); this.pending.delete(m.id); }
+    });
+  }
+  static async connect(port: number, token: string, role: string) {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws?role=' + role + '&token=' + token);
+    await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+    return new RpcClient(ws);
+  }
+  call<T = any>(method: string, params: unknown = {}): Promise<T> {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, (m) => (m.error ? reject(Object.assign(new Error(m.error.message), { code: m.error.data?.code })) : resolve(m.result as T)));
+      this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+    });
+  }
+}
+
+let dir: string;
+let core: CoreServer;
+let ai: RpcClient;
+const scenePath = () => path.join(dir, 'scenes/main.scene.json');
+
+beforeAll(async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'aige-test-'));
+  dir = await createProject({ templateDir: TEMPLATE, dest: path.join(tmp, 'demo'), name: 'demo' });
+  core = await startCore({ projectDir: dir, uiDir: path.join(tmp, 'ui') });
+  ai = await RpcClient.connect(core.port, core.token, 'mcp');
+});
+
+afterAll(async () => {
+  ai?.ws.close();
+  await core?.stop();
+});
+
+describe('Core', () => {
+  it('建项目：重写名字和 ID，生成 .gitignore 和 session.json', async () => {
+    const pj = JSON.parse(await fs.readFile(path.join(dir, 'project.json'), 'utf8'));
+    expect(pj.name).toBe('demo');
+    const doc = parseScene(await fs.readFile(scenePath(), 'utf8'));
+    expect(doc.entities[0]!.id).not.toBe('e_00000000000000000000000001');
+    expect(await fs.readFile(path.join(dir, '.gitignore'), 'utf8')).toContain('.aige/');
+    const s = await readSession(dir);
+    expect(s?.port).toBe(core.port);
+  });
+
+  it('拒绝无 token 的请求', async () => {
+    const r = await fetch('http://127.0.0.1:' + core.port + '/api/health');
+    expect(r.status).toBe(401);
+  });
+
+  it('AI 摆放 10 个物体 → 写盘 → 撤销', async () => {
+    const ops = Array.from({ length: 10 }, (_, i) => ({ op: 'create', name: 'Box' + i, components: { Transform: { pos: [i * 2 - 9, 0.5, 0] }, Primitive: { color: '#4488ff' } } }));
+    const r = await ai.call('scene.edit', { label: '摆放 10 个方块', ops });
+    expect(r.txn).toMatch(/^t_/);
+    expect(r.changed.length).toBe(10);
+    const hist = await ai.call('history.list');
+    expect(hist.items.at(-1).label).toBe('AI：摆放 10 个方块');
+    await sleep(500);
+    let doc = parseScene(await fs.readFile(scenePath(), 'utf8'));
+    expect(doc.entities.filter((e) => e.name.startsWith('Box')).length).toBe(10);
+    const ev = ai.events.find((e) => e.type === 'scene.changed');
+    expect((ev as any).entities.length).toBe(10);
+
+    await ai.call('history.undo', { txn: r.txn });
+    await sleep(500);
+    doc = parseScene(await fs.readFile(scenePath(), 'utf8'));
+    expect(doc.entities.filter((e) => e.name.startsWith('Box')).length).toBe(0);
+    await ai.call('history.redo');
+  });
+
+  it('校验失败返回 VALIDATION_FAILED 和路径', async () => {
+    await expect(ai.call('scene.edit', { ops: [{ op: 'create', components: { Primitive: { shape: 'torus' } } }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('外部改文件 → 自动重载并记为外部修改事务', async () => {
+    await sleep(500);
+    const doc = parseScene(await fs.readFile(scenePath(), 'utf8'));
+    doc.entities.find((e) => e.name === 'Box0')!.name = 'RenamedOutside';
+    ai.events = [];
+    await fs.writeFile(scenePath(), serializeScene(doc));
+    for (let i = 0; i < 40 && !ai.events.some((e) => e.type === 'scene.changed'); i++) await sleep(50);
+    const q = await ai.call('scene.query', { name: 'RenamedOutside', fields: ['name'] });
+    expect(q.total).toBe(1);
+    const hist = await ai.call('history.list');
+    expect(hist.items.at(-1).source).toBe('external');
+  });
+
+  it('有未写盘改动时外部修改 → 冲突，写操作返回 CONFLICT', async () => {
+    const q = await ai.call('scene.query', { name: 'Box1', fields: ['name'] });
+    await ai.call('scene.edit', { ops: [{ op: 'update', id: q.items[0].id, name: 'InMemory' }] });
+    const doc = parseScene(await fs.readFile(scenePath(), 'utf8'));
+    doc.entities.find((e) => e.name === 'Box2')!.name = 'OnDisk';
+    await fs.writeFile(scenePath(), serializeScene(doc));
+    for (let i = 0; i < 40 && !ai.events.some((e) => e.type === 'problem'); i++) await sleep(25);
+    const st = await ai.call('project.status');
+    expect(st.problems.some((p: any) => p.kind === 'conflict')).toBe(true);
+    await expect(ai.call('scene.edit', { ops: [{ op: 'create' }] })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await ai.call('project.resolveConflict', { keep: 'disk' });
+    const q2 = await ai.call('scene.query', { name: 'OnDisk' });
+    expect(q2.total).toBe(1);
+  });
+
+  it('没有编辑器页面时运行和截图返回 EDITOR_UNAVAILABLE', async () => {
+    await expect(ai.call('run.observe', { screenshot: true })).rejects.toMatchObject({ code: 'EDITOR_UNAVAILABLE' });
+  });
+
+  it('运行和截图转发给编辑器页面', async () => {
+    const ed = await RpcClient.connect(core.port, core.token, 'editor');
+    ed.ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      if (m.method === 'ui.screenshot') ed.ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 1, height: 1, view: 'game' } }));
+      if (m.method === 'ui.run') ed.ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { ok: true } }));
+    });
+    await ed.call('hello', { role: 'editor', name: 'test-editor' });
+    const r = await ai.call('run.start');
+    expect(r.running).toBe(true);
+    ed.ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'runtime.log', params: { level: 'error', msg: 'boom' } }));
+    await sleep(50);
+    const o = await ai.call('run.observe', { screenshot: true });
+    expect(o.screenshot.path).toMatch(/^\.aige\/screenshots\/shot-.*\.png$/);
+    expect(o.errors).toBe(1);
+    ed.ws.close();
+  });
+});

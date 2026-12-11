@@ -1,0 +1,79 @@
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import * as A from './actions';
+import { Rpc } from './rpc';
+import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
+
+const params = new URLSearchParams(location.search);
+const urlToken = params.get('token');
+if (urlToken) sessionStorage.setItem('aige_token', urlToken);
+const token = urlToken ?? sessionStorage.getItem('aige_token') ?? '';
+const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?role=editor' + (token ? '&token=' + token : '');
+
+const rpc = new Rpc(wsUrl, async () => {
+  await rpc.call('hello', { role: 'editor', name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
+  await A.loadProject();
+  await A.refreshHistory();
+  await A.refreshStatus();
+});
+A.bindRpc(rpc);
+rpc.onState((s) => set({ conn: s }));
+setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
+
+rpc.onEvent((e) => {
+  switch (e.type) {
+    case 'scene.changed':
+      applySceneChanged(e as SceneChangedEvent);
+      if (e.source === 'ai' || e.source === 'external') toast(e.label);
+      break;
+    case 'history.changed': void A.refreshHistory(); break;
+    case 'project.changed': void A.loadProject(); break;
+    case 'problem':
+    case 'problem.resolved': void A.refreshStatus(); break;
+  }
+});
+
+// ---- Core → 编辑器页面的请求 ----
+rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number }) => {
+  const v = A.viewport();
+  if (!v) throw new Error('视口还没有初始化');
+  if (p.action === 'stop') { v.stopPlay(); return { running: false }; }
+  if (p.scene && p.scene !== get().scene) { await rpc.call('scene.setActive', { scene: p.scene }); await A.loadScene(p.scene); }
+  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1);
+  await nextFrames(3);
+  return { running: true };
+});
+
+rpc.handle('ui.screenshot', async (p: { maxSize?: number }) => {
+  const v = A.viewport();
+  if (!v?.renderer) throw new Error('视口还没有初始化');
+  await nextFrames(2);
+  return v.screenshot(p.maxSize ?? 1280);
+});
+
+rpc.handle('ui.state', async (p: { ids?: string[]; components?: string[] }) => {
+  const v = A.viewport();
+  if (!v) throw new Error('视口还没有初始化');
+  return v.snapshot(p ?? {});
+});
+
+rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; camera?: 'topdown' | 'top' | 'front' | 'home'; screenshot?: boolean; maxSize?: number }) => {
+  const v = A.viewport();
+  if (!v?.renderer) throw new Error('视口还没有初始化');
+  if (p.select) A.select(p.select);
+  if (p.camera) v.setCameraPreset(p.camera);
+  if (p.focus) v.focus(Array.isArray(p.focus) ? p.focus : [p.focus]);
+  await nextFrames(2);
+  return { selection: get().selection, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
+});
+
+function nextFrames(n: number): Promise<void> {
+  return new Promise((resolve) => { const step = () => (n-- <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
+}
+
+// ---- 页面错误也转发给 Core，方便 agent 排查 ----
+window.addEventListener('error', (e) => addLocalLog('error', String(e.message) + ' @ ' + (e.filename ?? '') + ':' + (e.lineno ?? ''), 'editor'));
+window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String((e.reason as Error)?.stack ?? e.reason), 'editor'));
+
+rpc.connect();
+createRoot(document.getElementById('root')!).render(<App />);

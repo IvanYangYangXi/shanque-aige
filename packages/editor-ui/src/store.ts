@@ -1,0 +1,88 @@
+import { create } from 'zustand';
+import type { EntityData, SceneDoc } from '@aige/core';
+import type { ConnState } from './rpc';
+
+export type Tool = 'select' | 'move' | 'rotate' | 'scale';
+
+export interface TxnSummary { id: string; label: string; source: 'ai' | 'user' | 'external'; scene: string; at: string; count: number; undone: boolean }
+export interface LogEntry { seq: number; level: 'log' | 'info' | 'warn' | 'error'; msg: string; at: string; source: string }
+export interface Problem { kind: string; file: string; message: string; at: string }
+export interface ProjectInfo { name: string; displayName: string; root: string; startScene: string; activeScene: string; scenes: string[]; url: string; engineVersion: string }
+
+export interface SceneChangedEvent {
+  type: 'scene.changed';
+  scene: string;
+  txn: string | null;
+  source: string;
+  label: string;
+  entities: { id: string; entity: EntityData | null; index: number }[];
+}
+
+interface State {
+  conn: ConnState;
+  project: ProjectInfo | null;
+  scene: string | null;
+  doc: SceneDoc | null;
+  selection: string[];
+  tool: Tool;
+  space: 'world' | 'local';
+  history: TxnSummary[];
+  logs: LogEntry[];
+  problems: Problem[];
+  playing: boolean;
+  stats: { backend: string; gpu: string; fps: number };
+  toast: { text: string; at: number } | null;
+  narrowTab: 'hierarchy' | 'details' | 'history' | 'logs';
+  bottomTab: 'history' | 'logs' | 'problems';
+}
+
+export const useStore = create<State>(() => ({
+  conn: 'connecting',
+  project: null,
+  scene: null,
+  doc: null,
+  selection: [],
+  tool: 'move',
+  space: 'world',
+  history: [],
+  logs: [],
+  problems: [],
+  playing: false,
+  stats: { backend: '…', gpu: '', fps: 0 },
+  toast: null,
+  narrowTab: 'hierarchy',
+  bottomTab: 'history',
+}));
+
+export const set = useStore.setState;
+export const get = useStore.getState;
+
+export function toast(text: string) {
+  set({ toast: { text, at: Date.now() } });
+}
+
+let logSeq = 0;
+let logSink: ((level: LogEntry['level'], msg: string, source: string) => void) | null = null;
+export function setLogSink(fn: typeof logSink) { logSink = fn; }
+
+/** 记一条日志：显示在日志面板，同时转发给 Core（agent 可通过 run_observe 读取）。 */
+export function addLocalLog(level: LogEntry['level'], msg: string, source = 'editor') {
+  const logs = get().logs.concat({ seq: --logSeq, level, msg, at: new Date().toISOString(), source });
+  set({ logs: logs.slice(-500) });
+  logSink?.(level, msg, source);
+}
+
+/** 把 Core 的 scene.changed 事件增量应用到本地场景数据（不可变更新）。 */
+export function applySceneChanged(e: SceneChangedEvent) {
+  const { doc, scene, selection } = get();
+  if (!doc || e.scene !== scene) return;
+  const entities = doc.entities.slice();
+  const removed = new Set<string>();
+  for (const c of e.entities) {
+    const i = entities.findIndex((x) => x.id === c.id);
+    if (!c.entity) { if (i >= 0) entities.splice(i, 1); removed.add(c.id); }
+    else if (i >= 0) entities[i] = c.entity;
+    else entities.splice(c.index >= 0 ? Math.min(c.index, entities.length) : entities.length, 0, c.entity);
+  }
+  set({ doc: { ...doc, entities }, selection: removed.size ? selection.filter((id) => !removed.has(id)) : selection });
+}

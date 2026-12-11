@@ -1,0 +1,105 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_00000000000000000000000001",
+  "settings": {
+    "camera": "topdown",
+    "background": "#1f232a"
+  },
+  "entities": [
+    {
+      "id": "e_00000000000000000000000001",
+      "name": "Ground",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, -0.05, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [30, 0.1, 30],
+          "color": "#7d8478",
+          "roughness": 0.95,
+          "metallic": 0,
+          "castShadow": false
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 0,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000002",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 10, 0],
+          "rot": [35, 0, 25],
+          "scale": [1, 1, 1]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff4e5",
+          "intensity": 2.5,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000003",
+      "name": "Sky",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 0, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Light": {
+          "type": "hemisphere",
+          "color": "#dfe8ff",
+          "intensity": 1,
+          "range": 0,
+          "angle": 45,
+          "castShadow": false
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000004",
+      "name": "MainCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 14, 12],
+          "rot": [-50, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 500,
+          "main": true
+        }
+      }
+    }
+  ]
+}

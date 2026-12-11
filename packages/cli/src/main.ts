@@ -1,0 +1,109 @@
+// aige 命令行：new / core / open / mcp / status / version（docs/03 第 2 节）。
+import { createWriteStream, existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { ENGINE_VERSION } from '@aige/core';
+import { createProject, CoreError, probeSession, readSession, startCore } from '@aige/editor-core';
+import { ensureCore, runMcpServer } from '@aige/mcp';
+
+const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
+
+用法：
+  aige new <项目名> [--dir <父目录>] [--display-name <显示名>] [--template blank-3d]
+  aige open [项目目录]            启动（或复用）编辑器核心，打印编辑器地址
+  aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file]
+  aige status [项目目录]
+  aige mcp [--project <目录>] [--projects-root <目录>]
+  aige version
+`;
+
+const cliPath = fileURLToPath(import.meta.url);
+
+/** 引擎根目录：AIGE_HOME 环境变量，或从 dist/aige.mjs 往上三级（engine/packages/cli/dist）。 */
+function engineHome(): string {
+  const env = process.env.AIGE_HOME;
+  if (env) return path.resolve(env);
+  return path.resolve(path.dirname(cliPath), '..', '..', '..');
+}
+
+function defaultProjectsRoot(): string {
+  return process.env.AIGE_PROJECTS_ROOT ? path.resolve(process.env.AIGE_PROJECTS_ROOT) : path.join(os.homedir(), 'AIGE', 'projects');
+}
+
+function die(e: unknown): never {
+  if (e instanceof CoreError) {
+    process.stderr.write('错误 [' + e.code + ']：' + e.message + '\n');
+    for (const d of e.details) process.stderr.write('  - ' + d.path + '：' + d.reason + '\n');
+    for (const h of e.hints) process.stderr.write('  提示：' + h + '\n');
+  } else {
+    process.stderr.write('错误：' + ((e as Error)?.stack ?? String(e)) + '\n');
+  }
+  process.exit(1);
+}
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const home = engineHome();
+  switch (cmd) {
+    case 'new': {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { dir: { type: 'string' }, 'display-name': { type: 'string' }, template: { type: 'string', default: 'blank-3d' } } });
+      const name = positionals[0];
+      if (!name) throw new CoreError('VALIDATION_FAILED', '缺少项目名：aige new <项目名>');
+      const dest = await createProject({ templateDir: path.join(home, 'templates', values.template!), dest: path.join(values.dir ? path.resolve(values.dir) : process.cwd(), name), name, displayName: values['display-name'] });
+      process.stdout.write('已创建：' + dest + '\n下一步：aige open ' + dest + '\n');
+      return;
+    }
+    case 'core': {
+      const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, port: { type: 'string' }, 'idle-exit': { type: 'string' }, 'log-file': { type: 'boolean' } } });
+      if (!values.project) throw new CoreError('VALIDATION_FAILED', '缺少 --project');
+      const root = path.resolve(values.project);
+      if (values['log-file']) {
+        const { mkdirSync } = await import('node:fs');
+        mkdirSync(path.join(root, '.aige'), { recursive: true });
+        const log = createWriteStream(path.join(root, '.aige', 'core.log'), { flags: 'a' });
+        const w = (s: string | Uint8Array) => { log.write(s); return true; };
+        process.stdout.write = w as typeof process.stdout.write;
+        process.stderr.write = w as typeof process.stderr.write;
+      }
+      const server = await startCore({ projectDir: root, uiDir: path.join(home, 'packages', 'editor-ui', 'dist'), port: values.port ? Number(values.port) : undefined, idleExitSec: values['idle-exit'] ? Number(values['idle-exit']) : 0 });
+      if (!existsSync(path.join(home, 'packages', 'editor-ui', 'dist', 'index.html'))) process.stdout.write('警告：编辑器界面还没有构建，请先在 engine 目录执行 pnpm build\n');
+      process.stdout.write('[' + new Date().toISOString() + '] AIGE Core 已启动 pid=' + process.pid + '\n编辑器地址：' + server.url + '\n');
+      server.onStop = () => process.exit(0);
+      const bye = () => { void server.stop(); };
+      process.on('SIGINT', bye);
+      process.on('SIGTERM', bye);
+      return;
+    }
+    case 'open': {
+      const dir = path.resolve(rest[0] ?? process.cwd());
+      const c = await ensureCore(dir, { cliPath, idleExitSec: 0 });
+      process.stdout.write('编辑器地址：' + c.session.url + '\n');
+      c.close();
+      return;
+    }
+    case 'status': {
+      const dir = path.resolve(rest[0] ?? process.cwd());
+      const s = await readSession(dir);
+      if (!s || !(await probeSession(s))) { process.stdout.write('Core 未运行：' + dir + '\n'); return; }
+      process.stdout.write('Core 运行中 pid=' + s.pid + ' 端口=' + s.port + '\n编辑器地址：' + s.url + '\n');
+      return;
+    }
+    case 'mcp': {
+      const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, 'projects-root': { type: 'string' } } });
+      await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : defaultProjectsRoot(), project: values.project, version: ENGINE_VERSION });
+      return;
+    }
+    case 'version':
+    case '--version':
+    case '-v':
+      process.stdout.write(ENGINE_VERSION + '\n');
+      return;
+    default:
+      process.stdout.write(HELP);
+      if (cmd && cmd !== 'help' && cmd !== '--help' && cmd !== '-h') process.exit(1);
+  }
+}
+
+main().catch(die);

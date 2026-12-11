@@ -1,0 +1,73 @@
+import type { EntityChange } from '@aige/core';
+import { CoreError } from './errors';
+
+export type TxnSource = 'ai' | 'user' | 'external';
+
+export interface Txn {
+  id: string;
+  label: string;
+  source: TxnSource;
+  scene: string;
+  changes: EntityChange[];
+  at: string;
+}
+
+export interface TxnSummary {
+  id: string;
+  label: string;
+  source: TxnSource;
+  scene: string;
+  at: string;
+  count: number;
+  undone: boolean;
+}
+
+/** 撤销历史：一次写调用 = 一个事务（docs/02 第 4 节）。 */
+export class History {
+  private done: Txn[] = [];
+  private undone: Txn[] = [];
+  private seq = 0;
+  constructor(readonly limit = 200) {}
+
+  push(t: Omit<Txn, 'id' | 'at'>): Txn {
+    const txn: Txn = { ...t, id: 't_' + ++this.seq, at: new Date().toISOString() };
+    this.done.push(txn);
+    if (this.done.length > this.limit) this.done.shift();
+    this.undone = [];
+    return txn;
+  }
+
+  /** 撤销到指定事务（含）；不传则撤销最近一个。返回按执行顺序排列的事务。 */
+  popUndo(id?: string): Txn[] {
+    if (this.done.length === 0) throw new CoreError('NOT_FOUND', '没有可以撤销的操作');
+    const idx = id ? this.done.findIndex((t) => t.id === id) : this.done.length - 1;
+    if (idx < 0) {
+      const inRedo = this.undone.some((t) => t.id === id);
+      throw new CoreError('NOT_FOUND', inRedo ? '事务 ' + id + ' 已经撤销过了' : '找不到事务 ' + id, [], ['用 editor_undo 的 list 查看撤销历史']);
+    }
+    const out = this.done.splice(idx).reverse();
+    this.undone.push(...out);
+    return out;
+  }
+
+  /** 重做到指定事务（含）；不传则重做最近撤销的一个。 */
+  popRedo(id?: string): Txn[] {
+    if (this.undone.length === 0) throw new CoreError('NOT_FOUND', '没有可以重做的操作');
+    const idx = id ? this.undone.findIndex((t) => t.id === id) : this.undone.length - 1;
+    if (idx < 0) throw new CoreError('NOT_FOUND', '找不到可重做的事务 ' + id);
+    const out = this.undone.splice(idx).reverse();
+    this.done.push(...out);
+    return out;
+  }
+
+  list(limit = 50): TxnSummary[] {
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length, undone });
+    return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
+  }
+
+  /** 场景被删除或被外部替换且无法对比时，丢弃和它相关的历史 */
+  dropScene(scene: string): void {
+    this.done = this.done.filter((t) => t.scene !== scene);
+    this.undone = this.undone.filter((t) => t.scene !== scene);
+  }
+}

@@ -1,0 +1,79 @@
+// Play 会话：从场景数据复制出运行用的 World，编辑数据不受影响（docs/05 第 9 节）。
+import * as THREE from 'three/webgpu';
+import { defineSystem, World, type SceneDoc, type Vec3 } from '@aige/core';
+import { createPhysicsSystem, initPhysics } from './physics';
+import { SceneView } from './scene-view';
+
+export interface PlayOptions {
+  seed?: number;
+  timeScale?: number;
+  gravity?: Vec3;
+  log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
+}
+
+export class PlaySession {
+  readonly view = new SceneView({ editor: false });
+  world: World | null = null;
+  timeScale: number;
+  private startedAt = 0;
+
+  private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
+    this.timeScale = opts.timeScale ?? 1;
+  }
+
+  static async start(doc: SceneDoc, opts: PlayOptions = {}): Promise<PlaySession> {
+    const s = new PlaySession(JSON.parse(JSON.stringify(doc)) as SceneDoc, opts);
+    s.view.load(s.doc);
+    const R = await initPhysics();
+    const world = World.fromScene(s.doc, opts.seed ?? 1);
+    world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m) }));
+    world.addSystem(defineSystem({
+      name: 'aige.render-sync',
+      phase: 'render-sync',
+      query: ['Transform'],
+      update: ({ entities }) => {
+        for (const e of entities) s.view.setTransform(e.id, e.get('Transform'));
+      },
+    }));
+    s.world = world;
+    s.startedAt = performance.now();
+    opts.log?.('info', '运行开始：' + world.entities.size + ' 个实体');
+    return s;
+  }
+
+  frame(dt: number): void {
+    if (!this.world) return;
+    try {
+      this.world.frame(dt * this.timeScale);
+    } catch (e) {
+      this.opts.log?.('error', '运行时错误：' + ((e as Error).stack ?? String(e)));
+      throw e;
+    }
+  }
+
+  camera(fallback: THREE.Camera): THREE.Camera {
+    return this.view.mainCamera() ?? fallback;
+  }
+
+  /** 运行状态快照：给 run_observe 的 state 用 */
+  snapshot(q: { ids?: string[]; components?: string[] } = {}): { time: number; frame: number; entities: Record<string, unknown>[] } {
+    const w = this.world;
+    if (!w) return { time: 0, frame: 0, entities: [] };
+    const comps = q.components ?? ['Transform'];
+    const out: Record<string, unknown>[] = [];
+    for (const r of w.entities.values()) {
+      if (q.ids && !q.ids.includes(r.id)) continue;
+      const c: Record<string, unknown> = {};
+      for (const k of comps) if (r.components.has(k)) c[k] = r.components.get(k);
+      out.push({ id: r.id, name: r.name, components: c });
+    }
+    return { time: w.time.elapsed, frame: w.time.fixedFrame, entities: out.slice(0, 500) };
+  }
+
+  stop(): void {
+    this.world?.dispose();
+    this.world = null;
+    this.view.dispose();
+    this.opts.log?.('info', '运行停止，用时 ' + ((performance.now() - this.startedAt) / 1000).toFixed(1) + ' 秒');
+  }
+}

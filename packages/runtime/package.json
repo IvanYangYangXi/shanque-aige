@@ -1,0 +1,17 @@
+{
+  "name": "@aige/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "three": "0.187.0",
+    "@dimforge/rapier3d-compat": "0.21.0"
+  }
+}
