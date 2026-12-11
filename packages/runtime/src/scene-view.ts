@@ -1,16 +1,16 @@
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
 import type { EntityData, SceneDoc, Vec3 } from '@aige/core';
-import type { AssetLibrary, ModelTemplate } from './assets';
+import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
-interface ModelData { asset: string | null; material?: string | null; castShadow: boolean }
+interface ModelData { asset: string | null; material?: string | null; slots?: Record<string, string>; castShadow: boolean }
 interface LightData { type: string; color: string; intensity: number; range: number; angle: number; castShadow: boolean }
 interface CameraData { fov: number; near: number; far: number; main: boolean }
 interface TransformData { pos: Vec3; rot: Vec3; scale: Vec3 }
 export interface SkyLightData {
   mode: 'colors' | 'texture'; up: string; down: string; east: string; west: string; south: string; north: string;
-  texture: string | null; intensity: number; rotation: number; background: boolean; backgroundBlur: number;
+  texture: string | null; intensity: number; background: boolean; backgroundBlur: number;
 }
 
 const DEG = Math.PI / 180;
@@ -69,7 +69,12 @@ export class SceneView {
   private bgColor = new THREE.Color('#1f232a');
   private skyKey = '';
   private skyTex: THREE.Texture | null = null;
+  /** 当前生效的天光实体；环境方向每帧跟随它的世界旋转 */
+  private skyId: string | null = null;
+  private skyQuat = new THREE.Quaternion(NaN, 0, 0, 1);
   private pending = new Set<Promise<unknown>>();
+  /** 编辑器图标（灯光、相机、天光）是否可见 */
+  private editorOnlyVisible = true;
 
   constructor(readonly opts: SceneViewOptions = {}) {
     this.root.name = 'aige-root';
@@ -130,7 +135,11 @@ export class SceneView {
   /** 资产变化后重建引用这些 GUID 的实体 */
   refreshAssets(guids: string[]): void {
     if (!guids.length) return;
-    for (const n of this.nodes.values()) if (guids.some((g) => n.key.includes(g))) this.rebuildAttachments(n);
+    const metaMats = (n: EntityNode): string[] => {
+      const a = (n.components.Model as ModelData | undefined)?.asset;
+      return a ? Object.values(this.opts.assets?.resolver.get(a)?.meta.materials ?? {}) : [];
+    };
+    for (const n of this.nodes.values()) if (guids.some((g) => n.key.includes(g) || metaMats(n).includes(g))) this.rebuildAttachments(n);
     if (guids.some((g) => this.skyKey.includes(g))) { this.skyKey = '-'; this.updateEnvironment(); }
   }
 
@@ -159,7 +168,7 @@ export class SceneView {
     if (model) this.attachModel(n, model);
     const light = comps.Light as LightData | undefined;
     if (light) for (const o of this.makeLight(light, id)) n.node.add(o);
-    if (comps.SkyLight && this.opts.editor) n.node.add(this.makeIcon('sky', id));
+    if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
     const cam = comps.Camera as CameraData | undefined;
     if (cam) {
       const c = new THREE.PerspectiveCamera(cam.fov, 1, cam.near, cam.far);
@@ -182,14 +191,20 @@ export class SceneView {
       ph.removeFromParent();
       const inst = lib.instantiate(tpl);
       inst.userData.attachment = 'model';
-      const mat = m.material ? lib.material(m.material).material : null;
+      // 材质优先级：实例按槽覆盖 > 实例统一覆盖 > 资源默认材质（meta.materials）> 模型自带
+      const assetMats = lib.resolver.get(m.asset!)?.meta.materials ?? {};
+      const pick = (orig: THREE.Material): THREE.Material => {
+        const key = slotKeyOf(orig) ?? '';
+        const g = m.slots?.[key] ?? m.material ?? assetMats[key];
+        return g ? lib.material(g).material : orig;
+      };
       inst.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.userData.pick = id;
         mesh.castShadow = m.castShadow;
         mesh.receiveShadow = true;
-        if (mat) mesh.material = mat;
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(pick) : pick(mesh.material);
       });
       n.node.add(inst);
       n.bounds = tpl.bounds;
@@ -284,17 +299,53 @@ export class SceneView {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicNodeMaterial({ color: kind === 'camera' ? '#8ecae6' : kind === 'sky' ? '#9ad1ff' : '#ffd166', wireframe: true }));
     m.userData.pick = id;
     m.userData.editorOnly = true;
+    m.visible = this.editorOnlyVisible;
     return m;
+  }
+
+  /** 天光图标：线框球 + 6 个方向的小锥体（颜色模式下用对应方向的颜色），跟着实体旋转，用来看清天光的方向 */
+  private makeSkyIcon(s: SkyLightData, id: string): THREE.Object3D {
+    const g = new THREE.Group();
+    g.add(this.makeIcon('sky', id));
+    const dirs: [keyof SkyLightData, THREE.Vector3][] = [
+      ['east', new THREE.Vector3(1, 0, 0)], ['west', new THREE.Vector3(-1, 0, 0)], ['up', new THREE.Vector3(0, 1, 0)],
+      ['down', new THREE.Vector3(0, -1, 0)], ['south', new THREE.Vector3(0, 0, 1)], ['north', new THREE.Vector3(0, 0, -1)],
+    ];
+    for (const [k, d] of dirs) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 10), new THREE.MeshBasicNodeMaterial({ color: s.mode === 'colors' ? (s[k] as string) : '#9ad1ff' }));
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      cone.position.copy(d).multiplyScalar(0.48);
+      cone.userData.pick = id;
+      cone.userData.editorOnly = true;
+      g.add(cone);
+    }
+    g.userData.editorOnly = true;
+    g.visible = this.editorOnlyVisible;
+    return g;
+  }
+
+  /** 环境方向跟随天光实体的世界旋转。每帧调用：拖动旋转手柄时也能实时看到 */
+  syncSkyRotation(): void {
+    const n = this.skyId ? this.nodes.get(this.skyId) : undefined;
+    const q = n ? n.node.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    if (q.equals(this.skyQuat)) return;
+    this.skyQuat.copy(q);
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    this.scene.environmentRotation.copy(e);
+    this.scene.backgroundRotation.copy(e);
   }
 
   /** 天光：取第一个 SkyLight 生成环境贴图（金属和光滑表面的反射、环境漫反射都来自它）；场景里没有任何灯光和天光时补一盏半球光 */
   private updateEnvironment(): void {
     let sky: SkyLightData | null = null;
     let hasLight = false;
+    this.skyId = null;
     for (const n of this.nodes.values()) {
-      if (!sky && n.components.SkyLight) sky = n.components.SkyLight as SkyLightData;
+      if (!sky && n.components.SkyLight) { sky = n.components.SkyLight as SkyLightData; this.skyId = n.id; }
       if (n.components.Light) hasLight = true;
     }
+    this.skyQuat.set(NaN, 0, 0, 1);
+    this.syncSkyRotation();
     const key = sky ? JSON.stringify(sky) : '';
     if (key !== this.skyKey) {
       this.skyKey = key;
@@ -320,9 +371,7 @@ export class SceneView {
       s.background = showBg ? t : this.bgColor.clone();
       if (sky) {
         s.environmentIntensity = sky.intensity;
-        s.environmentRotation.set(0, sky.rotation * DEG, 0);
         s.backgroundIntensity = showBg ? sky.intensity : 1;
-        s.backgroundRotation.set(0, sky.rotation * DEG, 0);
         s.backgroundBlurriness = showBg ? sky.backgroundBlur : 0;
       }
     };
@@ -338,6 +387,7 @@ export class SceneView {
   }
 
   setEditorOnlyVisible(v: boolean): void {
+    this.editorOnlyVisible = v;
     this.root.traverse((o) => { if (o.userData.editorOnly) o.visible = v; });
   }
 

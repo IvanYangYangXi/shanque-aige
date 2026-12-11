@@ -15,6 +15,20 @@ export interface AssetRecord {
   problems?: string[];
 }
 
+export interface ViewSettings { outline: boolean; grid: boolean; icons: boolean }
+
+export interface ViewerRequest {
+  title: string;
+  /** 返回要查看的图像（画到 canvas 上） */
+  load: () => Promise<CanvasImageSource & { width: number; height: number }>;
+  note?: string;
+}
+
+const loadViewSettings = (): ViewSettings => {
+  const def: ViewSettings = { outline: localStorage.getItem('aige.showOutline') !== '0', grid: true, icons: true };
+  try { return { ...def, ...JSON.parse(localStorage.getItem('aige.viewSettings') ?? '{}') }; } catch { return def; }
+};
+
 export interface SceneChangedEvent {
   type: 'scene.changed';
   scene: string;
@@ -48,8 +62,12 @@ interface State {
   assetSel: string | null;
   /** 右侧面板：Details 只显示场景实例，资源属性只显示资产 */
   rightTab: 'details' | 'asset';
-  /** 选中描边 */
-  showOutline: boolean;
+  /** 视口设置（记在本地） */
+  viewSettings: ViewSettings;
+  /** 游戏视图（G）：隐藏网格、编辑器图标、变换手柄和选中描边，看最终画面 */
+  gameView: boolean;
+  /** 贴图查看器 */
+  viewer: ViewerRequest | null;
   /** 正在上传导入的文件数 */
   importing: number;
 }
@@ -74,7 +92,9 @@ export const useStore = create<State>(() => ({
   assets: [],
   assetSel: null,
   rightTab: 'details',
-  showOutline: localStorage.getItem('aige.showOutline') !== '0',
+  viewSettings: loadViewSettings(),
+  gameView: false,
+  viewer: null,
   importing: 0,
 }));
 

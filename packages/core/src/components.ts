@@ -19,7 +19,8 @@ export const Primitive = defineComponent('Primitive', {
 
 export const Model = defineComponent('Model', {
   asset: t.assetRef('model', { label: '模型资产', description: '资产 GUID（a_ 开头），支持 glb / gltf / fbx / obj' }),
-  material: t.assetRef('material', { label: '覆盖材质', description: '设置后模型的所有网格都用这个材质；null 表示用模型自带的材质' }),
+  material: t.assetRef('material', { label: '统一覆盖材质', description: '设置后模型所有材质槽都用这个材质（按槽覆盖优先）；null 表示不统一覆盖' }),
+  slots: t.assetMap('material', { label: '按槽覆盖材质', description: '{ 材质槽名: 材质 GUID }，只影响这个实例；槽名用 asset_info 查看' }),
   castShadow: t.bool(true, { label: '投射阴影' }),
 }, { label: '模型', category: '渲染', description: '引用一个模型资产。缩放和轴心按资产 meta 的 import 设置处理。' }, true);
 
@@ -66,7 +67,6 @@ export const SkyLight = defineComponent('SkyLight', {
   north: t.color('#8f9bb0', { label: '北 -Z' }),
   texture: t.assetRef('hdri', { label: '环境贴图', description: 'mode=texture 时使用：hdr / exr，或等距柱状投影的 png / jpg' }),
   intensity: t.number(1, { label: '强度', min: 0, max: 10, step: 0.05 }),
-  rotation: t.number(0, { label: '旋转', description: '绕 Y 轴旋转（度）' }),
   background: t.bool(false, { label: '作为背景', description: '把环境显示为天空背景；关闭时用场景背景色' }),
   backgroundBlur: t.number(0, { label: '背景模糊', min: 0, max: 1, step: 0.01 }),
-}, { label: '天光', category: '渲染', description: '环境光照和反射（金属、光滑表面会反射它）。一个场景只用第一个天光。' }, true);
+}, { label: '天光', category: '渲染', description: '环境光照和反射（金属、光滑表面会反射它）。方向跟随实体的旋转（6 个方向颜色按实体的本地轴），可以用旋转手柄调整。一个场景只用第一个天光。' }, true);

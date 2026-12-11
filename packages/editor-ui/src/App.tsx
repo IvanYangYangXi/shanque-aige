@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as A from './actions';
 import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './panels';
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
+import { ImageViewer } from './image-viewer';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 
@@ -28,7 +29,6 @@ function Toolbar() {
   const playing = useStore((s) => s.playing);
   const conn = useStore((s) => s.conn);
   const project = useStore((s) => s.project);
-  const showOutline = useStore((s) => s.showOutline);
   const [menu, setMenu] = useState(false);
   return (
     <div className="toolbar">
@@ -36,7 +36,6 @@ function Toolbar() {
       <div className="group">
         {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
         <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
-        <button className={showOutline ? 'on' : ''} title="显示/隐藏选中描边（O）" onClick={() => A.toggleOutline()}>描边</button>
       </div>
       <div className="group menu-wrap">
         <button onClick={() => setMenu(!menu)}>+ 新建</button>
@@ -49,6 +48,7 @@ function Toolbar() {
         <button title="撤销（Ctrl+Z）" onClick={() => A.undo()}>撤销</button>
         <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
       </div>
+      <ViewMenu />
       <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
         <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
@@ -62,12 +62,36 @@ function Toolbar() {
   );
 }
 
+/** 视口设置菜单：游戏视图（G）和各项显示开关 */
+function ViewMenu() {
+  const vs = useStore((s) => s.viewSettings);
+  const gameView = useStore((s) => s.gameView);
+  const [open, setOpen] = useState(false);
+  const item = (label: string, on: boolean, fn: () => void, hint?: string) => (
+    <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>
+  );
+  return (
+    <div className="group menu-wrap">
+      <button className={gameView ? 'on' : ''} title="视口设置" onClick={() => setOpen(!open)}>视口 ▾</button>
+      {open && <div className="menu" onMouseLeave={() => setOpen(false)}>
+        {item('游戏视图', gameView, () => A.toggleGameView(), 'G')}
+        <div className="sep" />
+        <div className="menu-note">编辑视图显示：</div>
+        {item('选中描边', vs.outline, () => A.setViewSetting('outline', !vs.outline))}
+        {item('网格', vs.grid, () => A.setViewSetting('grid', !vs.grid))}
+        {item('编辑器图标（灯光、相机、天光）', vs.icons, () => A.setViewSetting('icons', !vs.icons))}
+      </div>}
+    </div>
+  );
+}
+
 function ViewportView() {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stats = useStore((s) => s.stats);
   const count = useStore((s) => s.doc?.entities.length ?? 0);
   const playing = useStore((s) => s.playing);
+  const gameView = useStore((s) => s.gameView);
   const toast = useStore((s) => s.toast);
   const [showToast, setShowToast] = useState(false);
   useEffect(() => {
@@ -106,9 +130,10 @@ function ViewportView() {
         <span className="tag">{stats.fps} fps</span>
         <span className="tag">实体 {count}</span>
         {playing && <span className="tag playing">运行中</span>}
+        {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
-      {count <= 4 && !playing && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
-      <div className="help">左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦</div>
+      {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
+      <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
     </div>
   );
@@ -242,6 +267,7 @@ function useShortcuts() {
       const textInput = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'range', 'button'].includes((t as HTMLInputElement).type));
       const formControl = t.tagName === 'SELECT' || t.tagName === 'INPUT';
       if (textInput) return;
+      if (get().viewer) return; // 贴图查看器打开时由它自己处理按键
       if (A.viewport()?.cam?.busy) return; // 按住右键飞行时 WASDQE 用来移动相机
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
@@ -257,7 +283,7 @@ function useShortcuts() {
       else if (k === 'e') set({ tool: 'rotate' });
       else if (k === 'r') set({ tool: 'scale' });
       else if (k === 'f') A.viewport()?.focus();
-      else if (k === 'o') A.toggleOutline();
+      else if (k === 'g') A.toggleGameView();
       else if (k === ' ') { e.preventDefault(); set({ space: get().space === 'world' ? 'local' : 'world' }); }
       else if (k === 'escape') A.select([]);
       else if (k === 'delete') void A.deleteSelected();
@@ -274,7 +300,7 @@ export function App() {
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">松开导入到项目资源（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /></div>
+    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /><ImageViewer /></div>
   ) : (
     <div className="app wide">
       <OfflineBanner />
@@ -286,6 +312,7 @@ export function App() {
         <aside className="right"><RightPanel /></aside>
       </div>
       <BottomTabs />
+      <ImageViewer />
     </div>
   );
 }

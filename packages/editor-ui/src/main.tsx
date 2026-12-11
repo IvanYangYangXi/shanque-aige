@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as A from './actions';
 import { Rpc } from './rpc';
+import { hex, slotTextures } from './model-util';
 import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
 
 const params = new URLSearchParams(location.search);
@@ -98,6 +99,25 @@ rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; 
   return { selection: get().selection, camera, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
 });
 
+rpc.handle('ui.modelInfo', async (p: { guid: string }) => {
+  const v = A.viewport();
+  if (!v) throw new Error('视口还没有初始化');
+  const t = await v.assets.model(p.guid);
+  const defaults = A.assetOf(p.guid)?.meta.materials ?? {};
+  return {
+    triangles: t.triangles,
+    size: t.bounds.size.map((n) => Math.round(n * 1000) / 1000),
+    slots: t.slots.map((s) => ({
+      key: s.key, name: s.name, meshes: s.meshes,
+      defaultMaterial: defaults[s.key] ?? null,
+      embedded: {
+        baseColor: hex(s.material.color), roughness: s.material.roughness, metallic: s.material.metalness, transparent: s.material.transparent,
+        textures: slotTextures(s.material).map((x) => ({ use: x.label, name: x.texture.name || '内嵌贴图', missing: x.missing })),
+      },
+    })),
+  };
+});
+
 function nextFrames(n: number): Promise<void> {
   return new Promise((resolve) => { const step = () => (n-- <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
 }
@@ -110,6 +130,9 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
+  materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
+  viewComponents: (id: string) => A.viewport()?.view.nodes.get(id)?.components ?? null,
+  envRotation: () => A.viewport()?.view.scene.environmentRotation.toArray().slice(0, 3) ?? null,
   screenOf: (id: string) => {
     const v = A.viewport();
     const n = v?.view.nodes.get(id)?.node;

@@ -2,6 +2,10 @@
 import type { EditOp, SceneDoc } from '@aige/core';
 import { Rpc, RpcError } from './rpc';
 import { addLocalLog, get, set, toast, type AssetRecord, type ProjectInfo, type TxnSummary } from './store';
+import { planSlots, type TextureExport } from './model-util';
+import { canvasToPngBlob, loadImage, textureToCanvas } from './texture-util';
+import { assetUrl } from './viewport';
+import type { Texture } from 'three/webgpu';
 import type { Viewport } from './viewport';
 
 let rpc: Rpc;
@@ -208,9 +212,98 @@ export async function updateMeta(guid: string, setMap: Record<string, unknown>) 
   try { await rpc.call('asset.updateMeta', { guid, set: setMap }); } catch (e) { report(e); }
 }
 
-export function toggleOutline() {
-  const v = !get().showOutline;
-  localStorage.setItem('aige.showOutline', v ? '1' : '0');
-  set({ showOutline: v });
-  toast(v ? '已开启选中描边' : '已关闭选中描边');
+export function setViewSetting(k: keyof import('./store').ViewSettings, v: boolean) {
+  const vs = { ...get().viewSettings, [k]: v };
+  localStorage.setItem('aige.viewSettings', JSON.stringify(vs));
+  set({ viewSettings: vs });
+}
+
+export function toggleGameView() {
+  const v = !get().gameView;
+  set({ gameView: v });
+  toast(v ? '游戏视图：开（G 退出）' : '游戏视图：关');
+}
+
+// ---------------- 实时预览（不写盘、不进撤销历史；提交时才走命令总线） ----------------
+function setIn(obj: Record<string, unknown>, dotPath: string, value: unknown) {
+  const seg = dotPath.split('.');
+  let cur = obj;
+  for (let i = 0; i < seg.length - 1; i++) {
+    const k = seg[i]!;
+    cur[k] = { ...((cur[k] as Record<string, unknown>) ?? {}) };
+    cur = cur[k] as Record<string, unknown>;
+  }
+  cur[seg[seg.length - 1]!] = value;
+}
+
+/** 预览实体组件的修改；value 为 undefined 表示恢复成已提交的数据 */
+export function previewEntity(id: string, path: string, value: unknown) {
+  const e = get().doc?.entities.find((x) => x.id === id);
+  if (!vp || !e) return;
+  if (value === undefined) { vp.view.upsert(e); return; }
+  const copy = { ...e, components: { ...e.components } } as unknown as Record<string, unknown>;
+  setIn(copy, path, value);
+  vp.view.upsert(copy as unknown as typeof e);
+}
+
+/** 预览材质的修改；value 为 undefined 表示恢复 */
+export function previewMaterial(guid: string, path: string, value: unknown) {
+  const h = vp?.assets.materials.get(guid);
+  if (!h) return;
+  if (value === undefined) { h.revertPreview(); return; }
+  const doc = JSON.parse(JSON.stringify(h.saved)) as Record<string, unknown>;
+  setIn(doc, path, value);
+  h.preview(doc);
+}
+// ---------------- 贴图查看器 ----------------
+export function openTextureViewer(t: Texture, title: string) {
+  set({ viewer: { title, load: async () => textureToCanvas(t) } });
+}
+
+export function openAssetViewer(a: AssetRecord) {
+  const plain = /\.(png|jpe?g|webp)$/i.test(a.path);
+  set({ viewer: {
+    title: a.path,
+    note: plain ? undefined : 'HDR/EXR 经过色调映射（Reinhard + 伽马）显示，像素值是映射后的 8 位值',
+    load: async () => {
+      if (plain) return loadImage(assetUrl(a));
+      if (!vp) throw new Error('视口还没有初始化');
+      return textureToCanvas(await vp.assets.texture(a.guid, false));
+    },
+  } });
+}
+
+// ---------------- 模型材质槽 ----------------
+/** 把模型自带的材质转成可编辑的 AIGE 材质（导出内嵌贴图 → 新建材质 → 设为资源默认材质）。keys 不传表示全部槽 */
+export async function extractSlotMaterials(modelGuid: string, keys?: string[]) {
+  const a = assetOf(modelGuid);
+  if (!vp || !a) return;
+  try {
+    const tpl = await vp.assets.model(modelGuid);
+    const slots = tpl.slots.filter((s) => !keys || keys.includes(s.key));
+    const base = a.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_\-\u4e00-\u9fa5]+/g, '_');
+    const gltf = /\.(glb|gltf)$/i.test(a.path);
+    const exports = new Map<string, TextureExport>();
+    const plans = planSlots(slots, base, gltf, exports);
+    // glTF 的贴图按 flipY=false 使用，AIGE 材质按 flipY=true 加载，所以导出时上下翻转
+    const files: { file: File; path: string }[] = [];
+    for (const e of exports.values()) {
+      const blob = await canvasToPngBlob(textureToCanvas(e.texture, { flip: e.texture.flipY === false, channel: e.channel }));
+      files.push({ file: new File([blob], e.fileName, { type: 'image/png' }), path: e.fileName });
+    }
+    const imported = files.length ? await uploadFiles(files) : [];
+    const byName = new Map(imported.map((r) => [r.meta.source.originalName ?? r.name, r.guid] as const));
+    const metaSet: Record<string, string> = {};
+    for (const p of plans) {
+      const textures: Record<string, string> = {};
+      for (const [slot, file] of Object.entries(p.textures)) { const g = byName.get(file); if (g) textures[slot] = g; else p.warnings.push(file + ' 导入失败'); }
+      const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name: base + '_' + p.slot.key, material: { ...p.material, textures } });
+      metaSet['materials.' + p.slot.key] = r.asset.guid;
+    }
+    if (Object.keys(metaSet).length) await rpc.call('asset.updateMeta', { guid: modelGuid, set: metaSet });
+    await refreshAssets();
+    const warns = plans.flatMap((p) => p.warnings.map((w) => p.slot.key + '：' + w));
+    toast('已转换 ' + plans.length + ' 个材质槽' + (warns.length ? '，' + warns.length + ' 条提醒见日志' : ''));
+    addLocalLog(warns.length ? 'warn' : 'info', a.name + ' 转为可编辑材质：' + plans.map((p) => p.slot.key).join('、') + (warns.length ? '；' + warns.join('；') : ''));
+  } catch (e) { report(e); }
 }

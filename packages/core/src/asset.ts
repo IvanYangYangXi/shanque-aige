@@ -35,6 +35,8 @@ export interface AssetMeta {
   guid: string;
   type: AssetType;
   import?: Partial<ModelImport>;
+  /** 模型：材质槽 → 默认材质 GUID（资源级，所有实例生效） */
+  materials?: Record<string, string>;
   tags: string[];
   source: { kind: 'imported' | 'generated' | 'created'; originalName?: string; tool?: string; prompt?: string; at: string };
   validation?: { status: 'pass' | 'warn' | 'fail'; items?: string[]; checkedAt: string };

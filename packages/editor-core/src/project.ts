@@ -156,12 +156,15 @@ export class ProjectService {
         for (const k of def.order) {
           const f = def.fields[k]!;
           const v = (data as Record<string, unknown>)[k];
-          if (f.kind !== 'assetRef' || v === null || v === undefined) continue;
-          const rec = this.assets.index.get(String(v));
-          const where = c.after.name + '.' + comp + '.' + k;
-          if (!rec) { issues.push({ path: where, reason: '资产不存在：' + String(v) }); continue; }
-          const ok = f.assetKind === 'hdri' ? rec.type === 'hdri' || rec.type === 'texture' : rec.type === f.assetKind;
-          if (!ok) issues.push({ path: where, reason: '需要 ' + f.assetKind + ' 类型的资产，' + rec.path + ' 是 ' + rec.type });
+          if (v === null || v === undefined) continue;
+          const refs: [string, unknown][] = f.kind === 'assetRef' ? [['', v]] : f.kind === 'assetMap' ? Object.entries(v as object).map(([n, g]) => ['.' + n, g]) : [];
+          for (const [sub, g] of refs) {
+            const rec = this.assets.index.get(String(g));
+            const where = c.after.name + '.' + comp + '.' + k + sub;
+            if (!rec) { issues.push({ path: where, reason: '资产不存在：' + String(g) }); continue; }
+            const ok = f.assetKind === 'hdri' ? rec.type === 'hdri' || rec.type === 'texture' : rec.type === f.assetKind;
+            if (!ok) issues.push({ path: where, reason: '需要 ' + f.assetKind + ' 类型的资产，' + rec.path + ' 是 ' + rec.type });
+          }
         }
       }
     }
@@ -236,7 +239,16 @@ export class ProjectService {
       if (k === 'import.scale') { if (typeof v === 'number' && v > 0) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是大于 0 的数字' }); }
       else if (k === 'import.pivot') { if (['bottom-center', 'center', 'origin'].includes(v as string)) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是 bottom-center / center / origin' }); }
       else if (k === 'tags') { if (Array.isArray(v) && v.every((x) => typeof x === 'string')) meta.tags = v; else issues.push({ path: k, reason: '必须是字符串数组' }); }
-      else issues.push({ path: k, reason: '只能修改 import.scale、import.pivot、tags' });
+      else if (k.startsWith('materials.') && k.length > 'materials.'.length && rec.type === 'model') {
+        // 资源级默认材质：模型的某个材质槽默认用哪个材质（所有实例生效，实例可以再用 Model.slots 覆盖）
+        const slot = k.slice('materials.'.length);
+        const mats = ((meta.materials ??= {}) as Record<string, string>);
+        if (v === null || v === '') delete mats[slot];
+        else if (typeof v !== 'string' || this.assets.index.get(v)?.type !== 'material') issues.push({ path: k, reason: '必须是材质资产的 GUID 或 null' });
+        else mats[slot] = v;
+        if (!Object.keys(mats).length) delete meta.materials;
+      }
+      else issues.push({ path: k, reason: '只能修改 import.scale、import.pivot、tags、materials.<材质槽>（模型）' });
     }
     if (issues.length) throw new CoreError('VALIDATION_FAILED', 'meta 修改无效', issues);
     const after = toFileText(meta);
@@ -253,6 +265,8 @@ export class ProjectService {
       if (!st) continue;
       for (const e of st.doc.entities) if (JSON.stringify(e.components).includes(guid)) out.push({ scene: rel, entity: e.id, name: e.name });
     }
+    // 模型 meta 里的默认材质也算引用
+    for (const r of this.assets.index.values()) if (r.type === 'model' && Object.values((r.meta as { materials?: Record<string, string> }).materials ?? {}).includes(guid)) out.push({ scene: '（资源默认材质）', entity: r.guid, name: r.name });
     return out;
   }
 

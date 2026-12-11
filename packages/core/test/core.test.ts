@@ -109,3 +109,23 @@ describe('ecs', () => {
     expect(order).toEqual(['a', 'b', 'a', 'b']);
   });
 });
+describe('assetMap 与迁移', () => {
+  it('Model.slots 按槽设置、null 删除', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [{ op: 'create', ref: 'm', components: { Model: { slots: { Body: 'a_01', Glass: 'a_02' } } } }]);
+    const id = r.refs.m!;
+    applyEdit(doc, [{ op: 'update', id, set: { 'components.Model.slots.Glass': null, 'components.Model.slots.Wheel': 'a_03' } }]);
+    expect((doc.entities[0]!.components.Model as { slots: object }).slots).toEqual({ Body: 'a_01', Wheel: 'a_03' });
+    expect(() => applyEdit(doc, [{ op: 'update', id, set: { 'components.Model.slots': [1] } }])).toThrow(EditError);
+    // 旧数据里没有 slots 字段时也能按槽写入
+    delete (doc.entities[0]!.components.Model as { slots?: object }).slots;
+    applyEdit(doc, [{ op: 'update', id, set: { 'components.Model.slots.Body': 'a_09' } }]);
+    expect((doc.entities[0]!.components.Model as { slots: object }).slots).toEqual({ Body: 'a_09' });
+  });
+
+  it('SkyLight.rotation 迁移到 Transform.rot', () => {
+    const doc = parseScene(JSON.stringify({ format: 'aige.scene/1', id: 's_1', settings: {}, entities: [{ id: 'e_1', name: 'Sky', parent: null, components: { Transform: { pos: [0, 0, 0], rot: [0, 10, 0], scale: [1, 1, 1] }, SkyLight: { mode: 'colors', rotation: 30 } } }] }));
+    expect((doc.entities[0]!.components.SkyLight as object)).not.toHaveProperty('rotation');
+    expect((doc.entities[0]!.components.Transform as { rot: number[] }).rot).toEqual([0, 40, 0]);
+  });
+});

@@ -84,9 +84,10 @@ describe('资产库', () => {
     const model = (await call('asset.list', { type: 'model' })).items[0];
     await expect(call('scene.edit', { ops: [{ op: 'create', components: { Primitive: { material: 'a_00000000000000000000000000' } } }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     await expect(call('scene.edit', { ops: [{ op: 'create', components: { Model: { asset: mat.guid } } }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    const r = await call('scene.edit', { ops: [{ op: 'create', name: 'Robot', components: { Model: { asset: model.guid, material: mat.guid } } }] });
+    await expect(call('scene.edit', { ops: [{ op: 'create', components: { Model: { asset: model.guid, slots: { Body: model.guid } } } }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const r = await call('scene.edit', { ops: [{ op: 'create', name: 'Robot', components: { Model: { asset: model.guid, material: mat.guid, slots: { Body: mat.guid } } } }] });
     expect(r.changed.length).toBe(1);
-    const info = await call('asset.info', { guid: model.guid });
+    const info = await call('asset.info', { guid: model.guid, slots: false });
     expect(info.usedBy.map((u: any) => u.name)).toEqual(['Robot']);
   });
 
@@ -95,7 +96,15 @@ describe('资产库', () => {
     const r = await call('asset.updateMeta', { guid: model.guid, set: { 'import.scale': 0.01 } });
     expect(r.asset.meta.import.scale).toBe(0.01);
     await call('history.undo', { txn: r.txn });
-    expect((await call('asset.info', { guid: model.guid })).meta.import.scale).toBe(1);
+    expect((await call('asset.info', { guid: model.guid, slots: false })).meta.import.scale).toBe(1);
+
+    const mat = (await call('asset.list', { type: 'material' })).items[0];
+    const r2 = await call('asset.updateMeta', { guid: model.guid, set: { 'materials.Body_01': mat.guid } });
+    expect(r2.asset.meta.materials).toEqual({ Body_01: mat.guid });
+    await expect(call('asset.updateMeta', { guid: model.guid, set: { 'materials.Body_01': model.guid } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect((await call('asset.info', { guid: mat.guid })).usedBy.some((u: any) => u.entity === model.guid)).toBe(true);
+    await call('asset.updateMeta', { guid: model.guid, set: { 'materials.Body_01': null } });
+    expect((await call('asset.info', { guid: model.guid, slots: false })).meta.materials).toBeUndefined();
 
     await fs.copyFile(path.join(dir, 'assets/textures/wood.png'), path.join(dir, 'assets/textures/wood2.png'));
     await fs.copyFile(path.join(dir, 'assets/textures/wood.png.meta'), path.join(dir, 'assets/textures/wood2.png.meta'));

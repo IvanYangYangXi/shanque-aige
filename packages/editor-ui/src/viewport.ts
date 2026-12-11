@@ -92,10 +92,12 @@ export class Viewport {
     this.syncDoc(get().doc, true);
     this.unsub.push(useStore.subscribe((s, prev) => {
       if (s.doc !== prev.doc) this.syncDoc(s.doc, s.scene !== prev.scene || !prev.doc);
-      if (s.selection !== prev.selection || s.doc !== prev.doc || s.tool !== prev.tool || s.space !== prev.space || s.playing !== prev.playing) this.syncGizmo();
+      if (s.selection !== prev.selection || s.doc !== prev.doc || s.tool !== prev.tool || s.space !== prev.space || s.playing !== prev.playing || s.gameView !== prev.gameView) this.syncGizmo();
+      if (s.viewSettings !== prev.viewSettings || s.gameView !== prev.gameView) this.applyViewSettings();
       if (s.selection !== prev.selection || s.doc !== prev.doc) this.syncOutline();
     }));
     this.syncGizmo();
+    this.applyViewSettings();
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -124,7 +126,13 @@ export class Viewport {
       for (const id of this.prevEntities.keys()) if (!next.has(id)) this.view.remove(id);
       this.prevEntities = next;
     }
-    this.view.setEditorOnlyVisible(true);
+  }
+
+  /** 视口设置和游戏视图：网格、编辑器图标、手柄 */
+  private applyViewSettings(): void {
+    const { viewSettings: vs, gameView } = get();
+    this.grid.visible = vs.grid && !gameView;
+    this.view.setEditorOnlyVisible(vs.icons && !gameView);
   }
 
   /** 资产变化：清缓存，重建引用它们的实体 */
@@ -137,7 +145,7 @@ export class Viewport {
     if (!this.gizmo) return;
     const { selection, tool, space, playing } = get();
     const node = selection.length === 1 ? this.view.nodes.get(selection[0]!)?.node : undefined;
-    if (!node || tool === 'select' || playing) { this.gizmo.detach(); return; }
+    if (!node || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
     this.gizmo.setMode(tool === 'move' ? 'translate' : tool === 'rotate' ? 'rotate' : 'scale');
     this.gizmo.setSpace(space);
     this.gizmo.setTranslationSnap(null);
@@ -260,7 +268,8 @@ export class Viewport {
       this.renderer.render(this.play.view.scene, camera);
       return;
     }
-    if (this.pipeline && get().showOutline && this.outlined.length) this.pipeline.render();
+    const s = get();
+    if (this.pipeline && s.viewSettings.outline && !s.gameView && this.outlined.length) this.pipeline.render();
     else this.renderer.render(this.view.scene, this.camera);
   }
 
@@ -270,6 +279,7 @@ export class Viewport {
     this.last = now;
     this.resize();
     this.cam.update();
+    this.view.syncSkyRotation(); // 拖动天光的旋转手柄时实时生效
     if (this.play) {
       try { this.play.frame(dt); } catch { this.stopPlay(); }
     }

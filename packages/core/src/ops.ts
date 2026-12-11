@@ -84,7 +84,9 @@ function setPath(e: EntityData, path: string, value: unknown, where: string, iss
   let cur: Record<string, unknown> | unknown[] = obj;
   for (let i = 2; i < seg.length - 1; i++) {
     const k = seg[i]!;
-    const nxt = (cur as Record<string, unknown>)[k];
+    let nxt = (cur as Record<string, unknown>)[k];
+    // 中间层还没有（例如旧数据里没有新加的字段）就创建；写入后会按 Schema 校验
+    if (nxt === undefined && !Array.isArray(cur)) nxt = (cur as Record<string, unknown>)[k] = {};
     if (nxt === null || typeof nxt !== 'object') { issues.push({ path: where, reason: '路径不存在：' + seg.slice(0, i + 1).join('.') }); return null; }
     cur = nxt as Record<string, unknown>;
   }

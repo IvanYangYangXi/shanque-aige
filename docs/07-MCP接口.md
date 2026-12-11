@@ -51,7 +51,7 @@
 | | foliage_scatter | 按区域、规则批量布置植被 | 是 |
 | | navmesh_bake | 烘焙导航网格，返回覆盖统计（job） | 是 |
 | 资产 | asset_search | 按类型、标签、文字、检查状态搜索 | 否 |
-| | asset_update_meta | 改模型导入缩放、轴心、标签（可撤销） | 是 |
+| | asset_update_meta | 改模型导入缩放、轴心、资源默认材质（materials.<槽名>）、标签（可撤销） | 是 |
 | 材质 | material_create | 新建材质（可撤销） | 是 |
 | | material_edit | 按点路径修改材质参数、贴图槽、透明模式、特性（校验后写入，可撤销） | 是 |
 | | asset_import | 导入本地路径（可以指定预设和 source 信息）（job） | 是 |

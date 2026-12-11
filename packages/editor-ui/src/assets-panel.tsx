@@ -5,6 +5,11 @@ import * as A from './actions';
 import { FieldEditor, NumberInput } from './panels';
 import { useStore, type AssetRecord } from './store';
 import { assetUrl } from './viewport';
+import type { EntityData } from '@aige/core';
+import type { ModelTemplate } from '@aige/runtime';
+import type { Texture } from 'three/webgpu';
+import { hex, slotTextures } from './model-util';
+import { textureToCanvas } from './texture-util';
 
 export const ASSET_MIME = 'application/x-aige-asset';
 const ICON: Record<AssetType, string> = { model: '▣', texture: '▦', hdri: '◐', material: '●', audio: '♪' };
@@ -66,7 +71,7 @@ export function AssetBrowser() {
           <div key={a.guid} className={'tile' + (sel === a.guid ? ' sel' : '') + (a.problems?.length ? ' bad' : '')} title={a.path + (a.problems?.length ? '\n问题：' + a.problems.join('；') : '')}
             draggable onDragStart={(e) => { e.dataTransfer.setData(ASSET_MIME, a.guid); e.dataTransfer.effectAllowed = 'copy'; }}
             onClick={() => A.selectAsset(a.guid)}
-            onDoubleClick={() => { const v = A.viewport(); if (v && a.type === 'model') void A.dropAsset(a.guid, v.groundTarget(), null); }}>
+            onDoubleClick={() => { const v = A.viewport(); if (v && a.type === 'model') void A.dropAsset(a.guid, v.groundTarget(), null); if (a.type === 'texture' || a.type === 'hdri') A.openAssetViewer(a); }}>
             <Thumb a={a} />
             <span className="tile-name">{a.name}</span>
             <span className="tile-type">{ASSET_TYPE_LABEL[a.type]}</span>
@@ -104,6 +109,11 @@ export function AssetInspector() {
           {model && <div className="field"><label>尺寸</label><span className="mono">{model.size.map((n) => n.toFixed(2)).join(' × ')} m · {model.triangles} 三角面</span></div>}
           <div className="hint-line">把模型拖进视口即可放置。单位自动换算成米：FBX 按文件里的单位设置，glTF 本身是米，OBJ 按米处理；导入缩放是在此基础上的额外缩放。</div>
         </div>}
+        {a.type === 'model' && <AssetSlots a={a} />}
+        {(a.type === 'texture' || a.type === 'hdri') && <div className="comp">
+          <div className="comp-title"><span>图像</span><button className="mini" onClick={() => A.openAssetViewer(a)}>查看通道…</button></div>
+          {isImage(a) ? <img className="tex-preview" src={assetUrl(a)} title="点击查看 RGBA 通道" onClick={() => A.openAssetViewer(a)} /> : <div className="hint-line">HDR / EXR：点击“查看通道”预览（色调映射后显示）。</div>}
+        </div>}
         {a.type === 'hdri' && <div className="hint-line">拖进视口：设为天光的环境贴图（没有天光时会新建一个）。</div>}
         {a.type === 'material' && <MaterialEditor a={a} />}
         <div className="comp">
@@ -136,7 +146,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
       </div>
       <div className="comp">
         <div className="comp-title"><span>基础参数</span></div>
-        {P.order.map((k) => <FieldEditor key={k} label={P.fields[k]!.label ?? k} def={P.fields[k]!} value={(doc.params as Record<string, unknown>)[k]} onCommit={(v) => edit('params.' + k, v)} />)}
+        {P.order.map((k) => <FieldEditor key={k} label={P.fields[k]!.label ?? k} def={P.fields[k]!} value={(doc.params as Record<string, unknown>)[k]} onCommit={(v) => edit('params.' + k, v)} onPreview={(v) => A.previewMaterial(a.guid, 'params.' + k, v)} />)}
       </div>
       <div className="comp">
         <div className="comp-title"><span>贴图</span></div>
@@ -162,10 +172,110 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         return (
           <div key={f.name} className="comp">
             <div className="comp-title" title={f.description}><span><input type="checkbox" checked={on} onChange={(e) => edit('features.' + f.name + '.enabled', e.target.checked)} /> {f.label}</span><span className="muted">特性</span></div>
-            {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={f.def.fields[k]!.label ?? k} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} />)}
+            {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={f.def.fields[k]!.label ?? k} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} onPreview={(nv) => A.previewMaterial(a.guid, 'features.' + f.name + '.' + k, nv)} />)}
           </div>
         );
       })}
     </>
+  );
+}
+// ---------------- 模型材质槽 ----------------
+/** 加载模型模板（资产变了自动重新加载） */
+export function useModelTemplate(guid: string | null | undefined): { tpl: ModelTemplate | null; err: string | null } {
+  const version = useStore((s) => s.assets.find((x) => x.guid === guid)?.version);
+  const [state, setState] = useState<{ tpl: ModelTemplate | null; err: string | null }>({ tpl: null, err: null });
+  useEffect(() => {
+    setState({ tpl: null, err: null });
+    if (!guid) return;
+    let alive = true;
+    const v = A.viewport();
+    if (!v) { setState({ tpl: null, err: '视口还没有初始化' }); return; }
+    v.assets.model(guid).then((tpl) => alive && setState({ tpl, err: null })).catch((e) => alive && setState({ tpl: null, err: (e as Error).message }));
+    return () => { alive = false; };
+  }, [guid, version]);
+  return state;
+}
+
+/** 贴图小缩略图，点击打开查看器 */
+function TexChip({ t, label, missing }: { t: Texture; label: string; missing: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => { if (!missing) try { setUrl(textureToCanvas(t, { maxSize: 48 }).toDataURL()); } catch { setUrl(null); } }, [t, missing]);
+  if (missing) return <span className="tex-chip missing" title={'贴图文件缺失：' + (t.name || '未命名') + '（FBX 的外部贴图请连同文件夹一起拖入）'}>⚠ {label}</span>;
+  return (
+    <span className="tex-chip" title={label + '：' + (t.name || '内嵌贴图') + '（点击查看通道）'} onClick={() => A.openTextureViewer(t, label + ' · ' + (t.name || '内嵌贴图'))}>
+      {url ? <img src={url} /> : <span className="thumb icon">▦</span>}{label}
+    </span>
+  );
+}
+
+const Swatch = ({ color }: { color: string }) => <span className="swatch" style={{ background: color }} />;
+const matName = (g: string | null | undefined, list: AssetRecord[]) => (g ? list.find((x) => x.guid === g)?.name ?? '缺失：' + g : null);
+
+/** 资源属性：模型自带材质槽 + 资源默认材质（所有实例生效） */
+function AssetSlots({ a }: { a: AssetRecord }) {
+  const { tpl, err } = useModelTemplate(a.guid);
+  const assets = useStore((s) => s.assets);
+  const defaults = a.meta.materials ?? {};
+  if (err) return <div className="problems">模型加载失败：{err}</div>;
+  if (!tpl) return <div className="muted">解析材质槽…</div>;
+  const pending = tpl.slots.filter((s) => !defaults[s.key]);
+  return (
+    <div className="comp">
+      <div className="comp-title"><span>材质槽（{tpl.slots.length}）</span>{pending.length > 0 && <button className="mini" title="把模型自带的材质（含内嵌贴图）转成可编辑的材质资产，并设为资源默认材质" onClick={() => A.extractSlotMaterials(a.guid)}>全部转为可编辑材质</button>}</div>
+      {tpl.slots.map((s) => {
+        const m = s.material;
+        const def = defaults[s.key];
+        return (
+          <div key={s.key} className="slot">
+            <div className="slot-head"><Swatch color={hex(m.color)} /><span className="strong">{s.key}</span>{s.name !== s.key && <span className="muted">（{s.name}）</span>}<span className="muted">· {s.meshes} 个网格</span></div>
+            <div className="slot-body">
+              <div className="muted">模型自带：粗糙度 {m.roughness.toFixed(2)} · 金属度 {m.metalness.toFixed(2)}{m.transparent ? ' · 半透明' : ''}</div>
+              <div className="tex-chips">{slotTextures(m).map((x) => <TexChip key={x.slot} t={x.texture} label={x.label} missing={x.missing} />)}{!slotTextures(m).length && <span className="muted">无贴图</span>}</div>
+              <div className="field"><label>资源默认材质</label><AssetPicker kind="material" value={def ?? null} onCommit={(v) => A.updateMeta(a.guid, { ['materials.' + s.key]: v })} /></div>
+              {!def && <button className="mini" onClick={() => A.extractSlotMaterials(a.guid, [s.key])}>转为可编辑材质</button>}
+            </div>
+          </div>
+        );
+      })}
+      <div className="hint-line">资源默认材质对所有用到这个模型的实例生效；单个实例可以在 Details 的“模型 → 材质槽”里再覆盖。</div>
+    </div>
+  );
+}
+
+/** Details：这个实例每个材质槽实际用的材质和来源，可以按槽覆盖（只影响这个实例） */
+export function ModelSlots({ entity, data }: { entity: EntityData; data: Record<string, unknown> }) {
+  const guid = data?.asset as string | null;
+  const { tpl, err } = useModelTemplate(guid);
+  const assets = useStore((s) => s.assets);
+  const asset = assets.find((x) => x.guid === guid);
+  if (!guid) return null;
+  if (err) return <div className="problems">模型加载失败：{err}</div>;
+  if (!tpl) return <div className="muted slot-pad">解析材质槽…</div>;
+  const over = (data.slots as Record<string, string>) ?? {};
+  const all = data.material as string | null;
+  const defaults = asset?.meta.materials ?? {};
+  const stale = Object.keys(over).filter((k) => !tpl.slots.some((s) => s.key === k));
+  return (
+    <div className="slots">
+      <div className="slots-title">材质槽（正在使用的材质）</div>
+      {tpl.slots.map((s) => {
+        const [src, g] = over[s.key] ? ['实例按槽覆盖', over[s.key]] : all ? ['实例统一覆盖', all] : defaults[s.key] ? ['资源默认', defaults[s.key]] : ['模型自带', null];
+        const ma = g ? assets.find((x) => x.guid === g) : undefined;
+        return (
+          <div key={s.key} className="slot">
+            <div className="slot-head">
+              <Swatch color={ma?.preview?.baseColor ?? hex(s.material.color)} />
+              <span className="strong">{s.key}</span>
+              <span className={'badge src-' + (g ? (over[s.key] || all ? 'inst' : 'asset') : 'model')}>{src}</span>
+              <span className="slot-mat" title={ma?.path ?? s.name}>{matName(g, assets) ?? s.name}</span>
+              {ma && <button className="mini" title="在资源属性中编辑这个材质" onClick={() => A.selectAsset(ma.guid)}>编辑</button>}
+              {!g && <button className="mini" title="查看模型自带材质的贴图" onClick={() => A.selectAsset(guid)}>查看</button>}
+            </div>
+            <div className="field"><label>按槽覆盖</label><AssetPicker kind="material" value={over[s.key] ?? null} onCommit={(v) => A.setPath(entity.id, 'components.Model.slots.' + s.key, v)} /></div>
+          </div>
+        );
+      })}
+      {stale.length > 0 && <div className="problems">这些覆盖的槽在模型里不存在：{stale.join('、')}</div>}
+    </div>
   );
 }

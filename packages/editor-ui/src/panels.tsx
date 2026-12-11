@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
 import * as A from './actions';
-import { AssetPicker } from './assets-panel';
+import { AssetPicker, ModelSlots } from './assets-panel';
 import { useStore, set } from './store';
 
 // ---------------- 层级 ----------------
@@ -84,13 +84,18 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
         {name !== 'Transform' && <button className="x" title="移除组件" onClick={(ev) => { ev.stopPropagation(); void A.removeComponent(entity.id, name); }}>×</button>}
       </div>
       {open && (def
-        ? def.order.map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k]} onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)} />)
+        ? <>
+          {def.order.filter((k) => !(name === 'Model' && k === 'slots')).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k]}
+            onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
+            onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
+          {name === 'Model' && <ModelSlots entity={entity} data={data} />}
+        </>
         : <pre className="mono raw">{JSON.stringify(data, null, 2)}</pre>)}
     </div>
   );
 }
 
-export function FieldEditor({ label, def, value, onCommit }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void }) {
+export function FieldEditor({ label, def, value, onCommit, onPreview }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {
   let input;
   switch (def.kind) {
     case 'number': input = <NumberInput value={value as number} step={def.step} onCommit={onCommit} />; break;
@@ -101,7 +106,8 @@ export function FieldEditor({ label, def, value, onCommit }: { label: string; de
     }
     case 'bool': input = <input type="checkbox" checked={!!value} onChange={(ev) => onCommit(ev.target.checked)} />; break;
     case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
-    case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} />; break;
+    case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
+    case 'assetMap': input = <span className="muted">{Object.keys((value as object) ?? {}).length} 项</span>; break;
     case 'assetRef': input = <AssetPicker kind={def.assetKind!} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     case 'rowRef': input = <TextInput value={(value as string) ?? ''} placeholder="null" onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;
@@ -132,15 +138,29 @@ export function TextInput({ value, onCommit, placeholder }: { value: string; onC
   return <input value={text} placeholder={placeholder} onChange={(ev) => setText(ev.target.value)} onBlur={() => { if (text !== value) onCommit(text); }} onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }} />;
 }
 
-function ColorInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+/**
+ * 颜色：拖动选择器时（input 事件）实时预览，不写盘；关闭选择器时（change 事件）才提交一次，进撤销历史。
+ * 预览值和原值相同时撤回预览。
+ */
+function ColorInput({ value, onCommit, onPreview }: { value: string; onCommit: (v: string) => void; onPreview?: (v: unknown) => void }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [live, setLive] = useState<string | null>(null);
+  const cb = useRef({ value, onCommit, onPreview });
+  cb.current = { value, onCommit, onPreview };
   useEffect(() => {
     const el = ref.current!;
-    const fn = () => { if (el.value !== value) onCommit(el.value); };
-    el.addEventListener('change', fn);
-    return () => el.removeEventListener('change', fn);
-  }, [value, onCommit]);
-  return <span className="color"><input ref={ref} type="color" defaultValue={value} key={value} /><span className="mono">{value}</span></span>;
+    const onInput = () => { setLive(el.value); cb.current.onPreview?.(el.value); };
+    const onChange = () => {
+      setLive(null);
+      if (el.value !== cb.current.value) cb.current.onCommit(el.value);
+      else cb.current.onPreview?.(undefined);
+    };
+    el.addEventListener('input', onInput);
+    el.addEventListener('change', onChange);
+    return () => { el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); };
+  }, []);
+  useEffect(() => { if (ref.current && live === null) ref.current.value = value; }, [value, live]);
+  return <span className="color"><input ref={ref} type="color" defaultValue={value} /><span className="mono">{live ?? value}</span></span>;
 }
 
 // ---------------- 撤销历史 / 日志 / 问题 ----------------

@@ -356,7 +356,13 @@ export class CoreServer {
         const rec = p.assets.get(String(params.guid ?? params.path ?? ''));
         const usedBy = await p.referencesOf(rec.guid);
         const materials = rec.type === 'texture' ? await p.materialsUsing(rec.guid) : [];
-        return { ...rec, url: '/project/' + rec.path, usedBy, usedByMaterials: materials };
+        // 模型的材质槽要靠编辑器页面解析模型才能拿到；没有打开编辑器时不返回
+        let slots: unknown = undefined;
+        if (rec.type === 'model' && params.slots !== false) {
+          const ed = this.editors()[0];
+          slots = ed ? await this.request(ed, 'ui.modelInfo', { guid: rec.guid }, 20000).catch((e) => ({ error: (e as Error).message })) : { error: '编辑器页面没有打开，无法解析模型的材质槽' };
+        }
+        return { ...rec, url: '/project/' + rec.path, usedBy, usedByMaterials: materials, ...(slots ? { model: slots } : {}) };
       },
       'asset.processInbox': async (params) => {
         const r = await p.assets.processInbox(str(params.folder));

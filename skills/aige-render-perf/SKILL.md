@@ -25,13 +25,14 @@ agent_created: true
    - `dither`：抖动半透，不排序、写深度，用于遮挡淡出、渐隐、半透幽灵等，优先选它；
    - `blend`：真半透，开销大且有排序问题，只用于玻璃、水面这类必须真半透的情况。
 5. 游戏常用效果作为材质特性写在 `features` 对象里，例如菲涅尔描边：`material_edit` 设置 `features.rim.enabled = true`，需要闪烁时再设置 `features.rim.flash = true`（受击、可交互、锁定提示）。
-6. 赋给物体：`scene_edit` 设置 `components.Primitive.material` 或 `components.Model.material`（模型的覆盖材质）。
+6. 赋给物体：白盒用 `scene_edit` 设置 `components.Primitive.material`。模型先用 `asset_info` 看 `model.slots`（槽名、自带材质和贴图），再按需求选：所有实例都换 → `asset_update_meta` 设置 `materials.<槽名>`；只换这一个实例的某个槽 → `scene_edit` 设置 `components.Model.slots.<槽名>`；整个模型换成一种材质 → `components.Model.material`。
 7. 各档位的贴图上限、自动降级规则和性能预算见 `references/tiers.md`。
 
 ## 环境光和反射（天光）
 
 - 金属和光滑表面反射的是天光（`SkyLight` 组件）。场景里没有天光时，金属会发黑。
 - `mode = colors`：用上、下、东、西、南、北 6 个方向的颜色生成环境光，开销最低，默认用这个。
+- 方向跟随天光实体的旋转：要让暖色来自某个方向，用 `scene_edit` 改天光实体的 `Transform.rot`，不要交换颜色字段。
 - `mode = texture`：用 hdr / exr 全景图（按 aige-assets 技能导入后填 `texture` 的 GUID），效果更真实；需要天空背景时设置 `background = true`。
 - 用户没有指定时选 colors；用户要写实天空或有 HDR 素材时选 texture。
 

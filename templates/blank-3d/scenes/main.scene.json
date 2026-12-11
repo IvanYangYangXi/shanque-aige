@@ -84,7 +84,6 @@
           "north": "#8f9bb0",
           "texture": null,
           "intensity": 1,
-          "rotation": 0,
           "background": false,
           "backgroundBlur": 0
         }

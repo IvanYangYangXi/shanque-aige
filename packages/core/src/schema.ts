@@ -1,5 +1,5 @@
 // 组件 Schema：一份定义同时驱动序列化、Details 面板、MCP 参数校验和组件文档（docs/04 第 3 节）。
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef';
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -48,6 +48,9 @@ export const t = {
     new Field<string | null>({ kind: 'assetRef', default: null, assetKind, ...o }),
   rowRef: (table: string, o: FieldOptions = {}) =>
     new Field<string | null>({ kind: 'rowRef', default: null, table, ...o }),
+  /** 名称 → 资产 GUID 的映射（例如模型材质槽 → 材质）；值为 null 表示删除这一项 */
+  assetMap: (assetKind: string, o: FieldOptions = {}) =>
+    new Field<Record<string, string>>({ kind: 'assetMap', default: {}, assetKind, ...o }),
 };
 
 export interface ComponentMeta {
@@ -152,6 +155,17 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
     case 'rowRef':
       if (typeof value !== 'string' || value === '') { issues.push({ path, reason: '必须是字符串 ID 或 null' }); return null; }
       return value;
+    case 'assetMap': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) { issues.push({ path, reason: '必须是对象：{ 名称: 资产 GUID }' }); return {}; }
+      const out: Record<string, string> = {};
+      for (const k of Object.keys(value as object).sort()) {
+        const v = (value as Record<string, unknown>)[k];
+        if (v === null || v === undefined || v === '') continue;
+        if (typeof v !== 'string') { issues.push({ path: path + '.' + k, reason: '必须是资产 GUID 或 null' }); continue; }
+        out[k] = v;
+      }
+      return out;
+    }
   }
 }
 

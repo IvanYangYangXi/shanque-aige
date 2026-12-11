@@ -37,6 +37,7 @@ export class PlaySession {
       query: ['Transform'],
       update: ({ entities }) => {
         for (const e of entities) s.view.setTransform(e.id, e.get('Transform'));
+        s.view.syncSkyRotation();
       },
     }));
     s.world = world;

@@ -268,15 +268,15 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('asset_info', {
     title: '资产详情',
-    description: '查看资产的 meta（导入缩放、轴心、来源）、材质问题、被哪些实体引用、被哪些材质引用（贴图）。',
+    description: '查看资产的 meta（导入缩放、轴心、来源、资源默认材质）、材质问题、被哪些实体引用、被哪些材质引用（贴图）。模型会返回 model.slots：每个材质槽的槽名（key）、模型自带材质的参数和贴图（含缺失的贴图）、资源默认材质（需要编辑器页面已打开）。',
     inputSchema: { guid: z.string().optional(), path: z.string().optional() },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => ok(await (await core()).call('asset.info', a))));
 
   server.registerTool('asset_update_meta', {
     title: '修改资产设置',
-    description: '修改模型的导入缩放（import.scale，FBX 常见厘米单位用 0.01）、轴心（import.pivot：bottom-center / center / origin）或标签（tags）。可撤销。',
-    inputSchema: { guid: z.string(), set: z.record(z.string(), z.unknown()).describe('例如 { "import.scale": 0.01 }') },
+    description: '修改资产设置（可撤销）：模型的导入缩放 import.scale（在自动单位换算之后的额外缩放）、轴心 import.pivot（bottom-center / center / origin）、资源默认材质 materials.<槽名>（材质 GUID 或 null，对所有实例生效；槽名用 asset_info 查看），以及标签 tags。',
+    inputSchema: { guid: z.string(), set: z.record(z.string(), z.unknown()).describe('例如 { "import.scale": 0.5 } 或 { "materials.Body": "a_..." }') },
   }, wrap(async (a) => { const r = await (await core()).call('asset.updateMeta', a); return ok(slim(r.asset), [], { txn: r.txn }); }));
 
   // ---------------- 材质 ----------------

@@ -90,7 +90,10 @@ function structureKey(d: MaterialDoc): string {
 /** 一个材质资产对应一个 MaterialHandle；所有用到它的网格共享同一个 three 材质对象。 */
 export class MaterialHandle {
   material: THREE.MeshStandardNodeMaterial | THREE.MeshBasicNodeMaterial;
+  /** 当前显示的数据（预览时是预览值） */
   doc: MaterialDoc;
+  /** 最后一次从文件加载的数据（预览结束后恢复成它） */
+  saved: MaterialDoc;
   private key = '';
   private u: Record<string, Node> = {};
   private texNodes = new Map<TextureSlot, Node>();
@@ -100,6 +103,7 @@ export class MaterialHandle {
 
   constructor(private textures: TextureProvider, raw?: unknown) {
     this.doc = normalizeMaterial(raw ?? {}).doc;
+    this.saved = this.doc;
     this.material = this.build();
   }
 
@@ -108,7 +112,16 @@ export class MaterialHandle {
    * 注意：不能在已经编译过的材质对象上替换节点图，WebGPU 的渲染对象会沿用旧的顶点属性布局（例如原来没用到 UV），导致采样错误。
    */
   update(raw: unknown): void {
-    const next = normalizeMaterial(raw).doc;
+    this.saved = normalizeMaterial(raw).doc;
+    this.apply(this.saved);
+  }
+
+  /** 实时预览（例如拖动颜色选择器时）：只改显示，不改 saved */
+  preview(raw: unknown): void { this.apply(normalizeMaterial(raw).doc); }
+
+  revertPreview(): void { if (this.doc !== this.saved) this.apply(this.saved); }
+
+  private apply(next: MaterialDoc): void {
     this.doc = next;
     if (structureKey(next) === this.key) { this.updateUniforms(); this.bindTextures(); return; }
     const old = this.material;

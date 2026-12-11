@@ -9,7 +9,7 @@ export const SCENE_EDIT_DOC = `ops 里每一项是一个操作：
 - duplicate：{ "op": "duplicate", "id": "e_...", "ref": "c", "offset": [1, 0, 0] }
 
 约定：单位米，+Y 朝上；旋转是欧拉角（度，XYZ）；颜色写 #RRGGBB。
-常用组件：Transform、Primitive（box/sphere/cylinder/capsule/cone/plane 白盒，可设 material）、Model（asset 为模型 GUID，可设覆盖 material）、Light（directional/point/spot/ambient/hemisphere）、SkyLight（天光：6 方向颜色或 hdr 贴图，提供环境光和金属反射）、Camera、RigidBody（fixed/dynamic/kinematic）+ Collider（auto 按 Primitive 或模型包围盒生成）。完整字段用 sdk_docs(topic="components") 查看。
+常用组件：Transform、Primitive（box/sphere/cylinder/capsule/cone/plane 白盒，可设 material）、Model（asset 为模型 GUID；材质优先级：slots 按槽覆盖 > material 统一覆盖 > 资源默认材质（asset_update_meta 的 materials.<槽名>）> 模型自带，槽名用 asset_info 查看）、Light（directional/point/spot/ambient/hemisphere）、SkyLight（天光：6 方向颜色或 hdr 贴图，提供环境光和金属反射；方向跟随实体的 Transform.rot）、Camera、RigidBody（fixed/dynamic/kinematic）+ Collider（auto 按 Primitive 或模型包围盒生成）。完整字段用 sdk_docs(topic="components") 查看。
 资产引用（Model.asset、*.material、SkyLight.texture）必须是已存在的资产 GUID，用 asset_search 查找。
 物体放在地面上时，pos.y = 高度的一半（例如 1m 的立方体 y = 0.5）。
 校验失败时整批都不生效，错误里的 details 会指出是哪个操作的哪个字段。`;

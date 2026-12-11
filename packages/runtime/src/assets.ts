@@ -23,13 +23,29 @@ export interface AssetResolver {
   url(info: AssetInfo): string;
 }
 
+/** 模型自带的一个材质槽。同一个材质对象被多个网格共用时只算一个槽 */
+export interface ModelSlot {
+  /** 槽名：由材质名规范化而来（只含字母、数字、中文、_ 和 -，重名加 _2），用于按槽覆盖 */
+  key: string;
+  /** 模型文件里的原始材质名 */
+  name: string;
+  /** 模型自带的材质（已转成 PBR） */
+  material: THREE.MeshStandardMaterial;
+  /** 用到这个槽的网格数 */
+  meshes: number;
+}
+
 export interface ModelTemplate {
   /** 已经应用导入缩放和轴心的根节点；放进场景前要用 instantiate() 复制 */
   root: THREE.Object3D;
   /** 实体本地空间（未乘实体缩放）的包围盒 */
   bounds: { center: [number, number, number]; size: [number, number, number] };
   triangles: number;
+  slots: ModelSlot[];
 }
+
+/** 读取网格材质所属的槽名 */
+export const slotKeyOf = (m: THREE.Material): string | undefined => m.userData.aigeSlot as string | undefined;
 
 const ext = (p: string) => p.slice(p.lastIndexOf('.')).toLowerCase();
 
@@ -104,12 +120,31 @@ export class AssetLibrary {
       default: throw new Error('不支持的模型格式：' + a.path);
     }
     let triangles = 0;
+    const converted = new Map<THREE.Material, THREE.Material>();
+    const slots = new Map<THREE.Material, ModelSlot>();
+    const used = new Set<string>();
+    const conv = (m: THREE.Material) => {
+      let out = converted.get(m);
+      if (!out) { out = toStandard(m); converted.set(m, out); }
+      let slot = slots.get(out);
+      if (!slot) {
+        const base = (out.name || 'Material').replace(/[^A-Za-z0-9_\-\u4e00-\u9fa5]+/g, '_').replace(/^_+|_+$/g, '') || 'Material';
+        let key = base;
+        for (let i = 2; used.has(key); i++) key = base + '_' + i;
+        used.add(key);
+        out.userData.aigeSlot = key;
+        slot = { key, name: out.name || '（未命名）', material: out as THREE.MeshStandardMaterial, meshes: 0 };
+        slots.set(out, slot);
+      }
+      slot.meshes++;
+      return out;
+    };
     obj.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(toStandard) : toStandard(mesh.material);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
       const g = mesh.geometry;
       triangles += (g.index ? g.index.count : g.attributes.position!.count) / 3;
     });
@@ -133,7 +168,7 @@ export class AssetLibrary {
     root.add(inner);
     const size = box.isEmpty() ? new THREE.Vector3(1, 1, 1) : box.getSize(new THREE.Vector3());
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
-    return { root, bounds: { center: [center.x, center.y, center.z], size: [size.x, size.y, size.z] }, triangles: Math.round(triangles) };
+    return { root, bounds: { center: [center.x, center.y, center.z], size: [size.x, size.y, size.z] }, triangles: Math.round(triangles), slots: [...slots.values()] };
   }
 
   /** 复制一份模型放进场景（骨骼模型用 SkeletonUtils，几何体和材质共享） */

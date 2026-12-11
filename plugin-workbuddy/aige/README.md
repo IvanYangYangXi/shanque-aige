@@ -1,4 +1,4 @@
-# 山雀-AI游戏编辑器 WorkBuddy 插件（v0.2.0）
+# 山雀-AI游戏编辑器 WorkBuddy 插件（v0.2.1）
 
 让 WorkBuddy 通过 MCP 驱动本机的山雀编辑器（AIGE）：新建项目、摆放和编辑 3D 场景、撤销 AI 的操作、在编辑器视口里运行并截图。
 
