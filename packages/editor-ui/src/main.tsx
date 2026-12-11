@@ -133,6 +133,16 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
   viewComponents: (id: string) => A.viewport()?.view.nodes.get(id)?.components ?? null,
   envRotation: () => A.viewport()?.view.scene.environmentRotation.toArray().slice(0, 3) ?? null,
+  /** 当前环境贴图在某个方向上的颜色（线性），测试天光用 */
+  envSample: (x: number, y: number, z: number) => {
+    const t = A.viewport()?.view.scene.environment as { image?: { data: Float32Array; width: number; height: number } } | null;
+    if (!t?.image?.data) return null;
+    const { data, width: w, height: h } = t.image;
+    const len = Math.hypot(x, y, z);
+    const u = Math.atan2(z / len, x / len) / (2 * Math.PI) + 0.5, vv = Math.asin(y / len) / Math.PI + 0.5;
+    const i = (Math.min(h - 1, Math.floor(vv * h)) * w + Math.min(w - 1, Math.floor(u * w))) * 4;
+    return [data[i], data[i + 1], data[i + 2]].map((n) => Math.round(n! * 1000) / 1000);
+  },
   screenOf: (id: string) => {
     const v = A.viewport();
     const n = v?.view.nodes.get(id)?.node;

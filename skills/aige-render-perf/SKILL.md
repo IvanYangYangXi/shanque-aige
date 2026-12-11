@@ -32,7 +32,7 @@ agent_created: true
 
 - 金属和光滑表面反射的是天光（`SkyLight` 组件）。场景里没有天光时，金属会发黑。
 - `mode = colors`：用上、下、东、西、南、北 6 个方向的颜色生成环境光，开销最低，默认用这个。
-- 方向跟随天光实体的旋转：要让暖色来自某个方向，用 `scene_edit` 改天光实体的 `Transform.rot`，不要交换颜色字段。
+- 6 个方向各自独立：颜色 `up`/`down`/`east`/`west`/`south`/`north`，强度 `<方向>Intensity`，朝向 `<方向>Dir = [方位角, 仰角]`（方位角 0 北、90 东、180 南、270 西）。要让暖光从西南低角度照来，就把某个方向的 Dir 设成 `[225, 15]` 并调高它的强度，不要靠旋转天光实体（实体旋转不影响天光）。`sharpness` 控制方向之间的过渡。
 - `mode = texture`：用 hdr / exr 全景图（按 aige-assets 技能导入后填 `texture` 的 GUID），效果更真实；需要天空背景时设置 `background = true`。
 - 用户没有指定时选 colors；用户要写实天空或有 HDR 素材时选 texture。
 

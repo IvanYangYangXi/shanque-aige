@@ -1,6 +1,6 @@
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
-import type { EntityData, SceneDoc, Vec3 } from '@aige/core';
+import { defaultsOf, getComponentDef, SKY_LOBES, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
@@ -9,8 +9,41 @@ interface LightData { type: string; color: string; intensity: number; range: num
 interface CameraData { fov: number; near: number; far: number; main: boolean }
 interface TransformData { pos: Vec3; rot: Vec3; scale: Vec3 }
 export interface SkyLightData {
-  mode: 'colors' | 'texture'; up: string; down: string; east: string; west: string; south: string; north: string;
-  texture: string | null; intensity: number; background: boolean; backgroundBlur: number;
+  mode: 'colors' | 'texture';
+  /** 每个方向：颜色（up/down/...）、强度（upIntensity...）、方向（upDir = [方位角, 仰角]） */
+  [lobe: string]: unknown;
+  sharpness: number;
+  texture: string | null; rotation: number; intensity: number; background: boolean; backgroundBlur: number;
+}
+
+/** 补齐默认值（旧数据里可能缺新加的字段） */
+export function skyWithDefaults(raw: unknown): SkyLightData {
+  return { ...(defaultsOf(getComponentDef('SkyLight')!) as object), ...(raw as object) } as SkyLightData;
+}
+
+/** [方位角, 仰角]（度）→ 单位方向。方位角从北（-Z）顺时针到东（+X） */
+export function skyDirVector(dir: [number, number]): THREE.Vector3 {
+  const az = dir[0] * DEG, el = dir[1] * DEG;
+  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+}
+
+/** 单位方向 → [方位角, 仰角]（度） */
+export function skyDirAngles(v: THREE.Vector3): [number, number] {
+  const el = Math.asin(Math.max(-1, Math.min(1, v.y))) / DEG;
+  let az = Math.atan2(v.x, -v.z) / DEG;
+  if (az < 0) az += 360;
+  return [Math.round(az * 10) / 10, Math.round(el * 10) / 10];
+}
+
+export interface SkyLobe { key: string; color: THREE.Color; intensity: number; dir: THREE.Vector3 }
+
+export function skyLobes(s: SkyLightData): SkyLobe[] {
+  return SKY_LOBES.map((l) => ({
+    key: l.key,
+    color: new THREE.Color(s[l.key] as string), // 自动从 sRGB 转成线性
+    intensity: Number(s[l.key + 'Intensity'] ?? 1),
+    dir: skyDirVector((s[l.key + 'Dir'] as [number, number]) ?? [l.dir[0], l.dir[1]]),
+  }));
 }
 
 const DEG = Math.PI / 180;
@@ -33,22 +66,29 @@ export interface SceneViewOptions {
   onError?: (msg: string) => void;
 }
 
-/** 用 6 个方向的颜色生成一张很小的等距柱状环境贴图（64×32，线性浮点）。权重是方向分量的平方，三轴相加正好为 1，过渡平滑。 */
-export function sixColorEnvironment(s: Pick<SkyLightData, 'up' | 'down' | 'east' | 'west' | 'south' | 'north'>, w = 64, h = 32): THREE.DataTexture {
-  const c = (hex: string) => new THREE.Color(hex); // 自动从 sRGB 转成线性
-  const up = c(s.up), down = c(s.down), east = c(s.east), west = c(s.west), south = c(s.south), north = c(s.north);
+/**
+ * 用 6 个方向生成一张很小的等距柱状环境贴图（64×32，线性浮点）。
+ * 每个像素的颜色 = Σ wᵢ·颜色ᵢ·强度ᵢ / Σ wᵢ，wᵢ = ((dot(像素方向, 方向ᵢ) + 1) / 2)^锐度。
+ * 方向可以任意摆放（不必是 6 个轴），权重总是正的，所以不会出现黑洞。
+ */
+export function sixColorEnvironment(s: SkyLightData, w = 64, h = 32): THREE.DataTexture {
+  const lobes = skyLobes(s);
+  const p = Math.max(1, Number(s.sharpness) || 6);
   const data = new Float32Array(w * h * 4);
+  const d = new THREE.Vector3();
   for (let y = 0; y < h; y++) {
     const lat = ((y + 0.5) / h - 0.5) * Math.PI;
     for (let x = 0; x < w; x++) {
       const th = ((x + 0.5) / w - 0.5) * Math.PI * 2;
-      const dx = Math.cos(th) * Math.cos(lat), dy = Math.sin(lat), dz = Math.sin(th) * Math.cos(lat);
-      const cx = dx >= 0 ? east : west, cy = dy >= 0 ? up : down, cz = dz >= 0 ? south : north;
+      d.set(Math.cos(th) * Math.cos(lat), Math.sin(lat), Math.sin(th) * Math.cos(lat));
+      let r = 0, g = 0, b = 0, sum = 0;
+      for (const l of lobes) {
+        const wt = Math.pow((d.dot(l.dir) + 1) / 2, p);
+        r += wt * l.color.r * l.intensity; g += wt * l.color.g * l.intensity; b += wt * l.color.b * l.intensity; sum += wt;
+      }
+      if (sum < 1e-12) { sum = lobes.length; r = g = b = 0; for (const l of lobes) { r += l.color.r * l.intensity; g += l.color.g * l.intensity; b += l.color.b * l.intensity; } }
       const i = (y * w + x) * 4;
-      data[i] = cx.r * dx * dx + cy.r * dy * dy + cz.r * dz * dz;
-      data[i + 1] = cx.g * dx * dx + cy.g * dy * dy + cz.g * dz * dz;
-      data[i + 2] = cx.b * dx * dx + cy.b * dy * dy + cz.b * dz * dz;
-      data[i + 3] = 1;
+      data[i] = r / sum; data[i + 1] = g / sum; data[i + 2] = b / sum; data[i + 3] = 1;
     }
   }
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
@@ -69,9 +109,8 @@ export class SceneView {
   private bgColor = new THREE.Color('#1f232a');
   private skyKey = '';
   private skyTex: THREE.Texture | null = null;
-  /** 当前生效的天光实体；环境方向每帧跟随它的世界旋转 */
+  /** 当前生效的天光实体 */
   private skyId: string | null = null;
-  private skyQuat = new THREE.Quaternion(NaN, 0, 0, 1);
   private pending = new Set<Promise<unknown>>();
   /** 编辑器图标（灯光、相机、天光）是否可见 */
   private editorOnlyVisible = true;
@@ -303,18 +342,17 @@ export class SceneView {
     return m;
   }
 
-  /** 天光图标：线框球 + 6 个方向的小锥体（颜色模式下用对应方向的颜色），跟着实体旋转，用来看清天光的方向 */
-  private makeSkyIcon(s: SkyLightData, id: string): THREE.Object3D {
+  /** 天光图标：线框球 + 6 个锥体，各自指向对应方向、用对应颜色。天光的方向和实体旋转无关，所以图标保持世界朝向（见 alignSkyIcons） */
+  private makeSkyIcon(raw: SkyLightData, id: string): THREE.Object3D {
+    const s = skyWithDefaults(raw);
     const g = new THREE.Group();
+    g.userData.skyIcon = true;
     g.add(this.makeIcon('sky', id));
-    const dirs: [keyof SkyLightData, THREE.Vector3][] = [
-      ['east', new THREE.Vector3(1, 0, 0)], ['west', new THREE.Vector3(-1, 0, 0)], ['up', new THREE.Vector3(0, 1, 0)],
-      ['down', new THREE.Vector3(0, -1, 0)], ['south', new THREE.Vector3(0, 0, 1)], ['north', new THREE.Vector3(0, 0, -1)],
-    ];
-    for (const [k, d] of dirs) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 10), new THREE.MeshBasicNodeMaterial({ color: s.mode === 'colors' ? (s[k] as string) : '#9ad1ff' }));
-      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-      cone.position.copy(d).multiplyScalar(0.48);
+    if (s.mode === 'colors') for (const l of skyLobes(s)) {
+      const c = l.color.clone().multiplyScalar(Math.min(l.intensity, 2));
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 10), new THREE.MeshBasicNodeMaterial({ color: c }));
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), l.dir);
+      cone.position.copy(l.dir).multiplyScalar(0.48);
       cone.userData.pick = id;
       cone.userData.editorOnly = true;
       g.add(cone);
@@ -324,15 +362,12 @@ export class SceneView {
     return g;
   }
 
-  /** 环境方向跟随天光实体的世界旋转。每帧调用：拖动旋转手柄时也能实时看到 */
-  syncSkyRotation(): void {
+  /** 每帧调用：天光图标抵消实体的旋转，始终按世界方向显示 */
+  alignSkyIcons(): void {
     const n = this.skyId ? this.nodes.get(this.skyId) : undefined;
-    const q = n ? n.node.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
-    if (q.equals(this.skyQuat)) return;
-    this.skyQuat.copy(q);
-    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
-    this.scene.environmentRotation.copy(e);
-    this.scene.backgroundRotation.copy(e);
+    if (!n) return;
+    const inv = n.node.getWorldQuaternion(new THREE.Quaternion()).invert();
+    for (const c of n.node.children) if (c.userData.skyIcon) c.quaternion.copy(inv);
   }
 
   /** 天光：取第一个 SkyLight 生成环境贴图（金属和光滑表面的反射、环境漫反射都来自它）；场景里没有任何灯光和天光时补一盏半球光 */
@@ -341,11 +376,9 @@ export class SceneView {
     let hasLight = false;
     this.skyId = null;
     for (const n of this.nodes.values()) {
-      if (!sky && n.components.SkyLight) { sky = n.components.SkyLight as SkyLightData; this.skyId = n.id; }
+      if (!sky && n.components.SkyLight) { sky = skyWithDefaults(n.components.SkyLight); this.skyId = n.id; }
       if (n.components.Light) hasLight = true;
     }
-    this.skyQuat.set(NaN, 0, 0, 1);
-    this.syncSkyRotation();
     const key = sky ? JSON.stringify(sky) : '';
     if (key !== this.skyKey) {
       this.skyKey = key;
@@ -370,6 +403,10 @@ export class SceneView {
       const showBg = !!(t && sky?.background);
       s.background = showBg ? t : this.bgColor.clone();
       if (sky) {
+        // 方向只在贴图模式下有意义：颜色模式的每个方向已经单独指定
+        const rot = sky.mode === 'texture' ? (Number(sky.rotation) || 0) * DEG : 0;
+        s.environmentRotation.set(0, rot, 0);
+        s.backgroundRotation.set(0, rot, 0);
         s.environmentIntensity = sky.intensity;
         s.backgroundIntensity = showBg ? sky.intensity : 1;
         s.backgroundBlurriness = showBg ? sky.backgroundBlur : 0;

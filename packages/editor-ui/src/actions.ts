@@ -52,7 +52,35 @@ export async function refreshStatus() {
   set({ problems: r.problems });
 }
 
-export function select(ids: string[]) { set(ids.length ? { selection: ids, rightTab: 'details' } : { selection: ids }); }
+/** 范围选择的起点（最后一次普通点击或 Ctrl 点击的实体） */
+let anchor: string | null = null;
+
+export function select(ids: string[]) {
+  if (ids.length === 1) anchor = ids[0]!;
+  set(ids.length ? { selection: ids, rightTab: 'details' } : { selection: ids });
+}
+
+/**
+ * 列表里的点选（和 UE、资源管理器一致）：
+ * 单击 = 只选它；Ctrl = 切换它；Shift = 从起点选到它（范围）；Ctrl+Shift = 把范围追加到已选。
+ */
+export function selectInList(order: string[], id: string, ctrl: boolean, shift: boolean) {
+  const cur = get().selection;
+  if (shift) {
+    const from = anchor && order.includes(anchor) ? anchor : cur.find((x) => order.includes(x)) ?? id;
+    const i = order.indexOf(from), j = order.indexOf(id);
+    const range = order.slice(Math.min(i, j), Math.max(i, j) + 1);
+    const next = ctrl ? [...cur, ...range.filter((x) => !cur.includes(x))] : range;
+    set({ selection: next, rightTab: 'details' }); // 范围选择不改变起点
+    return;
+  }
+  if (ctrl) {
+    anchor = id;
+    set({ selection: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id], rightTab: 'details' });
+    return;
+  }
+  select([id]);
+}
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 

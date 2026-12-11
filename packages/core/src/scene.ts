@@ -98,7 +98,7 @@ export function parseScene(text: string): SceneDoc {
   if (issues.length) throw new FormatError('场景文件格式错误', issues);
   const doc = d as SceneDoc;
   doc.settings ??= {};
-  for (const e of doc.entities) { e.name ??= ''; e.parent ??= null; migrateEntity(e); }
+  for (const e of doc.entities) { e.name ??= ''; e.parent ??= null; }
   return doc;
 }
 
@@ -128,16 +128,4 @@ export function descendantsOf(doc: SceneDoc, id: string): string[] {
   const walk = (x: string) => { out.push(x); for (const c of children.get(x) ?? []) walk(c); };
   walk(id);
   return out;
-}
-/** 同一格式版本内的字段迁移（读取时自动执行，下次写盘时生效）。 */
-function migrateEntity(e: EntityData): void {
-  // 2026-12-11：SkyLight.rotation（绕 Y 轴，度）合并进实体的 Transform.rot
-  const sky = e.components.SkyLight as Record<string, unknown> | undefined;
-  if (sky && 'rotation' in sky) {
-    const ry = typeof sky.rotation === 'number' ? sky.rotation : 0;
-    delete sky.rotation;
-    const tr = (e.components.Transform ??= { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }) as { rot?: number[] };
-    const rot = Array.isArray(tr.rot) ? tr.rot : [0, 0, 0];
-    tr.rot = [rot[0] ?? 0, (rot[1] ?? 0) + ry, rot[2] ?? 0];
-  }
 }

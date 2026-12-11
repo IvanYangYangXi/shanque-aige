@@ -10,12 +10,37 @@ import type { ModelTemplate } from '@aige/runtime';
 import type { Texture } from 'three/webgpu';
 import { hex, slotTextures } from './model-util';
 import { textureToCanvas } from './texture-util';
+import { cachedThumb, modelThumb, thumbKey } from './thumbnails';
 
 export const ASSET_MIME = 'application/x-aige-asset';
 const ICON: Record<AssetType, string> = { model: '▣', texture: '▦', hdri: '◐', material: '●', audio: '♪' };
 const isImage = (a: AssetRecord) => a.type === 'texture' || (a.type === 'hdri' && /\.(png|jpe?g|webp)$/i.test(a.path));
 
+function ModelThumb({ a, size }: { a: AssetRecord; size: number }) {
+  const all = useStore((s) => s.assets);
+  const key = thumbKey(a, all);
+  const [url, setUrl] = useState<string | null>(() => cachedThumb(key));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    const hit = cachedThumb(key);
+    setUrl(hit);
+    if (hit) return;
+    let alive = true, timer = 0;
+    const run = () => {
+      const v = A.viewport();
+      if (!v) { timer = window.setTimeout(run, 500); return; }
+      modelThumb(v.assets, a, all).then((u) => alive && setUrl(u)).catch(() => alive && setFailed(true));
+    };
+    run();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [key]);
+  if (url) return <img className="thumb model" src={url} width={size} height={size} draggable={false} />;
+  return <span className={'thumb icon' + (failed ? ' failed' : ' loading')} title={failed ? '模型加载失败，无法生成缩略图' : '正在生成缩略图'} style={{ width: size, height: size, fontSize: size * 0.45 }}>{ICON.model}</span>;
+}
+
 function Thumb({ a, size = 56 }: { a: AssetRecord; size?: number }) {
+  if (a.type === 'model') return <ModelThumb a={a} size={size} />;
   if (isImage(a)) return <img className="thumb" src={assetUrl(a)} width={size} height={size} draggable={false} />;
   if (a.type === 'material' && a.preview) {
     const p = a.preview;

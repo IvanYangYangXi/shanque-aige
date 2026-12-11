@@ -229,19 +229,33 @@ export class AssetLibrary {
     return h;
   }
 
-  private async refreshMaterial(guid: string): Promise<void> {
+  private loading = new Map<string, Promise<void>>();
+
+  private refreshMaterial(guid: string): Promise<void> {
     const h = this.materials.get(guid);
     const a = this.resolver.get(guid);
-    if (!h || !a || a.type !== 'material') return;
-    if (this.materialLoads.get(guid) === a.version) return;
+    if (!h || !a || a.type !== 'material') return Promise.resolve();
+    if (this.materialLoads.get(guid) === a.version) return this.loading.get(guid) ?? Promise.resolve();
     this.materialLoads.set(guid, a.version);
-    try {
-      const r = await fetch(this.resolver.url(a));
-      h.update(await r.json());
-    } catch (e) {
-      this.materialLoads.delete(guid);
-      console.warn('[aige] 材质加载失败', a.path, e);
-    }
+    const p = (async () => {
+      try {
+        const r = await fetch(this.resolver.url(a));
+        h.update(await r.json());
+      } catch (e) {
+        this.materialLoads.delete(guid);
+        console.warn('[aige] 材质加载失败', a.path, e);
+      }
+    })();
+    this.loading.set(guid, p);
+    return p;
+  }
+
+  /** 材质和它的贴图都加载完成后返回（缩略图渲染用） */
+  async materialReady(guid: string): Promise<MaterialHandle> {
+    const h = this.material(guid);
+    await this.refreshMaterial(guid);
+    await Promise.allSettled(Object.entries(h.doc.textures).filter(([, g]) => g).map(([, g]) => this.texture(g!, true)));
+    return h;
   }
 
   /** 资产变了：清缓存；材质原地更新；返回需要重建的实体所引用的 GUID（模型、环境贴图） */

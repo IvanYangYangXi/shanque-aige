@@ -57,16 +57,30 @@ export const Collider = defineComponent('Collider', {
   restitution: t.number(0, { label: '弹性', min: 0, max: 1 }),
   sensor: t.bool(false, { label: '仅触发', description: '只检测重叠，不产生碰撞响应' }),
 }, { label: '碰撞体', category: '物理', description: '碰撞形状，尺寸会乘以实体缩放。' }, true);
+/** 天光的 6 个方向：默认指向 6 个轴，方位角从北（-Z）顺时针量到东（+X），仰角向上为正 */
+export const SKY_LOBES = [
+  { key: 'up', label: '上', color: '#b8cdf0', dir: [0, 90] },
+  { key: 'down', label: '下', color: '#4a4540', dir: [0, -90] },
+  { key: 'east', label: '东', color: '#8f9bb0', dir: [90, 0] },
+  { key: 'west', label: '西', color: '#8f9bb0', dir: [270, 0] },
+  { key: 'south', label: '南', color: '#8f9bb0', dir: [180, 0] },
+  { key: 'north', label: '北', color: '#8f9bb0', dir: [0, 0] },
+] as const;
+
+const lobeFields: Record<string, ReturnType<typeof t.color> | ReturnType<typeof t.number> | ReturnType<typeof t.vec2>> = {};
+for (const l of SKY_LOBES) {
+  lobeFields[l.key] = t.color(l.color, { label: l.label + ' 颜色' });
+  lobeFields[l.key + 'Intensity'] = t.number(1, { label: l.label + ' 强度', min: 0, max: 20, step: 0.05 });
+  lobeFields[l.key + 'Dir'] = t.vec2([l.dir[0], l.dir[1]], { label: l.label + ' 方向', description: '[方位角, 仰角]（度）。方位角从北（-Z）顺时针到东（+X）；仰角 90 朝上，-90 朝下' });
+}
+
 export const SkyLight = defineComponent('SkyLight', {
-  mode: t.enum(['colors', 'texture'] as const, 'colors', { label: '来源', description: 'colors：用 6 个方向的颜色生成环境光（最轻量）；texture：用 HDR / EXR / 全景图' }),
-  up: t.color('#b8cdf0', { label: '上 +Y' }),
-  down: t.color('#4a4540', { label: '下 -Y' }),
-  east: t.color('#8f9bb0', { label: '东 +X' }),
-  west: t.color('#8f9bb0', { label: '西 -X' }),
-  south: t.color('#8f9bb0', { label: '南 +Z' }),
-  north: t.color('#8f9bb0', { label: '北 -Z' }),
+  mode: t.enum(['colors', 'texture'] as const, 'colors', { label: '来源', description: 'colors：6 个方向各自的颜色、强度和方向混合成环境光（最轻量）；texture：用 HDR / EXR / 全景图' }),
+  ...lobeFields,
+  sharpness: t.number(6, { label: '过渡锐度', min: 1, max: 64, step: 0.5, description: 'colors 模式下方向之间的过渡：越大每个方向的影响范围越集中，越小越柔和' }),
   texture: t.assetRef('hdri', { label: '环境贴图', description: 'mode=texture 时使用：hdr / exr，或等距柱状投影的 png / jpg' }),
-  intensity: t.number(1, { label: '强度', min: 0, max: 10, step: 0.05 }),
+  rotation: t.number(0, { label: '贴图旋转', description: 'mode=texture 时绕 Y 轴旋转（度）' }),
+  intensity: t.number(1, { label: '总强度', min: 0, max: 10, step: 0.05 }),
   background: t.bool(false, { label: '作为背景', description: '把环境显示为天空背景；关闭时用场景背景色' }),
   backgroundBlur: t.number(0, { label: '背景模糊', min: 0, max: 1, step: 0.01 }),
-}, { label: '天光', category: '渲染', description: '环境光照和反射（金属、光滑表面会反射它）。方向跟随实体的旋转（6 个方向颜色按实体的本地轴），可以用旋转手柄调整。一个场景只用第一个天光。' }, true);
+}, { label: '天光', category: '渲染', description: '环境光照和反射（金属、光滑表面会反射它）。colors 模式下 6 个方向的颜色、强度、方向都可以单独调整，和天光实体的位置、旋转无关。一个场景只用第一个天光。' }, true);

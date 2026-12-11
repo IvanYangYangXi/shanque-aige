@@ -164,3 +164,30 @@ button.mini { padding: 0 5px; }
 .viewer-stage .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .viewer-foot { padding: 4px 8px; border-top: 1px solid var(--line); display: flex; gap: 16px; }
 .viewer-note { margin-left: auto; color: var(--warn); }
+/* 天光面板 */
+.sky { padding: 0 6px 6px; }
+.sky > .field { padding: 0; }
+.sky-pano { position: relative; margin: 6px 0 2px; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.sky-pano canvas { display: block; width: 100%; aspect-ratio: 2 / 1; cursor: crosshair; }
+.sky-dot { position: absolute; transform: translate(-50%, -50%); min-width: 18px; height: 18px; border-radius: 9px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000a; font-size: 10px; line-height: 14px; text-align: center; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
+.sky-axis { position: absolute; left: 0; right: 0; bottom: 1px; display: flex; justify-content: space-between; padding: 0 2px; font-size: 9px; color: #fff9; text-shadow: 0 0 2px #000; pointer-events: none; }
+.sky-lobes { margin: 4px 0; }
+/* 每个方向两行：名称 颜色 强度 / 方位 滑条 度数 · 仰角 滑条 度数 */
+.sky-lobe { display: grid; grid-template-columns: 18px 26px 1fr 26px 1fr 34px; grid-template-areas: "n c c li i i" "al ar ad el er ed"; align-items: center; column-gap: 4px; row-gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.sky-lobe:last-child { border-bottom: 0; }
+.sky-lobe > :nth-child(1) { grid-area: n; }
+.sky-lobe > :nth-child(2) { grid-area: c; }
+.sky-lobe > :nth-child(3) { grid-area: li; text-align: right; }
+.sky-lobe > :nth-child(4) { grid-area: i; }
+.sky-lobe > :nth-child(5) { grid-area: al; }
+.sky-lobe > :nth-child(6) { grid-area: ar; }
+.sky-lobe > :nth-child(7) { grid-area: ad; }
+.sky-lobe > :nth-child(8) { grid-area: el; }
+.sky-lobe > :nth-child(9) { grid-area: er; }
+.sky-lobe > :nth-child(10) { grid-area: ed; }
+.sky-lobe { grid-template-columns: 26px minmax(0, 1fr) 30px 26px minmax(0, 1fr) 30px; grid-template-areas: "n c c li i i" "al ar ad el er ed"; }
+.sky-lobe input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.sky-lobe .mono { text-align: right; font-size: 10px; }
+.sky-lobe .color .mono { display: inline; }.thumb.model { background: radial-gradient(circle at 50% 40%, #3a404a, #1a1d22); }
+.thumb.icon.loading { opacity: .5; }
+.thumb.icon.failed { color: var(--warn); border-color: #8a6a2a; }

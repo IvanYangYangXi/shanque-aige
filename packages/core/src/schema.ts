@@ -1,5 +1,5 @@
 // 组件 Schema：一份定义同时驱动序列化、Details 面板、MCP 参数校验和组件文档（docs/04 第 3 节）。
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap';
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -34,12 +34,14 @@ export class Field<T> {
   }
 }
 
+export type Vec2 = [number, number];
 export type Vec3 = [number, number, number];
 
 export const t = {
   number: (def = 0, o: FieldOptions = {}) => new Field<number>({ kind: 'number', default: def, ...o }),
   string: (def = '', o: FieldOptions = {}) => new Field<string>({ kind: 'string', default: def, ...o }),
   bool: (def = false, o: FieldOptions = {}) => new Field<boolean>({ kind: 'bool', default: def, ...o }),
+  vec2: (def: Vec2 = [0, 0], o: FieldOptions = {}) => new Field<Vec2>({ kind: 'vec2', default: def, ...o }),
   vec3: (def: Vec3 = [0, 0, 0], o: FieldOptions = {}) => new Field<Vec3>({ kind: 'vec3', default: def, ...o }),
   color: (def = '#ffffff', o: FieldOptions = {}) => new Field<string>({ kind: 'color', default: def, ...o }),
   enum: <const O extends readonly string[]>(options: O, def: O[number], o: FieldOptions = {}) =>
@@ -136,6 +138,12 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
     case 'bool':
       if (typeof value !== 'boolean') { issues.push({ path, reason: '必须是 true 或 false' }); return def.default; }
       return value;
+    case 'vec2':
+      if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+        issues.push({ path, reason: '必须是 2 个数字组成的数组，例如 [0, 0]' });
+        return clone(def.default);
+      }
+      return [value[0], value[1]];
     case 'vec3':
       if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => typeof n === 'number' && Number.isFinite(n))) {
         issues.push({ path, reason: '必须是 3 个数字组成的数组，例如 [0, 0, 0]' });

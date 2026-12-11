@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
 import * as A from './actions';
 import { AssetPicker, ModelSlots } from './assets-panel';
+import { SkyLightEditor } from './sky-panel';
 import { useStore, set } from './store';
 
 // ---------------- 层级 ----------------
@@ -27,7 +28,8 @@ export function Hierarchy() {
       <div className="list" onClick={(ev) => { if (ev.target === ev.currentTarget) A.select([]); }}>
         {rows.map(({ e, depth }) => (
           <div key={e.id} className={'row' + (selection.includes(e.id) ? ' sel' : '')} style={{ paddingLeft: 8 + depth * 14 }}
-            onClick={(ev) => A.select(ev.ctrlKey || ev.shiftKey ? toggle(selection, e.id) : [e.id])}
+            onClick={(ev) => A.selectInList(rows.map((r) => r.e.id), e.id, ev.ctrlKey || ev.metaKey, ev.shiftKey)}
+            onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); /* Shift 点击时不要选中文字 */ }}
             onDoubleClick={() => setEditing(e.id)}>
             <span className="icon">{iconOf(e)}</span>
             {editing === e.id
@@ -83,9 +85,9 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
         <span>{open ? '▾' : '▸'} {def?.label ?? name}</span>
         {name !== 'Transform' && <button className="x" title="移除组件" onClick={(ev) => { ev.stopPropagation(); void A.removeComponent(entity.id, name); }}>×</button>}
       </div>
-      {open && (def
+      {open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
-          {def.order.filter((k) => !(name === 'Model' && k === 'slots')).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k]}
+          {def.order.filter((k) => !(name === 'Model' && k === 'slots')).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
           {name === 'Model' && <ModelSlots entity={entity} data={data} />}
@@ -99,6 +101,11 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
   let input;
   switch (def.kind) {
     case 'number': input = <NumberInput value={value as number} step={def.step} onCommit={onCommit} />; break;
+    case 'vec2': {
+      const v = (value as number[]) ?? [0, 0];
+      input = <div className="vec2">{[0, 1].map((i) => <NumberInput key={i} axis={'XY'[i]} value={v[i]!} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
+      break;
+    }
     case 'vec3': {
       const v = (value as number[]) ?? [0, 0, 0];
       input = <div className="vec3">{[0, 1, 2].map((i) => <NumberInput key={i} axis={'XYZ'[i]} value={v[i]!} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
@@ -142,7 +149,7 @@ export function TextInput({ value, onCommit, placeholder }: { value: string; onC
  * 颜色：拖动选择器时（input 事件）实时预览，不写盘；关闭选择器时（change 事件）才提交一次，进撤销历史。
  * 预览值和原值相同时撤回预览。
  */
-function ColorInput({ value, onCommit, onPreview }: { value: string; onCommit: (v: string) => void; onPreview?: (v: unknown) => void }) {
+export function ColorInput({ value, onCommit, onPreview }: { value: string; onCommit: (v: string) => void; onPreview?: (v: unknown) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const [live, setLive] = useState<string | null>(null);
   const cb = useRef({ value, onCommit, onPreview });

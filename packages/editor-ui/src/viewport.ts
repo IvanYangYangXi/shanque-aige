@@ -279,7 +279,7 @@ export class Viewport {
     this.last = now;
     this.resize();
     this.cam.update();
-    this.view.syncSkyRotation(); // 拖动天光的旋转手柄时实时生效
+    this.view.alignSkyIcons();
     if (this.play) {
       try { this.play.frame(dt); } catch { this.stopPlay(); }
     }

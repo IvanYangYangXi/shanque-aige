@@ -69,6 +69,22 @@ check((await st()).tool === 'rotate', '松开右键后 E 恢复为旋转工具')
 await page.keyboard.press('KeyW');
 console.log('  飞行速度（滚轮调整后）：' + sp.toFixed(2) + ' m/s');
 
+console.log('1.1 层级列表多选');
+const names = ['Prop_1', 'Prop_2', 'Prop_3', 'Prop_4'];
+const idOf = async (n) => (await st()).entities.find((e) => e.name === n).id;
+await page.locator('.left .row .name').getByText('Prop_1', { exact: true }).click();
+await page.locator('.left .row .name').getByText('Prop_4', { exact: true }).click({ modifiers: ['Shift'] });
+let sel = (await st()).selection;
+const want = await Promise.all(names.map(idOf));
+check(sel.length === 4 && want.every((x) => sel.includes(x)), 'Shift 点击选中 Prop_1 到 Prop_4（' + sel.length + ' 个）');
+await page.locator('.left .row .name').getByText('Prop_2', { exact: true }).click({ modifiers: ['Control'] });
+sel = (await st()).selection;
+check(sel.length === 3 && !sel.includes(want[1]), 'Ctrl 点击取消 Prop_2');
+await page.locator('.left .row .name').getByText('Prop_6', { exact: true }).click({ modifiers: ['Control', 'Shift'] });
+sel = (await st()).selection;
+check(sel.length === 6 && sel.includes(want[1]) && sel.includes(await idOf('Prop_6')), 'Ctrl+Shift 把起点 Prop_2 到 Prop_6 的范围追加到已选（共 ' + sel.length + ' 个）');
+await page.keyboard.press('Escape');
+
 console.log('2. 选中描边开关');
 const s0 = await st();
 const ball = s0.entities.find((e) => e.name === 'Ball_Gold');
@@ -113,7 +129,7 @@ console.log('2.1 颜色实时预览（拖动颜色选择器时不写盘）');
 const sky = s0.entities.find((e) => e.components.SkyLight);
 if (sky) {
   await page.locator('.left .row', { hasText: sky.name }).click();
-  const upInput = page.locator('.right .field', { hasText: '上 +Y' }).locator('input[type=color]');
+  const upInput = page.locator('.sky-row-up input[type=color]');
   const orig = await upInput.inputValue();
   await upInput.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await sleep(150);
@@ -124,17 +140,30 @@ if (sky) {
   await sleep(300);
   check((await page.evaluate((id) => window.__aige.viewComponents(id)?.SkyLight?.up, sky.id)) === orig, '选回原色关闭：撤回预览，不产生修改');
 
-  console.log('2.2 天光方向跟随实体旋转');
-  const rotY = page.locator('.right .field', { hasText: '旋转' }).first().locator('input').nth(1);
-  const r0 = await page.evaluate(() => window.__aige.envRotation());
-  await rotY.fill('90'); await rotY.press('Enter');
-  await sleep(500);
-  const r1 = await page.evaluate(() => window.__aige.envRotation());
-  check(Math.abs(r1[1] - Math.PI / 2) < 0.01, '天光实体绕 Y 转 90° → 环境旋转 ' + r1.map((x) => x.toFixed(2)).join(','));
-  await page.keyboard.press('Control+z');
-  await sleep(500);
-  const r2 = await page.evaluate(() => window.__aige.envRotation());
-  check(Math.abs(r2[1] - r0[1]) < 0.01, 'Ctrl+Z 恢复天光方向');
+  console.log('2.2 天光 6 个方向独立控制');
+  await page.waitForSelector('.sky-lobes', { timeout: 5000 });
+  check(await page.locator('.sky-dot').count() === 6, '天光面板：全景图上有 6 个方向点');
+  const north0 = await page.evaluate(() => window.__aige.envSample(0, 0, -1));
+  const eastColor = page.locator('.sky-row-east input[type=color]');
+  const eOrig = await eastColor.inputValue();
+  await eastColor.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await sleep(600);
+  const eastAz = page.locator('.sky-row-east input[type=range]').first();
+  await eastAz.evaluate((el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await sleep(200);
+  const northLive = await page.evaluate(() => window.__aige.envSample(0, 0, -1));
+  const storedDir = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir;
+  check(northLive[0] > north0[0] * 1.5 && northLive[0] > northLive[2], '拖动“东”的方位角到 0°（北）：北面实时变红 ' + north0.join(',') + ' → ' + northLive.join(',') + '，未提交（' + JSON.stringify(storedDir ?? [90, 0]) + '）');
+  const east1 = await page.evaluate(() => window.__aige.envSample(1, 0, 0));
+  check(east1[0] < northLive[0], '东面不再是红色（' + east1.join(',') + '）：方向不是固定的 6 个轴');
+  await eastAz.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })));
+  await sleep(600);
+  check(JSON.stringify((await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir) === '[0,0]', '松开滑条才提交 eastDir = [0, 0]');
+  await page.screenshot({ path: path.join(shots, 'ui-sky-lobes.png') });
+  await page.keyboard.press('Control+z'); await sleep(500);
+  await page.keyboard.press('Control+z'); await sleep(500);
+  const back = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight;
+  check(back.east === eOrig && JSON.stringify(back.eastDir ?? [90, 0]) === '[90,0]', 'Ctrl+Z 两次恢复颜色和方向');
 } else check(false, '场景里没有天光');
 
 const chromeMat = s0.assets.find((a) => a.path === 'materials/Chrome.material.json');
@@ -209,6 +238,25 @@ check((await readRim()) === !rim0, '点击“菲涅尔描边”开关写入材�
 await page.keyboard.press('Control+z');
 await sleep(600);
 check((await readRim()) === rim0, 'Ctrl+Z 撤销材质修改');
+
+console.log('4.1 模型缩略图');
+await page.locator('.bottom .tabs button', { hasText: '资源' }).click();
+const nModels = (await st()).assets.filter((a) => a.type === 'model').length;
+await page.waitForFunction((n) => document.querySelectorAll('.asset-grid img.thumb.model').length >= n, nModels, { timeout: 60000 }).catch(() => {});
+const thumbs = await page.evaluate(async () => {
+  const out = [];
+  for (const img of document.querySelectorAll('.asset-grid img.thumb.model')) {
+    await img.decode().catch(() => {});
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++;
+    out.push(Math.round((n / (d.length / 4)) * 100));
+  }
+  return out;
+});
+check(thumbs.length === nModels && thumbs.every((p) => p > 3), '所有模型都有缩略图（' + thumbs.length + '/' + nModels + '，画面覆盖率 ' + thumbs.join('%、') + '%）');
+await page.screenshot({ path: path.join(shots, 'ui-thumbs.png') });
 
 console.log('5.0 撤销拖入时放置的模型');
 const hist = await page.evaluate(() => window.__aige.state().history.filter((h) => !h.undone).map((h) => h.label));

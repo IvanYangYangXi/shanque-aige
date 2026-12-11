@@ -123,9 +123,12 @@ describe('assetMap 与迁移', () => {
     expect((doc.entities[0]!.components.Model as { slots: object }).slots).toEqual({ Body: 'a_09' });
   });
 
-  it('SkyLight.rotation 迁移到 Transform.rot', () => {
-    const doc = parseScene(JSON.stringify({ format: 'aige.scene/1', id: 's_1', settings: {}, entities: [{ id: 'e_1', name: 'Sky', parent: null, components: { Transform: { pos: [0, 0, 0], rot: [0, 10, 0], scale: [1, 1, 1] }, SkyLight: { mode: 'colors', rotation: 30 } } }] }));
-    expect((doc.entities[0]!.components.SkyLight as object)).not.toHaveProperty('rotation');
-    expect((doc.entities[0]!.components.Transform as { rot: number[] }).rot).toEqual([0, 40, 0]);
+  it('SkyLight 每个方向的方向是 vec2，校验长度', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [{ op: 'create', ref: 's', components: { SkyLight: { eastDir: [45, 30], eastIntensity: 2 } } }]);
+    const sky = doc.entities[0]!.components.SkyLight as Record<string, unknown>;
+    expect(sky.eastDir).toEqual([45, 30]);
+    expect(sky.upDir).toEqual([0, 90]);
+    expect(() => applyEdit(doc, [{ op: 'update', id: r.refs.s!, set: { 'components.SkyLight.eastDir': [1, 2, 3] } }])).toThrow(EditError);
   });
 });
