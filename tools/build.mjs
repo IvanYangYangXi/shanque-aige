@@ -25,13 +25,20 @@ const nodeOpts = {
   logLevel: 'info',
 };
 
+const threeWebgpu = {
+  name: 'three-webgpu',
+  setup(b) {
+    b.onResolve({ filter: /^three$/ }, async (args) => b.resolve('three/webgpu', { kind: args.kind, resolveDir: args.resolveDir }));
+  },
+};
+
 const uiOpts = {
   entryPoints: [r('packages/editor-ui/src/main.tsx')],
   outfile: path.join(uiDist, 'editor.js'),
   bundle: true, platform: 'browser', format: 'esm', target: 'chrome120', sourcemap: 'linked',
   jsx: 'automatic', minify: !watch, define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' },
   logLevel: 'info',
-  plugins: [{ name: 'copy-static', setup(b) { b.onEnd(copyStatic); } }],
+  plugins: [threeWebgpu, { name: 'copy-static', setup(b) { b.onEnd(copyStatic); } }],
 };
 
 if (watch) {

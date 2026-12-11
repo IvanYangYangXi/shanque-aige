@@ -14,12 +14,14 @@ export const Primitive = defineComponent('Primitive', {
   roughness: t.number(0.8, { label: '粗糙度', min: 0, max: 1, step: 0.01 }),
   metallic: t.number(0, { label: '金属度', min: 0, max: 1, step: 0.01 }),
   castShadow: t.bool(true, { label: '投射阴影' }),
+  material: t.assetRef('material', { label: '材质', description: '材质资产 GUID；设置后颜色、粗糙度、金属度以材质为准' }),
 }, { label: '基础形体', category: '渲染', description: '白盒用的基础几何体（立方体、球、圆柱、胶囊、圆锥、平面）。' }, true);
 
 export const Model = defineComponent('Model', {
-  asset: t.assetRef('model', { label: '模型资产', description: '资产 GUID（a_ 开头）' }),
+  asset: t.assetRef('model', { label: '模型资产', description: '资产 GUID（a_ 开头），支持 glb / gltf / fbx / obj' }),
+  material: t.assetRef('material', { label: '覆盖材质', description: '设置后模型的所有网格都用这个材质；null 表示用模型自带的材质' }),
   castShadow: t.bool(true, { label: '投射阴影' }),
-}, { label: '模型', category: '渲染', description: '引用一个模型资产。M1 阶段只显示占位体，资产管线在 M2 接入。' }, true);
+}, { label: '模型', category: '渲染', description: '引用一个模型资产。缩放和轴心按资产 meta 的 import 设置处理。' }, true);
 
 export const Light = defineComponent('Light', {
   type: t.enum(['directional', 'point', 'spot', 'ambient', 'hemisphere'] as const, 'point', { label: '类型' }),
@@ -54,3 +56,17 @@ export const Collider = defineComponent('Collider', {
   restitution: t.number(0, { label: '弹性', min: 0, max: 1 }),
   sensor: t.bool(false, { label: '仅触发', description: '只检测重叠，不产生碰撞响应' }),
 }, { label: '碰撞体', category: '物理', description: '碰撞形状，尺寸会乘以实体缩放。' }, true);
+export const SkyLight = defineComponent('SkyLight', {
+  mode: t.enum(['colors', 'texture'] as const, 'colors', { label: '来源', description: 'colors：用 6 个方向的颜色生成环境光（最轻量）；texture：用 HDR / EXR / 全景图' }),
+  up: t.color('#b8cdf0', { label: '上 +Y' }),
+  down: t.color('#4a4540', { label: '下 -Y' }),
+  east: t.color('#8f9bb0', { label: '东 +X' }),
+  west: t.color('#8f9bb0', { label: '西 -X' }),
+  south: t.color('#8f9bb0', { label: '南 +Z' }),
+  north: t.color('#8f9bb0', { label: '北 -Z' }),
+  texture: t.assetRef('hdri', { label: '环境贴图', description: 'mode=texture 时使用：hdr / exr，或等距柱状投影的 png / jpg' }),
+  intensity: t.number(1, { label: '强度', min: 0, max: 10, step: 0.05 }),
+  rotation: t.number(0, { label: '旋转', description: '绕 Y 轴旋转（度）' }),
+  background: t.bool(false, { label: '作为背景', description: '把环境显示为天空背景；关闭时用场景背景色' }),
+  backgroundBlur: t.number(0, { label: '背景模糊', min: 0, max: 1, step: 0.01 }),
+}, { label: '天光', category: '渲染', description: '环境光照和反射（金属、光滑表面会反射它）。一个场景只用第一个天光。' }, true);

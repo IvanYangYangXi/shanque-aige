@@ -2,12 +2,14 @@
 import { watch, promises as fs, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import {
-  applyChanges, applyEdit, diffScenes, EditError, FormatError, parseProject, parseScene, serializeScene,
-  type EditOp, type EntityChange, type EntityData, type ProjectManifest, type SceneDoc,
+  applyChanges, applyEdit, defaultMaterial, diffScenes, EditError, FormatError, getComponentDef, materialTextureRefs, META_FORMAT, newId,
+  normalizeMaterial, parseProject, parseScene, serializeScene, toFileText,
+  type AssetMeta, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc,
 } from '@aige/core';
+import { AssetService, type AssetRecord, type AssetsChanged } from './assets';
 import { CoreError } from './errors';
 import { atomicWrite, readTextIfExists, resolveInside, sha1, toPosix } from './fsutil';
-import { History, type Txn, type TxnSource } from './history';
+import { History, type FileChange, type Txn, type TxnSource } from './history';
 
 export interface SceneState {
   rel: string;
@@ -32,7 +34,8 @@ export type CoreEvent =
   | { type: 'history.changed' }
   | { type: 'project.changed' }
   | { type: 'problem'; problem: Problem }
-  | { type: 'problem.resolved'; file: string };
+  | { type: 'problem.resolved'; file: string }
+  | ({ type: 'assets.changed' } & AssetsChanged);
 
 type Listener = (e: CoreEvent) => void;
 
@@ -56,10 +59,12 @@ export class ProjectService {
   private watcher: FSWatcher | null = null;
   private pendingFs = new Map<string, NodeJS.Timeout>();
   private manifestHash = '';
+  readonly assets: AssetService;
 
   private constructor(readonly root: string, manifest: ProjectManifest) {
     this.manifest = manifest;
     this.activeScene = manifest.startScene;
+    this.assets = new AssetService(root, (c) => this.emit({ type: 'assets.changed', ...c }));
   }
 
   static async open(root: string): Promise<ProjectService> {
@@ -71,6 +76,7 @@ export class ProjectService {
     const p = new ProjectService(abs, manifest);
     p.manifestHash = sha1(text);
     await p.getScene(manifest.startScene);
+    await p.assets.scan();
     return p;
   }
 
@@ -125,6 +131,11 @@ export class ProjectService {
     if (st.conflict) throw new CoreError('CONFLICT', '场景文件被外部修改，和编辑器里未写盘的改动冲突：' + st.rel, [], ['先调用 project_status 查看冲突，再决定保留哪一份']);
     let result;
     try { result = applyEdit(st.doc, ops); } catch (e) { throw toCoreError(e); }
+    const refIssues = this.checkAssetRefs(result.changes);
+    if (refIssues.length) {
+      applyChanges(st.doc, result.changes, 'undo');
+      throw new CoreError('VALIDATION_FAILED', '资产引用无效（' + refIssues.length + ' 处）', refIssues, ['用 asset_search 查找正确的资产 GUID']);
+    }
     if (result.changes.length === 0) return { txn: null, refs: result.refs, changed: [], warnings: result.warnings };
     const fullLabel = source === 'ai' ? 'AI：' + label : label;
     const txn = this.history.push({ label: fullLabel, source, scene: st.rel, changes: result.changes });
@@ -134,9 +145,130 @@ export class ProjectService {
     return { txn: txn.id, refs: result.refs, changed: summarize(result.changes), warnings: result.warnings };
   }
 
+  /** 场景里 assetRef 字段引用的资产必须存在且类型匹配 */
+  private checkAssetRefs(changes: EntityChange[]): Issue[] {
+    const issues: Issue[] = [];
+    for (const c of changes) {
+      if (!c.after) continue;
+      for (const [comp, data] of Object.entries(c.after.components)) {
+        const def = getComponentDef(comp);
+        if (!def || !data || typeof data !== 'object') continue;
+        for (const k of def.order) {
+          const f = def.fields[k]!;
+          const v = (data as Record<string, unknown>)[k];
+          if (f.kind !== 'assetRef' || v === null || v === undefined) continue;
+          const rec = this.assets.index.get(String(v));
+          const where = c.after.name + '.' + comp + '.' + k;
+          if (!rec) { issues.push({ path: where, reason: '资产不存在：' + String(v) }); continue; }
+          const ok = f.assetKind === 'hdri' ? rec.type === 'hdri' || rec.type === 'texture' : rec.type === f.assetKind;
+          if (!ok) issues.push({ path: where, reason: '需要 ' + f.assetKind + ' 类型的资产，' + rec.path + ' 是 ' + rec.type });
+        }
+      }
+    }
+    return issues;
+  }
+
+  // ---------------- 文件型事务（材质、meta） ----------------
+  private async fileTxn(label: string, source: TxnSource, files: FileChange[]): Promise<string> {
+    for (const f of files) await this.assets.writeText(f.path, f.after);
+    await this.assets.refreshPaths(files.map((f) => f.path));
+    const txn = this.history.push({ label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [], files });
+    this.emit({ type: 'history.changed' });
+    return txn.id;
+  }
+
+  private async applyFiles(files: FileChange[], dir: 'undo' | 'redo'): Promise<void> {
+    const list = dir === 'undo' ? [...files].reverse() : files;
+    for (const f of list) await this.assets.writeText(f.path, dir === 'undo' ? f.before : f.after);
+    await this.assets.refreshPaths(files.map((f) => f.path));
+  }
+
+  private checkTextures(doc: ReturnType<typeof normalizeMaterial>['doc']): Issue[] {
+    const issues: Issue[] = [];
+    for (const [slot, g] of Object.entries(doc.textures)) {
+      if (!g) continue;
+      const rec = this.assets.index.get(g);
+      if (!rec) issues.push({ path: 'textures.' + slot, reason: '贴图资产不存在：' + g });
+      else if (rec.type !== 'texture') issues.push({ path: 'textures.' + slot, reason: rec.path + ' 不是贴图（' + rec.type + '）' });
+    }
+    return issues;
+  }
+
+  /** 新建材质：materials/<名称>.material.json + meta，作为一个可撤销事务。 */
+  async createMaterial(name: string, init: Record<string, unknown> | undefined, source: TxnSource): Promise<{ txn: string; asset: AssetRecord }> {
+    const rel = await this.assets.uniqueMaterialPath(name);
+    const n = normalizeMaterial({ ...defaultMaterial(), ...(init ?? {}) });
+    const issues = [...n.issues, ...this.checkTextures(n.doc)];
+    if (issues.length) throw new CoreError('VALIDATION_FAILED', '材质参数无效（' + issues.length + ' 处）', issues, ['用 sdk_docs(topic="materials") 查看材质格式']);
+    const meta: AssetMeta = { format: META_FORMAT, guid: newId('a'), type: 'material', tags: [], source: { kind: source === 'ai' ? 'generated' : 'created', at: new Date().toISOString() } };
+    const txn = await this.fileTxn('新建材质 ' + rel.split('/').pop(), source, [
+      { path: rel + '.meta', before: null, after: toFileText(meta) },
+      { path: rel, before: null, after: toFileText(n.doc) },
+    ]);
+    return { txn, asset: this.assets.get(meta.guid) };
+  }
+
+  /** 修改材质：set 用点路径，例如 { "params.roughness": 0.3, "features.rim.enabled": true }；unset 恢复默认值。 */
+  async editMaterial(guid: string, set: Record<string, unknown>, unset: string[], label: string | undefined, source: TxnSource): Promise<{ txn: string | null; asset: AssetRecord }> {
+    const { rec, text, doc } = await this.assets.readMaterial(guid);
+    const raw = JSON.parse(JSON.stringify(doc)) as Record<string, unknown>;
+    const issues: Issue[] = [];
+    for (const [k, v] of Object.entries(set ?? {})) setDeep(raw, k, v, issues);
+    for (const k of unset ?? []) unsetDeep(raw, k);
+    const n = normalizeMaterial(raw);
+    issues.push(...n.issues, ...this.checkTextures(n.doc));
+    if (issues.length) throw new CoreError('VALIDATION_FAILED', '材质修改无效（' + issues.length + ' 处）', issues, ['用 sdk_docs(topic="materials") 查看字段']);
+    const after = toFileText(n.doc);
+    if (after === text) return { txn: null, asset: rec };
+    const keys = [...Object.keys(set ?? {}), ...(unset ?? [])];
+    const txn = await this.fileTxn(label ?? '修改材质 ' + rec.name + '：' + keys.join('、'), source, [{ path: rec.path, before: text, after }]);
+    return { txn, asset: this.assets.get(guid) };
+  }
+
+  /** 修改资产 meta（导入缩放、轴心、标签）。 */
+  async updateMeta(guid: string, set: Record<string, unknown>, source: TxnSource): Promise<{ txn: string | null; asset: AssetRecord }> {
+    const rec = this.assets.get(guid);
+    const metaRel = rec.path + '.meta';
+    const before = await this.assets.readText(metaRel);
+    const meta = JSON.parse(JSON.stringify(rec.meta)) as Record<string, unknown>;
+    const issues: Issue[] = [];
+    for (const [k, v] of Object.entries(set ?? {})) {
+      if (k === 'import.scale') { if (typeof v === 'number' && v > 0) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是大于 0 的数字' }); }
+      else if (k === 'import.pivot') { if (['bottom-center', 'center', 'origin'].includes(v as string)) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是 bottom-center / center / origin' }); }
+      else if (k === 'tags') { if (Array.isArray(v) && v.every((x) => typeof x === 'string')) meta.tags = v; else issues.push({ path: k, reason: '必须是字符串数组' }); }
+      else issues.push({ path: k, reason: '只能修改 import.scale、import.pivot、tags' });
+    }
+    if (issues.length) throw new CoreError('VALIDATION_FAILED', 'meta 修改无效', issues);
+    const after = toFileText(meta);
+    if (after === before) return { txn: null, asset: rec };
+    const txn = await this.fileTxn('修改资产设置 ' + rec.name + '：' + Object.keys(set).join('、'), source, [{ path: metaRel, before, after }]);
+    return { txn, asset: this.assets.get(guid) };
+  }
+
+  /** 资产被谁引用（已加载的场景 + 材质） */
+  async referencesOf(guid: string): Promise<{ scene: string; entity: string; name: string }[] | string[]> {
+    const out: { scene: string; entity: string; name: string }[] = [];
+    for (const rel of await this.listScenes()) {
+      const st = await this.getScene(rel).catch(() => null);
+      if (!st) continue;
+      for (const e of st.doc.entities) if (JSON.stringify(e.components).includes(guid)) out.push({ scene: rel, entity: e.id, name: e.name });
+    }
+    return out;
+  }
+
+  async materialsUsing(guid: string): Promise<string[]> {
+    const out: string[] = [];
+    for (const r of this.assets.index.values()) {
+      if (r.type !== 'material') continue;
+      try { const { doc } = await this.assets.readMaterial(r.guid); if (materialTextureRefs(doc).includes(guid)) out.push(r.guid); } catch { /* 忽略坏文件 */ }
+    }
+    return out;
+  }
+
   async undo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popUndo(txnId);
     for (const t of txns) {
+      if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'undo');
       this.markDirty(st);
@@ -149,6 +281,7 @@ export class ProjectService {
   async redo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popRedo(txnId);
     for (const t of txns) {
+      if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'redo');
       this.markDirty(st);
@@ -223,6 +356,7 @@ export class ProjectService {
   /** 外部改了文件：没有未写盘改动就直接重载并记一个“外部修改”事务；有的话标记冲突。 */
   async onFileChanged(rel: string): Promise<void> {
     if (rel === 'project.json') return this.reloadManifest();
+    if (rel === 'assets' || rel === 'materials' || rel.startsWith('assets/') || rel.startsWith('materials/')) { this.assets.onFsChange(rel); return; }
     if (rel.endsWith('.scene.json') && !this.scenes.has(rel)) { this.emit({ type: 'project.changed' }); return; }
     const st = this.scenes.get(rel);
     if (!st) return;
@@ -316,4 +450,23 @@ export function toCoreError(e: unknown, file?: string): CoreError {
   if (e instanceof EditError) return new CoreError(e.code, e.message, e.details, e.code === 'NOT_FOUND' ? ['先用 scene_query 确认实体 id'] : ['按 details 修正后重试']);
   if (e instanceof FormatError) return new CoreError('VALIDATION_FAILED', (file ? file + '：' : '') + e.message, e.details);
   return new CoreError('INTERNAL', (e as Error)?.message ?? String(e));
+}
+function setDeep(obj: Record<string, unknown>, dotPath: string, value: unknown, issues: Issue[]): void {
+  const seg = dotPath.split('.');
+  let cur: Record<string, unknown> = obj;
+  for (let i = 0; i < seg.length - 1; i++) {
+    const k = seg[i]!;
+    const next = cur[k];
+    if (next === undefined || next === null) cur[k] = {};
+    else if (typeof next !== 'object' || Array.isArray(next)) { issues.push({ path: dotPath, reason: seg.slice(0, i + 1).join('.') + ' 不是对象' }); return; }
+    cur = cur[k] as Record<string, unknown>;
+  }
+  cur[seg[seg.length - 1]!] = JSON.parse(JSON.stringify(value ?? null));
+}
+
+function unsetDeep(obj: Record<string, unknown>, dotPath: string): void {
+  const seg = dotPath.split('.');
+  let cur: unknown = obj;
+  for (let i = 0; i < seg.length - 1; i++) { cur = (cur as Record<string, unknown>)?.[seg[i]!]; if (!cur || typeof cur !== 'object') return; }
+  delete (cur as Record<string, unknown>)[seg[seg.length - 1]!];
 }

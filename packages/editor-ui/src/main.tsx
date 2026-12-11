@@ -10,9 +10,24 @@ if (urlToken) sessionStorage.setItem('aige_token', urlToken);
 const token = urlToken ?? sessionStorage.getItem('aige_token') ?? '';
 const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?role=editor' + (token ? '&token=' + token : '');
 
+// 最后交互时间：Core 把运行和截图请求发给最近交互过的可见页面（预览面板里可能还开着旧标签页）
+let activeAt = Date.now();
+const visible = () => document.visibilityState === 'visible';
+let lastSent = 0;
+const markActive = () => {
+  activeAt = Date.now();
+  if (activeAt - lastSent < 1000) return;
+  lastSent = activeAt;
+  rpc.notify('editor.active', { activeAt, visible: visible() });
+};
+window.addEventListener('pointerdown', markActive, true);
+window.addEventListener('keydown', markActive, true);
+window.addEventListener('focus', markActive);
+document.addEventListener('visibilitychange', () => { if (visible()) markActive(); else rpc.notify('editor.active', { activeAt, visible: false }); });
+
 let connectedOnce = false;
 const rpc = new Rpc(wsUrl, async () => {
-  await rpc.call('hello', { role: 'editor', name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
+  await rpc.call('hello', { role: 'editor', activeAt, visible: visible(), name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
   const reconnect = connectedOnce;
   connectedOnce = true;
   if (reconnect) {
@@ -20,6 +35,7 @@ const rpc = new Rpc(wsUrl, async () => {
     A.viewport()?.stopPlay();
     addLocalLog('info', '已重新连接编辑器核心');
   }
+  await A.refreshAssets();
   await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
@@ -35,6 +51,11 @@ rpc.onEvent((e) => {
       if (e.source === 'ai' || e.source === 'external') toast(e.label);
       break;
     case 'history.changed': void A.refreshHistory(); break;
+    case 'assets.changed': {
+      const guids = [...e.added, ...e.changed, ...e.removed] as string[];
+      void A.refreshAssets().then(() => A.viewport()?.assetsChanged(guids));
+      break;
+    }
     case 'project.changed': void A.loadProject(); break;
     case 'problem':
     case 'problem.resolved': void A.refreshStatus(); break;
@@ -72,7 +93,9 @@ rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; 
   if (p.camera) v.setCameraPreset(p.camera);
   if (p.focus) v.focus(Array.isArray(p.focus) ? p.focus : [p.focus]);
   await nextFrames(2);
-  return { selection: get().selection, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const camera = { position: v.camera.position.toArray().map(r2), target: v.cam.target.toArray().map(r2), flySpeed: r2(v.cam.speed) };
+  return { selection: get().selection, camera, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
 });
 
 function nextFrames(n: number): Promise<void> {
@@ -82,6 +105,20 @@ function nextFrames(n: number): Promise<void> {
 // ---- 页面错误也转发给 Core，方便 agent 排查 ----
 window.addEventListener('error', (e) => addLocalLog('error', String(e.message) + ' @ ' + (e.filename ?? '') + ':' + (e.lineno ?? ''), 'editor'));
 window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String((e.reason as Error)?.stack ?? e.reason), 'editor'));
+
+// 调试和自动化测试用：读取状态、把实体换算成屏幕坐标（不提供修改能力）
+(window as unknown as { __aige: unknown }).__aige = {
+  state: () => get(),
+  camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
+  screenOf: (id: string) => {
+    const v = A.viewport();
+    const n = v?.view.nodes.get(id)?.node;
+    if (!v || !n) return null;
+    const p = n.getWorldPosition(n.position.clone()).project(v.camera);
+    const r = v.canvas.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  },
+};
 
 rpc.connect();
 createRoot(document.getElementById('root')!).render(<App />);

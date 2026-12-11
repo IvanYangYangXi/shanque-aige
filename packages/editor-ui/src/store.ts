@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { EntityData, SceneDoc } from '@aige/core';
+import type { AssetMeta, AssetType, EntityData, SceneDoc } from '@aige/core';
 import type { ConnState } from './rpc';
 
 export type Tool = 'select' | 'move' | 'rotate' | 'scale';
@@ -8,6 +8,12 @@ export interface TxnSummary { id: string; label: string; source: 'ai' | 'user' |
 export interface LogEntry { seq: number; level: 'log' | 'info' | 'warn' | 'error'; msg: string; at: string; source: string }
 export interface Problem { kind: string; file: string; message: string; at: string }
 export interface ProjectInfo { name: string; displayName: string; root: string; startScene: string; activeScene: string; scenes: string[]; url: string; engineVersion: string }
+
+export interface AssetRecord {
+  guid: string; type: AssetType; path: string; name: string; size: number; version: string; meta: AssetMeta;
+  preview?: { baseColor: string; metallic: number; roughness: number };
+  problems?: string[];
+}
 
 export interface SceneChangedEvent {
   type: 'scene.changed';
@@ -34,8 +40,18 @@ interface State {
   playing: boolean;
   stats: { backend: string; gpu: string; fps: number };
   toast: { text: string; at: number } | null;
-  narrowTab: 'hierarchy' | 'details' | 'history' | 'logs';
-  bottomTab: 'history' | 'logs' | 'problems';
+  narrowTab: 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
+  bottomTab: 'assets' | 'history' | 'logs' | 'problems';
+  /** 资产库（Core 的索引） */
+  assets: AssetRecord[];
+  /** 资源浏览器里选中的资产（和场景实例选择互不影响） */
+  assetSel: string | null;
+  /** 右侧面板：Details 只显示场景实例，资源属性只显示资产 */
+  rightTab: 'details' | 'asset';
+  /** 选中描边 */
+  showOutline: boolean;
+  /** 正在上传导入的文件数 */
+  importing: number;
 }
 
 export const useStore = create<State>(() => ({
@@ -54,7 +70,12 @@ export const useStore = create<State>(() => ({
   stats: { backend: '…', gpu: '', fps: 0 },
   toast: null,
   narrowTab: 'hierarchy',
-  bottomTab: 'history',
+  bottomTab: 'assets',
+  assets: [],
+  assetSel: null,
+  rightTab: 'details',
+  showOutline: localStorage.getItem('aige.showOutline') !== '0',
+  importing: 0,
 }));
 
 export const set = useStore.setState;

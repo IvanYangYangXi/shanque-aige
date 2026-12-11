@@ -1,10 +1,12 @@
-// 视口控制器：渲染、相机、点选、变换手柄、Play、截图。只读 store，修改一律通过 actions 走命令总线。
+// 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
 import * as THREE from 'three/webgpu';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc } from '@aige/core';
-import { createRenderer, PlaySession, readTransform, SceneView } from '@aige/runtime';
-import { get, set, useStore, addLocalLog } from './store';
+import { AssetLibrary, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo } from '@aige/runtime';
+import { EditorCamera } from './camera';
+import { get, set, useStore, addLocalLog, toast } from './store';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -13,13 +15,21 @@ export interface ViewportCallbacks {
 
 const DEG = Math.PI / 180;
 
+/** 资产 URL：按路径分段编码，带版本参数避免缓存旧文件 */
+export function assetUrl(a: { path: string; version: string }): string {
+  return '/project/' + a.path.split('/').map(encodeURIComponent).join('/') + '?v=' + encodeURIComponent(a.version);
+}
+
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
-  readonly view = new SceneView({ editor: true });
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
-  orbit!: OrbitControls;
+  readonly assets: AssetLibrary;
+  readonly view: SceneView;
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.05, 4000);
+  cam!: EditorCamera;
   gizmo!: TransformControls;
   play: PlaySession | null = null;
+  private pipeline: THREE.RenderPipeline | null = null;
+  private outlined: THREE.Object3D[] = [];
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
   private last = performance.now();
@@ -32,50 +42,58 @@ export class Viewport {
   private down: { x: number; y: number } | null = null;
   private disposed = false;
 
-  constructor(readonly container: HTMLElement, readonly canvas: HTMLCanvasElement, readonly cb: ViewportCallbacks) {}
+  constructor(readonly container: HTMLElement, readonly canvas: HTMLCanvasElement, readonly cb: ViewportCallbacks) {
+    const byGuid = () => new Map(get().assets.map((a) => [a.guid, a] as const));
+    let cache = { list: get().assets, map: byGuid() };
+    this.assets = new AssetLibrary({
+      get: (g) => { if (cache.list !== get().assets) cache = { list: get().assets, map: byGuid() }; return cache.map.get(g) as AssetInfo | undefined; },
+      url: assetUrl,
+    });
+    this.assets.onMaterialReplaced = (g) => this.view.refreshAssets([g]);
+    this.view = new SceneView({ editor: true, assets: this.assets, onError: (m) => addLocalLog('error', m, 'editor') });
+  }
 
   async init(): Promise<void> {
-    const { renderer, backend, gpu } = await createRenderer(this.canvas);
+    // ?backend=webgl2 强制 WebGL2（验证 T0/T1 档位的渲染路径）
+    const forceWebGL = new URLSearchParams(location.search).get('backend') === 'webgl2';
+    const { renderer, backend, gpu } = await createRenderer(this.canvas, { forceWebGL });
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
     set({ stats: { backend, gpu, fps: 0 } });
     addLocalLog('info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : ''));
 
-    this.camera.position.set(0, 14, 14);
     this.grid.userData.editorOnly = true;
     (this.grid.material as THREE.Material).depthWrite = false;
     this.view.scene.add(this.grid);
 
-    const orbit = new OrbitControls(this.camera, this.canvas);
-    orbit.mouseButtons = { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
-    orbit.minPolarAngle = 5 * DEG;   // 俯仰角上限 85°
-    orbit.maxPolarAngle = 75 * DEG;  // 俯仰角下限 15°
-    orbit.screenSpacePanning = false;
-    orbit.zoomToCursor = true;
-    orbit.minDistance = 1;
-    orbit.maxDistance = 400;
-    orbit.target.set(0, 0, 0);
-    orbit.update();
-    this.orbit = orbit;
+    this.cam = new EditorCamera(this.camera, this.canvas);
+    this.cam.set(new THREE.Vector3(0, 14, 14), new THREE.Vector3(0, 0, 0));
+    this.cam.onSpeedChange = (s) => toast('飞行速度 ' + (s < 10 ? s.toFixed(1) : Math.round(s)) + ' m/s');
 
     const gizmo = new TransformControls(this.camera, this.canvas);
     gizmo.setSize(0.9);
-    gizmo.addEventListener('dragging-changed', (e) => { orbit.enabled = !(e as unknown as { value: boolean }).value; });
     gizmo.addEventListener('objectChange', () => { this.gizmoDirty = true; });
     gizmo.addEventListener('mouseUp', () => this.commitGizmo());
     this.view.scene.add(gizmo.getHelper());
     this.gizmo = gizmo;
 
+    // 选中描边：后处理描边（被遮挡的部分用暗色显示）。没有选中或关闭描边时直接渲染，没有额外开销
+    this.pipeline = new THREE.RenderPipeline(renderer);
+    const scenePass = pass(this.view.scene, this.camera);
+    const ol = outline(this.view.scene, this.camera, { selectedObjects: this.outlined, edgeThickness: uniform(1.0), edgeGlow: uniform(0.0) });
+    const visible = uniform(new THREE.Color('#ffa630'));
+    const hidden = uniform(new THREE.Color('#7a4a10'));
+    this.pipeline.outputNode = ol.visibleEdge.mul(visible).add(ol.hiddenEdge.mul(hidden)).mul(uniform(2.5)).add(scenePass);
+
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
 
-    // store → 视口
     this.syncDoc(get().doc, true);
     this.unsub.push(useStore.subscribe((s, prev) => {
       if (s.doc !== prev.doc) this.syncDoc(s.doc, s.scene !== prev.scene || !prev.doc);
-      if (s.selection !== prev.selection || s.doc !== prev.doc) this.syncGizmo();
-      if (s.tool !== prev.tool || s.space !== prev.space) this.syncGizmo();
+      if (s.selection !== prev.selection || s.doc !== prev.doc || s.tool !== prev.tool || s.space !== prev.space || s.playing !== prev.playing) this.syncGizmo();
+      if (s.selection !== prev.selection || s.doc !== prev.doc) this.syncOutline();
     }));
     this.syncGizmo();
     this.raf = requestAnimationFrame(this.loop);
@@ -87,9 +105,10 @@ export class Viewport {
     for (const u of this.unsub) u();
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.cam?.dispose();
     this.gizmo?.dispose();
-    this.orbit?.dispose();
     this.play?.stop();
+    this.pipeline?.dispose();
     this.renderer?.dispose();
   }
 
@@ -99,14 +118,19 @@ export class Viewport {
     if (full) {
       this.view.load(doc);
       this.prevEntities = new Map(doc.entities.map((e) => [e.id, e]));
-      this.view.setEditorOnlyVisible(true);
-      return;
+    } else {
+      const next = new Map(doc.entities.map((e) => [e.id, e]));
+      for (const [id, e] of next) if (this.prevEntities.get(id) !== e) this.view.upsert(e);
+      for (const id of this.prevEntities.keys()) if (!next.has(id)) this.view.remove(id);
+      this.prevEntities = next;
     }
-    const next = new Map(doc.entities.map((e) => [e.id, e]));
-    for (const [id, e] of next) if (this.prevEntities.get(id) !== e) this.view.upsert(e);
-    for (const id of this.prevEntities.keys()) if (!next.has(id)) this.view.remove(id);
-    this.prevEntities = next;
     this.view.setEditorOnlyVisible(true);
+  }
+
+  /** 资产变化：清缓存，重建引用它们的实体 */
+  assetsChanged(guids: string[]): void {
+    const rebuild = this.assets.invalidate(guids);
+    this.view.refreshAssets([...new Set([...rebuild, ...guids])]);
   }
 
   private syncGizmo(): void {
@@ -121,6 +145,11 @@ export class Viewport {
     if (this.gizmo.object !== node) this.gizmo.attach(node);
   }
 
+  private syncOutline(): void {
+    this.outlined.length = 0;
+    for (const id of get().selection) { const n = this.view.nodes.get(id)?.node; if (n) this.outlined.push(n); }
+  }
+
   private commitGizmo(): void {
     if (!this.gizmoDirty) return;
     this.gizmoDirty = false;
@@ -130,9 +159,9 @@ export class Viewport {
     this.cb.onTransformCommit(id, readTransform(obj), this.gizmo.getMode());
   }
 
-  // ---------- 点选 ----------
+  // ---------- 点选与拖放落点 ----------
   private onPointerDown = (e: PointerEvent) => {
-    if (e.button === 0) this.down = { x: e.clientX, y: e.clientY };
+    this.down = e.button === 0 && !e.altKey ? { x: e.clientX, y: e.clientY } : null;
     this.canvas.focus();
   };
 
@@ -140,14 +169,32 @@ export class Viewport {
     if (e.button !== 0 || !this.down) return;
     const moved = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y);
     this.down = null;
-    if (moved > 4 || this.gizmo.dragging || this.gizmo.axis !== null || get().playing) return;
+    if (moved > 4 || this.gizmo.dragging || this.gizmo.axis !== null || get().playing || this.cam.busy) return;
+    this.cb.onPick(this.entityAt(e.clientX, e.clientY), e.ctrlKey || e.shiftKey);
+  };
+
+  private ray(clientX: number, clientY: number): THREE.Raycaster {
     const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const hit = ray.intersectObjects(this.view.pickables(), false)[0];
-    this.cb.onPick((hit?.object.userData.pick as string | undefined) ?? null, e.ctrlKey || e.shiftKey);
-  };
+    return ray;
+  }
+
+  entityAt(clientX: number, clientY: number): string | null {
+    const hit = this.ray(clientX, clientY).intersectObjects(this.view.pickables(), false)[0];
+    return (hit?.object.userData.pick as string | undefined) ?? null;
+  }
+
+  /** 拖放落点：优先落在物体表面，否则落在 y=0 平面；都没有就放在焦点处 */
+  dropPoint(clientX: number, clientY: number): [number, number, number] {
+    const ray = this.ray(clientX, clientY);
+    const hit = ray.intersectObjects(this.view.pickables().filter((o) => !o.userData.editorOnly), false)[0];
+    const p = hit?.point ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const v = p ?? this.cam.target;
+    const r = (n: number) => Math.round(n * 100) / 100;
+    return [r(v.x), r(v.y), r(v.z)];
+  }
 
   // ---------- 相机 ----------
   focus(ids: string[] = get().selection): void {
@@ -158,27 +205,14 @@ export class Viewport {
       if (box.isEmpty()) return;
       box.expandByScalar(1);
     }
-    const center = box.getCenter(new THREE.Vector3());
-    const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
-    const dir = this.camera.position.clone().sub(this.orbit.target).normalize();
-    this.orbit.target.copy(center);
-    this.camera.position.copy(center).addScaledVector(dir, radius / Math.sin((this.camera.fov * DEG) / 2) * 1.2);
-    this.orbit.update();
+    this.cam.frame(box);
   }
 
-  setCameraPreset(preset: 'topdown' | 'top' | 'front' | 'home'): void {
-    const t = this.orbit.target;
-    const dist = Math.max(this.camera.position.distanceTo(t), 8);
-    if (preset === 'home') { t.set(0, 0, 0); this.camera.position.set(0, 14, 14); }
-    else if (preset === 'top') this.camera.position.set(t.x, t.y + dist, t.z + 0.01);
-    else if (preset === 'front') this.camera.position.set(t.x, t.y + dist * 0.26, t.z + dist * 0.97);
-    else this.camera.position.set(t.x, t.y + dist * 0.71, t.z + dist * 0.71);
-    this.orbit.update();
-  }
+  setCameraPreset(preset: 'topdown' | 'top' | 'front' | 'home'): void { this.cam.preset(preset); }
 
   /** 视口中心对着的地面点（新建物体放在这里） */
   groundTarget(): [number, number, number] {
-    const t = this.orbit.target;
+    const t = this.cam.target;
     return [Math.round(t.x * 2) / 2, 0, Math.round(t.z * 2) / 2];
   }
 
@@ -188,7 +222,7 @@ export class Viewport {
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
     this.gizmo.detach();
-    this.play = await PlaySession.start(doc, { seed, timeScale, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
+    this.play = await PlaySession.start(doc, { seed, timeScale, assets: this.assets, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
     set({ playing: true });
   }
 
@@ -216,19 +250,18 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
   }
 
-  private renderOnce(): { scene: THREE.Scene; camera: THREE.Camera } {
-    let scene: THREE.Scene = this.view.scene;
-    let camera: THREE.Camera = this.camera;
+  private renderOnce(): void {
     if (this.play) {
-      scene = this.play.view.scene;
-      camera = this.play.camera(this.camera);
+      const camera = this.play.camera(this.camera);
       if (camera instanceof THREE.PerspectiveCamera && camera !== this.camera) {
         camera.aspect = this.size.w / this.size.h;
         camera.updateProjectionMatrix();
       }
+      this.renderer.render(this.play.view.scene, camera);
+      return;
     }
-    this.renderer.render(scene, camera);
-    return { scene, camera };
+    if (this.pipeline && get().showOutline && this.outlined.length) this.pipeline.render();
+    else this.renderer.render(this.view.scene, this.camera);
   }
 
   private loop = (now: number) => {
@@ -236,6 +269,7 @@ export class Viewport {
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     this.resize();
+    this.cam.update();
     if (this.play) {
       try { this.play.frame(dt); } catch { this.stopPlay(); }
     }
@@ -249,7 +283,7 @@ export class Viewport {
     }
   };
 
-  /** 截图：编辑模式截编辑器视图（隐藏手柄），运行时截游戏画面。 */
+  /** 截图：编辑模式截编辑器视图（隐藏手柄，保留选中描边），运行时截游戏画面。 */
   screenshot(maxSize = 1280): { dataUrl: string; width: number; height: number; view: string } {
     const helper = this.gizmo.getHelper();
     const vis = helper.visible;

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "aige",
-  "version": "0.1.0",
-  "description": "山雀-AI游戏编辑器：通过对话新建游戏项目、摆放和编辑 3D 场景、撤销、运行并截图",
+  "version": "0.2.0",
+  "description": "山雀-AI游戏编辑器：通过对话新建游戏项目、摆放和编辑 3D 场景、导入资源、制作材质、撤销、运行并截图",
   "author": {
     "name": "ivankayang"
   },
@@ -23,8 +23,8 @@
           "en": "Shanque AI Game Editor"
         },
         "description": {
-          "zh": "用对话做 3D 游戏：新建项目、摆放场景、撤销、运行与截图（需本机安装 AIGE）",
-          "en": "Make 3D games by chatting: create projects, edit scenes, undo, run and screenshot (requires local AIGE)"
+          "zh": "用对话做 3D 游戏：新建项目、摆放场景、导入模型、制作材质、运行与截图（需本机安装 AIGE）",
+          "en": "Make 3D games by chatting: create projects, edit scenes, import models, author materials, run and screenshot (requires local AIGE)"
         }
       },
       "connectors": [

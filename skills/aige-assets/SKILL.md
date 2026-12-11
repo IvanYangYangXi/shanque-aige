@@ -12,21 +12,21 @@ agent_created: true
 
 | 资源 | 生成方式 | 入库方式 |
 |---|---|---|
-| 2D（图标、UI、贴图、概念图） | 宿主自带的生图能力 | 保存到 `<项目>/assets/_inbox/`，或者调用 `asset_import` |
-| 3D 模型 | 用户自己的外部工具 | 请用户把文件拖进编辑器，或者放进 `assets/_inbox/` |
+| 2D（图标、UI、贴图、概念图） | 宿主自带的生图能力 | `asset_import`（本机路径），或者保存到 `<项目>/assets/_inbox/`（1.5 秒后自动入库） |
+| 3D 模型（glb / gltf / fbx / obj） | 用户自己的外部工具 | 请用户把文件拖进编辑器窗口；带外部贴图的模型要拖整个文件夹。也可以用 `asset_import` 导入本机路径 |
+| 环境贴图（hdr / exr） | 外部下载或工具 | 同上，导入后作为天光贴图（见 aige-render-perf） |
 | 音频 | 外部工具 | 同上 |
 
-- 调用 `asset_import` 时**必须**带上 `source`（生成工具、提示词、时间），方便以后按原提示词重新生成。
-- 导入时要指定预设：character / building / prop / tile / foliage / sprite / ui。不确定用哪个就问用户。
+- 调用 `asset_import` 时**必须**带上 `source`（生成工具、提示词），方便以后按原提示词重新生成。
+- 入库规则：散文件按类型放进 `assets/models`、`assets/textures`、`assets/hdri`、`assets/audio`；含模型的文件夹整体放进 `assets/models/<模型名>/`；重名自动加 `_1`、`_2`。
 - 写实风格的贴图生成要求：PBR 贴图分开输出（BaseColor、Normal、ORM）；BaseColor 里不能烘焙光照和阴影。
 
 ## 导入之后
 
-1. 调用 `asset_info` 查看 `validation` 字段。
-2. 如果是 fail：按返回的修复建议处理（换预设、压缩贴图、减面），然后重新导入；处理不了的，告诉用户具体原因和数值。
-3. 场景和配表里**只用 GUID 引用资产**（`a_` 开头），**禁止**写文件路径。
+1. 用 `asset_search` 按类型或名称找到资产的 GUID。场景和材质里**只用 GUID 引用资产**（`a_` 开头），**禁止**写文件路径；类型不对或 GUID 不存在会被拒绝。
+2. 模型的单位会自动换算成米（FBX 按文件里的单位设置，glTF 本身是米，OBJ 按米）。放进场景后用 `editor_view(screenshot=true)` 确认尺寸；尺寸或轴心不对时，用 `asset_update_meta` 改 `import.scale` / `import.pivot`（可撤销），**禁止**通过缩放场景里的实体来掩盖。
+3. 用 `asset_info` 查看 meta 和“被谁引用”。
 
 ## 删除和移动
 
-- 删除前调用 `asset_info` 查看“被谁引用”；还有引用就先列给用户看，用户确认后再带 `confirm: true` 执行。
-- 移动或重命名用 `asset_manage`，GUID 不会变；**禁止**直接在文件系统里移动资产文件。
+- 当前版本还没有删除、移动、重命名资产的工具（计划在 M2 提供）。用户要求时告诉用户暂不支持，**禁止**直接在文件系统里删除或移动资产文件（会让引用失效）。

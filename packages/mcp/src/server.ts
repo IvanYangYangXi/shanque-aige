@@ -236,14 +236,82 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     return ok(r, next, { images });
   }));
 
+  // ---------------- 资产 ----------------
+  const slim = (r: Record<string, unknown>) => ({ guid: r.guid, type: r.type, path: r.path, size: r.size, meta: r.meta, preview: r.preview, problems: r.problems });
+  server.registerTool('asset_search', {
+    title: '搜索资产',
+    description: '按类型（model / texture / hdri / material / audio）和关键字（路径、标签、生成提示词）搜索项目资产，返回 GUID。场景和材质只用 GUID 引用资产。',
+    inputSchema: {
+      type: z.enum(['model', 'texture', 'hdri', 'material', 'audio']).optional(),
+      query: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      cursor: z.string().optional(),
+    },
+    annotations: { readOnlyHint: true },
+  }, wrap(async (a) => {
+    const r = await (await core()).call('asset.list', a);
+    return ok({ total: r.total, items: r.items.map(slim), nextCursor: r.nextCursor }, r.nextCursor ? ['用 cursor=' + r.nextCursor + ' 取下一页'] : []);
+  }));
+
+  server.registerTool('asset_import', {
+    title: '导入资产',
+    description: '把本机文件或文件夹导入项目（复制，不移动原文件）：glb / gltf / fbx / obj、png / jpg / webp、hdr / exr、wav / ogg / mp3。文件夹里有模型时整个文件夹作为一个模型目录导入（保留外部贴图的相对路径）。也可以直接把文件放进项目的 assets/_inbox/，1.5 秒后自动导入。生成的资源请带上 source（工具、提示词）。',
+    inputSchema: {
+      paths: z.array(z.string()).min(1).describe('本机绝对路径'),
+      source: z.object({ kind: z.enum(['imported', 'generated']).optional(), tool: z.string().optional(), prompt: z.string().optional() }).optional(),
+    },
+  }, wrap(async (a) => {
+    const r = await (await core()).call('asset.import', a, 120000);
+    const next = ['模型：scene_edit 新建实体 { Model: { asset: "<GUID>" } }', 'hdr/exr：设置 SkyLight { mode: "texture", texture: "<GUID>" }', '贴图：material_edit 设置 textures.<贴图槽>'];
+    return ok({ imported: r.imported.map(slim), skipped: r.skipped }, next, { warnings: r.warnings });
+  }));
+
+  server.registerTool('asset_info', {
+    title: '资产详情',
+    description: '查看资产的 meta（导入缩放、轴心、来源）、材质问题、被哪些实体引用、被哪些材质引用（贴图）。',
+    inputSchema: { guid: z.string().optional(), path: z.string().optional() },
+    annotations: { readOnlyHint: true },
+  }, wrap(async (a) => ok(await (await core()).call('asset.info', a))));
+
+  server.registerTool('asset_update_meta', {
+    title: '修改资产设置',
+    description: '修改模型的导入缩放（import.scale，FBX 常见厘米单位用 0.01）、轴心（import.pivot：bottom-center / center / origin）或标签（tags）。可撤销。',
+    inputSchema: { guid: z.string(), set: z.record(z.string(), z.unknown()).describe('例如 { "import.scale": 0.01 }') },
+  }, wrap(async (a) => { const r = await (await core()).call('asset.updateMeta', a); return ok(slim(r.asset), [], { txn: r.txn }); }));
+
+  // ---------------- 材质 ----------------
+  server.registerTool('material_create', {
+    title: '新建材质',
+    description: '在 materials/ 下新建材质（可撤销），返回 GUID。material 是初始内容，格式见 sdk_docs(topic="materials")，例如 { "params": { "baseColor": "#c0c4cc", "metallic": 1, "roughness": 0.2 } }。',
+    inputSchema: { name: z.string().describe('文件名（不含扩展名）'), material: z.record(z.string(), z.unknown()).optional() },
+  }, wrap(async (a) => {
+    const r = await (await core()).call('asset.createMaterial', a);
+    return ok(slim(r.asset), ['赋给物体：scene_edit update set { "components.Primitive.material": "' + r.asset.guid + '" }（模型用 components.Model.material）'], { txn: r.txn });
+  }));
+
+  server.registerTool('material_edit', {
+    title: '修改材质',
+    description: '修改材质参数（校验后写入，可撤销）。set 用点路径：params.baseColor / params.metallic / params.roughness / textures.<槽> / mapping.tiling / alpha.mode（opaque|mask|dither|blend）/ features.rim.enabled / features.rim.flash 等。unset 恢复默认值。字段见 sdk_docs(topic="materials")。',
+    inputSchema: {
+      guid: z.string(),
+      set: z.record(z.string(), z.unknown()).optional(),
+      unset: z.array(z.string()).optional(),
+      label: z.string().optional().describe('撤销历史里的说明'),
+    },
+  }, wrap(async (a) => {
+    const r = await (await core()).call('asset.editMaterial', a);
+    return ok(slim(r.asset), r.txn ? ['用 editor_view(screenshot=true) 查看效果'] : [], { txn: r.txn, warnings: r.txn ? [] : ['材质没有变化'] });
+  }));
+
   // ---------------- 文档 ----------------
   server.registerTool('sdk_docs', {
     title: 'SDK 文档',
-    description: '查询组件和场景编辑操作的文档。topic=components 返回全部内置组件的字段说明；topic=scene_edit 返回 scene_edit 的操作格式。',
-    inputSchema: { topic: z.enum(['components', 'scene_edit']).default('components') },
+    description: '查询文档。topic=components：全部内置组件的字段；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
+    inputSchema: { topic: z.enum(['components', 'scene_edit', 'materials']).default('components') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
     if (a.topic === 'scene_edit') return ok({ markdown: SCENE_EDIT_DOC });
+    if (a.topic === 'materials') return ok(await (await core()).call('docs.materials'));
     return ok(await (await core()).call('docs.components'));
   }));
 

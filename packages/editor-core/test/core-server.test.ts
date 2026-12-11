@@ -143,7 +143,7 @@ describe('Core', () => {
       if (m.method === 'ui.screenshot') ed.ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 1, height: 1, view: 'game' } }));
       if (m.method === 'ui.run') ed.ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { ok: true } }));
     });
-    await ed.call('hello', { role: 'editor', name: 'test-editor' });
+    await ed.call('hello', { role: 'editor', name: 'test-editor', activeAt: Date.now(), visible: true });
     const r = await ai.call('run.start');
     expect(r.running).toBe(true);
     ed.ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'runtime.log', params: { level: 'error', msg: 'boom' } }));

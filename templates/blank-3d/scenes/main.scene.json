@@ -23,7 +23,8 @@
           "color": "#7d8478",
           "roughness": 0.95,
           "metallic": 0,
-          "castShadow": false
+          "castShadow": false,
+          "material": null
         },
         "RigidBody": {
           "type": "fixed",
@@ -65,21 +66,27 @@
     },
     {
       "id": "e_00000000000000000000000003",
-      "name": "Sky",
+      "name": "SkyLight",
       "parent": null,
       "components": {
         "Transform": {
-          "pos": [0, 0, 0],
+          "pos": [0, 6, 0],
           "rot": [0, 0, 0],
           "scale": [1, 1, 1]
         },
-        "Light": {
-          "type": "hemisphere",
-          "color": "#dfe8ff",
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#b8cdf0",
+          "down": "#4a4540",
+          "east": "#8f9bb0",
+          "west": "#8f9bb0",
+          "south": "#8f9bb0",
+          "north": "#8f9bb0",
+          "texture": null,
           "intensity": 1,
-          "range": 0,
-          "angle": 45,
-          "castShadow": false
+          "rotation": 0,
+          "background": false,
+          "backgroundBlur": 0
         }
       }
     },

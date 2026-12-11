@@ -1,11 +1,17 @@
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
 import type { EntityData, SceneDoc, Vec3 } from '@aige/core';
+import type { AssetLibrary, ModelTemplate } from './assets';
 
-interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean }
+interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
+interface ModelData { asset: string | null; material?: string | null; castShadow: boolean }
 interface LightData { type: string; color: string; intensity: number; range: number; angle: number; castShadow: boolean }
 interface CameraData { fov: number; near: number; far: number; main: boolean }
 interface TransformData { pos: Vec3; rot: Vec3; scale: Vec3 }
+export interface SkyLightData {
+  mode: 'colors' | 'texture'; up: string; down: string; east: string; west: string; south: string; north: string;
+  texture: string | null; intensity: number; rotation: number; background: boolean; backgroundBlur: number;
+}
 
 const DEG = Math.PI / 180;
 
@@ -15,11 +21,42 @@ export interface EntityNode {
   /** 非 Transform 组件的快照，用来判断是否需要重建挂件 */
   key: string;
   parent: string | null;
+  components: Record<string, unknown>;
+  /** 模型加载完成后的本地包围盒（物理的 auto 碰撞体用） */
+  bounds?: ModelTemplate['bounds'];
 }
 
 export interface SceneViewOptions {
-  /** 编辑模式：给灯光和相机显示可点选的图标 */
+  /** 编辑模式：给灯光、天光和相机显示可点选的图标 */
   editor?: boolean;
+  assets?: AssetLibrary;
+  onError?: (msg: string) => void;
+}
+
+/** 用 6 个方向的颜色生成一张很小的等距柱状环境贴图（64×32，线性浮点）。权重是方向分量的平方，三轴相加正好为 1，过渡平滑。 */
+export function sixColorEnvironment(s: Pick<SkyLightData, 'up' | 'down' | 'east' | 'west' | 'south' | 'north'>, w = 64, h = 32): THREE.DataTexture {
+  const c = (hex: string) => new THREE.Color(hex); // 自动从 sRGB 转成线性
+  const up = c(s.up), down = c(s.down), east = c(s.east), west = c(s.west), south = c(s.south), north = c(s.north);
+  const data = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const lat = ((y + 0.5) / h - 0.5) * Math.PI;
+    for (let x = 0; x < w; x++) {
+      const th = ((x + 0.5) / w - 0.5) * Math.PI * 2;
+      const dx = Math.cos(th) * Math.cos(lat), dy = Math.sin(lat), dz = Math.sin(th) * Math.cos(lat);
+      const cx = dx >= 0 ? east : west, cy = dy >= 0 ? up : down, cz = dz >= 0 ? south : north;
+      const i = (y * w + x) * 4;
+      data[i] = cx.r * dx * dx + cy.r * dy * dy + cz.r * dz * dz;
+      data[i + 1] = cx.g * dx * dx + cy.g * dy * dy + cz.g * dz * dz;
+      data[i + 2] = cx.b * dx * dx + cy.b * dy * dy + cz.b * dz * dz;
+      data[i + 3] = 1;
+    }
+  }
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 export class SceneView {
@@ -29,20 +66,35 @@ export class SceneView {
   private geoCache = new Map<string, THREE.BufferGeometry>();
   private matCache = new Map<string, THREE.Material>();
   private fallbackLight: THREE.Light | null = null;
+  private bgColor = new THREE.Color('#1f232a');
+  private skyKey = '';
+  private skyTex: THREE.Texture | null = null;
+  private pending = new Set<Promise<unknown>>();
 
   constructor(readonly opts: SceneViewOptions = {}) {
     this.root.name = 'aige-root';
     this.scene.add(this.root);
-    this.scene.background = new THREE.Color('#1f232a');
+    this.scene.background = this.bgColor.clone();
   }
 
   load(doc: SceneDoc): void {
     for (const id of [...this.nodes.keys()]) this.remove(id);
     const bg = doc.settings?.background;
-    if (typeof bg === 'string') (this.scene.background as THREE.Color).set(bg);
+    if (typeof bg === 'string') this.bgColor.set(bg);
+    this.skyKey = '-';
     for (const e of doc.entities) this.upsert(e);
-    for (const e of doc.entities) this.attach(e.id, e.parent);
-    this.updateFallbackLight();
+    this.updateEnvironment();
+  }
+
+  /** 等待所有异步加载（模型、天光贴图）结束 */
+  async ready(): Promise<void> {
+    while (this.pending.size) await Promise.allSettled([...this.pending]);
+  }
+
+  private track<T>(p: Promise<T>): Promise<T> {
+    this.pending.add(p);
+    void p.finally(() => this.pending.delete(p)).catch(() => {});
+    return p;
   }
 
   /** 新建或更新一个实体；父实体不存在时先挂在根节点下。 */
@@ -53,16 +105,17 @@ export class SceneView {
     if (!n) {
       const node = new THREE.Group();
       node.userData.entityId = e.id;
-      n = { id: e.id, node, key: '', parent: null };
+      n = { id: e.id, node, key: '', parent: null, components: rest };
       this.nodes.set(e.id, n);
       this.root.add(node);
       for (const other of this.nodes.values()) if (other.node.userData.wantParent === e.id) this.attach(other.id, e.id);
     }
     n.node.name = e.name;
+    n.components = rest;
     applyTransform(n.node, Transform as TransformData | undefined);
-    if (n.key !== key) { this.rebuildAttachments(n, e); n.key = key; }
+    if (n.key !== key) { n.key = key; this.rebuildAttachments(n); }
     if (n.parent !== e.parent) this.attach(e.id, e.parent);
-    this.updateFallbackLight();
+    this.updateEnvironment();
   }
 
   remove(id: string): void {
@@ -71,7 +124,14 @@ export class SceneView {
     for (const child of [...n.node.children]) if (child.userData.entityId && child.userData.entityId !== id) { this.root.add(child); child.userData.wantParent = id; }
     n.node.removeFromParent();
     this.nodes.delete(id);
-    this.updateFallbackLight();
+    this.updateEnvironment();
+  }
+
+  /** 资产变化后重建引用这些 GUID 的实体 */
+  refreshAssets(guids: string[]): void {
+    if (!guids.length) return;
+    for (const n of this.nodes.values()) if (guids.some((g) => n.key.includes(g))) this.rebuildAttachments(n);
+    if (guids.some((g) => this.skyKey.includes(g))) { this.skyKey = '-'; this.updateEnvironment(); }
   }
 
   private attach(id: string, parent: string | null): void {
@@ -80,7 +140,6 @@ export class SceneView {
     const p = parent ? this.nodes.get(parent) : undefined;
     (p ? p.node : this.root).add(n.node);
     n.parent = parent;
-    // 父实体还没出现时先挂在根节点下，等父实体加入后再挂过去
     if (parent && !p) n.node.userData.wantParent = parent; else delete n.node.userData.wantParent;
   }
 
@@ -89,22 +148,54 @@ export class SceneView {
     if (n) applyTransform(n.node, t);
   }
 
-  private rebuildAttachments(n: EntityNode, e: EntityData): void {
+  private rebuildAttachments(n: EntityNode): void {
+    const id = n.id;
     for (const c of [...n.node.children]) if (!c.userData.entityId) { c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
-    const comps = e.components as Record<string, unknown>;
+    n.bounds = undefined;
+    const comps = n.components;
     const prim = comps.Primitive as PrimitiveData | undefined;
-    if (prim) n.node.add(this.makePrimitive(prim, e.id));
-    if (comps.Model) n.node.add(this.makeModelPlaceholder(e.id));
+    if (prim) n.node.add(this.makePrimitive(prim, id));
+    const model = comps.Model as ModelData | undefined;
+    if (model) this.attachModel(n, model);
     const light = comps.Light as LightData | undefined;
-    if (light) for (const o of this.makeLight(light, e.id)) n.node.add(o);
+    if (light) for (const o of this.makeLight(light, id)) n.node.add(o);
+    if (comps.SkyLight && this.opts.editor) n.node.add(this.makeIcon('sky', id));
     const cam = comps.Camera as CameraData | undefined;
     if (cam) {
       const c = new THREE.PerspectiveCamera(cam.fov, 1, cam.near, cam.far);
       c.userData.attachment = 'camera';
       c.userData.main = cam.main;
       n.node.add(c);
-      if (this.opts.editor) n.node.add(this.makeIcon('camera', e.id));
+      if (this.opts.editor) n.node.add(this.makeIcon('camera', id));
     }
+  }
+
+  private attachModel(n: EntityNode, m: ModelData): void {
+    const id = n.id;
+    const ph = this.makePlaceholder(id);
+    n.node.add(ph);
+    if (!m.asset || !this.opts.assets) return;
+    const lib = this.opts.assets;
+    const key = n.key;
+    void this.track(lib.model(m.asset).then((tpl) => {
+      if (this.nodes.get(id) !== n || n.key !== key || ph.parent !== n.node) return;
+      ph.removeFromParent();
+      const inst = lib.instantiate(tpl);
+      inst.userData.attachment = 'model';
+      const mat = m.material ? lib.material(m.material).material : null;
+      inst.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.userData.pick = id;
+        mesh.castShadow = m.castShadow;
+        mesh.receiveShadow = true;
+        if (mat) mesh.material = mat;
+      });
+      n.node.add(inst);
+      n.bounds = tpl.bounds;
+    }).catch((e) => {
+      this.opts.onError?.('模型加载失败（' + m.asset + '）：' + ((e as Error).message ?? e));
+    }));
   }
 
   private makePrimitive(p: PrimitiveData, id: string): THREE.Mesh {
@@ -114,7 +205,7 @@ export class SceneView {
     let geo = this.geoCache.get(gk);
     if (!geo) {
       switch (p.shape) {
-        case 'sphere': geo = new THREE.SphereGeometry(r, 32, 16); break;
+        case 'sphere': geo = new THREE.SphereGeometry(r, 48, 24); break;
         case 'cylinder': geo = new THREE.CylinderGeometry(r, r, y, 32); break;
         case 'capsule': geo = new THREE.CapsuleGeometry(r, Math.max(y - 2 * r, 0), 8, 16); break;
         case 'cone': geo = new THREE.ConeGeometry(r, y, 32); break;
@@ -123,11 +214,17 @@ export class SceneView {
       }
       this.geoCache.set(gk, geo);
     }
-    const mk = p.color + ':' + p.roughness + ':' + p.metallic;
-    let mat = this.matCache.get(mk);
-    if (!mat) {
-      mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.roughness, metalness: p.metallic, side: p.shape === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
-      this.matCache.set(mk, mat);
+    let mat: THREE.Material;
+    if (p.material && this.opts.assets) {
+      mat = this.opts.assets.material(p.material).material;
+    } else {
+      const mk = p.color + ':' + p.roughness + ':' + p.metallic + ':' + p.shape;
+      let m = this.matCache.get(mk);
+      if (!m) {
+        m = new THREE.MeshStandardNodeMaterial({ color: p.color, roughness: p.roughness, metalness: p.metallic, side: p.shape === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
+        this.matCache.set(mk, m);
+      }
+      mat = m;
     }
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = p.castShadow;
@@ -136,9 +233,10 @@ export class SceneView {
     return m;
   }
 
-  private makeModelPlaceholder(id: string): THREE.Object3D {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#c040c0', wireframe: true }));
+  private makePlaceholder(id: string): THREE.Object3D {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicNodeMaterial({ color: '#c040c0', wireframe: true }));
     m.userData.pick = id;
+    m.userData.placeholder = true;
     return m;
   }
 
@@ -181,25 +279,62 @@ export class SceneView {
     return out;
   }
 
-  private makeIcon(kind: 'light' | 'camera', id: string): THREE.Object3D {
-    const geo = kind === 'light' ? new THREE.OctahedronGeometry(0.25) : new THREE.ConeGeometry(0.25, 0.5, 4).rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: kind === 'light' ? '#ffd166' : '#8ecae6', wireframe: true }));
+  private makeIcon(kind: 'light' | 'camera' | 'sky', id: string): THREE.Object3D {
+    const geo = kind === 'camera' ? new THREE.ConeGeometry(0.25, 0.5, 4).rotateX(-Math.PI / 2) : kind === 'sky' ? new THREE.SphereGeometry(0.3, 8, 4) : new THREE.OctahedronGeometry(0.25);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicNodeMaterial({ color: kind === 'camera' ? '#8ecae6' : kind === 'sky' ? '#9ad1ff' : '#ffd166', wireframe: true }));
     m.userData.pick = id;
     m.userData.editorOnly = true;
     return m;
   }
 
-  /** 场景里没有任何灯光时补一盏，避免全黑。 */
-  private updateFallbackLight(): void {
-    let has = false;
-    this.root.traverse((o) => { if ((o as THREE.Light).isLight) has = true; });
-    if (!has && !this.fallbackLight) {
+  /** 天光：取第一个 SkyLight 生成环境贴图（金属和光滑表面的反射、环境漫反射都来自它）；场景里没有任何灯光和天光时补一盏半球光 */
+  private updateEnvironment(): void {
+    let sky: SkyLightData | null = null;
+    let hasLight = false;
+    for (const n of this.nodes.values()) {
+      if (!sky && n.components.SkyLight) sky = n.components.SkyLight as SkyLightData;
+      if (n.components.Light) hasLight = true;
+    }
+    const key = sky ? JSON.stringify(sky) : '';
+    if (key !== this.skyKey) {
+      this.skyKey = key;
+      this.applySky(sky);
+    }
+    const needFallback = !hasLight && !sky;
+    if (needFallback && !this.fallbackLight) {
       this.fallbackLight = new THREE.HemisphereLight('#ffffff', '#444444', 1.5);
       this.scene.add(this.fallbackLight);
-    } else if (has && this.fallbackLight) {
+    } else if (!needFallback && this.fallbackLight) {
       this.fallbackLight.removeFromParent();
       this.fallbackLight = null;
     }
+  }
+
+  private applySky(sky: SkyLightData | null): void {
+    const s = this.scene;
+    const setTex = (t: THREE.Texture | null) => {
+      if (this.skyTex && this.skyTex !== t && (this.skyTex as THREE.DataTexture).isDataTexture) this.skyTex.dispose();
+      this.skyTex = t;
+      s.environment = t;
+      const showBg = !!(t && sky?.background);
+      s.background = showBg ? t : this.bgColor.clone();
+      if (sky) {
+        s.environmentIntensity = sky.intensity;
+        s.environmentRotation.set(0, sky.rotation * DEG, 0);
+        s.backgroundIntensity = showBg ? sky.intensity : 1;
+        s.backgroundRotation.set(0, sky.rotation * DEG, 0);
+        s.backgroundBlurriness = showBg ? sky.backgroundBlur : 0;
+      }
+    };
+    if (!sky) { setTex(null); return; }
+    if (sky.mode === 'texture') {
+      if (!sky.texture || !this.opts.assets) { setTex(null); return; }
+      const want = this.skyKey;
+      void this.track(this.opts.assets.environment(sky.texture).then((t) => { if (this.skyKey === want) setTex(t); })
+        .catch((e) => this.opts.onError?.('天光贴图加载失败：' + ((e as Error).message ?? e))));
+      return;
+    }
+    setTex(sixColorEnvironment(sky));
   }
 
   setEditorOnlyVisible(v: boolean): void {
@@ -217,6 +352,10 @@ export class SceneView {
     const out: THREE.Object3D[] = [];
     this.root.traverse((o) => { if (o.userData.pick && o.visible) out.push(o); });
     return out;
+  }
+
+  boundsOf(id: string): EntityNode['bounds'] {
+    return this.nodes.get(id)?.bounds;
   }
 
   dispose(): void {

@@ -3,30 +3,34 @@ import * as THREE from 'three/webgpu';
 import { defineSystem, World, type SceneDoc, type Vec3 } from '@aige/core';
 import { createPhysicsSystem, initPhysics } from './physics';
 import { SceneView } from './scene-view';
+import type { AssetLibrary } from './assets';
 
 export interface PlayOptions {
   seed?: number;
   timeScale?: number;
   gravity?: Vec3;
   log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
+  assets?: AssetLibrary;
 }
 
 export class PlaySession {
-  readonly view = new SceneView({ editor: false });
+  readonly view: SceneView;
   world: World | null = null;
   timeScale: number;
   private startedAt = 0;
 
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
+    this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m) });
     this.timeScale = opts.timeScale ?? 1;
   }
 
   static async start(doc: SceneDoc, opts: PlayOptions = {}): Promise<PlaySession> {
     const s = new PlaySession(JSON.parse(JSON.stringify(doc)) as SceneDoc, opts);
     s.view.load(s.doc);
+    await s.view.ready(); // 模型加载完才能按包围盒生成碰撞体
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
-    world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m) }));
+    world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) }));
     world.addSystem(defineSystem({
       name: 'aige.render-sync',
       phase: 'render-sync',

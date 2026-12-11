@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
 import * as A from './actions';
+import { AssetPicker } from './assets-panel';
 import { useStore, set } from './store';
 
 // ---------------- 层级 ----------------
@@ -89,7 +90,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
   );
 }
 
-function FieldEditor({ label, def, value, onCommit }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void }) {
+export function FieldEditor({ label, def, value, onCommit }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void }) {
   let input;
   switch (def.kind) {
     case 'number': input = <NumberInput value={value as number} step={def.step} onCommit={onCommit} />; break;
@@ -101,14 +102,14 @@ function FieldEditor({ label, def, value, onCommit }: { label: string; def: Fiel
     case 'bool': input = <input type="checkbox" checked={!!value} onChange={(ev) => onCommit(ev.target.checked)} />; break;
     case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} />; break;
-    case 'assetRef':
+    case 'assetRef': input = <AssetPicker kind={def.assetKind!} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     case 'rowRef': input = <TextInput value={(value as string) ?? ''} placeholder="null" onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;
   }
   return <div className="field" title={def.description}><label>{label}</label>{input}</div>;
 }
 
-function NumberInput({ value, onCommit, step, axis }: { value: number; onCommit: (v: number) => void; step?: number; axis?: string }) {
+export function NumberInput({ value, onCommit, step, axis }: { value: number; onCommit: (v: number) => void; step?: number; axis?: string }) {
   const [text, setText] = useState(fmt(value));
   useEffect(() => setText(fmt(value)), [value]);
   const commit = () => {
@@ -125,7 +126,7 @@ function NumberInput({ value, onCommit, step, axis }: { value: number; onCommit:
 }
 const fmt = (n: number) => (typeof n === 'number' ? String(Math.round(n * 10000) / 10000) : '');
 
-function TextInput({ value, onCommit, placeholder }: { value: string; onCommit: (v: string) => void; placeholder?: string }) {
+export function TextInput({ value, onCommit, placeholder }: { value: string; onCommit: (v: string) => void; placeholder?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   return <input value={text} placeholder={placeholder} onChange={(ev) => setText(ev.target.value)} onBlur={() => { if (text !== value) onCommit(text); }} onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }} />;

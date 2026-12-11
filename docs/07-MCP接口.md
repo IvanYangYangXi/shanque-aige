@@ -51,6 +51,9 @@
 | | foliage_scatter | 按区域、规则批量布置植被 | 是 |
 | | navmesh_bake | 烘焙导航网格，返回覆盖统计（job） | 是 |
 | 资产 | asset_search | 按类型、标签、文字、检查状态搜索 | 否 |
+| | asset_update_meta | 改模型导入缩放、轴心、标签（可撤销） | 是 |
+| 材质 | material_create | 新建材质（可撤销） | 是 |
+| | material_edit | 按点路径修改材质参数、贴图槽、透明模式、特性（校验后写入，可撤销） | 是 |
 | | asset_import | 导入本地路径（可以指定预设和 source 信息）（job） | 是 |
 | | asset_info | 查看 meta、检查结果、引用关系、缩略图路径 | 否 |
 | | asset_manage | 改预设、重新导入、移动、打标签、删除、导出资源包 | 是 |
@@ -68,6 +71,8 @@
 | 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图 | 否 |
 | | editor_undo | 按 txn 撤销或重做 | 是 |
 | 通用 | job_status | 查询长任务的进度和结果 | 否 |
+
+M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 18 个。
 
 ## 4. 示例：scene_edit
 
@@ -95,7 +100,7 @@
 | 摆放场景、改场景 | scene_edit（**禁止**手写大段场景 JSON，以免 ID 和引用出错） |
 | 导入资源 | 放进 `assets/_inbox/`，或者调用 asset_import |
 | 验证能不能玩 | run_start → run_input → run_observe；数值平衡用 sim_run |
-| 材质、灯光、性能 | 编辑 `materials/*.material.json`、`settings/rendering.json`，然后至少对 T0、T1、T3 调用 perf_profile |
+| 材质、灯光、性能 | 材质用 material_create / material_edit（有校验、可撤销）；天光和灯光用 scene_edit；`settings/rendering.json` 直接编辑；然后至少对 T0、T1、T3 调用 perf_profile |
 
 ## 6. MCP 资源（Resources）
 

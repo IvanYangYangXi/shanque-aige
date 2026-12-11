@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as A from './actions';
 import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './panels';
+import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 
@@ -27,6 +28,7 @@ function Toolbar() {
   const playing = useStore((s) => s.playing);
   const conn = useStore((s) => s.conn);
   const project = useStore((s) => s.project);
+  const showOutline = useStore((s) => s.showOutline);
   const [menu, setMenu] = useState(false);
   return (
     <div className="toolbar">
@@ -34,11 +36,12 @@ function Toolbar() {
       <div className="group">
         {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
         <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
+        <button className={showOutline ? 'on' : ''} title="显示/隐藏选中描边（O）" onClick={() => A.toggleOutline()}>描边</button>
       </div>
       <div className="group menu-wrap">
         <button onClick={() => setMenu(!menu)}>+ 新建</button>
         {menu && <div className="menu" onMouseLeave={() => setMenu(false)}>
-          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['empty', '空实体']] as const).map(([k, l]) =>
+          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['empty', '空实体']] as const).map(([k, l]) =>
             <div key={k} className="item" onClick={() => { setMenu(false); void A.createEntity(k); }}>{l}</div>)}
         </div>}
       </div>
@@ -86,8 +89,17 @@ function ViewportView() {
     const t = setTimeout(() => setShowToast(false), 2200);
     return () => clearTimeout(t);
   }, [toast]);
+  const onDragOver = (e: React.DragEvent) => { if (e.dataTransfer.types.includes(ASSET_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } };
+  const onDrop = (e: React.DragEvent) => {
+    const guid = e.dataTransfer.getData(ASSET_MIME);
+    const v = A.viewport();
+    if (!guid || !v) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void A.dropAsset(guid, v.dropPoint(e.clientX, e.clientY), v.entityAt(e.clientX, e.clientY));
+  };
   return (
-    <div className="viewport" ref={box}>
+    <div className="viewport" ref={box} onDragOver={onDragOver} onDrop={onDrop}>
       <canvas ref={canvas} tabIndex={0} />
       <div className="tags">
         <span className="tag">{stats.backend}</span>
@@ -96,7 +108,7 @@ function ViewportView() {
         {playing && <span className="tag playing">运行中</span>}
       </div>
       {count <= 4 && !playing && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
-      <div className="help">左键选择 · 右键拖拽旋转 · 中键平移 · 滚轮缩放 · Q/W/E/R · F 聚焦 · Ctrl+Z 撤销</div>
+      <div className="help">左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
     </div>
   );
@@ -127,6 +139,73 @@ function OfflineBanner() {
   );
 }
 
+function RightPanel() {
+  const tab = useStore((s) => s.rightTab);
+  return (
+    <div className="right-wrap">
+      <div className="tabs">
+        <button className={tab === 'details' ? 'on' : ''} onClick={() => set({ rightTab: 'details' })}>Details</button>
+        <button className={tab === 'asset' ? 'on' : ''} onClick={() => set({ rightTab: 'asset' })}>资源属性</button>
+      </div>
+      {tab === 'details' ? <Details /> : <AssetInspector />}
+    </div>
+  );
+}
+
+/** 读取拖进来的文件；文件夹会递归展开并保留相对路径（模型的外部贴图不断） */
+async function collectDropped(dt: DataTransfer): Promise<{ file: File; path: string }[]> {
+  const out: { file: File; path: string }[] = [];
+  const entries = [...dt.items].map((i) => (i as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.() ?? null);
+  if (entries.some((e) => e)) {
+    const walk = async (e: FileSystemEntry, prefix: string): Promise<void> => {
+      if (e.isFile) out.push({ file: await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej)), path: prefix + e.name });
+      else if (e.isDirectory) {
+        const reader = (e as FileSystemDirectoryEntry).createReader();
+        for (;;) {
+          const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const c of batch) await walk(c, prefix + e.name + '/');
+        }
+      }
+    };
+    for (const e of entries) if (e) await walk(e, '');
+    return out;
+  }
+  return [...dt.files].map((f) => ({ file: f, path: f.name }));
+}
+
+/** 整个窗口都可以拖入系统文件导入；落在视口里且只导入了一个模型时直接放到落点 */
+function useFileDrop() {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let depth = 0;
+    const isFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const enter = (e: DragEvent) => { if (!isFiles(e)) return; e.preventDefault(); depth++; setOver(true); };
+    const leave = (e: DragEvent) => { if (!isFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setOver(false); };
+    const overFn = (e: DragEvent) => { if (isFiles(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
+    const drop = async (e: DragEvent) => {
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      depth = 0; setOver(false);
+      const v = A.viewport();
+      const inView = !!v && v.canvas.contains(document.elementFromPoint(e.clientX, e.clientY)) ;
+      const point = inView && v ? v.dropPoint(e.clientX, e.clientY) : null;
+      const files = await collectDropped(e.dataTransfer!);
+      const imported = await A.uploadFiles(files);
+      set({ bottomTab: 'assets' });
+      const models = imported.filter((a) => a.type === 'model');
+      if (point && models.length === 1) await A.dropAsset(models[0]!.guid, point, null);
+      else if (imported.length) A.selectAsset(imported[0]!.guid);
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', overFn);
+    window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave); window.removeEventListener('dragover', overFn); window.removeEventListener('drop', drop); };
+  }, []);
+  return over;
+}
+
 function BottomTabs() {
   const tab = useStore((s) => s.bottomTab);
   const nProblems = useStore((s) => s.problems.length);
@@ -134,22 +213,23 @@ function BottomTabs() {
   return (
     <div className="bottom">
       <div className="tabs">
+        <button className={tab === 'assets' ? 'on' : ''} onClick={() => set({ bottomTab: 'assets' })}>资源</button>
         <button className={tab === 'history' ? 'on' : ''} onClick={() => set({ bottomTab: 'history' })}>撤销历史</button>
         <button className={tab === 'logs' ? 'on' : ''} onClick={() => set({ bottomTab: 'logs' })}>日志{nErrors ? ' (' + nErrors + ')' : ''}</button>
         <button className={tab === 'problems' ? 'on' : ''} onClick={() => set({ bottomTab: 'problems' })}>问题{nProblems ? ' (' + nProblems + ')' : ''}</button>
       </div>
-      <div className="tab-body">{tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
+      <div className="tab-body">{tab === 'assets' ? <AssetBrowser /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
     </div>
   );
 }
 
 function NarrowPanels() {
   const tab = useStore((s) => s.narrowTab);
-  const tabs = [['hierarchy', '层级'], ['details', 'Details'], ['history', '撤销历史'], ['logs', '日志']] as const;
+  const tabs = [['hierarchy', '层级'], ['details', 'Details'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
   return (
     <div className="narrow-panels">
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ narrowTab: k })}>{l}</button>)}</div>
-      <div className="tab-body">{tab === 'hierarchy' ? <Hierarchy /> : tab === 'details' ? <Details /> : tab === 'history' ? <HistoryPanel /> : <LogsPanel />}</div>
+      <div className="tab-body">{tab === 'hierarchy' ? <Hierarchy /> : tab === 'details' ? <Details /> : tab === 'assets' ? <AssetBrowser /> : tab === 'asset' ? <AssetInspector /> : tab === 'history' ? <HistoryPanel /> : <LogsPanel />}</div>
     </div>
   );
 }
@@ -158,9 +238,14 @@ function useShortcuts() {
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
+      // 文本输入时不响应任何快捷键；复选框、下拉框、颜色框只响应 Ctrl 组合键（撤销、重做等）
+      const textInput = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'range', 'button'].includes((t as HTMLInputElement).type));
+      const formControl = t.tagName === 'SELECT' || t.tagName === 'INPUT';
+      if (textInput) return;
+      if (A.viewport()?.cam?.busy) return; // 按住右键飞行时 WASDQE 用来移动相机
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
+      if (formControl && !ctrl) return;
       if (ctrl && k === 'z') { e.preventDefault(); void (e.shiftKey ? A.redo() : A.undo()); return; }
       if (ctrl && k === 'y') { e.preventDefault(); void A.redo(); return; }
       if (ctrl && k === 's') { e.preventDefault(); void A.flush(); return; }
@@ -172,6 +257,7 @@ function useShortcuts() {
       else if (k === 'e') set({ tool: 'rotate' });
       else if (k === 'r') set({ tool: 'scale' });
       else if (k === 'f') A.viewport()?.focus();
+      else if (k === 'o') A.toggleOutline();
       else if (k === ' ') { e.preventDefault(); set({ space: get().space === 'world' ? 'local' : 'world' }); }
       else if (k === 'escape') A.select([]);
       else if (k === 'delete') void A.deleteSelected();
@@ -185,16 +271,19 @@ function useShortcuts() {
 export function App() {
   const narrow = useNarrow();
   useShortcuts();
+  const dropping = useFileDrop();
+  const overlay = dropping && <div className="file-drop">松开导入到项目资源（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><OfflineBanner /><ViewportView /><NarrowPanels /></div>
+    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /></div>
   ) : (
     <div className="app wide">
       <OfflineBanner />
+      {overlay}
       <Toolbar />
       <div className="main">
         <aside className="left"><Hierarchy /></aside>
         <ViewportView />
-        <aside className="right"><Details /></aside>
+        <aside className="right"><RightPanel /></aside>
       </div>
       <BottomTabs />
     </div>

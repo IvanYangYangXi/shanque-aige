@@ -3,12 +3,21 @@ import { CoreError } from './errors';
 
 export type TxnSource = 'ai' | 'user' | 'external';
 
+/** 文件级变化（材质、meta 等）：before/after 为 null 分别表示新建/删除 */
+export interface FileChange {
+  path: string;
+  before: string | null;
+  after: string | null;
+}
+
 export interface Txn {
   id: string;
   label: string;
   source: TxnSource;
+  /** 场景事务所属的场景；纯文件事务为空字符串 */
   scene: string;
   changes: EntityChange[];
+  files?: FileChange[];
   at: string;
 }
 
@@ -61,7 +70,7 @@ export class History {
   }
 
   list(limit = 50): TxnSummary[] {
-    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length, undone });
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.files?.length ?? 0), undone });
     return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
   }
 

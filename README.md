@@ -14,7 +14,7 @@
 | `packages/` | 引擎和编辑器源码（core、sdk、runtime、editor-core、editor-ui、mcp、cli） |
 | `templates/` | 预置模板（M1 只有 blank-3d） |
 | `plugin-workbuddy/` | WorkBuddy 插件源码 |
-| `tools/` | 构建、分层检查、M1 验收自测、插件同步、开发期命令行注册 |
+| `tools/` | 构建、分层检查、自测（e2e-m1、e2e-assets、ui-smoke）、MCP 调试（mcp-call）、插件同步、开发期命令行注册 |
 | `poc/` | 概念验证代码（不进入产品） |
 
 游戏项目**不放在**这个仓库里（见 docs/03 和决策 D10）。
@@ -39,6 +39,10 @@ node tools/plugin-sync.mjs
 node tools/e2e-m1.mjs setup --root ../projects --name m1-demo
 node tools/e2e-m1.mjs play --project ../projects/m1-demo
 
+# 资产/材质/天光自测（真实 MCP）和编辑器界面测试（Playwright + 本机 Edge；加 &backend=webgl2 测 WebGL2）
+node tools/e2e-assets.mjs --project ../projects/m1-demo --sources <放 glb/fbx 的目录>
+node tools/ui-smoke.mjs --url "<编辑器地址>" --shots ../projects/m1-demo/.aige
+
 # 开启提交前检查（克隆后执行一次）
 git config core.hooksPath .githooks
 
@@ -58,4 +62,5 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 - PoC-1：预览面板承载编辑器，自动测试项已通过，还有已知问题（见 docs/11）
 - Skills v0.1.0 已安装到 WorkBuddy
 - M1 骨架：Core、最小编辑器、运行时（ECS + three + Rapier）、MCP 12 个工具、WorkBuddy 插件初版，验收自测 18 项通过（见 docs/10 第 1.1 节）
-- 下一步：在 WorkBuddy 对话里走一遍 M1 验收；PoC-2 / PoC-3；M2 能力补全
+- M1 追加：UE 式视口操作、选中描边、资产管理与拖放导入、材质系统（菲涅尔描边/闪烁、dither 半透、贴图槽）、天光（6 方向颜色或 HDR），MCP 18 个工具，Skills 0.2.0
+- 下一步：在 WorkBuddy 对话里走一遍验收；PoC-2 / PoC-3；M2 能力补全

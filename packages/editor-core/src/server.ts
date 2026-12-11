@@ -1,10 +1,12 @@
 // Core 的 HTTP + WS（JSON-RPC 2.0）服务（docs/02 第 5 节）。只监听 127.0.0.1，所有请求都要带 token。
 import { randomBytes } from 'node:crypto';
-import { createReadStream, promises as fs } from 'node:fs';
+import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { describeComponents, ENGINE_VERSION, queryScene, type EditOp, type SceneQuery } from '@aige/core';
+import { describeComponents, describeMaterials, ENGINE_VERSION, queryScene, type AssetType, type EditOp, type SceneQuery } from '@aige/core';
+import { INBOX } from './assets';
 import { CoreError } from './errors';
 import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
@@ -18,7 +20,9 @@ interface Client {
   ws: WebSocket;
   role: ClientRole;
   name: string;
+  /** 页面上报的最后交互时间（页面加载、点击、按键、获得焦点）；运行和截图发给最近交互过的可见页面 */
   lastActive: number;
+  visible: boolean;
   pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
 }
 
@@ -136,12 +140,14 @@ export class CoreServer {
   // ---------------- HTTP ----------------
   private async handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const u = new URL(req.url ?? '/', 'http://x');
+    if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
     if (!this.authorized(req, u)) { res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8' }); res.end('需要 token：请从 aige / MCP 返回的编辑器地址打开'); return; }
     const headers: Record<string, string> = { 'cache-control': 'no-store' };
     if (u.searchParams.get('token') === this.token) headers['set-cookie'] = 'aige_token=' + this.token + '; Path=/; HttpOnly; SameSite=Strict';
     try {
       if (u.pathname === '/') { res.writeHead(302, { ...headers, location: '/editor/' }); res.end(); return; }
       if (u.pathname === '/api/health') { this.json(res, 200, { ok: true, name: 'aige-core', project: this.project.manifest.name, pid: this.pid, engineVersion: ENGINE_VERSION }, headers); return; }
+      if (u.pathname === '/api/upload' && req.method === 'POST') { await this.handleUpload(req, res, u, headers); return; }
       if (u.pathname === '/editor' ) { res.writeHead(302, { ...headers, location: '/editor/' + u.search }); res.end(); return; }
       if (u.pathname.startsWith('/editor/')) {
         const rel = decodeURIComponent(u.pathname.slice('/editor/'.length)) || 'index.html';
@@ -155,6 +161,23 @@ export class CoreServer {
       this.json(res, 404, { ok: false, error: 'not found' }, headers);
     } catch (e) {
       this.json(res, 400, { ok: false, error: (e as Error).message }, headers);
+    }
+  }
+
+  /** 编辑器拖放上传：只能写到 assets/_inbox/ 下，写完由编辑器调用 asset.processInbox 入库 */
+  private async handleUpload(req: http.IncomingMessage, res: http.ServerResponse, u: URL, headers: Record<string, string>): Promise<void> {
+    const rel = (u.searchParams.get('path') ?? '').replace(/\\/g, '/');
+    if (!rel.startsWith(INBOX + '/') || rel.split('/').some((x) => x === '..' || x === '')) { this.json(res, 400, { ok: false, error: '只能上传到 ' + INBOX + '/ 下' }, headers); return; }
+    const abs = resolveInside(this.project.root, rel);
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    const tmp = abs + '.tmp-' + process.pid + '-' + Date.now();
+    try {
+      await pipeline(req, createWriteStream(tmp));
+      await fs.rename(tmp, abs);
+      this.json(res, 200, { ok: true, path: rel }, headers);
+    } catch (e) {
+      await fs.rm(tmp, { force: true });
+      this.json(res, 500, { ok: false, error: (e as Error).message }, headers);
     }
   }
 
@@ -176,7 +199,7 @@ export class CoreServer {
 
   // ---------------- WS / JSON-RPC ----------------
   private onConnection(ws: WebSocket, role: ClientRole): void {
-    const c: Client = { id: ++this.clientSeq, ws, role, name: role, lastActive: Date.now(), pending: new Map() };
+    const c: Client = { id: ++this.clientSeq, ws, role, name: role, lastActive: 0, visible: true, pending: new Map() };
     this.clients.add(c);
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     ws.on('message', (data) => { void this.onMessage(c, data.toString()); });
@@ -189,7 +212,7 @@ export class CoreServer {
   }
 
   private editors(): Client[] {
-    return [...this.clients].filter((c) => c.role === 'editor').sort((a, b) => b.lastActive - a.lastActive);
+    return [...this.clients].filter((c) => c.role === 'editor').sort((a, b) => Number(b.visible) - Number(a.visible) || b.lastActive - a.lastActive);
   }
 
   private async onMessage(c: Client, text: string): Promise<void> {
@@ -205,7 +228,6 @@ export class CoreServer {
       return;
     }
     if (!msg.method) return;
-    if (c.role === 'editor' && msg.method !== 'runtime.log') c.lastActive = Date.now();
     const fn = this.methods[msg.method];
     if (msg.id === undefined) { if (fn) fn(msg.params ?? {}, c).catch(() => {}); return; }
     if (!fn) { this.send(c, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: '未知方法：' + msg.method } }); return; }
@@ -274,7 +296,8 @@ export class CoreServer {
       hello: async (params, c) => {
         c.role = (str(params.role) as ClientRole) ?? c.role;
         c.name = str(params.name) ?? c.role;
-        c.lastActive = Date.now();
+        c.lastActive = Number(params.activeAt) || 0; // 没有上报交互时间的页面（旧版本脚本）优先级最低
+        if (typeof params.visible === 'boolean') c.visible = params.visible;
         return { project: await this.projectInfo(), running: this.running };
       },
       'project.info': async () => this.projectInfo(),
@@ -291,6 +314,7 @@ export class CoreServer {
           project: await this.projectInfo(),
           activeScene: { path: st.rel, entities: st.doc.entities.length, dirty: st.dirty },
           workflow: await p.readWorkflow(),
+          assets: { total: p.assets.index.size, warnings: p.assets.warnings.slice(-10) },
           problems, editors, running: this.running,
           history: p.history.list(5),
           hints,
@@ -326,6 +350,28 @@ export class CoreServer {
       'history.redo': async (params) => ({ redone: (await p.redo(str(params.txn))).map((t) => ({ id: t.id, label: t.label })) }),
       'file.flush': async () => { await p.flush(); return { flushed: true }; },
       'docs.components': async () => ({ markdown: describeComponents() }),
+      'docs.materials': async () => ({ markdown: describeMaterials() }),
+      'asset.list': async (params) => p.assets.list({ type: str(params.type) as AssetType | undefined, query: str(params.query), limit: Number(params.limit) || undefined, cursor: str(params.cursor) }),
+      'asset.info': async (params) => {
+        const rec = p.assets.get(String(params.guid ?? params.path ?? ''));
+        const usedBy = await p.referencesOf(rec.guid);
+        const materials = rec.type === 'texture' ? await p.materialsUsing(rec.guid) : [];
+        return { ...rec, url: '/project/' + rec.path, usedBy, usedByMaterials: materials };
+      },
+      'asset.processInbox': async (params) => {
+        const r = await p.assets.processInbox(str(params.folder));
+        return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
+      },
+      'asset.import': async (params) => {
+        const files = Array.isArray(params.paths) ? params.paths.map(String) : [];
+        if (!files.length) throw new CoreError('VALIDATION_FAILED', 'paths 不能为空');
+        const r = await p.assets.importLocal(files, (params.source as Record<string, string>) ?? undefined);
+        return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
+      },
+      'asset.createMaterial': async (params, c) => p.createMaterial(String(params.name ?? 'NewMaterial'), params.material as Record<string, unknown> | undefined, c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.editMaterial': async (params, c) => p.editMaterial(String(params.guid), (params.set as Record<string, unknown>) ?? {}, (params.unset as string[]) ?? [], str(params.label), c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.updateMeta': async (params, c) => p.updateMeta(String(params.guid), (params.set as Record<string, unknown>) ?? {}, c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.readMaterial': async (params) => { const r = await p.assets.readMaterial(String(params.guid)); return { asset: r.rec, doc: r.doc }; },
       'run.start': async (params) => {
         const ed = this.requireEditor();
         const scene = str(params.scene) ?? p.activeScene;
@@ -365,6 +411,11 @@ export class CoreServer {
         const r = (await this.request(ed, 'ui.view', params)) as { screenshot?: { dataUrl: string; width: number; height: number; view: string } };
         if (r?.screenshot) (r.screenshot as Record<string, unknown>).path = await this.saveScreenshot(r.screenshot.dataUrl);
         return r;
+      },
+      'editor.active': async (params, c) => {
+        c.lastActive = Number(params.activeAt) || Date.now();
+        if (typeof params.visible === 'boolean') c.visible = params.visible;
+        return null;
       },
       'runtime.log': async (params) => {
         const level = (['log', 'info', 'warn', 'error'] as const).find((x) => x === params.level) ?? 'log';

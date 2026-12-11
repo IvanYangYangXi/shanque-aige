@@ -19,6 +19,8 @@ interface Prim { shape: string; size: Vec3 }
 export interface PhysicsOptions {
   gravity?: Vec3;
   onWarn?: (msg: string) => void;
+  /** 模型的本地包围盒（Collider.shape=auto 且没有 Primitive 时用它生成盒子） */
+  boundsOf?: (id: string) => { center: Vec3; size: Vec3 } | undefined;
 }
 
 function colliderDesc(R: typeof RAPIER, col: Col, prim: Prim | undefined, scale: Vec3): RAPIER.ColliderDesc {
@@ -66,8 +68,17 @@ export function createPhysicsSystem(R: typeof RAPIER, opts: PhysicsOptions = {})
         }
         const body = world.createRigidBody(desc);
         if (col) {
-          const cd = colliderDesc(R, col, e.get<Prim | undefined>('Primitive'), tr.scale)
-            .setTranslation(col.offset[0], col.offset[1], col.offset[2])
+          let prim = e.get<Prim | undefined>('Primitive');
+          const off: Vec3 = [col.offset[0], col.offset[1], col.offset[2]];
+          if (col.shape === 'auto' && !prim) {
+            const b = opts.boundsOf?.(e.id);
+            if (b) {
+              prim = { shape: 'box', size: b.size };
+              for (let k = 0; k < 3; k++) off[k] = off[k]! + b.center[k]! * tr.scale[k]!;
+            } else if (e.has('Model')) opts.onWarn?.('模型 ' + e.name + ' 还没加载完，碰撞体先按 1m 立方体处理');
+          }
+          const cd = colliderDesc(R, col, prim, tr.scale)
+            .setTranslation(off[0], off[1], off[2])
             .setFriction(col.friction).setRestitution(col.restitution).setSensor(col.sensor);
           if (rb && rb.type === 'dynamic') cd.setMass(Math.max(rb.mass, 0.0001));
           world.createCollider(cd, body);
