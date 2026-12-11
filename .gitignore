@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.aige/
+*.log
+*.tmp-*
+poc/**/results/
+poc/**/test-assets/
+.DS_Store
+Thumbs.db

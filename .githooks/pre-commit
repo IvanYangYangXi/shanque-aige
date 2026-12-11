@@ -1,0 +1,3 @@
+#!/bin/sh
+# 山雀 / AIGE：提交前检查 Skills 版本是否已随内容更新
+node tools/skills/aige-skills.mjs verify || exit 1

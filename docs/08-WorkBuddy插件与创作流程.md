@@ -1,0 +1,72 @@
+# 08 WorkBuddy 插件与创作流程
+
+## 1. 插件结构
+
+按 WorkBuddy 插件规范（Agent Plugins 1.0.0 加上 `ai.workbuddy` 扩展）组织：
+
+```
+plugin-workbuddy/aige/
+├── .workbuddy-plugin/plugin.json   插件清单：名称、展示名（中英）、connectors[]
+├── mcp.json                        连接器运行配置：stdio，command 为 aige，args 为 ["mcp"]
+├── skills/                         打包时从 engine/skills/ 复制，不在这里单独维护（见 13）
+├── ai.workbuddy/assets/icon.svg
+└── README.md
+```
+
+- 连接器是本地进程，不需要授权，所以不声明 `auth`。
+- `command` 依赖 AIGE 安装时注册到 PATH 的 `aige` 命令行；**没有安装 AIGE 时**，连接器启动会失败，`aige-guide` 技能需要引导用户安装。
+- 插件用 WorkBuddy 的 plugin-creator 校验脚本检查通过后，再注册和分发。
+
+## 2. 端到端链路
+
+```
+用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 WorkBuddy 插件
+→ 用户说“我想做一个类似哈迪斯的游戏”
+→ aige-guide 技能 → project_create(template=roguelike-hades) → project_open 返回编辑器 URL
+→ agent 把 URL 打开到预览面板（左边对话，右边编辑器）
+→ 按阶段推进；每一步都用 project_status 和检查清单来驱动
+```
+
+## 3. 七阶段创作流程
+
+| 阶段 | 产出 | 自动检查项（举例） | 进入下一阶段的条件 |
+|---|---|---|---|
+| 1 立项 concept | `design/concept.md`：类型、视角、核心循环、目标体验、范围 | 文档的必要章节齐全 | 用户确认概念 |
+| 2 核心玩法 core-gameplay | 可以玩的白盒：操控、1 种敌人、2 个技能 | 运行时 0 报错；Bot 能在 120 秒内清完一个房间 | 检查全部通过，并且用户试玩确认 |
+| 3 配表 data | 角色、敌人、技能、奖励等配表 | project_validate 0 错误；没有悬空引用 | 校验通过 |
+| 4 关卡白盒 level | 房间和野外的白盒、导航网格、关卡流程 | 导航覆盖率 ≥ 95%；出生点能走到出口；房间链能生成 | 检查全部通过 |
+| 5 美术资源 art | 替换占位资源 | 占位资源替换率 ≥ 80%；资产没有 fail | 检查通过 |
+| 6 打磨 polish | 特效、音效、UI、数值平衡、性能分档 | sim_run 跑 100 局，死亡率落在目标区间；perf_profile 在 T0～T3 都达到预算 | 检查通过 |
+| 7 发布 ship | Web 构建、可分享的链接 | 构建 0 错误；包体 ≤ 预算 | 发布成功 |
+
+- 阶段状态保存在项目的 `design/workflow.json` 里，所以换会话、换 agent 都不会丢失进度。
+- 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
+- 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
+
+## 4. 技能清单（v0.1.0，源码在 `engine/skills/`）
+
+| 技能 | 用途 |
+|---|---|
+| aige-guide | 总入口：前置检查、硬规则、错误码处理、七个阶段（细则放在 `references/stages.md`，用到时再读） |
+| aige-assets | 资源生成、导入、检查、引用管理 |
+| aige-scripting | TS 脚本规范和热更新自测 |
+| aige-debug-loop | “运行、观察、修复”闭环和无头模拟 |
+| aige-render-perf | 写实材质和 T0～T3 性能分档验证 |
+
+七个阶段**不拆成七个技能**，而是放在 aige-guide 的 references 里，避免技能太多导致触发不准。所有技能的 description 都写明了“不适用于 Unreal/UE”，以免在其他引擎的工作中被误触发。
+
+## 5. 技能的写法
+
+- 每个阶段技能都包含：目标、开始前读取 project_status、具体步骤、要用到的工具、完成标准、常见错误和处理方法。
+- 统一要求：做完每一步都要调用 project_status，并按 `hints.next` 继续；连接器报 EDITOR_UNAVAILABLE 时停下来，提示用户启动 AIGE。
+- 技能里不能写死具体的游戏内容，游戏相关的知识放在模板自带的 `design/` 文档里。
+
+## 6. 资源生成的协作方式
+
+| 资源 | 生成方式 | 入库方式 |
+|---|---|---|
+| 2D 图片（UI、图标、贴图、概念图） | WorkBuddy 生图 | 保存到 `assets/_inbox/`，或调用 asset_import 并附带 source |
+| 3D 模型 | 用户使用的外部生成工具 | 拖进编辑器，或放进 Inbox |
+| 音频 | 外部工具 | 同上 |
+
+导入之后，agent 调用 asset_info 查看检查结果；结果为 fail 时，先按建议修复（换预设、压缩），再放进场景。
