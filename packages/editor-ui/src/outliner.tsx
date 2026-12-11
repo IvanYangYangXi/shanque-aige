@@ -166,7 +166,7 @@ export function Outliner() {
             <Eye state={r.hidden} onClick={() => { const ids = A.entitiesInFolder(r.path); void A.setHidden(ids, r.hidden !== 'all'); }} />
           </div>
         ) : (
-          <div key={r.e.id} className={'row' + (selection.includes(r.e.id) ? ' sel' : '') + (dropKey === 'e:' + r.e.id ? ' drop' : '') + (r.e.hidden || r.inheritedHidden ? ' is-hidden' : '')} style={{ paddingLeft: 4 + r.depth * 14 }}
+          <div key={r.e.id} data-id={r.e.id} className={'row' + (selection.includes(r.e.id) ? ' sel' : '') + (dropKey === 'e:' + r.e.id ? ' drop' : '') + (r.e.hidden || r.inheritedHidden ? ' is-hidden' : '')} style={{ paddingLeft: 4 + r.depth * 14 }}
             draggable={renaming !== r.e.id}
             onDragStart={(e) => { const ids = draggedIds(r.e.id); e.dataTransfer.setData(ENT_MIME, JSON.stringify(ids)); e.dataTransfer.effectAllowed = 'move'; }}
             onDragOver={(e) => onDragOverRow(e, 'e:' + r.e.id, true)} onDrop={(e) => dropOnEntity(e, r.e.id)}

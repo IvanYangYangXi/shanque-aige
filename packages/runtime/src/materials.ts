@@ -3,15 +3,20 @@
 // 其他数值都是 uniform，改数值只更新 uniform，不会重新编译着色器。
 import * as THREE from 'three/webgpu';
 import {
-  clamp, cos, dot, float, fract, mix, normalMap, normalView, positionViewDirection, pow, screenCoordinate, sin, texture, time, uniform, uv, vec2, vec3, vec4,
+  clamp, cos, dot, float, fract, mix, normalMap, normalViewGeometry, positionViewDirection, pow, screenCoordinate, sin, texture, time, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
+import { faceDirection } from 'three/tsl';
 import { normalizeMaterial, TEXTURE_SLOTS, type MaterialDoc, type TextureSlot } from '@aige/core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Node = any;
 
 export interface FeatureContext {
-  /** 视空间法线（已经过法线贴图） */
+  /**
+   * 视空间的几何法线（插值后的顶点法线，不含法线贴图，背面已翻转）。
+   * 注意：three r187 里在 emissiveNode 中读取 normalView 拿不到经过法线贴图的正确法线（材质带法线贴图时菲涅尔会整片饱和），
+   * 所以特性统一用几何法线；这也是游戏里边缘光的常见做法（不会被法线细节打碎）。
+   */
   normal: Node;
   /** 指向相机的视线方向 */
   viewDir: Node;
@@ -169,7 +174,7 @@ export class MaterialHandle {
       std.normalNode = tNormal ? normalMap(tNormal, vec2(u.normalScale, u.normalScale)) : null;
     }
 
-    const ctx: FeatureContext = { normal: normalView, viewDir: positionViewDirection, uv: uvN, time };
+    const ctx: FeatureContext = { normal: normalViewGeometry.mul(faceDirection), viewDir: positionViewDirection, uv: uvN, time };
     this.featU.clear();
     for (const [name, params] of Object.entries(d.features)) {
       if (!params.enabled) continue;

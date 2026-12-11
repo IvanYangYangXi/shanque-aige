@@ -97,8 +97,12 @@ await page.keyboard.press('Escape');
 console.log('1.2 大纲：文件夹、显示隐藏、打组');
 check((await page.locator('.left .panel-title').first().innerText()).startsWith('大纲'), '面板名称是“大纲”');
 const snap0 = JSON.stringify((await st()).entities);
+const folders0 = JSON.stringify(await page.evaluate(() => window.__aige.state().doc.settings.outlinerFolders ?? null));
 const nTxn0 = await page.evaluate(() => window.__aige.state().history.filter((h) => !h.undone).length);
-const row = (n) => page.locator('.outliner .row').filter({ has: page.locator('.name').getByText(n, { exact: true }) });
+// 按 ID 定位行（场景里可能已经有同名对象，例如用户自己建的 Group）
+const rowById = (id) => page.locator('.outliner .row[data-id="' + id + '"]');
+const row = (n) => (n === 'Group' ? rowById(newGroupId) : page.locator('.outliner .row').filter({ has: page.locator('.name').getByText(n, { exact: true }) }).first());
+let newGroupId = '';
 await page.locator('.outliner button', { hasText: '+ 文件夹' }).click();
 await page.locator('.dialog-input').fill('道具');
 await page.keyboard.press('Enter');
@@ -117,6 +121,7 @@ await page.locator('.outliner .folder-row[title="道具"] .eye').click();
 await sleep(400);
 check(!(await st()).entities.find((e) => e.id === p1).hidden, '点文件夹的眼睛显示里面全部');
 const p2 = await idOf('Prop_2'), p3 = await idOf('Prop_3');
+const p2Parent0 = (await st()).entities.find((e) => e.id === p2).parent;
 const w2 = await page.evaluate((id) => window.__aige.worldPos(id), p2), w3 = await page.evaluate((id) => window.__aige.worldPos(id), p3);
 await row('Prop_2').click();
 await row('Prop_3').click({ modifiers: ['Control'] });
@@ -126,6 +131,7 @@ await page.keyboard.press('Escape'); // 退出打组后的行内重命名
 await sleep(200);
 const s12 = await st();
 const g = s12.entities.find((e) => e.id === s12.entities.find((x) => x.id === p2).parent);
+newGroupId = g?.id ?? '';
 check(!!g && g.name === 'Group' && s12.entities.find((e) => e.id === p3).parent === g.id, 'Ctrl+G 打组：Prop_2、Prop_3 挂到新的 Group 下');
 check(JSON.stringify(await page.evaluate((id) => window.__aige.worldPos(id), p2)) === JSON.stringify(w2) && JSON.stringify(await page.evaluate((id) => window.__aige.worldPos(id), p3)) === JSON.stringify(w3), '打组后世界位置不变');
 await row('Group').click();
@@ -139,7 +145,7 @@ await row('Group').click();
 await page.keyboard.press('Shift+KeyG');
 await sleep(500);
 const s13 = await st();
-check(!s13.entities.some((e) => e.id === g.id) && s13.entities.find((e) => e.id === p2).parent === null && (await st()).gameView === false, 'Shift+G 解组（不会触发游戏视图）');
+check(!s13.entities.some((e) => e.id === g.id) && s13.entities.find((e) => e.id === p2).parent === p2Parent0 && (await st()).gameView === false, 'Shift+G 解组（不会触发游戏视图）');
 await row('Prop_4').dragTo(row('Prop_5'));
 await sleep(500);
 const p4 = await idOf('Prop_4');
@@ -152,7 +158,7 @@ await page.screenshot({ path: path.join(shots, 'ui-outliner.png') });
 const nTxn1 = await page.evaluate(() => window.__aige.state().history.filter((h) => !h.undone).length);
 for (let i = nTxn1 - nTxn0; i > 0; i--) { await page.keyboard.press('Control+z'); await sleep(250); }
 await sleep(500);
-check(JSON.stringify((await st()).entities) === snap0 && !(await page.evaluate(() => window.__aige.state().doc.settings.outlinerFolders)), '撤销 ' + (nTxn1 - nTxn0) + ' 步后场景（含大纲文件夹）完全恢复');
+check(JSON.stringify((await st()).entities) === snap0 && JSON.stringify(await page.evaluate(() => window.__aige.state().doc.settings.outlinerFolders ?? null)) === folders0, '撤销 ' + (nTxn1 - nTxn0) + ' 步后场景（含大纲文件夹）完全恢复');
 await page.locator('.outliner .list').click({ position: { x: 5, y: 5 } }).catch(() => {});
 await page.keyboard.press('Escape');
 
@@ -449,7 +455,8 @@ await page.waitForFunction((g) => !window.__aige.state().assets.some((a) => a.gu
 check(!(await st()).assets.some((a) => a.guid === texGuid), '确认后删除（移到回收站）');
 await page.keyboard.press('Control+z');
 await page.waitForFunction((g) => window.__aige.state().assets.some((a) => a.guid === g), texGuid, { timeout: 5000 }).catch(() => {});
-check((await st()).assets.some((a) => a.guid === texGuid), 'Ctrl+Z 恢复删除的资源（GUID 不变）');
+const restored = (await st()).assets.some((a) => a.guid === texGuid);
+check(restored, 'Ctrl+Z 恢复删除的资源（GUID 不变）');
 await page.locator('.crumbs a', { hasText: 'textures' }).click();
 await page.locator('.folder-tree .row .name').getByText('ui_test', { exact: true }).click({ button: 'right' });
 await page.locator('.menu.ctx .item', { hasText: '删除' }).click();

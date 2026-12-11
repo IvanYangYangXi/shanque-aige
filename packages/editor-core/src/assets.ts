@@ -99,6 +99,10 @@ export class AssetService {
     const metaText = await readTextIfExists(this.abs(metaRel));
     if (metaText) { try { const m = JSON.parse(metaText) as AssetMeta; if (m.format === META_FORMAT && typeof m.guid === 'string' && /^a_/.test(m.guid)) meta = m; } catch { /* 损坏就重建 */ } }
     let rewrite = false;
+    if (!meta && metaText === null && (await exists(this.abs(metaRel)))) {
+      // meta 刚被移动进来（读和检查之间）：重新读取，不要生成新的 GUID
+      try { const m = JSON.parse((await readTextIfExists(this.abs(metaRel))) ?? '') as AssetMeta; if (m.format === META_FORMAT && /^a_/.test(m.guid)) meta = m; } catch { /* 按损坏处理 */ }
+    }
     if (!meta) {
       meta = { format: META_FORMAT, guid: newId('a'), type, tags: [], source: source ?? { kind: 'imported', originalName: path.basename(rel), at: new Date().toISOString() } };
       if (type === 'model') meta.import = { ...DEFAULT_MODEL_IMPORT };
@@ -178,16 +182,24 @@ export class AssetService {
   }
 
   private async move(fromRel: string, toRel: string): Promise<void> {
-    await this.movePath(fromRel, toRel);
+    await this.movePathRaw(fromRel, toRel);
   }
 
-  /** 移动文件（连同 .meta）或整个目录；目标的父目录不存在时自动创建。路径可以在 .aige/trash 下（删除和撤销删除用） */
-  async movePath(fromRel: string, toRel: string): Promise<void> {
+  /**
+   * 移动文件（连同 .meta）或整个目录；目标的父目录不存在时自动创建。路径可以在 .aige/trash 下（删除和撤销删除用）。
+   * 和文件监听的处理串行执行，并且先移 .meta 再移资源文件：否则监听可能在两步之间看到“没有 meta 的资源”，
+   * 当成新文件生成新的 GUID 并覆盖原来的 meta，导致引用失效。
+   */
+  movePath(fromRel: string, toRel: string): Promise<void> {
+    return this.serial(() => this.movePathRaw(fromRel, toRel));
+  }
+
+  private async movePathRaw(fromRel: string, toRel: string): Promise<void> {
     const from = resolveInside(this.root, fromRel), to = resolveInside(this.root, toRel);
     await fs.mkdir(path.dirname(to), { recursive: true });
     const isFile = (await fs.stat(from)).isFile();
-    await renameRetry(from, to);
     if (isFile && (await exists(from + '.meta'))) await renameRetry(from + '.meta', to + '.meta');
+    await renameRetry(from, to);
   }
 
   /** 重新核对整个资源库：识别移动（GUID 不变）、新增、删除 */

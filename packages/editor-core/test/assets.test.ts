@@ -149,6 +149,22 @@ describe('资产库', () => {
     expect((await call('asset.info', { guid: model.guid, slots: false })).path).toBe('assets/models/robot/robot.fbx');
   });
 
+  it('删除后立即撤销、反复移动，GUID 都不变（和文件监听并发）', async () => {
+    const tex = (await call('asset.list', { type: 'texture', query: 'textures/wood.png' })).items[0];
+    await call('asset.mkdir', { path: 'assets/textures/race' });
+    for (let i = 0; i < 8; i++) {
+      const d = await call('asset.delete', { items: [tex.guid], confirm: true });
+      await call('history.undo', { txn: d.txn });
+      const m = await call('asset.move', { items: [tex.guid], to: i % 2 ? 'assets/textures' : 'assets/textures/race' });
+      expect(m.moved.length).toBe(1);
+    }
+    await sleep(400); // 等文件监听处理完
+    const info = await call('asset.info', { guid: tex.guid, slots: false });
+    expect(info.path).toBe('assets/textures/wood.png');
+    const meta = JSON.parse(await fs.readFile(path.join(dir, 'assets/textures/wood.png.meta'), 'utf8'));
+    expect(meta.guid).toBe(tex.guid);
+  });
+
   it('外部移动文件（连同 meta）时保留 GUID', async () => {
     const tex = (await call('asset.list', { type: 'texture', query: 'textures/wood.png' })).items[0];
     await fs.mkdir(path.join(dir, 'assets/textures/moved'), { recursive: true });
