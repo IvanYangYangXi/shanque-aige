@@ -90,6 +90,8 @@ interface State {
   ctxMenu: { x: number; y: number; items: MenuItem[] } | null;
   /** 确认或输入对话框 */
   dialog: DialogRequest | null;
+  /** 大纲里正在行内重命名的实体 */
+  renaming: string | null;
   /** 正在上传导入的文件数 */
   importing: number;
 }
@@ -121,6 +123,7 @@ export const useStore = create<State>(() => ({
   folders: [],
   ctxMenu: null,
   dialog: null,
+  renaming: null,
   importing: 0,
 }));
 

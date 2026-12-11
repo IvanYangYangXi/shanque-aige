@@ -134,7 +134,7 @@ function ViewportView() {
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
       {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
-      <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦</div>
+      <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
     </div>
   );
@@ -254,7 +254,7 @@ function BottomTabs() {
 
 function NarrowPanels() {
   const tab = useStore((s) => s.narrowTab);
-  const tabs = [['hierarchy', '层级'], ['details', 'Details'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
+  const tabs = [['hierarchy', '大纲'], ['details', 'Details'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
   return (
     <div className="narrow-panels">
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ narrowTab: k })}>{l}</button>)}</div>
@@ -281,17 +281,21 @@ function useShortcuts() {
       if (ctrl && k === 's') { e.preventDefault(); void A.flush(); return; }
       if (ctrl && k === 'd') { e.preventDefault(); void A.duplicateSelected(); return; }
       if (ctrl && k === 'p') { e.preventDefault(); void A.togglePlay(); return; }
+      if (ctrl && k === 'g') { e.preventDefault(); void A.groupSelected(); return; }
+      if (ctrl && k === 'h') { e.preventDefault(); void A.showAll(); return; }
       if (ctrl) return;
       if (k === 'q') set({ tool: 'select' });
       else if (k === 'w') set({ tool: 'move' });
       else if (k === 'e') set({ tool: 'rotate' });
       else if (k === 'r') set({ tool: 'scale' });
       else if (k === 'f') A.viewport()?.focus();
+      else if (k === 'g' && e.shiftKey) void A.ungroupSelected();
       else if (k === 'g') A.toggleGameView();
+      else if (k === 'h') void A.toggleHideSelected();
       else if (k === ' ') { e.preventDefault(); set({ space: get().space === 'world' ? 'local' : 'world' }); }
       else if (k === 'escape') A.select([]);
       else if (k === 'delete') void A.deleteSelected();
-      else if (k === 'f2') { set({ narrowTab: 'details' }); }
+      else if (k === 'f2') { const s = get().selection; if (s.length === 1) set({ renaming: s[0]!, narrowTab: 'hierarchy' }); }
     };
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);

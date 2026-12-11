@@ -6,6 +6,7 @@ export * from './scene';
 export * from './ops';
 export * from './query';
 export * from './ecs';
+export * from './transform';
 export * from './material';
 export * from './asset';
 

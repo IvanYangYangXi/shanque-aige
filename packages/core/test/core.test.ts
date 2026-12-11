@@ -132,3 +132,61 @@ describe('assetMap 与迁移', () => {
     expect(() => applyEdit(doc, [{ op: 'update', id: r.refs.s!, set: { 'components.SkyLight.eastDir': [1, 2, 3] } }])).toThrow(EditError);
   });
 });
+describe('大纲：文件夹、隐藏、打组', () => {
+  const pos = (doc: ReturnType<typeof createScene>, id: string) => (doc.entities.find((e) => e.id === id)!.components.Transform as { pos: number[] }).pos;
+  it('folder 只对根实体有效，hidden 写盘', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [{ op: 'create', ref: 'a', folder: '/道具//石头/' }, { op: 'create', ref: 'b', parent: 'a' }]);
+    expect(doc.entities[0]!.folder).toBe('道具/石头');
+    expect(() => applyEdit(doc, [{ op: 'update', id: r.refs.b!, folder: 'x' }])).toThrow(EditError);
+    applyEdit(doc, [{ op: 'update', id: r.refs.a!, hidden: true }]);
+    expect(serializeScene(doc)).toContain('"hidden": true');
+    applyEdit(doc, [{ op: 'reparent', id: r.refs.a!, parent: null, folder: null }, { op: 'update', id: r.refs.a!, hidden: false }]);
+    expect(doc.entities[0]).not.toHaveProperty('folder');
+    expect(doc.entities[0]).not.toHaveProperty('hidden');
+  });
+
+  it('打组保持世界位置，解组还原', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [
+      { op: 'create', ref: 'p', name: 'P', components: { Transform: { pos: [10, 0, 0], rot: [0, 90, 0], scale: [2, 2, 2] } } },
+      { op: 'create', ref: 'a', name: 'A', parent: 'p', components: { Transform: { pos: [1, 0, 0] } } },
+      { op: 'create', ref: 'b', name: 'B', parent: 'p', components: { Transform: { pos: [3, 0, 0] } } },
+    ]);
+    const g = applyEdit(doc, [{ op: 'group', ids: [r.refs.a!, r.refs.b!], ref: 'g', name: 'G' }]).refs.g!;
+    // A 世界位置 = P 的世界变换作用在 (1,0,0)：绕 Y 转 90° 后 x→-z，缩放 2 → (10,0,-2)
+    const gp = pos(doc, g);
+    expect(gp[0]).toBeCloseTo(2, 6); // 组的本地坐标在 P 下是 A、B 的中点 (2,0,0)
+    expect(doc.entities.find((e) => e.id === r.refs.a)!.parent).toBe(g);
+    expect(pos(doc, r.refs.a!)[0]).toBeCloseTo(-1, 6);
+    applyEdit(doc, [{ op: 'ungroup', id: g }]);
+    expect(doc.entities.some((e) => e.id === g)).toBe(false);
+    expect(pos(doc, r.refs.a!)[0]).toBeCloseTo(1, 6);
+    expect(doc.entities.find((e) => e.id === r.refs.b)!.parent).toBe(r.refs.p);
+    expect(() => applyEdit(doc, [{ op: 'ungroup', id: r.refs.p! }])).not.toThrow(); // P 只有 Transform，可以解组
+  });
+
+  it('大纲文件夹：新建空文件夹、重命名、删除，可撤销', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [{ op: 'folder', action: 'create', path: '环境/树' }, { op: 'create', ref: 'a', folder: '环境/树' }, { op: 'create', ref: 'b', folder: '环境' }]);
+    expect(doc.settings.outlinerFolders).toEqual(['环境', '环境/树']);
+    const rn = applyEdit(doc, [{ op: 'folder', action: 'rename', path: '环境', to: '场景/环境' }]);
+    expect(doc.entities.map((e) => e.folder)).toEqual(['场景/环境/树', '场景/环境']);
+    expect(doc.settings.outlinerFolders).toEqual(['场景', '场景/环境', '场景/环境/树']);
+    applyEdit(doc, [{ op: 'folder', action: 'delete', path: '场景/环境/树' }]);
+    expect(doc.entities[0]!.folder).toBe('场景/环境');
+    applyChanges(doc, rn.changes, 'undo', rn.settings); // 只撤销重命名（删除那步的实体变化在这里不还原，仅验证 settings 可回退）
+    expect(doc.settings.outlinerFolders).toEqual(['环境', '环境/树']);
+    expect(r.settings).toBeTruthy();
+  });
+
+  it('reparent keepWorld', () => {
+    const doc = createScene();
+    const r = applyEdit(doc, [
+      { op: 'create', ref: 'p', components: { Transform: { pos: [5, 0, 0], scale: [2, 2, 2] } } },
+      { op: 'create', ref: 'c', components: { Transform: { pos: [1, 1, 1] } } },
+    ]);
+    applyEdit(doc, [{ op: 'reparent', id: r.refs.c!, parent: r.refs.p!, keepWorld: true }]);
+    expect(pos(doc, r.refs.c!)).toEqual([-2, 0.5, 0.5]);
+  });
+});

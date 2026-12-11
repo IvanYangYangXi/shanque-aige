@@ -59,6 +59,15 @@ export class PlaySession {
     return this.view.mainCamera() ?? fallback;
   }
 
+  /** 运行时阴影跟随游戏相机：焦点取相机视线和地面（y=0）的交点，没有交点时取前方 15 米 */
+  fitShadows(camera: THREE.Camera): void {
+    camera.updateMatrixWorld();
+    const pos = camera.getWorldPosition(new THREE.Vector3());
+    const fwd = camera.getWorldDirection(new THREE.Vector3());
+    const t = fwd.y < -0.05 ? -pos.y / fwd.y : 15;
+    this.view.fitShadows(camera, pos.addScaledVector(fwd, Math.min(t, 80)));
+  }
+
   /** 运行状态快照：给 run_observe 的 state 用 */
   snapshot(q: { ids?: string[]; components?: string[] } = {}): { time: number; frame: number; entities: Record<string, unknown>[] } {
     const w = this.world;

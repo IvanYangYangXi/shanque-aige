@@ -138,6 +138,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       components: z.array(z.string()).optional().describe('必须同时拥有这些组件'),
       tag: z.string().optional(),
       parent: z.string().nullable().optional().describe('父实体 id；null 表示只查根实体'),
+      folder: z.string().optional().describe('大纲文件夹（含子文件夹）'),
       region: z.object({ min: vec3, max: vec3 }).optional().describe('按 Transform.pos 过滤的包围盒'),
       fields: z.array(z.string()).optional(),
       limit: z.number().int().min(1).max(500).optional(),

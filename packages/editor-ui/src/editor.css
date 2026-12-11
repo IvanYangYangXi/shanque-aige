@@ -220,3 +220,19 @@ button.mini { padding: 0 5px; }
 .dialog-btns { display: flex; justify-content: flex-end; gap: 6px; }
 button.primary { background: #2d5bb0; border-color: var(--accent); }
 button.danger { background: #6a2424; border-color: var(--err); }
+/* 大纲 */
+.outliner .panel-title { align-items: center; }
+.outliner .title-btns { display: flex; gap: 3px; }
+.outliner-search { margin: 4px 6px; }
+.outliner .row { gap: 4px; padding-right: 4px; }
+.outliner .row .twisty { width: 12px; flex: none; color: var(--muted); text-align: center; cursor: pointer; }
+.outliner .folder-row .folder-ico { font-size: 11px; width: auto; }
+.outliner .row.sel-folder { background: #2a2f37; }
+.outliner .row.is-hidden .name, .outliner .row.is-hidden .icon { opacity: .45; }
+.outliner .mini-path { font-size: 10px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.eye { flex: none; width: 18px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); cursor: pointer; opacity: 0; border-radius: 3px; }
+.row:hover .eye, .eye.all, .eye.some, .eye.inherited { opacity: 1; }
+.eye:hover { background: #ffffff1a; color: var(--text); }
+.eye.all { color: var(--warn); }
+.eye.some { color: var(--warn); opacity: .7; }
+.eye.inherited { opacity: .35; }

@@ -20,6 +20,12 @@ export function assetUrl(a: { path: string; version: string }): string {
   return '/project/' + a.path.split('/').map(encodeURIComponent).join('/') + '?v=' + encodeURIComponent(a.version);
 }
 
+/** 自己和所有上级都可见（大纲里隐藏的对象不显示手柄和描边） */
+function isShown(o: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
   readonly assets: AssetLibrary;
@@ -145,7 +151,7 @@ export class Viewport {
     if (!this.gizmo) return;
     const { selection, tool, space, playing } = get();
     const node = selection.length === 1 ? this.view.nodes.get(selection[0]!)?.node : undefined;
-    if (!node || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
+    if (!node || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
     this.gizmo.setMode(tool === 'move' ? 'translate' : tool === 'rotate' ? 'rotate' : 'scale');
     this.gizmo.setSpace(space);
     this.gizmo.setTranslationSnap(null);
@@ -155,7 +161,7 @@ export class Viewport {
 
   private syncOutline(): void {
     this.outlined.length = 0;
-    for (const id of get().selection) { const n = this.view.nodes.get(id)?.node; if (n) this.outlined.push(n); }
+    for (const id of get().selection) { const n = this.view.nodes.get(id)?.node; if (n && isShown(n)) this.outlined.push(n); }
   }
 
   private commitGizmo(): void {
@@ -265,9 +271,11 @@ export class Viewport {
         camera.aspect = this.size.w / this.size.h;
         camera.updateProjectionMatrix();
       }
+      this.play.fitShadows(camera);
       this.renderer.render(this.play.view.scene, camera);
       return;
     }
+    this.view.fitShadows(this.camera, this.cam.target);
     const s = get();
     if (this.pipeline && s.viewSettings.outline && !s.gameView && this.outlined.length) this.pipeline.render();
     else this.renderer.render(this.view.scene, this.camera);

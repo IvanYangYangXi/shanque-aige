@@ -156,6 +156,8 @@ export class SceneView {
     }
     n.node.name = e.name;
     n.components = rest;
+    // 编辑器里隐藏（大纲的眼睛）；运行时忽略
+    n.node.visible = !(this.opts.editor && e.hidden);
     applyTransform(n.node, Transform as TransformData | undefined);
     if (n.key !== key) { n.key = key; this.rebuildAttachments(n); }
     if (n.parent !== e.parent) this.attach(e.id, e.parent);
@@ -305,9 +307,8 @@ export class SceneView {
         d.castShadow = l.castShadow;
         d.shadow.mapSize.set(2048, 2048);
         const cam = d.shadow.camera;
+        // 范围和偏移由 fitShadows 每帧按视野设置
         cam.left = cam.bottom = -25; cam.right = cam.top = 25; cam.near = 0.5; cam.far = 80;
-        d.shadow.bias = -0.0005;
-        d.shadow.normalBias = 0.02;
         light = d;
         break;
       }
@@ -435,10 +436,49 @@ export class SceneView {
     return found;
   }
 
+  /** 可以点选的对象：自己和所有上级都可见 */
   pickables(): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
-    this.root.traverse((o) => { if (o.userData.pick && o.visible) out.push(o); });
+    this.root.traverseVisible((o) => { if (o.userData.pick) out.push(o); });
     return out;
+  }
+
+  /**
+   * 让平行光阴影覆盖当前视野（每帧调用）：阴影范围随相机距离缩放，越近越清晰；
+   * 中心按阴影贴图像素对齐，移动相机时阴影边缘不闪烁；偏移量按像素大小换算成世界单位，阴影不会脱离物体。
+   */
+  fitShadows(camera: THREE.Camera, focus: THREE.Vector3): void {
+    const dist = camera.position.distanceTo(focus);
+    const half = THREE.MathUtils.clamp(dist * 0.9, 4, 80);
+    this.root.traverse((o) => {
+      const l = o as THREE.DirectionalLight;
+      if (!l.isDirectionalLight || !l.castShadow || !l.parent) return;
+      const node = l.parent;
+      node.updateWorldMatrix(true, false);
+      // 光的方向由实体旋转决定：实体本地的 -Y
+      const dir = new THREE.Vector3(0, -1, 0).transformDirection(node.matrixWorld).normalize();
+      const size = l.shadow.mapSize.x;
+      const texel = (2 * half) / size;
+      // 在光空间里把中心对齐到像素格
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+      const ls = focus.clone().applyQuaternion(q.clone().invert());
+      ls.x = Math.round(ls.x / texel) * texel;
+      ls.y = Math.round(ls.y / texel) * texel;
+      const center = ls.applyQuaternion(q);
+      const back = half + 60;
+      const lightPos = center.clone().addScaledVector(dir, -back);
+      l.position.copy(node.worldToLocal(lightPos.clone()));
+      l.target.position.copy(node.worldToLocal(center.clone()));
+      const cam = l.shadow.camera;
+      cam.left = cam.bottom = -half;
+      cam.right = cam.top = half;
+      cam.near = 0.5;
+      cam.far = back + half * 2 + 20;
+      cam.updateProjectionMatrix();
+      // 深度偏移：世界空间约 0.3 个像素（换算到 0~1 的深度）；法线偏移约 1 个像素
+      l.shadow.bias = -(0.3 * texel) / (cam.far - cam.near);
+      l.shadow.normalBias = texel;
+    });
   }
 
   boundsOf(id: string): EntityNode['bounds'] {

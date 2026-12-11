@@ -53,6 +53,7 @@ rpc.onEvent((e) => {
       if (e.source === 'ai' || e.source === 'external') toast(e.label);
       break;
     case 'history.changed': void A.refreshHistory(); break;
+    case 'scene.settings': { const s = get(); if (s.doc && e.scene === s.scene) set({ doc: { ...s.doc, settings: e.settings } }); break; }
     case 'assets.changed': {
       const guids = [...e.added, ...e.changed, ...e.removed] as string[];
       void A.refreshAssets().then(() => A.viewport()?.assetsChanged(guids));
@@ -133,6 +134,8 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   state: () => get(),
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
   materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
+  nodeShown: (id: string) => { let o = (A.viewport()?.view.nodes.get(id)?.node ?? null) as { visible: boolean; parent: any } | null; if (!o) return null; for (; o; o = o.parent) if (!o.visible) return false; return true; },
+  worldPos: (id: string) => { const n = A.viewport()?.view.nodes.get(id)?.node; if (!n) return null; n.updateWorldMatrix(true, false); return n.getWorldPosition(n.position.clone()).toArray().map((x) => Math.round(x * 1000) / 1000); },
   viewComponents: (id: string) => A.viewport()?.view.nodes.get(id)?.components ?? null,
   envRotation: () => A.viewport()?.view.scene.environmentRotation.toArray().slice(0, 3) ?? null,
   /** 当前环境贴图在某个方向上的颜色（线性），测试天光用 */

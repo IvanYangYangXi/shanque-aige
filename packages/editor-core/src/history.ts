@@ -1,4 +1,4 @@
-import type { EntityChange } from '@aige/core';
+import type { EntityChange, SettingsChange } from '@aige/core';
 import { CoreError } from './errors';
 
 export type TxnSource = 'ai' | 'user' | 'external';
@@ -20,6 +20,7 @@ export interface Txn {
   /** 场景事务所属的场景；纯文件事务为空字符串 */
   scene: string;
   changes: EntityChange[];
+  settings?: SettingsChange;
   files?: FileChange[];
   fsops?: FsOp[];
   at: string;
@@ -79,7 +80,7 @@ export class History {
   }
 
   list(limit = 50): TxnSummary[] {
-    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.files?.length ?? 0) + (t.fsops?.length ?? 0), undone });
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.settings ? 1 : 0) + (t.files?.length ?? 0) + (t.fsops?.length ?? 0), undone });
     return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
   }
 

@@ -15,6 +15,10 @@ export interface EntityData {
   id: string;
   name: string;
   parent: string | null;
+  /** 大纲文件夹路径（例如 "道具/石头"），只用于整理，只对根实体有效；不影响变换和运行 */
+  folder?: string;
+  /** 在编辑器中隐藏（类似 UE 大纲的眼睛），不影响运行时 */
+  hidden?: boolean;
   tags?: string[];
   prefab?: string;
   overrides?: Override[];
@@ -68,6 +72,8 @@ export function canonicalEntity(e: EntityData): EntityData {
   }
   const out: EntityData = { id: e.id, name: e.name, parent: e.parent ?? null, components: comps };
   const ordered: Record<string, unknown> = { id: out.id, name: out.name, parent: out.parent };
+  if (e.folder && !e.parent) ordered.folder = e.folder;
+  if (e.hidden) ordered.hidden = true;
   if (e.tags && e.tags.length) ordered.tags = [...e.tags];
   if (e.prefab) ordered.prefab = e.prefab;
   if (e.overrides && e.overrides.length) ordered.overrides = deepClone(e.overrides);

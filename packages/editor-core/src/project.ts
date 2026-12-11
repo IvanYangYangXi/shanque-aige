@@ -32,6 +32,7 @@ export interface Problem {
 export type CoreEvent =
   | { type: 'scene.changed'; scene: string; txn: string | null; source: TxnSource | 'undo' | 'redo'; label: string; entities: { id: string; entity: EntityData | null; index: number }[] }
   | { type: 'scene.reloaded'; scene: string }
+  | { type: 'scene.settings'; scene: string; settings: Record<string, unknown> }
   | { type: 'history.changed' }
   | { type: 'project.changed' }
   | { type: 'problem'; problem: Problem }
@@ -134,13 +135,14 @@ export class ProjectService {
     try { result = applyEdit(st.doc, ops); } catch (e) { throw toCoreError(e); }
     const refIssues = this.checkAssetRefs(result.changes);
     if (refIssues.length) {
-      applyChanges(st.doc, result.changes, 'undo');
+      applyChanges(st.doc, result.changes, 'undo', result.settings);
       throw new CoreError('VALIDATION_FAILED', '资产引用无效（' + refIssues.length + ' 处）', refIssues, ['用 asset_search 查找正确的资产 GUID']);
     }
-    if (result.changes.length === 0) return { txn: null, refs: result.refs, changed: [], warnings: result.warnings };
+    if (result.changes.length === 0 && !result.settings) return { txn: null, refs: result.refs, changed: [], warnings: result.warnings };
     const fullLabel = source === 'ai' ? 'AI：' + label : label;
-    const txn = this.history.push({ label: fullLabel, source, scene: st.rel, changes: result.changes });
+    const txn = this.history.push({ label: fullLabel, source, scene: st.rel, changes: result.changes, settings: result.settings });
     this.markDirty(st);
+    if (result.settings) this.emit({ type: 'scene.settings', scene: st.rel, settings: st.doc.settings });
     this.emitChanges(st, txn.id, source, fullLabel, result.changes);
     this.emit({ type: 'history.changed' });
     return { txn: txn.id, refs: result.refs, changed: summarize(result.changes), warnings: result.warnings };
@@ -425,8 +427,9 @@ export class ProjectService {
       if (t.fsops) { await this.applyFsOps(t.fsops, 'undo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
       const st = await this.getScene(t.scene);
-      applyChanges(st.doc, t.changes, 'undo');
+      applyChanges(st.doc, t.changes, 'undo', t.settings);
       this.markDirty(st);
+      if (t.settings) this.emit({ type: 'scene.settings', scene: st.rel, settings: st.doc.settings });
       this.emitChanges(st, t.id, 'undo', '撤销：' + t.label, t.changes, 'undo');
     }
     this.emit({ type: 'history.changed' });
@@ -439,8 +442,9 @@ export class ProjectService {
       if (t.fsops) { await this.applyFsOps(t.fsops, 'redo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
       const st = await this.getScene(t.scene);
-      applyChanges(st.doc, t.changes, 'redo');
+      applyChanges(st.doc, t.changes, 'redo', t.settings);
       this.markDirty(st);
+      if (t.settings) this.emit({ type: 'scene.settings', scene: st.rel, settings: st.doc.settings });
       this.emitChanges(st, t.id, 'redo', '重做：' + t.label, t.changes, 'redo');
     }
     this.emit({ type: 'history.changed' });
@@ -536,8 +540,10 @@ export class ProjectService {
     }
     if (this.problems.delete(rel + '#parse')) this.emit({ type: 'problem.resolved', file: rel });
     const changes = diffScenes(st.doc, doc);
+    const settingsChanged = JSON.stringify(st.doc.settings) !== JSON.stringify(doc.settings);
     st.doc = doc;
     st.diskHash = hash;
+    if (settingsChanged) this.emit({ type: 'scene.settings', scene: rel, settings: doc.settings });
     if (changes.length === 0) { this.emit({ type: 'scene.reloaded', scene: rel }); return; }
     const txn = this.history.push({ label: '外部修改：' + rel, source: 'external', scene: rel, changes });
     this.emitChanges(st, txn.id, 'external', txn.label, changes);

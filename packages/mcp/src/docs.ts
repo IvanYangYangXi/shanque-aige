@@ -5,7 +5,11 @@ export const SCENE_EDIT_DOC = `ops 里每一项是一个操作：
 - update：{ "op": "update", "id": "e_...", "name": "新名字", "components": { "Transform": { "pos": [1, 0, 2] } }, "set": { "components.Primitive.color": "#ff0000" }, "unset": ["components.RigidBody"] }
   - components 里按字段合并；写 null 表示移除这个组件；unset 某个字段表示恢复默认值
 - delete：{ "op": "delete", "id": "e_..." }（会连同子实体一起删除）
-- reparent：{ "op": "reparent", "id": "e_...", "parent": "e_..." 或 null }（保留本地变换）
+- reparent：{ "op": "reparent", "id": "e_...", "parent": "e_..." 或 null, "keepWorld": true, "folder": "道具" }（keepWorld=true 保持世界变换，默认保持本地变换；folder 只在 parent 为 null 时有效）
+- group：{ "op": "group", "ids": ["e_...", "e_..."], "ref": "g", "name": "Rocks" }（新建空实体放在中心，把它们挂到下面，世界变换不变）
+- ungroup：{ "op": "ungroup", "id": "e_..." }（只能解只有 Transform 的组）
+- folder：{ "op": "folder", "action": "create" | "rename" | "delete", "path": "环境/树", "to": "..." }（大纲文件夹只用于整理，不影响变换；delete 时里面的对象移到上一级）
+- create / update 还可以写 "folder"（大纲文件夹，只对根实体有效）和 "hidden": true（在编辑器里隐藏，不影响运行）
 - duplicate：{ "op": "duplicate", "id": "e_...", "ref": "c", "offset": [1, 0, 0] }
 
 约定：单位米，+Y 朝上；旋转是欧拉角（度，XYZ）；颜色写 #RRGGBB。

@@ -410,3 +410,84 @@ export async function copyText(text: string, what: string) {
   }
   toast('已复制' + what + '：' + text);
 }
+// ---------------- 大纲 ----------------
+const ents = () => get().doc?.entities ?? [];
+const entOf = (id: string) => ents().find((e) => e.id === id);
+const nm = (ids: string[]) => (ids.length === 1 ? entOf(ids[0]!)?.name ?? ids[0]! : ids.length + ' 个对象');
+/** 去掉已经被选中祖先覆盖的后代（操作祖先就够了） */
+export function topLevel(ids: string[]): string[] {
+  const set_ = new Set(ids);
+  return ids.filter((id) => { let p = entOf(id)?.parent; while (p) { if (set_.has(p)) return false; p = entOf(p)?.parent ?? null; } return true; });
+}
+/** 只有 Transform、并且有子实体的实体算“组” */
+export const isGroup = (id: string) => { const e = entOf(id); return !!e && Object.keys(e.components).every((k) => k === 'Transform') && ents().some((x) => x.parent === id); };
+
+export async function groupSelected() {
+  const ids = topLevel(get().selection);
+  if (!ids.length) { toast('先选中要打组的对象'); return; }
+  const r = await edit('打组 ' + nm(ids), [{ op: 'group', ids, ref: 'g', name: 'Group' }]);
+  if (r?.refs.g) { select([r.refs.g]); set({ renaming: r.refs.g }); }
+}
+
+export async function ungroupSelected() {
+  const groups = get().selection.filter(isGroup);
+  if (!groups.length) { toast('选中的对象里没有组（只有 Transform、带子对象的空实体才是组）'); return; }
+  const kids = ents().filter((e) => groups.includes(e.parent ?? '')).map((e) => e.id);
+  const r = await edit('解组 ' + nm(groups), groups.map((id) => ({ op: 'ungroup', id })));
+  if (r) select(kids);
+}
+
+export async function setHidden(ids: string[], hidden: boolean) {
+  const todo = ids.filter((id) => !!entOf(id)?.hidden !== hidden);
+  if (!todo.length) return;
+  await edit((hidden ? '隐藏 ' : '显示 ') + nm(todo), todo.map((id) => ({ op: 'update', id, hidden })));
+}
+
+export async function toggleHideSelected() {
+  const ids = get().selection;
+  if (!ids.length) return;
+  await setHidden(ids, !ids.every((id) => entOf(id)?.hidden));
+}
+
+export async function showAll() {
+  await setHidden(ents().filter((e) => e.hidden).map((e) => e.id), false);
+}
+
+/** 挂到父实体下（保持世界变换）；parent=null 表示移到根，并可以同时放进文件夹 */
+export async function reparentTo(ids: string[], parent: string | null, folder?: string | null) {
+  const top = topLevel(ids).filter((id) => id !== parent);
+  if (!top.length) return;
+  const label = parent ? '把 ' + nm(top) + ' 挂到 ' + (entOf(parent)?.name ?? parent) + ' 下' : folder ? '把 ' + nm(top) + ' 移到文件夹 ' + folder : '把 ' + nm(top) + ' 移到根';
+  await edit(label, top.map((id) => ({ op: 'reparent', id, parent, keepWorld: true, folder: parent ? undefined : folder ?? null })));
+}
+
+export async function newOutlinerFolder(parentFolder: string, moveIds: string[] = []) {
+  const name = await ask({ title: '新建大纲文件夹', message: parentFolder ? '在 ' + parentFolder + ' 下新建' : '大纲文件夹只用于整理，不影响位置和运行', input: 'NewFolder', okLabel: '新建' });
+  if (!name) return;
+  const path = (parentFolder ? parentFolder + '/' : '') + name.replace(/\//g, '_');
+  const top = topLevel(moveIds);
+  await edit('新建文件夹 ' + path + (top.length ? ' 并移入 ' + nm(top) : ''), [
+    { op: 'folder', action: 'create', path },
+    ...top.map((id) => ({ op: 'reparent' as const, id, parent: null, keepWorld: true, folder: path })),
+  ]);
+}
+
+export async function renameOutlinerFolder(path: string) {
+  const name = await ask({ title: '重命名文件夹', message: path, input: path.split('/').pop()!, okLabel: '重命名' });
+  if (!name) return;
+  const to = (path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '') + name.replace(/\//g, '_');
+  await edit('重命名文件夹 ' + path + ' → ' + to, [{ op: 'folder', action: 'rename', path, to }]);
+}
+
+export async function moveOutlinerFolder(path: string, intoFolder: string) {
+  const to = (intoFolder ? intoFolder + '/' : '') + path.split('/').pop();
+  if (to === path || intoFolder === path || intoFolder.startsWith(path + '/')) return;
+  await edit('移动文件夹 ' + path + ' → ' + to, [{ op: 'folder', action: 'rename', path, to }]);
+}
+
+export async function deleteOutlinerFolder(path: string) {
+  await edit('删除文件夹 ' + path + '（保留里面的对象）', [{ op: 'folder', action: 'delete', path }]);
+}
+
+/** 文件夹里的所有根实体（含子文件夹） */
+export const entitiesInFolder = (path: string) => ents().filter((e) => !e.parent && !!e.folder && (e.folder === path || e.folder.startsWith(path + '/'))).map((e) => e.id);

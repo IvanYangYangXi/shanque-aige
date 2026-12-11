@@ -5,51 +5,8 @@ import { AssetPicker, ModelSlots } from './assets-panel';
 import { SkyLightEditor } from './sky-panel';
 import { useStore, set } from './store';
 
-// ---------------- 层级 ----------------
-export function Hierarchy() {
-  const doc = useStore((s) => s.doc);
-  const selection = useStore((s) => s.selection);
-  const [editing, setEditing] = useState<string | null>(null);
-  const tree = useMemo(() => {
-    const children = new Map<string | null, EntityData[]>();
-    const ids = new Set(doc?.entities.map((e) => e.id));
-    for (const e of doc?.entities ?? []) {
-      const p = e.parent && ids.has(e.parent) ? e.parent : null;
-      (children.get(p) ?? children.set(p, []).get(p)!).push(e);
-    }
-    return children;
-  }, [doc]);
-  const rows: { e: EntityData; depth: number }[] = [];
-  const walk = (p: string | null, d: number) => { for (const e of tree.get(p) ?? []) { rows.push({ e, depth: d }); walk(e.id, d + 1); } };
-  walk(null, 0);
-  return (
-    <div className="panel">
-      <div className="panel-title">层级 <span className="muted">{doc?.entities.length ?? 0}</span></div>
-      <div className="list" onClick={(ev) => { if (ev.target === ev.currentTarget) A.select([]); }}>
-        {rows.map(({ e, depth }) => (
-          <div key={e.id} className={'row' + (selection.includes(e.id) ? ' sel' : '')} style={{ paddingLeft: 8 + depth * 14 }}
-            onClick={(ev) => A.selectInList(rows.map((r) => r.e.id), e.id, ev.ctrlKey || ev.metaKey, ev.shiftKey)}
-            onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); /* Shift 点击时不要选中文字 */ }}
-            onDoubleClick={() => setEditing(e.id)}>
-            <span className="icon">{iconOf(e)}</span>
-            {editing === e.id
-              ? <input autoFocus className="inline" defaultValue={e.name} onBlur={(ev) => { setEditing(null); void A.rename(e.id, ev.currentTarget.value); }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') setEditing(null); }} />
-              : <span className="name">{e.name || '(未命名)'}</span>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function toggle(list: string[], id: string) { return list.includes(id) ? list.filter((x) => x !== id) : [...list, id]; }
-function iconOf(e: EntityData) {
-  const c = e.components;
-  if (c.Light) return '☀';
-  if (c.Camera) return '◫';
-  if (c.Primitive || c.Model) return '■';
-  return '○';
-}
+// ---------------- 大纲（见 outliner.tsx） ----------------
+export { Outliner as Hierarchy } from './outliner';
 
 // ---------------- Details（只显示选中实例的参数） ----------------
 export function Details() {

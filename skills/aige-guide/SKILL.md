@@ -58,3 +58,9 @@ agent_created: true
 | 7 发布 ship | Web 构建 | 构建报 0 错误 |
 
 进入某个阶段时，先读 `references/stages.md` 里对应的章节，按其中的步骤和完成标准执行。阶段的推进和回退都用 `workflow_update`，并写明原因。
+
+## 整理场景
+
+- 物体多了以后用大纲文件夹整理：`scene_edit` 的 `{ "op": "folder", "action": "create", "path": "环境/树" }`，再用 `reparent`（`parent: null, folder: "环境/树", keepWorld: true`）把对象放进去。
+- 一组相关物体需要一起移动时用 `{ "op": "group", "ids": [...] }` 打组（世界位置不变）。
+- `hidden` 只影响编辑器显示，不要用它来实现游戏里的隐藏。
