@@ -244,6 +244,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     inputSchema: {
       type: z.enum(['model', 'texture', 'hdri', 'material', 'audio']).optional(),
       query: z.string().optional(),
+      dir: z.string().optional().describe('只搜这个文件夹（含子文件夹），例如 assets/characters'),
       limit: z.number().int().min(1).max(500).optional(),
       cursor: z.string().optional(),
     },
@@ -258,6 +259,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     description: '把本机文件或文件夹导入项目（复制，不移动原文件）：glb / gltf / fbx / obj、png / jpg / webp、hdr / exr、wav / ogg / mp3。文件夹里有模型时整个文件夹作为一个模型目录导入（保留外部贴图的相对路径）。也可以直接把文件放进项目的 assets/_inbox/，1.5 秒后自动导入。生成的资源请带上 source（工具、提示词）。',
     inputSchema: {
       paths: z.array(z.string()).min(1).describe('本机绝对路径'),
+      dir: z.string().optional().describe('导入到这个资源文件夹（原样放入，不按类型分开），例如 assets/characters；不传则按类型放进 assets/models、assets/textures 等'),
       source: z.object({ kind: z.enum(['imported', 'generated']).optional(), tool: z.string().optional(), prompt: z.string().optional() }).optional(),
     },
   }, wrap(async (a) => {
@@ -279,11 +281,45 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     inputSchema: { guid: z.string(), set: z.record(z.string(), z.unknown()).describe('例如 { "import.scale": 0.5 } 或 { "materials.Body": "a_..." }') },
   }, wrap(async (a) => { const r = await (await core()).call('asset.updateMeta', a); return ok(slim(r.asset), [], { txn: r.txn }); }));
 
+  server.registerTool('asset_manage', {
+    title: '管理资源和文件夹',
+    description: '资源目录管理（都可撤销，GUID 不变，场景引用不受影响）：\n' +
+      '- folders：列出资源文件夹（assets/、materials/ 下）和每个文件夹直接包含的资源数\n' +
+      '- mkdir：新建文件夹 path\n' +
+      '- move：把 items（资源 GUID、资源路径或文件夹路径）移动到文件夹 to\n' +
+      '- rename：把 items[0] 重命名为 name（文件会自动保留扩展名）\n' +
+      '- delete：删除 items（文件夹连同里面的资源）。必须先 dry_run=true 查看会失效的引用并告诉用户，用户同意后再带 confirm=true 执行；删除的文件进入项目的 .aige/trash，可以用 editor_undo 撤销',
+    inputSchema: {
+      action: z.enum(['folders', 'mkdir', 'move', 'rename', 'delete']),
+      items: z.array(z.string()).optional(),
+      path: z.string().optional().describe('mkdir 的文件夹路径，例如 assets/characters/hero'),
+      to: z.string().optional().describe('move 的目标文件夹'),
+      name: z.string().optional().describe('rename 的新名字'),
+      confirm: z.boolean().optional(),
+      dry_run: z.boolean().optional(),
+    },
+    annotations: { destructiveHint: true },
+  }, wrap(async (a) => {
+    const c = await core();
+    const items = a.items ?? [];
+    switch (a.action) {
+      case 'folders': return ok(await c.call('asset.folders'));
+      case 'mkdir': { const r = await c.call('asset.mkdir', { path: a.path }); return ok({ path: r.path }, [], { txn: r.txn }); }
+      case 'move': { const r = await c.call('asset.move', { items, to: a.to }); return ok({ moved: r.moved }, [], { txn: r.txn, warnings: r.warnings }); }
+      case 'rename': { const r = await c.call('asset.rename', { item: items[0], name: a.name }); return ok({ from: r.from, to: r.to }, [], { txn: r.txn }); }
+      case 'delete': {
+        const r = await c.call('asset.delete', { items, confirm: a.confirm === true, dryRun: a.dry_run === true });
+        const { txn, ...data } = r;
+        return ok(data, r.dryRun ? ['把 references 列给用户看，用户同意后再带 confirm=true 删除'] : ['可以用 editor_undo(txn="' + txn + '") 撤销'], { txn });
+      }
+    }
+  }));
+
   // ---------------- 材质 ----------------
   server.registerTool('material_create', {
     title: '新建材质',
     description: '在 materials/ 下新建材质（可撤销），返回 GUID。material 是初始内容，格式见 sdk_docs(topic="materials")，例如 { "params": { "baseColor": "#c0c4cc", "metallic": 1, "roughness": 0.2 } }。',
-    inputSchema: { name: z.string().describe('文件名（不含扩展名）'), material: z.record(z.string(), z.unknown()).optional() },
+    inputSchema: { name: z.string().describe('文件名（不含扩展名）'), material: z.record(z.string(), z.unknown()).optional(), dir: z.string().optional().describe('放在哪个文件夹，默认 materials') },
   }, wrap(async (a) => {
     const r = await (await core()).call('asset.createMaterial', a);
     return ok(slim(r.asset), ['赋给物体：scene_edit update set { "components.Primitive.material": "' + r.asset.guid + '" }（模型用 components.Model.material）'], { txn: r.txn });

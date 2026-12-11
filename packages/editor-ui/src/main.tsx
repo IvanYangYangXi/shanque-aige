@@ -37,6 +37,7 @@ const rpc = new Rpc(wsUrl, async () => {
     addLocalLog('info', '已重新连接编辑器核心');
   }
   await A.refreshAssets();
+  await A.refreshFolders();
   await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
@@ -55,6 +56,7 @@ rpc.onEvent((e) => {
     case 'assets.changed': {
       const guids = [...e.added, ...e.changed, ...e.removed] as string[];
       void A.refreshAssets().then(() => A.viewport()?.assetsChanged(guids));
+      if (e.dirs || e.added.length || e.removed.length || e.changed.length) void A.refreshFolders();
       break;
     }
     case 'project.changed': void A.loadProject(); break;

@@ -4,6 +4,7 @@ import { Rpc, RpcError } from './rpc';
 import { addLocalLog, get, set, toast, type AssetRecord, type ProjectInfo, type TxnSummary } from './store';
 import { planSlots, type TextureExport } from './model-util';
 import { canvasToPngBlob, loadImage, textureToCanvas } from './texture-util';
+import { ask } from './overlays';
 import { assetUrl } from './viewport';
 import type { Texture } from 'three/webgpu';
 import type { Viewport } from './viewport';
@@ -178,7 +179,8 @@ export function selectAsset(guid: string | null) {
 export const assetOf = (guid: string | null | undefined) => (guid ? get().assets.find((a) => a.guid === guid) : undefined);
 
 /** 拖放或选择的文件（含文件夹里的相对路径）上传到 _inbox 的临时目录，再让 Core 入库 */
-export async function uploadFiles(files: { file: File; path: string }[]): Promise<AssetRecord[]> {
+/** targetDir：导入到这个文件夹（原样放入）；不传则按类型放进 assets/models、assets/textures 等 */
+export async function uploadFiles(files: { file: File; path: string }[], targetDir?: string): Promise<AssetRecord[]> {
   if (!files.length) return [];
   const folder = '.upload-' + Date.now().toString(36);
   set({ importing: get().importing + files.length });
@@ -188,9 +190,9 @@ export async function uploadFiles(files: { file: File; path: string }[]): Promis
       const r = await fetch('/api/upload?path=' + encodeURIComponent(rel), { method: 'POST', body: f.file });
       if (!r.ok) throw new Error('上传失败：' + f.path + '（' + ((await r.json().catch(() => ({}))) as { error?: string }).error + '）');
     }
-    const r = await rpc.call<{ imported: AssetRecord[]; skipped: string[]; warnings: string[] }>('asset.processInbox', { folder });
+    const r = await rpc.call<{ imported: AssetRecord[]; skipped: string[]; warnings: string[] }>('asset.processInbox', { folder, targetDir });
     await refreshAssets();
-    const msg = '已导入 ' + r.imported.length + ' 个资源' + (r.skipped.length ? '，' + r.skipped.length + ' 个文件类型不支持' : '');
+    const msg = '已导入 ' + r.imported.length + ' 个资源' + (targetDir ? '到 ' + targetDir : '') + (r.skipped.length ? '，' + r.skipped.length + ' 个文件类型不支持' : '');
     toast(msg);
     addLocalLog(r.skipped.length ? 'warn' : 'info', msg + (r.skipped.length ? '：' + r.skipped.join('、') : ''));
     return r.imported;
@@ -224,9 +226,9 @@ export async function dropAsset(guid: string, point: [number, number, number], t
   }
 }
 
-export async function createMaterial(name = 'NewMaterial') {
+export async function createMaterial(name = 'NewMaterial', dir?: string) {
   try {
-    const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name });
+    const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name, dir });
     await refreshAssets();
     selectAsset(r.asset.guid);
   } catch (e) { report(e); }
@@ -334,4 +336,77 @@ export async function extractSlotMaterials(modelGuid: string, keys?: string[]) {
     toast('已转换 ' + plans.length + ' 个材质槽' + (warns.length ? '，' + warns.length + ' 条提醒见日志' : ''));
     addLocalLog(warns.length ? 'warn' : 'info', a.name + ' 转为可编辑材质：' + plans.map((p) => p.slot.key).join('、') + (warns.length ? '；' + warns.join('；') : ''));
   } catch (e) { report(e); }
+}
+// ---------------- 资源目录 ----------------
+export async function refreshFolders() {
+  const r = await rpc.call<{ folders: { path: string; assets: number }[] }>('asset.folders');
+  set({ folders: r.folders });
+  if (!r.folders.some((f) => f.path === get().assetDir)) openFolder('assets');
+}
+
+export function openFolder(dir: string) {
+  localStorage.setItem('aige.assetDir', dir);
+  set({ assetDir: dir });
+}
+
+const baseName = (p: string) => p.split('/').pop() ?? p;
+
+export async function newFolder(parent: string) {
+  const name = await ask({ title: '新建文件夹', message: '在 ' + parent + ' 下新建', input: 'NewFolder', okLabel: '新建' });
+  if (!name) return;
+  try {
+    const r = await rpc.call<{ path: string }>('asset.mkdir', { path: parent + '/' + name });
+    await refreshFolders();
+    openFolder(r.path);
+  } catch (e) { report(e); }
+}
+
+export async function renameItem(item: string) {
+  const name = await ask({ title: '重命名', message: item, input: baseName(item), okLabel: '重命名' });
+  if (!name || name === baseName(item)) return;
+  try {
+    const r = await rpc.call<{ from: string; to: string }>('asset.rename', { item, name });
+    const dir = get().assetDir;
+    if (dir === r.from || dir.startsWith(r.from + '/')) openFolder(r.to + dir.slice(r.from.length));
+    await refreshFolders();
+  } catch (e) { report(e); }
+}
+
+export async function moveItems(items: string[], to: string) {
+  try {
+    const r = await rpc.call<{ moved: unknown[]; warnings: string[] }>('asset.move', { items, to });
+    for (const w of r.warnings) { toast(w); addLocalLog('warn', w); }
+    if (r.moved.length) toast('已移动 ' + r.moved.length + ' 项到 ' + to + '（Ctrl+Z 可撤销）');
+  } catch (e) { report(e); }
+}
+
+/** 删除：先列出会失效的引用，确认后移到回收站（可撤销） */
+export async function deleteItems(items: string[]) {
+  try {
+    const plan = await rpc.call<{ items: string[]; assets: number; references: { asset: string; by: string; where: string }[] }>('asset.delete', { items, dryRun: true });
+    const what = plan.items.length === 1 ? baseName(plan.items[0]!) : plan.items.length + ' 项';
+    const ok = await ask({
+      title: '删除 ' + what + '？',
+      message: '共 ' + plan.assets + ' 个资源。' + (plan.references.length ? '下面这些引用会失效（场景里会显示为“缺失”）：' : '没有被引用。') + '删除后可以用 Ctrl+Z 撤销。',
+      details: plan.references.map((r) => baseName(r.asset) + ' ← ' + r.by + '（' + r.where + '）'),
+      okLabel: '删除', danger: true,
+    });
+    if (ok === null) return;
+    await rpc.call('asset.delete', { items, confirm: true });
+    if (get().assetSel && !get().assets.some((x) => x.guid === get().assetSel)) set({ assetSel: null });
+    toast('已删除 ' + what + '（Ctrl+Z 可撤销）');
+  } catch (e) { report(e); }
+}
+
+export async function revealItem(item: string) {
+  try { await rpc.call('asset.reveal', { item }); } catch (e) { report(e); }
+}
+
+export async function copyText(text: string, what: string) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast('已复制' + what + '：' + text);
 }

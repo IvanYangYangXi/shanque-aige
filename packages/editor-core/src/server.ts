@@ -1,5 +1,6 @@
 // Core 的 HTTP + WS（JSON-RPC 2.0）服务（docs/02 第 5 节）。只监听 127.0.0.1，所有请求都要带 token。
 import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
@@ -290,6 +291,7 @@ export class CoreServer {
   }
 
   private buildMethods(): Record<string, Method> {
+    const strList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
     const p = this.project;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
     return {
@@ -351,7 +353,21 @@ export class CoreServer {
       'file.flush': async () => { await p.flush(); return { flushed: true }; },
       'docs.components': async () => ({ markdown: describeComponents() }),
       'docs.materials': async () => ({ markdown: describeMaterials() }),
-      'asset.list': async (params) => p.assets.list({ type: str(params.type) as AssetType | undefined, query: str(params.query), limit: Number(params.limit) || undefined, cursor: str(params.cursor) }),
+      'asset.list': async (params) => p.assets.list({ type: str(params.type) as AssetType | undefined, query: str(params.query), dir: str(params.dir), limit: Number(params.limit) || undefined, cursor: str(params.cursor) }),
+      'asset.folders': async () => ({ folders: await p.assets.folders() }),
+      'asset.mkdir': async (params, c) => p.mkdir(String(params.path ?? ''), c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.move': async (params, c) => p.moveItems(strList(params.items), String(params.to ?? ''), c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.rename': async (params, c) => p.renameItem(String(params.item ?? ''), String(params.name ?? ''), c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.delete': async (params, c) => p.deleteItems(strList(params.items), params.confirm === true, params.dryRun === true, c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.reveal': async (params, c) => {
+        // 只给编辑器页面用：在系统文件管理器里显示（本机进程，路径限制在项目内）
+        if (c.role !== 'editor') throw new CoreError('VALIDATION_FAILED', '只有编辑器页面可以调用');
+        const { path: rel, dir } = await p.resolveItem(String(params.item ?? ''));
+        const abs = path.join(p.root, rel);
+        const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', dir ? [abs] : ['/select,', abs]] : process.platform === 'darwin' ? ['open', dir ? [abs] : ['-R', abs]] : ['xdg-open', [dir ? abs : path.dirname(abs)]];
+        spawn(cmd as string, args as string[], { detached: true, stdio: 'ignore' }).unref();
+        return { revealed: rel };
+      },
       'asset.info': async (params) => {
         const rec = p.assets.get(String(params.guid ?? params.path ?? ''));
         const usedBy = await p.referencesOf(rec.guid);
@@ -365,16 +381,16 @@ export class CoreServer {
         return { ...rec, url: '/project/' + rec.path, usedBy, usedByMaterials: materials, ...(slots ? { model: slots } : {}) };
       },
       'asset.processInbox': async (params) => {
-        const r = await p.assets.processInbox(str(params.folder));
+        const r = await p.assets.processInbox(str(params.folder), undefined, str(params.targetDir));
         return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
       },
       'asset.import': async (params) => {
         const files = Array.isArray(params.paths) ? params.paths.map(String) : [];
         if (!files.length) throw new CoreError('VALIDATION_FAILED', 'paths 不能为空');
-        const r = await p.assets.importLocal(files, (params.source as Record<string, string>) ?? undefined);
+        const r = await p.assets.importLocal(files, (params.source as Record<string, string>) ?? undefined, str(params.dir));
         return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
       },
-      'asset.createMaterial': async (params, c) => p.createMaterial(String(params.name ?? 'NewMaterial'), params.material as Record<string, unknown> | undefined, c.role === 'mcp' ? 'ai' : 'user'),
+      'asset.createMaterial': async (params, c) => p.createMaterial(String(params.name ?? 'NewMaterial'), params.material as Record<string, unknown> | undefined, c.role === 'mcp' ? 'ai' : 'user', str(params.dir)),
       'asset.editMaterial': async (params, c) => p.editMaterial(String(params.guid), (params.set as Record<string, unknown>) ?? {}, (params.unset as string[]) ?? [], str(params.label), c.role === 'mcp' ? 'ai' : 'user'),
       'asset.updateMeta': async (params, c) => p.updateMeta(String(params.guid), (params.set as Record<string, unknown>) ?? {}, c.role === 'mcp' ? 'ai' : 'user'),
       'asset.readMaterial': async (params) => { const r = await p.assets.readMaterial(String(params.guid)); return { asset: r.rec, doc: r.doc }; },

@@ -27,6 +27,9 @@ agent_created: true
 2. 模型的单位会自动换算成米（FBX 按文件里的单位设置，glTF 本身是米，OBJ 按米）。放进场景后用 `editor_view(screenshot=true)` 确认尺寸；尺寸或轴心不对时，用 `asset_update_meta` 改 `import.scale` / `import.pivot`（可撤销），**禁止**通过缩放场景里的实体来掩盖。
 3. 用 `asset_info` 查看 meta 和“被谁引用”。
 
-## 删除和移动
+## 整理、移动和删除
 
-- 当前版本还没有删除、移动、重命名资产的工具（计划在 M2 提供）。用户要求时告诉用户暂不支持，**禁止**直接在文件系统里删除或移动资产文件（会让引用失效）。
+- 用 `asset_manage`：`folders` 查看目录，`mkdir` 新建文件夹，`move` 移动，`rename` 重命名。都可撤销，GUID 不变，场景引用不受影响。**禁止**直接在文件系统里移动或删除资产文件。
+- 按用途建文件夹（例如 `assets/characters/hero`），导入时用 `asset_import` 的 `dir` 直接放进去。
+- 移动带外部贴图的模型时，移动整个模型文件夹，不要单独移动模型文件。
+- 删除：先 `asset_manage(action="delete", dry_run=true)` 查看会失效的引用，**把引用列给用户并得到同意**后，再带 `confirm=true` 执行。删除可以用 `editor_undo` 撤销。

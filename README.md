@@ -41,7 +41,7 @@ node tools/e2e-m1.mjs play --project ../projects/m1-demo
 
 # 资产/材质/天光自测（真实 MCP）和编辑器界面测试（Playwright + 本机 Edge；加 &backend=webgl2 测 WebGL2）
 node tools/e2e-assets.mjs --project ../projects/m1-demo --sources <放 glb/fbx 的目录>
-node tools/ui-smoke.mjs --url "<编辑器地址>" --shots ../projects/m1-demo/.aige
+node tools/ui-smoke.mjs --url "<编辑器地址>" --project ../projects/m1-demo --shots ../projects/m1-demo/.aige
 
 # 开启提交前检查（克隆后执行一次）
 git config core.hooksPath .githooks

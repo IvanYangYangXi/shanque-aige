@@ -9,7 +9,8 @@ import {
 import { AssetService, type AssetRecord, type AssetsChanged } from './assets';
 import { CoreError } from './errors';
 import { atomicWrite, readTextIfExists, resolveInside, sha1, toPosix } from './fsutil';
-import { History, type FileChange, type Txn, type TxnSource } from './history';
+import { History, type FileChange, type FsOp, type Txn, type TxnSource } from './history';
+import { promises as fsp } from 'node:fs';
 
 export interface SceneState {
   rel: string;
@@ -173,9 +174,15 @@ export class ProjectService {
 
   // ---------------- 文件型事务（材质、meta） ----------------
   private async fileTxn(label: string, source: TxnSource, files: FileChange[]): Promise<string> {
-    for (const f of files) await this.assets.writeText(f.path, f.after);
-    await this.assets.refreshPaths(files.map((f) => f.path));
     const txn = this.history.push({ label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [], files });
+    try {
+      for (const f of files) await this.assets.writeText(f.path, f.after);
+    } catch (e) {
+      this.history.discard(txn.id);
+      for (const f of files) await this.assets.writeText(f.path, f.before).catch(() => {});
+      throw e;
+    }
+    await this.assets.refreshPaths(files.map((f) => f.path));
     this.emit({ type: 'history.changed' });
     return txn.id;
   }
@@ -198,8 +205,8 @@ export class ProjectService {
   }
 
   /** 新建材质：materials/<名称>.material.json + meta，作为一个可撤销事务。 */
-  async createMaterial(name: string, init: Record<string, unknown> | undefined, source: TxnSource): Promise<{ txn: string; asset: AssetRecord }> {
-    const rel = await this.assets.uniqueMaterialPath(name);
+  async createMaterial(name: string, init: Record<string, unknown> | undefined, source: TxnSource, dir?: string): Promise<{ txn: string; asset: AssetRecord }> {
+    const rel = await this.assets.uniqueMaterialPath(name, dir);
     const n = normalizeMaterial({ ...defaultMaterial(), ...(init ?? {}) });
     const issues = [...n.issues, ...this.checkTextures(n.doc)];
     if (issues.length) throw new CoreError('VALIDATION_FAILED', '材质参数无效（' + issues.length + ' 处）', issues, ['用 sdk_docs(topic="materials") 查看材质格式']);
@@ -279,9 +286,143 @@ export class ProjectService {
     return out;
   }
 
+  // ---------------- 资源和文件夹的文件系统操作（可撤销） ----------------
+  private async applyFsOps(ops: FsOp[], dir: 'undo' | 'redo'): Promise<void> {
+    const list = dir === 'undo' ? [...ops].reverse() : ops;
+    for (const op of list) {
+      if (op.kind === 'move') {
+        const [from, to] = dir === 'undo' ? [op.to, op.from] : [op.from, op.to];
+        if (!(await this.assets.pathExists(from))) throw new CoreError('CONFLICT', (dir === 'undo' ? '无法撤销' : '无法重做') + '：' + from + ' 已经不存在（可能被外部移动或删除了）');
+        if (await this.assets.pathExists(to)) throw new CoreError('CONFLICT', (dir === 'undo' ? '无法撤销' : '无法重做') + '：' + to + ' 已经有同名文件');
+        await this.assets.movePath(from, to);
+      } else if (dir === 'redo') {
+        await fsp.mkdir(path.join(this.root, op.path), { recursive: true });
+      } else {
+        await fsp.rmdir(path.join(this.root, op.path)).catch(() => { /* 文件夹里又放了东西，就保留 */ });
+      }
+    }
+    await this.assets.resync();
+  }
+
+  /** 先记入撤销历史再执行：文件监听可能在执行过程中就把变化推给编辑器，这时按 Ctrl+Z 必须撤销到这一步 */
+  private async fsTxn(label: string, source: TxnSource, ops: FsOp[]): Promise<string> {
+    const txn = this.history.push({ label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [], fsops: ops });
+    try { await this.applyFsOps(ops, 'redo'); } catch (e) { this.history.discard(txn.id); await this.assets.resync(); throw e; }
+    this.emit({ type: 'history.changed' });
+    return txn.id;
+  }
+
+  /** 资源路径或 GUID → 规范化的相对路径（文件或文件夹） */
+  async resolveItem(item: string): Promise<{ path: string; dir: boolean }> {
+    const rec = this.assets.index.get(item);
+    const rel = rec ? rec.path : this.assets.checkPath(item);
+    if (!(await this.assets.pathExists(rel))) throw new CoreError('NOT_FOUND', '资源或文件夹不存在：' + item, [], ['用 asset_search 或 asset_manage(action="folders") 查看']);
+    return { path: rel, dir: await this.assets.isDir(rel) };
+  }
+
+  async mkdir(dir: string, source: TxnSource): Promise<{ txn: string | null; path: string }> {
+    const rel = this.assets.checkPath(dir, '文件夹');
+    if (/[\\:*?"<>|]/.test(rel)) throw new CoreError('VALIDATION_FAILED', '文件夹名不能包含 \\ : * ? " < > |');
+    const ops: FsOp[] = [];
+    const seg = rel.split('/');
+    for (let i = 1; i <= seg.length; i++) {
+      const p = seg.slice(0, i).join('/');
+      if (!(await this.assets.pathExists(p))) ops.push({ kind: 'mkdir', path: p });
+      else if (!(await this.assets.isDir(p))) throw new CoreError('CONFLICT', p + ' 已经是一个文件');
+    }
+    if (!ops.length) return { txn: null, path: rel };
+    return { txn: await this.fsTxn('新建文件夹 ' + rel, source, ops), path: rel };
+  }
+
+  async moveItems(items: string[], toDir: string, source: TxnSource): Promise<{ txn: string | null; moved: { from: string; to: string }[]; warnings: string[] }> {
+    const dest = this.assets.checkPath(toDir, '目标文件夹');
+    if (!(await this.assets.isDir(dest))) throw new CoreError('NOT_FOUND', '目标文件夹不存在：' + dest, [], ['先用 asset_manage(action="mkdir") 新建']);
+    const ops: FsOp[] = [];
+    const warnings: string[] = [];
+    for (const it of items) {
+      const { path: from, dir } = await this.resolveItem(it);
+      if (path.posix.dirname(from) === dest) continue;
+      if (dir && (dest === from || dest.startsWith(from + '/'))) throw new CoreError('VALIDATION_FAILED', '不能把文件夹移动到它自己里面：' + from);
+      if (dir && !from.includes('/')) throw new CoreError('VALIDATION_FAILED', '不能移动根目录 ' + from);
+      const to = await this.assets.freePath(dest + '/' + path.posix.basename(from));
+      ops.push({ kind: 'move', from, to });
+      if (!dir && [...this.assets.index.values()].find((r) => r.path === from)?.type === 'model') {
+        const siblings = (await fsp.readdir(path.join(this.root, path.posix.dirname(from)))).filter((n) => !n.endsWith('.meta') && n !== path.posix.basename(from));
+        if (siblings.length) warnings.push(from + '：模型的外部贴图按相对路径查找，单独移动模型文件可能导致贴图缺失，建议移动整个文件夹');
+      }
+    }
+    if (!ops.length) return { txn: null, moved: [], warnings: ['没有需要移动的项（已经在目标文件夹里）'] };
+    const label = '移动 ' + (ops.length === 1 ? path.posix.basename((ops[0] as { from: string }).from) : ops.length + ' 项') + ' 到 ' + dest;
+    const txn = await this.fsTxn(label, source, ops);
+    return { txn, moved: ops.map((o) => ({ from: (o as { from: string }).from, to: (o as { to: string }).to })), warnings };
+  }
+
+  async renameItem(item: string, newName: string, source: TxnSource): Promise<{ txn: string | null; from: string; to: string }> {
+    const { path: from, dir } = await this.resolveItem(item);
+    if (!from.includes('/')) throw new CoreError('VALIDATION_FAILED', '不能重命名根目录 ' + from);
+    let name = String(newName ?? '').trim();
+    if (!name || /[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw new CoreError('VALIDATION_FAILED', '名称不能为空，也不能包含 \\ / : * ? " < > |');
+    if (!dir) {
+      // 保留原扩展名：用户只写名字时自动补上
+      const ext = from.toLowerCase().endsWith('.material.json') ? '.material.json' : path.posix.extname(from);
+      if (!name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+    }
+    const to = path.posix.dirname(from) + '/' + name;
+    if (to === from) return { txn: null, from, to };
+    if (to.toLowerCase() !== from.toLowerCase() && (await this.assets.pathExists(to))) throw new CoreError('CONFLICT', '已经有同名的' + (dir ? '文件夹' : '文件') + '：' + to);
+    const ops: FsOp[] = to.toLowerCase() === from.toLowerCase()
+      // 只改大小写：Windows 上要经过一个临时名字
+      ? [{ kind: 'move', from, to: from + '.renaming' }, { kind: 'move', from: from + '.renaming', to }]
+      : [{ kind: 'move', from, to }];
+    const txn = await this.fsTxn('重命名 ' + path.posix.basename(from) + ' → ' + name, source, ops);
+    return { txn, from, to };
+  }
+
+  /** 删除前的检查：涉及哪些资源、还有哪些引用（同一批里互相引用的不算） */
+  async deletePlan(items: string[]): Promise<{ items: { path: string; dir: boolean }[]; assets: AssetRecord[]; references: { asset: string; by: string; where: string }[] }> {
+    const resolved: { path: string; dir: boolean }[] = [];
+    for (const it of items) {
+      const r = await this.resolveItem(it);
+      if (!r.path.includes('/')) throw new CoreError('VALIDATION_FAILED', '不能删除根目录 ' + r.path);
+      if (!resolved.some((x) => x.path === r.path || r.path.startsWith(x.path + '/'))) resolved.push(r);
+    }
+    const assets: AssetRecord[] = [];
+    for (const r of resolved) {
+      if (r.dir) assets.push(...this.assets.assetsUnder(r.path));
+      else { const g = [...this.assets.index.values()].find((x) => x.path === r.path); if (g) assets.push(g); }
+    }
+    const gone = new Set(assets.map((a) => a.guid));
+    const references: { asset: string; by: string; where: string }[] = [];
+    for (const a of assets) {
+      for (const u of (await this.referencesOf(a.guid)) as { scene: string; entity: string; name: string }[]) {
+        if (gone.has(u.entity)) continue;
+        references.push({ asset: a.path, by: u.name, where: u.scene });
+      }
+      if (a.type === 'texture') for (const m of await this.materialsUsing(a.guid)) if (!gone.has(m)) references.push({ asset: a.path, by: this.assets.index.get(m)?.path ?? m, where: '材质贴图' });
+    }
+    return { items: resolved, assets, references };
+  }
+
+  /** 删除：移到 .aige/trash/<时间>/，可以撤销。必须 confirm=true */
+  async deleteItems(items: string[], confirm: boolean, dryRun: boolean, source: TxnSource) {
+    const plan = await this.deletePlan(items);
+    const summary = { items: plan.items.map((x) => x.path), assets: plan.assets.length, references: plan.references };
+    if (dryRun) return { txn: null, dryRun: true, ...summary };
+    if (!confirm) {
+      throw new CoreError('CONFIRM_REQUIRED', '删除 ' + plan.items.length + ' 项（含 ' + plan.assets.length + ' 个资源）需要确认' + (plan.references.length ? '，其中 ' + plan.references.length + ' 处引用会失效' : ''),
+        plan.references.map((r) => ({ path: r.asset, reason: '被 ' + r.by + '（' + r.where + '）引用' })), ['先向用户确认，再带 confirm=true 重试；删除可以撤销']);
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const ops: FsOp[] = plan.items.map((x) => ({ kind: 'move', from: x.path, to: '.aige/trash/' + stamp + '/' + x.path }));
+    const label = '删除 ' + (plan.items.length === 1 ? path.posix.basename(plan.items[0]!.path) : plan.items.length + ' 项');
+    const txn = await this.fsTxn(label, source, ops);
+    return { txn, dryRun: false, ...summary };
+  }
+
   async undo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popUndo(txnId);
     for (const t of txns) {
+      if (t.fsops) { await this.applyFsOps(t.fsops, 'undo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'undo');
@@ -295,6 +436,7 @@ export class ProjectService {
   async redo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popRedo(txnId);
     for (const t of txns) {
+      if (t.fsops) { await this.applyFsOps(t.fsops, 'redo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'redo');

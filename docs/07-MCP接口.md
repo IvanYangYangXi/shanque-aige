@@ -56,7 +56,7 @@
 | | material_edit | 按点路径修改材质参数、贴图槽、透明模式、特性（校验后写入，可撤销） | 是 |
 | | asset_import | 导入本地路径（可以指定预设和 source 信息）（job） | 是 |
 | | asset_info | 查看 meta、检查结果、引用关系、缩略图路径 | 否 |
-| | asset_manage | 改预设、重新导入、移动、打标签、删除、导出资源包 | 是 |
+| | asset_manage | 资源目录：folders 列出文件夹、mkdir、move、rename、delete（先 dry_run 再 confirm，可撤销）。改预设、重新导入、导出资源包在 M2 | 是 |
 | 配表 | table_query | 带条件查询配表行，返回 Schema 摘要 | 否 |
 | | table_write | 批量 upsert 或删除行（校验后写入） | 是 |
 | 脚本 | script_check | 类型检查和 lint，返回诊断信息 | 否 |
@@ -72,7 +72,7 @@
 | | editor_undo | 按 txn 撤销或重做 | 是 |
 | 通用 | job_status | 查询长任务的进度和结果 | 否 |
 
-M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 18 个。
+M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 19 个。
 
 ## 4. 示例：scene_edit
 

@@ -3,6 +3,7 @@ import * as A from './actions';
 import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './panels';
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
+import { ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 
@@ -213,10 +214,13 @@ function useFileDrop() {
       e.preventDefault();
       depth = 0; setOver(false);
       const v = A.viewport();
-      const inView = !!v && v.canvas.contains(document.elementFromPoint(e.clientX, e.clientY)) ;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const inView = !!v && v.canvas.contains(hit);
       const point = inView && v ? v.dropPoint(e.clientX, e.clientY) : null;
+      // 落在资源浏览器的某个文件夹上：导入到那个文件夹；落在根目录 assets 或其他地方：按类型自动分类
+      const folder = (hit?.closest('[data-folder]') as HTMLElement | null)?.dataset.folder;
       const files = await collectDropped(e.dataTransfer!);
-      const imported = await A.uploadFiles(files);
+      const imported = await A.uploadFiles(files, folder && folder !== 'assets' ? folder : undefined);
       set({ bottomTab: 'assets' });
       const models = imported.filter((a) => a.type === 'model');
       if (point && models.length === 1) await A.dropAsset(models[0]!.guid, point, null);
@@ -267,7 +271,7 @@ function useShortcuts() {
       const textInput = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'range', 'button'].includes((t as HTMLInputElement).type));
       const formControl = t.tagName === 'SELECT' || t.tagName === 'INPUT';
       if (textInput) return;
-      if (get().viewer) return; // 贴图查看器打开时由它自己处理按键
+      if (overlayOpen()) return; // 贴图查看器、对话框、右键菜单打开时由它们自己处理按键
       if (A.viewport()?.cam?.busy) return; // 按住右键飞行时 WASDQE 用来移动相机
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
@@ -298,9 +302,9 @@ export function App() {
   const narrow = useNarrow();
   useShortcuts();
   const dropping = useFileDrop();
-  const overlay = dropping && <div className="file-drop">松开导入到项目资源（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）；落在视口里的单个模型会直接放到落点</div>;
+  const overlay = dropping && <div className="file-drop">松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /><ImageViewer /></div>
+    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
       <OfflineBanner />
@@ -313,6 +317,8 @@ export function App() {
       </div>
       <BottomTabs />
       <ImageViewer />
+      <ContextMenu />
+      <Dialog />
     </div>
   );
 }

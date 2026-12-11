@@ -10,6 +10,9 @@ export interface FileChange {
   after: string | null;
 }
 
+/** 文件系统操作（资源移动、重命名、删除到回收站、新建文件夹），撤销时反向执行 */
+export type FsOp = { kind: 'move'; from: string; to: string } | { kind: 'mkdir'; path: string };
+
 export interface Txn {
   id: string;
   label: string;
@@ -18,6 +21,7 @@ export interface Txn {
   scene: string;
   changes: EntityChange[];
   files?: FileChange[];
+  fsops?: FsOp[];
   at: string;
 }
 
@@ -46,6 +50,11 @@ export class History {
     return txn;
   }
 
+  /** 撤回刚 push 但执行失败的事务 */
+  discard(id: string): void {
+    this.done = this.done.filter((t) => t.id !== id);
+  }
+
   /** 撤销到指定事务（含）；不传则撤销最近一个。返回按执行顺序排列的事务。 */
   popUndo(id?: string): Txn[] {
     if (this.done.length === 0) throw new CoreError('NOT_FOUND', '没有可以撤销的操作');
@@ -70,7 +79,7 @@ export class History {
   }
 
   list(limit = 50): TxnSummary[] {
-    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.files?.length ?? 0), undone });
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.files?.length ?? 0) + (t.fsops?.length ?? 0), undone });
     return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
   }
 

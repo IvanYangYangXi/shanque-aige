@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "aige",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "山雀-AI游戏编辑器：通过对话新建游戏项目、摆放和编辑 3D 场景、导入资源、制作材质、撤销、运行并截图",
   "author": {
     "name": "ivankayang"

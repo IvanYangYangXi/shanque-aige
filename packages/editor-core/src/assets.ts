@@ -25,7 +25,9 @@ export interface AssetRecord {
   problems?: string[];
 }
 
-export interface AssetsChanged { added: string[]; changed: string[]; removed: string[] }
+export interface AssetsChanged { added: string[]; changed: string[]; removed: string[]; /** 文件夹有增删 */ dirs?: boolean }
+
+export interface FolderInfo { path: string; /** 直接包含的资源数 */ assets: number }
 
 export const ASSET_ROOTS = ['assets', 'materials'];
 export const INBOX = 'assets/_inbox';
@@ -51,8 +53,9 @@ export class AssetService {
     return p;
   }
 
-  private notify(kind: keyof AssetsChanged, guid: string): void {
-    if (!this.pending[kind].includes(guid)) this.pending[kind].push(guid);
+  private notify(kind: 'added' | 'changed' | 'removed' | 'dirs', guid = ''): void {
+    if (kind === 'dirs') this.pending.dirs = true;
+    else if (!this.pending[kind].includes(guid)) this.pending[kind].push(guid);
     if (this.flushTimer) return;
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
@@ -102,7 +105,9 @@ export class AssetService {
       rewrite = true;
     } else {
       const owner = this.index.get(meta.guid);
-      if (owner && owner.path !== rel) {
+      // 原位置的文件已经不在了：这是一次移动或重命名，保留 GUID（引用不断）
+      if (owner && owner.path !== rel && !(await exists(this.abs(owner.path)))) this.byPath.delete(owner.path);
+      else if (owner && owner.path !== rel) {
         // 复制了文件和 meta：给副本换一个 GUID，原文件的引用不受影响
         this.warnings.push(rel + ' 的 GUID 和 ' + owner.path + ' 重复，已为它生成新的 GUID');
         meta = { ...meta, guid: newId('a') };
@@ -155,6 +160,7 @@ export class AssetService {
     void this.serial(async () => {
       const file = isMeta(rel) ? rel.slice(0, -'.meta'.length) : rel;
       if (assetTypeOf(file)) { await this.refreshFile(file); return; }
+      this.notify('dirs');
       // 可能是目录被删除或移动：重新核对这个目录下的记录
       for (const p of [...this.byPath.keys()]) if (p.startsWith(rel + '/')) await this.refreshFile(p);
       for (const f of await this.walk(rel)) if (!isMeta(f) && assetTypeOf(f) && !this.byPath.has(f)) await this.refreshFile(f);
@@ -172,11 +178,66 @@ export class AssetService {
   }
 
   private async move(fromRel: string, toRel: string): Promise<void> {
-    await fs.mkdir(path.dirname(this.abs(toRel)), { recursive: true });
-    await fs.rename(this.abs(fromRel), this.abs(toRel));
-    const meta = await readTextIfExists(this.abs(fromRel + '.meta'));
-    if (meta !== null) await fs.rename(this.abs(fromRel + '.meta'), this.abs(toRel + '.meta'));
+    await this.movePath(fromRel, toRel);
   }
+
+  /** 移动文件（连同 .meta）或整个目录；目标的父目录不存在时自动创建。路径可以在 .aige/trash 下（删除和撤销删除用） */
+  async movePath(fromRel: string, toRel: string): Promise<void> {
+    const from = resolveInside(this.root, fromRel), to = resolveInside(this.root, toRel);
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    const isFile = (await fs.stat(from)).isFile();
+    await renameRetry(from, to);
+    if (isFile && (await exists(from + '.meta'))) await renameRetry(from + '.meta', to + '.meta');
+  }
+
+  /** 重新核对整个资源库：识别移动（GUID 不变）、新增、删除 */
+  resync(): Promise<void> {
+    return this.serial(async () => {
+      for (const root of ASSET_ROOTS) for (const f of await this.walk(root)) if (!isMeta(f) && assetTypeOf(f)) await this.refreshFile(f);
+      for (const p of [...this.byPath.keys()]) if (!(await exists(this.abs(p)))) this.dropPath(p, true);
+      this.notify('dirs');
+    });
+  }
+
+  // ---------------- 文件夹 ----------------
+  /** 资源目录（assets/、materials/ 及其子目录，不含 _inbox），带直接包含的资源数 */
+  async folders(): Promise<FolderInfo[]> {
+    const out: FolderInfo[] = [];
+    const walkDirs = async (rel: string) => {
+      out.push({ path: rel, assets: 0 });
+      let items: import('node:fs').Dirent[] = [];
+      try { items = await fs.readdir(this.abs(rel), { withFileTypes: true }); } catch { /* 根目录还不存在 */ }
+      for (const it of items) if (it.isDirectory() && !it.name.startsWith('.')) { const r = rel + '/' + it.name; if (r !== INBOX) await walkDirs(r); }
+    };
+    for (const root of ASSET_ROOTS) await walkDirs(root);
+    const byDir = new Map(out.map((f) => [f.path, f] as const));
+    for (const r of this.index.values()) { const f = byDir.get(path.posix.dirname(r.path)); if (f) f.assets++; }
+    return out.sort((x, y) => x.path.localeCompare(y.path));
+  }
+
+  /** 校验资源目录或资源路径：必须在 assets/ 或 materials/ 下，不能是 _inbox，不能含 .. */
+  checkPath(rel: string, what = '路径'): string {
+    const p = toPosix(String(rel ?? '')).replace(/\/+$/, '').replace(/^\.\//, '');
+    const seg = p.split('/');
+    if (!p || seg.some((s) => s === '' || s === '.' || s === '..')) throw new CoreError('VALIDATION_FAILED', what + '无效：' + rel);
+    if (!ASSET_ROOTS.includes(seg[0]!)) throw new CoreError('VALIDATION_FAILED', what + '必须在 assets/ 或 materials/ 下：' + rel);
+    if (p === INBOX || p.startsWith(INBOX + '/')) throw new CoreError('VALIDATION_FAILED', '不能操作 ' + INBOX + '（投放区）');
+    return p;
+  }
+
+  async isDir(rel: string): Promise<boolean> {
+    try { return (await fs.stat(this.abs(rel))).isDirectory(); } catch { return false; }
+  }
+
+  async pathExists(rel: string): Promise<boolean> { return exists(this.abs(rel)); }
+
+  /** 目录下所有资源的记录（递归） */
+  assetsUnder(dir: string): AssetRecord[] {
+    return [...this.index.values()].filter((r) => r.path.startsWith(dir + '/'));
+  }
+
+  /** 生成不重名的路径：name.ext → name_1.ext（.material.json 视为一个整体扩展名） */
+  async freePath(rel: string): Promise<string> { return this.uniquePath(rel); }
 
   /**
    * 处理 _inbox：folder 指定时处理 _inbox/<folder> 下的条目（一次上传或导入的批次），否则处理 _inbox 下所有不以点开头的条目。
@@ -186,7 +247,8 @@ export class AssetService {
    *           没有模型 → 里面的文件按散文件处理。
    * 认不出类型的文件留在 _inbox 并给出警告。
    */
-  processInbox(folder?: string, source?: Partial<AssetMeta['source']>): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
+  processInbox(folder?: string, source?: Partial<AssetMeta['source']>, targetDir?: string): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
+    if (targetDir) targetDir = this.checkPath(targetDir, '导入目录');
     return this.serial(async () => {
       const imported: AssetRecord[] = [];
       const skipped: string[] = [];
@@ -198,6 +260,20 @@ export class AssetService {
       for (const entry of entries) {
         let st: import('node:fs').Stats;
         try { st = await fs.stat(this.abs(entry)); } catch { continue; }
+        if (targetDir) {
+          // 指定了目录：文件和文件夹原样放进去（保持文件夹结构），不按类型分开
+          if (isMeta(entry)) continue;
+          const to = await this.uniquePath(targetDir + '/' + path.posix.basename(entry));
+          await this.move(entry, to);
+          const files = st.isFile() ? [to] : (await this.walkAll(to)).filter((f) => !isMeta(f));
+          for (const f of files) {
+            if (!assetTypeOf(f)) continue;
+            const r = await this.refreshFile(f, true, src(path.posix.basename(f)));
+            if (r) imported.push(r);
+          }
+          this.notify('dirs');
+          continue;
+        }
         if (st.isFile()) {
           if (isMeta(entry)) continue;
           const type = assetTypeOf(entry);
@@ -253,7 +329,7 @@ export class AssetService {
   }
 
   /** 把本机文件复制进 _inbox 的临时目录再入库（MCP asset_import 用） */
-  async importLocal(files: string[], source?: Partial<AssetMeta['source']>): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
+  async importLocal(files: string[], source?: Partial<AssetMeta['source']>, targetDir?: string): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
     const folder = '.import-' + Date.now().toString(36);
     for (const f of files) {
       const abs = path.resolve(f);
@@ -263,14 +339,15 @@ export class AssetService {
       await fs.mkdir(path.dirname(dest), { recursive: true });
       if (st.isDirectory()) await fs.cp(abs, dest, { recursive: true }); else await fs.copyFile(abs, dest);
     }
-    return this.processInbox(folder, source);
+    return this.processInbox(folder, source, targetDir);
   }
 
   // ---------------- 查询 ----------------
-  list(q: { type?: AssetType; query?: string; limit?: number; cursor?: string } = {}): { total: number; items: AssetRecord[]; nextCursor: string | null } {
+  list(q: { type?: AssetType; query?: string; dir?: string; limit?: number; cursor?: string } = {}): { total: number; items: AssetRecord[]; nextCursor: string | null } {
     const kw = q.query?.toLowerCase();
+    const dir = q.dir?.replace(/\/+$/, '');
     const all = [...this.index.values()]
-      .filter((r) => (!q.type || r.type === q.type) && (!kw || r.path.toLowerCase().includes(kw) || r.meta.tags.some((t) => t.toLowerCase().includes(kw)) || (r.meta.source.prompt ?? '').toLowerCase().includes(kw)))
+      .filter((r) => (!dir || r.path.startsWith(dir + '/')) && (!q.type || r.type === q.type) && (!kw || r.path.toLowerCase().includes(kw) || r.meta.tags.some((t) => t.toLowerCase().includes(kw)) || (r.meta.source.prompt ?? '').toLowerCase().includes(kw)))
       .sort((a, b) => a.path.localeCompare(b.path));
     const limit = Math.min(Math.max(q.limit ?? 200, 1), 1000);
     const offset = q.cursor ? parseInt(q.cursor, 10) || 0 : 0;
@@ -308,8 +385,22 @@ export class AssetService {
     else await atomicWrite(this.abs(rel), text);
   }
 
-  async uniqueMaterialPath(name: string): Promise<string> {
+  async uniqueMaterialPath(name: string, dir = 'materials'): Promise<string> {
     const safe = name.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'NewMaterial';
-    return this.uniquePath('materials/' + safe + '.material.json');
+    return this.uniquePath(this.checkPath(dir, '材质目录') + '/' + safe + '.material.json');
+  }
+}
+async function exists(abs: string): Promise<boolean> {
+  try { await fs.access(abs); return true; } catch { return false; }
+}
+
+/** Windows 上目录或文件被占用（文件监听、杀毒软件）时 rename 会短暂失败，重试几次 */
+async function renameRetry(from: string, to: string): Promise<void> {
+  for (let i = 0; ; i++) {
+    try { await fs.rename(from, to); return; } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= 10 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw e;
+      await new Promise((r) => setTimeout(r, 30 * (i + 1)));
+    }
   }
 }

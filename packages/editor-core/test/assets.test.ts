@@ -113,4 +113,59 @@ describe('资产库', () => {
     expect(list.total).toBe(2);
     expect(new Set(list.items.map((x: any) => x.guid)).size).toBe(2);
   });
+
+  it('文件夹：新建、移动资源（GUID 不变）、重命名、撤销', async () => {
+    const tex = (await call('asset.list', { type: 'texture', query: 'textures/wood.png' })).items[0];
+    const mk = await call('asset.mkdir', { path: 'assets/textures/wood/old' });
+    expect(mk.path).toBe('assets/textures/wood/old');
+    expect((await call('asset.folders')).folders.map((f: any) => f.path)).toContain('assets/textures/wood/old');
+    const mv = await call('asset.move', { items: [tex.guid], to: 'assets/textures/wood' });
+    expect(mv.moved[0].to).toBe('assets/textures/wood/wood.png');
+    expect(await exists('assets/textures/wood/wood.png.meta')).toBe(true);
+    let info = await call('asset.info', { guid: tex.guid, slots: false });
+    expect(info.path).toBe('assets/textures/wood/wood.png');
+    const rn = await call('asset.rename', { item: tex.guid, name: 'oak' });
+    expect(rn.to).toBe('assets/textures/wood/oak.png');
+    expect((await call('asset.info', { guid: tex.guid, slots: false })).path).toBe('assets/textures/wood/oak.png');
+    await expect(call('asset.move', { items: ['assets/textures/wood'], to: 'assets/textures/wood/old' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(call('asset.rename', { item: 'assets', name: 'x' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await call('history.undo', { txn: rn.txn });
+    await call('history.undo', { txn: mv.txn });
+    expect((await call('asset.info', { guid: tex.guid, slots: false })).path).toBe('assets/textures/wood.png');
+    await call('history.undo', { txn: mk.txn });
+    expect(await exists('assets/textures/wood')).toBe(false);
+  });
+
+  it('删除：先确认，列出引用；移到回收站，可撤销', async () => {
+    const model = (await call('asset.list', { type: 'model' })).items[0];
+    const plan = await call('asset.delete', { items: [model.guid], dryRun: true });
+    expect(plan.references.some((r: any) => r.by === 'Robot')).toBe(true);
+    await expect(call('asset.delete', { items: [model.guid] })).rejects.toMatchObject({ code: 'CONFIRM_REQUIRED' });
+    const d = await call('asset.delete', { items: ['assets/models/robot'], confirm: true });
+    expect(d.assets).toBe(2);
+    expect(await exists('assets/models/robot')).toBe(false);
+    expect((await call('asset.list', { type: 'model' })).total).toBe(0);
+    await call('history.undo', { txn: d.txn });
+    expect((await call('asset.info', { guid: model.guid, slots: false })).path).toBe('assets/models/robot/robot.fbx');
+  });
+
+  it('外部移动文件（连同 meta）时保留 GUID', async () => {
+    const tex = (await call('asset.list', { type: 'texture', query: 'textures/wood.png' })).items[0];
+    await fs.mkdir(path.join(dir, 'assets/textures/moved'), { recursive: true });
+    await fs.rename(path.join(dir, 'assets/textures/wood.png'), path.join(dir, 'assets/textures/moved/wood.png'));
+    await fs.rename(path.join(dir, 'assets/textures/wood.png.meta'), path.join(dir, 'assets/textures/moved/wood.png.meta'));
+    let p = '';
+    for (let i = 0; i < 40 && p !== 'assets/textures/moved/wood.png'; i++) { await sleep(50); p = (await call('asset.info', { guid: tex.guid, slots: false }).catch(() => ({ path: '' }))).path; }
+    expect(p).toBe('assets/textures/moved/wood.png');
+  });
+
+  it('导入到指定文件夹：保持原样，不按类型分开', async () => {
+    const r = await fetch('http://127.0.0.1:' + core.port + '/api/upload?path=' + encodeURIComponent('assets/_inbox/.up-2/x.png'), { method: 'POST', body: PNG, headers: { 'x-aige-token': core.token } });
+    expect(r.status).toBe(200);
+    await call('asset.mkdir', { path: 'assets/ui' });
+    const res = await call('asset.processInbox', { folder: '.up-2', targetDir: 'assets/ui' });
+    expect(res.imported.map((x: any) => x.path)).toEqual(['assets/ui/x.png']);
+    const m = await call('asset.createMaterial', { name: 'UiMat', dir: 'assets/ui' });
+    expect(m.asset.path).toBe('assets/ui/UiMat.material.json');
+  });
 });

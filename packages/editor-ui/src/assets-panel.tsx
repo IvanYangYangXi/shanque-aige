@@ -4,6 +4,7 @@ import { ASSET_TYPE_LABEL, listMaterialFeatures, MATERIAL_PARAMS_DEF, TEXTURE_SL
 import * as A from './actions';
 import { FieldEditor, NumberInput } from './panels';
 import { useStore, type AssetRecord } from './store';
+import { openMenu } from './overlays';
 import { assetUrl } from './viewport';
 import type { EntityData } from '@aige/core';
 import type { ModelTemplate } from '@aige/runtime';
@@ -69,39 +70,189 @@ export function AssetPicker({ kind, value, onCommit }: { kind: string; value: st
 }
 
 // ---------------- 资源浏览器 ----------------
+export const PATH_MIME = 'application/x-aige-path';
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+const isRoot = (p: string) => !p.includes('/');
+
+/** 拖放目标：接受资源或文件夹的拖入（移动），高亮 */
+function useMoveTarget(dir: string) {
+  const [over, setOver] = useState(false);
+  // 子元素接住了 drop 时外层收不到 dragleave：拖动结束（任何地方 drop 或取消）时统一清除高亮
+  useEffect(() => {
+    if (!over) return;
+    const clear = () => setOver(false);
+    window.addEventListener('dragend', clear, true);
+    window.addEventListener('drop', clear, true);
+    return () => { window.removeEventListener('dragend', clear, true); window.removeEventListener('drop', clear, true); };
+  }, [over]);
+  return {
+    over,
+    props: {
+      'data-folder': dir,
+      onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(PATH_MIME)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setOver(true); } },
+      onDragLeave: (e: React.DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOver(false); },
+      onDrop: (e: React.DragEvent) => {
+        setOver(false);
+        const p = e.dataTransfer.getData(PATH_MIME);
+        if (!p) return;
+        e.preventDefault(); e.stopPropagation();
+        if (p !== dir && parentOf(p) !== dir) void A.moveItems([p], dir);
+      },
+    },
+  };
+}
+
+function folderMenu(dir: string, file: React.RefObject<HTMLInputElement | null>, setImportDir: (d: string) => void) {
+  return [
+    { label: '打开', onClick: () => A.openFolder(dir) },
+    { label: '新建文件夹…', onClick: () => A.newFolder(dir) },
+    { label: '新建材质', onClick: () => A.createMaterial('NewMaterial', dir) },
+    { label: '导入文件到这里…', onClick: () => { setImportDir(dir); file.current?.click(); } },
+    'sep' as const,
+    { label: '重命名…', hint: 'F2', disabled: isRoot(dir), onClick: () => A.renameItem(dir) },
+    { label: '复制路径', onClick: () => A.copyText(dir, '路径') },
+    { label: '在系统文件夹中显示', onClick: () => A.revealItem(dir) },
+    'sep' as const,
+    { label: '删除…', hint: 'Delete', danger: true, disabled: isRoot(dir), onClick: () => A.deleteItems([dir]) },
+  ];
+}
+
+function assetMenu(a: AssetRecord) {
+  const items: (import('./store').MenuItem)[] = [];
+  if (a.type === 'model') items.push({ label: '放到场景（视口中心）', onClick: () => { const v = A.viewport(); if (v) void A.dropAsset(a.guid, v.groundTarget(), null); } });
+  if (a.type === 'texture' || a.type === 'hdri') items.push({ label: '查看通道…', onClick: () => A.openAssetViewer(a) });
+  items.push({ label: a.type === 'material' ? '编辑' : '属性', onClick: () => A.selectAsset(a.guid) });
+  items.push('sep',
+    { label: '重命名…', hint: 'F2', onClick: () => A.renameItem(a.path) },
+    { label: '复制 GUID', onClick: () => A.copyText(a.guid, ' GUID') },
+    { label: '复制路径', onClick: () => A.copyText(a.path, '路径') },
+    { label: '在系统文件夹中显示', onClick: () => A.revealItem(a.path) },
+    'sep',
+    { label: '删除…', hint: 'Delete', danger: true, onClick: () => A.deleteItems([a.path]) });
+  return items;
+}
+
+function FolderNode({ dir, depth, children, expanded, toggle, menu }: { dir: string; depth: number; children: Map<string, string[]>; expanded: Set<string>; toggle: (d: string) => void; menu: (e: React.MouseEvent, d: string) => void }) {
+  const cur = useStore((s) => s.assetDir);
+  const count = useStore((s) => s.folders.find((f) => f.path === dir)?.assets ?? 0);
+  const kids = children.get(dir) ?? [];
+  const open = expanded.has(dir);
+  const t = useMoveTarget(dir);
+  return (
+    <>
+      <div className={'row folder-row' + (cur === dir ? ' sel' : '') + (t.over ? ' drop' : '')} style={{ paddingLeft: 4 + depth * 12 }} title={dir}
+        draggable={!isRoot(dir)} onDragStart={(e) => { e.dataTransfer.setData(PATH_MIME, dir); e.dataTransfer.effectAllowed = 'move'; }}
+        onClick={() => A.openFolder(dir)} onContextMenu={(e) => menu(e, dir)} {...t.props}>
+        <span className="twisty" onClick={(e) => { e.stopPropagation(); toggle(dir); }}>{kids.length ? (open ? '▾' : '▸') : ''}</span>
+        <span className="icon">{open && kids.length ? '📂' : '📁'}</span>
+        <span className="name">{nameOf(dir)}</span>
+        {count > 0 && <span className="muted">{count}</span>}
+      </div>
+      {open && kids.map((k) => <FolderNode key={k} dir={k} depth={depth + 1} children={children} expanded={expanded} toggle={toggle} menu={menu} />)}
+    </>
+  );
+}
+
+function FolderTile({ dir, selected, onSelect, menu }: { dir: string; selected: boolean; onSelect: () => void; menu: (e: React.MouseEvent) => void }) {
+  const t = useMoveTarget(dir);
+  return (
+    <div className={'tile folder' + (selected ? ' sel' : '') + (t.over ? ' drop' : '')} title={dir}
+      draggable onDragStart={(e) => { e.dataTransfer.setData(PATH_MIME, dir); e.dataTransfer.effectAllowed = 'move'; }}
+      onClick={(e) => { e.stopPropagation(); onSelect(); }} onDoubleClick={() => A.openFolder(dir)} onContextMenu={menu} {...t.props}>
+      <span className="thumb icon folder-icon" style={{ width: 56, height: 56, fontSize: 30 }}>📁</span>
+      <span className="tile-name">{nameOf(dir)}</span>
+      <span className="tile-type">文件夹</span>
+    </div>
+  );
+}
+
 export function AssetBrowser() {
   const assets = useStore((s) => s.assets);
+  const folders = useStore((s) => s.folders);
+  const dir = useStore((s) => s.assetDir);
   const sel = useStore((s) => s.assetSel);
   const importing = useStore((s) => s.importing);
   const [q, setQ] = useState('');
   const [type, setType] = useState<'' | AssetType>('');
+  const [selFolder, setSelFolder] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['assets', 'materials']));
+  const [importDir, setImportDir] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const list = useMemo(() => assets.filter((a) => (!type || a.type === type) && (!q || a.path.toLowerCase().includes(q.toLowerCase()))), [assets, q, type]);
+  const grid = useRef<HTMLDivElement>(null);
+
+  // 打开文件夹时展开它的所有上级
+  useEffect(() => {
+    setSelFolder(null);
+    setExpanded((s) => { const n = new Set(s); let p = parentOf(dir); while (p) { n.add(p); p = parentOf(p); } return n; });
+  }, [dir]);
+
+  const children = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const f of folders) { const p = parentOf(f.path); if (p) (m.get(p) ?? m.set(p, []).get(p)!).push(f.path); }
+    return m;
+  }, [folders]);
+  const searching = !!q || !!type;
+  const subdirs = searching ? [] : children.get(dir) ?? [];
+  const list = useMemo(() => assets.filter((a) => searching
+    ? a.path.startsWith(dir + '/') && (!type || a.type === type) && (!q || a.path.toLowerCase().includes(q.toLowerCase()))
+    : parentOf(a.path) === dir), [assets, dir, q, type, searching]);
+  const toggle = (d: string) => setExpanded((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
+  const fmenu = (e: React.MouseEvent, d: string) => openMenu(e, folderMenu(d, file, setImportDir));
+  const crumbs = dir.split('/').map((_, i, arr) => arr.slice(0, i + 1).join('/'));
+  const gridTarget = useMoveTarget(dir);
+  const selAsset = list.find((a) => a.guid === sel);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    const target = selFolder ?? selAsset?.path;
+    if (e.key === 'Delete' && target) { e.preventDefault(); e.stopPropagation(); void A.deleteItems([target]); }
+    else if (e.key === 'F2' && target) { e.preventDefault(); e.stopPropagation(); void A.renameItem(target); }
+    else if (e.key === 'Backspace' && parentOf(dir)) { e.preventDefault(); e.stopPropagation(); A.openFolder(parentOf(dir)); }
+    else if (e.key === 'Enter' && selFolder) { e.stopPropagation(); A.openFolder(selFolder); }
+  };
+
   return (
-    <div className="assets">
+    <div className="assets" onKeyDown={onKey}>
       <div className="asset-tools">
-        <input placeholder="搜索名称或路径" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="crumbs">{crumbs.map((c, i) => <span key={c}>{i > 0 && <span className="muted"> / </span>}<a onClick={() => A.openFolder(c)} onContextMenu={(e) => fmenu(e, c)}>{nameOf(c)}</a></span>)}</div>
+        <input placeholder="在当前文件夹中搜索" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={type} onChange={(e) => setType(e.target.value as AssetType | '')}>
           <option value="">全部类型</option>
           {(Object.keys(ASSET_TYPE_LABEL) as AssetType[]).map((t) => <option key={t} value={t}>{ASSET_TYPE_LABEL[t]}</option>)}
         </select>
-        <button onClick={() => file.current?.click()}>导入文件…</button>
-        <button onClick={() => A.createMaterial()}>新建材质</button>
-        <span className="muted">{importing ? '导入中…' : list.length + ' 个'}</span>
-        <input ref={file} type="file" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; void A.uploadFiles(fs.map((f) => ({ file: f, path: f.name }))); }} />
+        <button onClick={() => { setImportDir(dir); file.current?.click(); }}>导入…</button>
+        <button onClick={() => A.newFolder(dir)}>新建文件夹</button>
+        <button onClick={() => A.createMaterial('NewMaterial', dir)}>新建材质</button>
+        <span className="muted">{importing ? '导入中…' : (subdirs.length ? subdirs.length + ' 个文件夹 · ' : '') + list.length + ' 个资源'}</span>
+        <input ref={file} type="file" multiple hidden onChange={(e) => {
+          const fs = [...(e.target.files ?? [])]; e.target.value = '';
+          const to = importDir ?? dir;
+          void A.uploadFiles(fs.map((f) => ({ file: f, path: f.name })), to === 'assets' ? undefined : to);
+        }} />
       </div>
-      <div className="asset-grid" onClick={(e) => { if (e.target === e.currentTarget) A.selectAsset(null); }}>
-        {list.length === 0 && <div className="empty">还没有资源。把 fbx / glb / gltf / obj、png / jpg、hdr / exr 拖进编辑器窗口即可导入（整个文件夹拖进来会保留模型的外部贴图）。</div>}
-        {list.map((a) => (
-          <div key={a.guid} className={'tile' + (sel === a.guid ? ' sel' : '') + (a.problems?.length ? ' bad' : '')} title={a.path + (a.problems?.length ? '\n问题：' + a.problems.join('；') : '')}
-            draggable onDragStart={(e) => { e.dataTransfer.setData(ASSET_MIME, a.guid); e.dataTransfer.effectAllowed = 'copy'; }}
-            onClick={() => A.selectAsset(a.guid)}
-            onDoubleClick={() => { const v = A.viewport(); if (v && a.type === 'model') void A.dropAsset(a.guid, v.groundTarget(), null); if (a.type === 'texture' || a.type === 'hdri') A.openAssetViewer(a); }}>
-            <Thumb a={a} />
-            <span className="tile-name">{a.name}</span>
-            <span className="tile-type">{ASSET_TYPE_LABEL[a.type]}</span>
-          </div>
-        ))}
+      <div className="asset-body">
+        <div className="folder-tree" onContextMenu={(e) => { if (e.target === e.currentTarget) openMenu(e, [{ label: '新建文件夹…', onClick: () => A.newFolder('assets') }]); }}>
+          {['assets', 'materials'].map((r) => <FolderNode key={r} dir={r} depth={0} children={children} expanded={expanded} toggle={toggle} menu={fmenu} />)}
+        </div>
+        <div ref={grid} tabIndex={0} className={'asset-grid' + (gridTarget.over ? ' drop' : '')} {...gridTarget.props}
+          onClick={(e) => { if (e.target === e.currentTarget) { A.selectAsset(null); setSelFolder(null); } }}
+          onContextMenu={(e) => { if (e.target !== e.currentTarget) return; const m = folderMenu(dir, file, setImportDir); openMenu(e, [...m.slice(1, 4), 'sep', m[6]!, m[7]!]); }}>
+          {!searching && dir === 'assets' && list.length === 0 && subdirs.length === 0 && <div className="empty">还没有资源。把 fbx / glb / gltf / obj、png / jpg、hdr / exr 拖进来即可导入（可以拖整个文件夹）。</div>}
+          {searching && list.length === 0 && <div className="empty">当前文件夹（含子文件夹）里没有匹配的资源</div>}
+          {subdirs.map((d) => <FolderTile key={d} dir={d} selected={selFolder === d} onSelect={() => { setSelFolder(d); A.selectAsset(null); grid.current?.focus(); }} menu={(e) => { setSelFolder(d); fmenu(e, d); }} />)}
+          {list.map((a) => (
+            <div key={a.guid} className={'tile' + (sel === a.guid ? ' sel' : '') + (a.problems?.length ? ' bad' : '')} title={a.path + (a.problems?.length ? '\n问题：' + a.problems.join('；') : '')}
+              draggable onDragStart={(e) => { e.dataTransfer.setData(ASSET_MIME, a.guid); e.dataTransfer.setData(PATH_MIME, a.path); e.dataTransfer.effectAllowed = 'copyMove'; }}
+              onClick={(e) => { e.stopPropagation(); setSelFolder(null); A.selectAsset(a.guid); grid.current?.focus(); }}
+              onContextMenu={(e) => { setSelFolder(null); A.selectAsset(a.guid); openMenu(e, assetMenu(a)); }}
+              onDoubleClick={() => { const v = A.viewport(); if (v && a.type === 'model') void A.dropAsset(a.guid, v.groundTarget(), null); if (a.type === 'texture' || a.type === 'hdri') A.openAssetViewer(a); }}>
+              <Thumb a={a} />
+              <span className="tile-name">{a.name}</span>
+              <span className="tile-type">{searching ? parentOf(a.path).slice(dir.length + 1) || ASSET_TYPE_LABEL[a.type] : ASSET_TYPE_LABEL[a.type]}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

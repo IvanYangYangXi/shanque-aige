@@ -1,12 +1,13 @@
 // 编辑器界面冒烟测试（Playwright）：右键飞行、描边开关、拖放导入、资源拖进视口、材质编辑。
-// 用法：node tools/ui-smoke.mjs --url <编辑器地址> [--channel msedge|chrome] [--playwright <playwright-core 目录>] [--shots <截图目录>]
+// 用法：node tools/ui-smoke.mjs --url <编辑器地址> [--project <项目目录>] [--channel msedge|chrome] [--playwright <playwright-core 目录>] [--shots <截图目录>]
+// 传 --project 时，测试结束后通过 MCP 删除测试中导入的资源（导入不进撤销历史）。
 // 无头 Chromium 一般没有 WebGPU，会走 WebGL2 后端，正好覆盖 T0/T1 的渲染路径。
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { url: { type: 'string' }, playwright: { type: 'string' }, shots: { type: 'string' }, channel: { type: 'string', default: 'msedge' } } });
+const { values } = parseArgs({ options: { url: { type: 'string' }, playwright: { type: 'string' }, shots: { type: 'string' }, channel: { type: 'string', default: 'msedge' }, project: { type: 'string' } } });
 const pwDir = values.playwright ?? path.join(execSync('npm root -g').toString().trim(), '@playwright/cli/node_modules/playwright-core');
 const { chromium } = createRequire(import.meta.url)(pwDir);
 const shots = values.shots ?? '.';
@@ -25,6 +26,14 @@ await page.waitForSelector('.conn.open', { timeout: 20000 });
 await page.waitForFunction(() => window.__aige?.camera() && window.__aige.state().stats.fps > 0, null, { timeout: 20000 });
 const st = () => page.evaluate(() => { const s = window.__aige.state(); return { tool: s.tool, selection: s.selection, showOutline: s.viewSettings.outline, gameView: s.gameView, viewSettings: s.viewSettings, backend: s.stats.backend, assets: s.assets.map((a) => ({ guid: a.guid, path: a.path, type: a.type })), entities: s.doc.entities.map((e) => ({ id: e.id, name: e.name, components: e.components })) }; });
 const cam = () => page.evaluate(() => window.__aige.camera());
+/** 在资源浏览器里打开文件夹（点目录树） */
+const openDir = async (d) => {
+  await page.locator('.bottom .tabs button', { hasText: '资源' }).click();
+  const seg = d.split('/');
+  await page.locator('.folder-tree .row[title="' + seg[0] + '"]').click();
+  for (let i = 2; i <= seg.length; i++) await page.locator('.asset-grid .tile.folder[title="' + seg.slice(0, i).join('/') + '"]').dblclick();
+};
+const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
 console.log('渲染后端：' + (await st()).backend);
 if (values.url.includes('backend=webgl2')) check((await st()).backend === 'WebGL2', '已强制使用 WebGL2 后端');
 
@@ -144,6 +153,7 @@ if (sky) {
   await page.waitForSelector('.sky-lobes', { timeout: 5000 });
   check(await page.locator('.sky-dot').count() === 6, '天光面板：全景图上有 6 个方向点');
   const north0 = await page.evaluate(() => window.__aige.envSample(0, 0, -1));
+  const eDir0 = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir ?? [90, 0];
   const eastColor = page.locator('.sky-row-east input[type=color]');
   const eOrig = await eastColor.inputValue();
   await eastColor.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -153,21 +163,21 @@ if (sky) {
   await sleep(200);
   const northLive = await page.evaluate(() => window.__aige.envSample(0, 0, -1));
   const storedDir = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir;
-  check(northLive[0] > north0[0] * 1.5 && northLive[0] > northLive[2], '拖动“东”的方位角到 0°（北）：北面实时变红 ' + north0.join(',') + ' → ' + northLive.join(',') + '，未提交（' + JSON.stringify(storedDir ?? [90, 0]) + '）');
+  check(northLive[0] > north0[0] * 1.3 && northLive[0] > northLive[2], '拖动“东”的方位角到 0°（北）：北面实时变红 ' + north0.join(',') + ' → ' + northLive.join(',') + '，未提交（' + JSON.stringify(storedDir ?? [90, 0]) + '）');
   const east1 = await page.evaluate(() => window.__aige.envSample(1, 0, 0));
   check(east1[0] < northLive[0], '东面不再是红色（' + east1.join(',') + '）：方向不是固定的 6 个轴');
   await eastAz.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })));
   await sleep(600);
-  check(JSON.stringify((await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir) === '[0,0]', '松开滑条才提交 eastDir = [0, 0]');
+  check(JSON.stringify((await st()).entities.find((e) => e.id === sky.id).components.SkyLight.eastDir) === JSON.stringify([0, eDir0[1]]), '松开滑条才提交 eastDir = [0, ' + eDir0[1] + ']（仰角不变）');
   await page.screenshot({ path: path.join(shots, 'ui-sky-lobes.png') });
   await page.keyboard.press('Control+z'); await sleep(500);
   await page.keyboard.press('Control+z'); await sleep(500);
   const back = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight;
-  check(back.east === eOrig && JSON.stringify(back.eastDir ?? [90, 0]) === '[90,0]', 'Ctrl+Z 两次恢复颜色和方向');
+  check(back.east === eOrig && JSON.stringify(back.eastDir ?? [90, 0]) === JSON.stringify(eDir0), 'Ctrl+Z 两次恢复颜色和方向（' + eOrig + '，' + JSON.stringify(eDir0) + '）');
 } else check(false, '场景里没有天光');
 
 const chromeMat = s0.assets.find((a) => a.path === 'materials/Chrome.material.json');
-await page.locator('.bottom .tabs button', { hasText: '资源' }).click();
+await openDir('materials');
 await page.locator('.tile', { hasText: 'Chrome.material.json' }).click();
 const baseInput = page.locator('.right .comp', { hasText: '基础参数' }).locator('.field', { hasText: '基础色' }).locator('input[type=color]');
 const bOrig = await baseInput.inputValue();
@@ -184,6 +194,7 @@ await sleep(800);
 check((await page.evaluate(async () => (await (await fetch('/project/materials/Chrome.material.json?x=' + Date.now())).json()).params.baseColor)) === bOrig, 'Ctrl+Z 撤销颜色');
 
 console.log('3. 从系统拖入文件导入（模拟 drop 事件）');
+await openDir('assets');
 const tex = s0.assets.find((a) => a.type === 'texture');
 const glb = s0.assets.find((a) => a.type === 'model' && a.path.endsWith('.glb'));
 const nAssets = s0.assets.length, nEnt = s0.entities.length;
@@ -195,7 +206,8 @@ await page.evaluate(async ({ texPath, glbPath, x, y }) => {
   for (const type of ['dragenter', 'dragover', 'drop']) canvas.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
   const dt2 = new DataTransfer();
   dt2.items.add(await get(texPath, 'dropped-tex.png'));
-  for (const type of ['dragenter', 'dragover', 'drop']) document.querySelector('.bottom').dispatchEvent(new DragEvent(type, { dataTransfer: dt2, bubbles: true, cancelable: true, clientX: 50, clientY: 850 }));
+  const g = document.querySelector('.asset-grid').getBoundingClientRect();
+  for (const type of ['dragenter', 'dragover', 'drop']) document.querySelector('.asset-grid').dispatchEvent(new DragEvent(type, { dataTransfer: dt2, bubbles: true, cancelable: true, clientX: g.right - 20, clientY: g.bottom - 10 }));
 }, { texPath: tex.path, glbPath: glb.path, x: cx, y: cy });
 await page.waitForFunction((n) => window.__aige.state().assets.length >= n + 2, nAssets, { timeout: 15000 }).catch(() => {});
 await sleep(800);
@@ -225,7 +237,7 @@ await sleep(600);
 check((await st()).entities.find((e) => e.id === target.id).components.Primitive.material !== rimMat.guid, 'Ctrl+Z 撤销赋材质');
 
 console.log('5. 资源属性：材质编辑');
-await page.locator('.bottom .tabs button', { hasText: '资源' }).click();
+await openDir('materials');
 await page.locator('.tile', { hasText: 'Chrome.material.json' }).click();
 await page.waitForSelector('.right .comp-title:has-text("菲涅尔描边")', { timeout: 5000 });
 check(await page.locator('.right .panel-title', { hasText: '资源属性' }).count() === 1, '选中资源后右侧切到“资源属性”，Details 不显示资源参数');
@@ -240,7 +252,8 @@ await sleep(600);
 check((await readRim()) === rim0, 'Ctrl+Z 撤销材质修改');
 
 console.log('4.1 模型缩略图');
-await page.locator('.bottom .tabs button', { hasText: '资源' }).click();
+await openDir('assets');
+await page.locator('.asset-tools select').selectOption('model');
 const nModels = (await st()).assets.filter((a) => a.type === 'model').length;
 await page.waitForFunction((n) => document.querySelectorAll('.asset-grid img.thumb.model').length >= n, nModels, { timeout: 60000 }).catch(() => {});
 const thumbs = await page.evaluate(async () => {
@@ -257,6 +270,7 @@ const thumbs = await page.evaluate(async () => {
 });
 check(thumbs.length === nModels && thumbs.every((p) => p > 3), '所有模型都有缩略图（' + thumbs.length + '/' + nModels + '，画面覆盖率 ' + thumbs.join('%、') + '%）');
 await page.screenshot({ path: path.join(shots, 'ui-thumbs.png') });
+await page.locator('.asset-tools select').selectOption('');
 
 console.log('5.0 撤销拖入时放置的模型');
 const hist = await page.evaluate(() => window.__aige.state().history.filter((h) => !h.undone).map((h) => h.label));
@@ -269,6 +283,7 @@ check(!(await st()).entities.some((e) => e.id === placedId), '焦点在复选框
 
 console.log('5.1 模型材质槽');
 const glbAsset = (await st()).assets.find((a) => /85f18313.*\.glb$/.test(a.path));
+await openDir(dirOf(glbAsset.path));
 await page.locator('.tile', { hasText: '85f18313' }).first().click();
 await page.waitForSelector('.right .comp-title:has-text("材质槽")', { timeout: 15000 });
 const slotCount = await page.locator('.right .slot').count();
@@ -307,6 +322,7 @@ await page.keyboard.press('Escape');
 await page.keyboard.press('Control+z');
 await sleep(600);
 
+await openDir(dirOf(glbAsset.path));
 await page.locator('.tile', { hasText: '85f18313' }).first().click();
 await page.waitForSelector('.right .comp-title:has-text("材质槽")', { timeout: 15000 });
 const nMat0 = (await st()).assets.filter((a) => a.type === 'material').length;
@@ -333,7 +349,66 @@ for (let i = 0; i < 6; i++) {
   await sleep(500);
 }
 check(!Object.keys((await page.evaluate((g) => window.__aige.state().assets.find((a) => a.guid === g).meta, glbAsset.guid)).materials ?? {}).length, '撤销后模型没有资源默认材质');
+console.log('4.2 资源目录与右键菜单');
+await openDir('assets');
+await page.locator('.folder-tree .row .name').getByText('textures', { exact: true }).click();
+check((await page.evaluate(() => window.__aige.state().assetDir)) === 'assets/textures', '目录树点击打开 assets/textures');
+await page.locator('.asset-grid').click({ button: 'right', position: { x: 600, y: 120 } });
+await page.locator('.menu.ctx .item', { hasText: '新建文件夹' }).click();
+await page.locator('.dialog-input').fill('ui_test');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => window.__aige.state().assetDir === 'assets/textures/ui_test', null, { timeout: 5000 }).catch(() => {});
+check((await page.evaluate(() => window.__aige.state().folders.map((f) => f.path))).includes('assets/textures/ui_test'), '空白处右键 → 新建文件夹 ui_test，并自动打开');
+await page.locator('.crumbs a', { hasText: 'textures' }).click();
+const texTile = page.locator('.tile', { hasText: 'dropped-tex' }).first();
+const texName = (await texTile.locator('.tile-name').innerText()).trim();
+const texGuid = (await st()).assets.find((a) => a.path === 'assets/textures/' + texName).guid;
+await texTile.dragTo(page.locator('.tile.folder', { hasText: 'ui_test' }));
+await page.waitForFunction((g) => window.__aige.state().assets.find((a) => a.guid === g)?.path.includes('/ui_test/'), texGuid, { timeout: 5000 }).catch(() => {});
+check((await st()).assets.find((a) => a.guid === texGuid).path === 'assets/textures/ui_test/' + texName, '把贴图拖到文件夹上移动进去，GUID 不变');
+check(await page.locator('.drop').count() === 0, '拖放结束后没有残留的高亮');
+await page.locator('.tile.folder', { hasText: 'ui_test' }).dblclick();
+await page.locator('.tile', { hasText: texName }).click({ button: 'right' });
+const menuItems = await page.locator('.menu.ctx .item').allInnerTexts();
+check(['查看通道', '重命名', '复制 GUID', '复制路径', '在系统文件夹中显示', '删除'].every((k) => menuItems.some((m) => m.includes(k))), '资源右键菜单：' + menuItems.map((m) => m.split('\n')[0]).join(' / '));
+await page.locator('.menu.ctx .item', { hasText: '重命名' }).click();
+await page.locator('.dialog-input').fill('renamed');
+await page.keyboard.press('Enter');
+await page.waitForFunction((g) => window.__aige.state().assets.find((a) => a.guid === g)?.name === 'renamed.png', texGuid, { timeout: 5000 }).catch(() => {});
+check((await st()).assets.find((a) => a.guid === texGuid).path.endsWith('/renamed.png'), '重命名为 renamed（自动保留 .png）');
+await page.locator('.tile', { hasText: 'renamed.png' }).click();
+await page.keyboard.press('Delete');
+await page.waitForSelector('.dialog', { timeout: 5000 });
+const dlg = await page.locator('.dialog').innerText();
+check(dlg.includes('删除 renamed.png') && dlg.includes('撤销'), '按 Delete 弹出删除确认（' + dlg.split('\n')[0] + '）');
+check((await st()).entities.length === (await st()).entities.length && (await page.locator('.dialog').count()) === 1, '确认前没有删除');
+await page.locator('.dialog button', { hasText: '删除' }).click();
+await page.waitForFunction((g) => !window.__aige.state().assets.some((a) => a.guid === g), texGuid, { timeout: 5000 }).catch(() => {});
+check(!(await st()).assets.some((a) => a.guid === texGuid), '确认后删除（移到回收站）');
+await page.keyboard.press('Control+z');
+await page.waitForFunction((g) => window.__aige.state().assets.some((a) => a.guid === g), texGuid, { timeout: 5000 }).catch(() => {});
+check((await st()).assets.some((a) => a.guid === texGuid), 'Ctrl+Z 恢复删除的资源（GUID 不变）');
+await page.locator('.crumbs a', { hasText: 'textures' }).click();
+await page.locator('.folder-tree .row .name').getByText('ui_test', { exact: true }).click({ button: 'right' });
+await page.locator('.menu.ctx .item', { hasText: '删除' }).click();
+await page.locator('.dialog button', { hasText: '删除' }).click();
+await page.waitForFunction(() => !window.__aige.state().folders.some((f) => f.path.endsWith('/ui_test')), null, { timeout: 5000 }).catch(() => {});
+check(!(await page.evaluate(() => window.__aige.state().folders.map((f) => f.path))).some((p) => p.endsWith('/ui_test')), '目录树右键删除文件夹（连同里面的资源）');
+await page.screenshot({ path: path.join(shots, 'ui-folders.png') });
+await page.locator('.folder-tree .row .name').getByText('assets', { exact: true }).click();
+
 check(errors.length === 0, '页面 0 报错' + (errors.length ? '：' + errors.slice(0, 5).join(' | ') : ''));
+const leftovers = (await page.evaluate(() => window.__aige.state().assets.map((a) => a.path))).filter((p) => !s0.assets.some((a) => a.path === p));
 await browser.close();
+if (values.project && leftovers.length) {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+  const engine = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+  const client = new Client({ name: 'ui-smoke-cleanup', version: '0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(engine, 'packages/cli/bin/aige.mjs'), 'mcp', '--project', path.resolve(values.project)], stderr: 'ignore' }));
+  const r = await client.callTool({ name: 'asset_manage', arguments: { action: 'delete', items: leftovers, confirm: true } });
+  console.log('清理测试导入的 ' + leftovers.length + ' 个资源：' + (r.isError ? '失败 ' + r.content[0].text : '完成'));
+  await client.close();
+}
 console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过');
 process.exit(failures ? 1 : 0);

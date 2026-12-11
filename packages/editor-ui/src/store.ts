@@ -17,6 +17,20 @@ export interface AssetRecord {
 
 export interface ViewSettings { outline: boolean; grid: boolean; icons: boolean }
 
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string } | 'sep';
+
+export interface DialogRequest {
+  title: string;
+  message?: string;
+  /** 列表形式的细节（例如会失效的引用） */
+  details?: string[];
+  /** 有值时显示输入框 */
+  input?: string;
+  okLabel?: string;
+  danger?: boolean;
+  resolve: (v: string | null) => void;
+}
+
 export interface ViewerRequest {
   title: string;
   /** 返回要查看的图像（画到 canvas 上） */
@@ -68,6 +82,14 @@ interface State {
   gameView: boolean;
   /** 贴图查看器 */
   viewer: ViewerRequest | null;
+  /** 资源浏览器当前打开的文件夹 */
+  assetDir: string;
+  /** 资源文件夹列表 */
+  folders: { path: string; assets: number }[];
+  /** 右键菜单 */
+  ctxMenu: { x: number; y: number; items: MenuItem[] } | null;
+  /** 确认或输入对话框 */
+  dialog: DialogRequest | null;
   /** 正在上传导入的文件数 */
   importing: number;
 }
@@ -95,6 +117,10 @@ export const useStore = create<State>(() => ({
   viewSettings: loadViewSettings(),
   gameView: false,
   viewer: null,
+  assetDir: localStorage.getItem('aige.assetDir') ?? 'assets',
+  folders: [],
+  ctxMenu: null,
+  dialog: null,
   importing: 0,
 }));
 
