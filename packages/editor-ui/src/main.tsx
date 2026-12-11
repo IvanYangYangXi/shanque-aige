@@ -10,14 +10,22 @@ if (urlToken) sessionStorage.setItem('aige_token', urlToken);
 const token = urlToken ?? sessionStorage.getItem('aige_token') ?? '';
 const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?role=editor' + (token ? '&token=' + token : '');
 
+let connectedOnce = false;
 const rpc = new Rpc(wsUrl, async () => {
   await rpc.call('hello', { role: 'editor', name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
-  await A.loadProject();
+  const reconnect = connectedOnce;
+  connectedOnce = true;
+  if (reconnect) {
+    // Core 可能重启过：运行状态已丢失，场景和历史都按 Core 的为准
+    A.viewport()?.stopPlay();
+    addLocalLog('info', '已重新连接编辑器核心');
+  }
+  await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
 });
 A.bindRpc(rpc);
-rpc.onState((s) => set({ conn: s }));
+rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
 
 rpc.onEvent((e) => {

@@ -1,4 +1,5 @@
 // aige 命令行：new / core / open / mcp / status / version（docs/03 第 2 节）。
+import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +14,7 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
 用法：
   aige new <项目名> [--dir <父目录>] [--display-name <显示名>] [--template blank-3d]
   aige open [项目目录]            启动（或复用）编辑器核心，打印编辑器地址
-  aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file]
+  aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file] [--detach]
   aige status [项目目录]
   aige mcp [--project <目录>] [--projects-root <目录>]
   aige version
@@ -56,8 +57,14 @@ async function main() {
       return;
     }
     case 'core': {
-      const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, port: { type: 'string' }, 'idle-exit': { type: 'string' }, 'log-file': { type: 'boolean' } } });
+      const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, port: { type: 'string' }, 'idle-exit': { type: 'string' }, 'log-file': { type: 'boolean' }, detach: { type: 'boolean' } } });
       if (!values.project) throw new CoreError('VALIDATION_FAILED', '缺少 --project');
+      if (values.detach) {
+        // 中间进程：启动真正的 Core 后立即退出，让 Core 脱离调用方的进程树
+        const args = process.argv.slice(2).filter((a) => a !== '--detach');
+        spawn(process.execPath, [cliPath, ...args], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        return;
+      }
       const root = path.resolve(values.project);
       if (values['log-file']) {
         const { mkdirSync } = await import('node:fs');

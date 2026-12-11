@@ -32,7 +32,10 @@ export interface LogEntry {
 
 export interface CoreServerOptions {
   uiDir: string;
+  /** 首选端口；被占用时改用系统分配的端口 */
   port?: number;
+  /** 固定 token；不传则随机生成 */
+  token?: string;
   /** 没有任何客户端连接超过这么多秒就退出；0 表示不自动退出 */
   idleExitSec?: number;
   writeSessionFile?: boolean;
@@ -48,7 +51,7 @@ const MIME: Record<string, string> = {
 type Method = (params: Record<string, unknown>, client: Client) => Promise<unknown>;
 
 export class CoreServer {
-  readonly token = randomBytes(16).toString('hex');
+  readonly token: string;
   readonly pid = process.pid;
   port = 0;
   private http: http.Server | null = null;
@@ -65,6 +68,7 @@ export class CoreServer {
   onStop: (() => void) | null = null;
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
+    this.token = opts.token ?? randomBytes(16).toString('hex');
     this.methods = this.buildMethods();
     project.on((e) => this.broadcast(e));
   }
@@ -81,10 +85,19 @@ export class CoreServer {
       if (u.pathname !== '/ws' || !this.authorized(req, u)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
       this.wss!.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, (u.searchParams.get('role') as ClientRole) || 'tool'));
     });
-    await new Promise<void>((resolve, reject) => {
-      this.http!.once('error', reject);
-      this.http!.listen(this.opts.port ?? 0, '127.0.0.1', () => resolve());
+    const listen = (port: number) => new Promise<void>((resolve, reject) => {
+      const onErr = (e: Error) => { this.http!.off('listening', onOk); reject(e); };
+      const onOk = () => { this.http!.off('error', onErr); resolve(); };
+      this.http!.once('error', onErr);
+      this.http!.once('listening', onOk);
+      this.http!.listen(port, '127.0.0.1');
     });
+    try {
+      await listen(this.opts.port ?? 0);
+    } catch (e) {
+      if (!this.opts.port || (e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;
+      await listen(0); // 首选端口被别的程序占用：换一个端口，编辑器地址会变
+    }
     this.port = (this.http.address() as { port: number }).port;
     this.project.startWatching();
     if (this.opts.writeSessionFile !== false) {

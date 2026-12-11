@@ -102,6 +102,31 @@ function ViewportView() {
   );
 }
 
+/** 连不上 Core 超过 3 秒时显示：说明原因和恢复方法，恢复后自动消失 */
+function OfflineBanner() {
+  const since = useStore((s) => s.disconnectedAt);
+  const project = useStore((s) => s.project);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (since === null) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  if (since === null || Date.now() - since < 3000) return null;
+  const secs = Math.round((Date.now() - since) / 1000);
+  return (
+    <div className="offline">
+      <div className="offline-title">连不上编辑器核心（已 {secs} 秒），正在自动重连…</div>
+      <div>编辑器核心进程没有在运行。已写盘的修改不会丢，核心恢复后这个页面会自动重新连上。</div>
+      <div>恢复方法（任选一种）：</div>
+      <ol>
+        <li>在 WorkBuddy 对话里说：「打开 {project?.name ?? '这个'} 项目」（需要已启用“山雀-AI游戏编辑器”插件）</li>
+        <li>在终端运行：<code>aige open "{project?.root ?? '<项目目录>'}"</code></li>
+      </ol>
+    </div>
+  );
+}
+
 function BottomTabs() {
   const tab = useStore((s) => s.bottomTab);
   const nProblems = useStore((s) => s.problems.length);
@@ -161,9 +186,10 @@ export function App() {
   const narrow = useNarrow();
   useShortcuts();
   return narrow ? (
-    <div className="app narrow"><Toolbar /><ViewportView /><NarrowPanels /></div>
+    <div className="app narrow"><Toolbar /><OfflineBanner /><ViewportView /><NarrowPanels /></div>
   ) : (
     <div className="app wide">
+      <OfflineBanner />
       <Toolbar />
       <div className="main">
         <aside className="left"><Hierarchy /></aside>

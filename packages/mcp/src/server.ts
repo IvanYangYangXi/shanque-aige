@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { CoreError, createProject } from '@aige/editor-core';
-import { ensureCore, type CoreCallError, type CoreClient } from './core-client';
+import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
 
 export interface McpOptions {
@@ -246,6 +246,27 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     if (a.topic === 'scene_edit') return ok({ markdown: SCENE_EDIT_DOC });
     return ok(await (await core()).call('docs.components'));
   }));
+
+  // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
+  // 预览面板里的编辑器页面会自动重连。
+  let reviving = false;
+  const guard = setInterval(async () => {
+    if (!current || reviving) return;
+    reviving = true;
+    try {
+      if (!(await coreAlive(current))) {
+        process.stderr.write('[aige-mcp] Core 不在运行，重新拉起：' + current + '\n');
+        client?.close();
+        client = null;
+        await core();
+      }
+    } catch (e) {
+      process.stderr.write('[aige-mcp] 重新拉起 Core 失败：' + ((e as Error).message ?? e) + '\n');
+    } finally {
+      reviving = false;
+    }
+  }, 5000);
+  guard.unref();
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

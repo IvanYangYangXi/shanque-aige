@@ -91,3 +91,8 @@ select.add { width: 100%; margin-top: 6px; }
 .app.narrow .toolbar { gap: 6px; }
 .app.narrow .toolbar .brand { max-width: 120px; }
 .app.narrow .viewport .help { display: none; }
+/* 连不上 Core 时的横幅 */
+.offline { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); z-index: 50; width: min(560px, calc(100% - 24px)); background: #2a1f1f; border: 1px solid var(--err); border-radius: 6px; padding: 10px 14px; box-shadow: 0 8px 24px #000a; user-select: text; }
+.offline-title { font-weight: 600; color: #ffb4b4; margin-bottom: 4px; }
+.offline ol { margin: 4px 0 0; padding-left: 20px; }
+.offline code { background: #15171b; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; word-break: break-all; }

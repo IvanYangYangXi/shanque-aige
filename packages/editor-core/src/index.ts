@@ -3,6 +3,7 @@ import { CoreError } from './errors';
 import { ProjectService } from './project';
 import { CoreServer, type CoreServerOptions } from './server';
 import { probeSession, readSession } from './session';
+import { loadBinding, saveBinding } from './binding';
 
 export * from './errors';
 export * from './history';
@@ -11,6 +12,7 @@ export * from './server';
 export * from './session';
 export * from './create';
 export * from './fsutil';
+export * from './binding';
 
 export interface StartCoreOptions extends CoreServerOptions {
   projectDir: string;
@@ -26,7 +28,10 @@ export async function startCore(o: StartCoreOptions): Promise<CoreServer> {
     }
   }
   const project = await ProjectService.open(root);
-  const server = new CoreServer(project, o);
+  // 每个项目固定端口和 token：Core 重启后，预览面板里的旧地址还能用
+  const binding = o.writeSessionFile === false ? null : await loadBinding(root);
+  const server = new CoreServer(project, { ...o, port: o.port ?? binding?.port, token: o.token ?? binding?.token });
   await server.start();
+  if (binding) await saveBinding(root, { port: server.port, token: server.token });
   return server;
 }

@@ -20,6 +20,8 @@ export interface SceneChangedEvent {
 
 interface State {
   conn: ConnState;
+  /** 从什么时候开始连不上 Core；连上时为 null */
+  disconnectedAt: number | null;
   project: ProjectInfo | null;
   scene: string | null;
   doc: SceneDoc | null;
@@ -38,6 +40,7 @@ interface State {
 
 export const useStore = create<State>(() => ({
   conn: 'connecting',
+  disconnectedAt: null,
   project: null,
   scene: null,
   doc: null,

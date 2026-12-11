@@ -25,15 +25,17 @@ export async function edit(label: string, ops: EditOp[]): Promise<{ txn: string 
   } catch (e) { report(e); return null; }
 }
 
-export async function loadProject() {
+/** force=true（重新连上 Core 时）：不管场景有没有切换都重新拉取，Core 重启期间文件可能被改过 */
+export async function loadProject(force = false) {
   const info = await rpc.call<ProjectInfo>('project.info');
   set({ project: info });
-  if (get().scene !== info.activeScene || !get().doc) await loadScene(info.activeScene);
+  if (force || get().scene !== info.activeScene || !get().doc) await loadScene(info.activeScene, !force);
 }
 
-export async function loadScene(scene: string) {
+export async function loadScene(scene: string, clearSelection = true) {
   const r = await rpc.call<{ scene: string; doc: SceneDoc }>('scene.get', { scene });
-  set({ scene: r.scene, doc: r.doc, selection: [] });
+  const ids = new Set(r.doc.entities.map((e) => e.id));
+  set({ scene: r.scene, doc: r.doc, selection: clearSelection ? [] : get().selection.filter((id) => ids.has(id)) });
 }
 
 export async function refreshHistory() {

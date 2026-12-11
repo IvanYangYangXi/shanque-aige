@@ -62,20 +62,31 @@ export interface EnsureOptions {
 export async function ensureCore(projectDir: string, o: EnsureOptions): Promise<CoreClient> {
   const root = path.resolve(projectDir);
   let s = await readSession(root);
-  if (!s || !(await probeSession(s))) {
-    const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(o.idleExitSec ?? 900), '--log-file'], {
-      detached: true, stdio: 'ignore', windowsHide: true,
-    });
-    child.unref();
-    const deadline = Date.now() + (o.timeoutMs ?? 15000);
-    s = null;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 200));
-      const cand = await readSession(root);
-      if (cand && cand.pid === child.pid && (await probeSession(cand))) { s = cand; break; }
-      if (child.exitCode !== null) break;
-    }
-    if (!s) throw new CoreError('EDITOR_UNAVAILABLE', 'Core 启动失败：' + root, [], ['查看 ' + path.join(root, '.aige', 'core.log'), '请用户确认 AIGE 已安装（命令行 aige 可用）']);
-  }
+  if (!s || !(await probeSession(s))) s = await launchCore(root, o);
   return CoreClient.connect(s);
+}
+
+/** 当前 Core 是否在运行（不连接、不拉起）。 */
+export async function coreAlive(projectDir: string): Promise<boolean> {
+  const s = await readSession(path.resolve(projectDir));
+  return !!s && (await probeSession(s));
+}
+
+/**
+ * 拉起 Core。经过一个立即退出的中间进程（aige core --detach）再启动真正的 Core，
+ * 这样 Core 不在调用方的进程树里：MCP 进程或终端被关掉时，Core 不会被一起杀掉。
+ */
+async function launchCore(root: string, o: EnsureOptions): Promise<SessionInfo> {
+  const t0 = Date.now();
+  const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(o.idleExitSec ?? 900), '--log-file', '--detach'], {
+    detached: true, stdio: 'ignore', windowsHide: true,
+  });
+  child.unref();
+  const deadline = t0 + (o.timeoutMs ?? 15000);
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 200));
+    const cand = await readSession(root);
+    if (cand && Date.parse(cand.startedAt) >= t0 - 1000 && (await probeSession(cand))) return cand;
+  }
+  throw new CoreError('EDITOR_UNAVAILABLE', 'Core 启动失败：' + root, [], ['查看 ' + path.join(root, '.aige', 'core.log'), '请用户确认 AIGE 已安装（命令行 aige 可用）']);
 }

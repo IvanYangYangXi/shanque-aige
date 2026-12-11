@@ -119,6 +119,19 @@ describe('Core', () => {
     expect(q2.total).toBe(1);
   });
 
+  it('Core 重启后沿用同一个端口和 token（旧的编辑器地址仍然可用）', async () => {
+    const { port, token, url } = core;
+    ai.ws.close();
+    await core.stop();
+    core = await startCore({ projectDir: dir, uiDir: path.join(dir, 'no-ui') });
+    expect(core.port).toBe(port);
+    expect(core.token).toBe(token);
+    expect(core.url).toBe(url);
+    ai = await RpcClient.connect(core.port, core.token, 'mcp');
+    const q = await ai.call('scene.query', { name: 'OnDisk' });
+    expect(q.total).toBe(1);
+  });
+
   it('没有编辑器页面时运行和截图返回 EDITOR_UNAVAILABLE', async () => {
     await expect(ai.call('run.observe', { screenshot: true })).rejects.toMatchObject({ code: 'EDITOR_UNAVAILABLE' });
   });

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PCFSoftShadowMap, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
+import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
 
 export type Backend = 'WebGPU' | 'WebGL2';
 
@@ -16,7 +16,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWeb
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap; // three r187 的 WebGPURenderer 已移除 PCFSoftShadowMap
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const be = renderer.backend as any;
   const backend: Backend = be.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
