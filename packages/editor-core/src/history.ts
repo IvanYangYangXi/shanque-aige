@@ -23,6 +23,8 @@ export interface Txn {
   settings?: SettingsChange;
   files?: FileChange[];
   fsops?: FsOp[];
+  /** 扩展模块自己的撤销/重做（配表、工作流、预制体文件等）；和场景变化同时存在时先执行它 */
+  custom?: { undo: () => Promise<void>; redo: () => Promise<void>; count?: number };
   at: string;
 }
 
@@ -80,8 +82,13 @@ export class History {
   }
 
   list(limit = 50): TxnSummary[] {
-    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.settings ? 1 : 0) + (t.files?.length ?? 0) + (t.fsops?.length ?? 0), undone });
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.settings ? 1 : 0) + (t.files?.length ?? 0) + (t.fsops?.length ?? 0) + (t.custom?.count ?? (t.custom ? 1 : 0)), undone });
     return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
+  }
+
+  /** 场景文件改名：历史里的场景路径跟着改 */
+  renameScene(from: string, to: string): void {
+    for (const t of [...this.done, ...this.undone]) if (t.scene === from) t.scene = to;
   }
 
   /** 场景被删除或被外部替换且无法对比时，丢弃和它相关的历史 */

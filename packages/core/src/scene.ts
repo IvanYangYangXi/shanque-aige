@@ -9,6 +9,8 @@ export const PROJECT_FORMAT = 'aige.project/1';
 export interface Override {
   path: string;
   value: unknown;
+  /** 覆盖预制体里的哪个子实体（预制体里的实体 id）；不写表示根实体 */
+  entity?: string;
 }
 
 export interface EntityData {
@@ -22,6 +24,8 @@ export interface EntityData {
   tags?: string[];
   prefab?: string;
   overrides?: Override[];
+  /** 展开出来的预制体子实体：所属实例的 id（只在编辑器和运行时里出现，不写盘） */
+  fromInstance?: string;
   components: Record<string, unknown>;
 }
 

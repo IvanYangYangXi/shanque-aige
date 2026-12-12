@@ -14,6 +14,12 @@ export * from './create';
 export * from './fsutil';
 export * from './binding';
 export * from './assets';
+export * from './tables';
+export * from './prefabs';
+export * from './workflow';
+export * from './validate';
+export * from './scenes';
+export * from './tables-ext';
 
 export interface StartCoreOptions extends CoreServerOptions {
   projectDir: string;

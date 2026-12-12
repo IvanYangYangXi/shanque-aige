@@ -229,6 +229,9 @@ importers:
       '@aige/core':
         specifier: workspace:*
         version: link:../core
+      '@aige/tables':
+        specifier: workspace:*
+        version: link:../tables
       ws:
         specifier: 8.23.2
         version: 8.23.2
@@ -241,6 +244,9 @@ importers:
       '@aige/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@aige/tables':
+        specifier: workspace:*
+        version: link:../tables
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -290,6 +296,15 @@ importers:
         version: 0.187.0
 
   packages/sdk:
+    dependencies:
+      '@aige/core':
+        specifier: workspace:*
+        version: link:../core
+      '@aige/tables':
+        specifier: workspace:*
+        version: link:../tables
+
+  packages/tables:
     dependencies:
       '@aige/core':
         specifier: workspace:*

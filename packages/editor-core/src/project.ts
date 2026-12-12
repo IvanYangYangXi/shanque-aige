@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   applyChanges, applyEdit, defaultMaterial, diffScenes, EditError, FormatError, getComponentDef, materialTextureRefs, META_FORMAT, newId,
   normalizeMaterial, parseProject, parseScene, serializeScene, toFileText,
-  type AssetMeta, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc,
+  type AssetMeta, type EditContext, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc,
 } from '@aige/core';
 import { AssetService, type AssetRecord, type AssetsChanged } from './assets';
 import { CoreError } from './errors';
@@ -23,7 +23,7 @@ export interface SceneState {
 }
 
 export interface Problem {
-  kind: 'conflict' | 'parse-error' | 'write-error';
+  kind: 'conflict' | 'parse-error' | 'write-error' | 'validation';
   file: string;
   message: string;
   at: string;
@@ -62,6 +62,17 @@ export class ProjectService {
   private pendingFs = new Map<string, NodeJS.Timeout>();
   private manifestHash = '';
   readonly assets: AssetService;
+  // ---- 扩展点（配表、预制体、工作流等模块挂在这里，见 tables-ext.ts） ----
+  /** 文件监听钩子：返回 true 表示这个文件已经处理，不再走默认逻辑 */
+  readonly fileHooks: ((rel: string) => boolean)[] = [];
+  /** 场景编辑的额外校验（例如组件 rowRef 引用的配表行是否存在） */
+  readonly editCheckers: ((changes: EntityChange[]) => Issue[])[] = [];
+  /** 场景编辑的上下文（预制体解析） */
+  editContext: EditContext = {};
+  /** 发给编辑器之前对实体做变换（展开预制体实例）；返回的列表可以比输入多 */
+  entityView: ((scene: string, list: { id: string; entity: EntityData | null; index: number }[]) => { id: string; entity: EntityData | null; index: number }[]) | null = null;
+  /** 整个场景发给编辑器之前的变换（展开预制体实例）；不改变存储的数据 */
+  docView: ((scene: string, doc: SceneDoc) => SceneDoc) | null = null;
 
   private constructor(readonly root: string, manifest: ProjectManifest) {
     this.manifest = manifest;
@@ -85,6 +96,45 @@ export class ProjectService {
   on(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** 扩展模块广播自己的事件（例如 tables.changed、workflow.changed） */
+  emitEvent(e: { type: string; [k: string]: unknown }): void {
+    this.emit(e as unknown as CoreEvent);
+  }
+
+  /** 扩展模块（例如场景之外的变化）通知编辑器：一组实体变了，不记撤销历史 */
+  emitEntities(scene: string, label: string, entities: { id: string; entity: EntityData | null; index: number }[]): void {
+    this.emit({ type: 'scene.changed', scene, txn: null, source: 'external', label, entities });
+  }
+
+  /** 用新列表替换某一类问题（key 以 prefix 开头的全部问题），例如配表校验结果 */
+  replaceProblems(prefix: string, list: { key: string; problem: Problem }[]): void {
+    let changed = false;
+    for (const k of [...this.problems.keys()]) if (k.startsWith(prefix) && !list.some((x) => x.key === k)) { this.problems.delete(k); changed = true; this.emit({ type: 'problem.resolved', file: k }); }
+    for (const x of list) {
+      const old = this.problems.get(x.key);
+      if (old && old.message === x.problem.message) continue;
+      this.problems.set(x.key, x.problem);
+      changed = true;
+      this.emit({ type: 'problem', problem: x.problem });
+    }
+    void changed;
+  }
+
+  /** 场景文件改名后更新缓存和撤销历史里的路径 */
+  renameSceneState(from: string, to: string, abs: string): void {
+    const st = this.scenes.get(from);
+    if (st) { this.scenes.delete(from); st.rel = to; st.abs = abs; this.scenes.set(to, st); }
+    this.history.renameScene(from, to);
+    if (this.activeScene === from) this.activeScene = to;
+  }
+
+  /** 从缓存里去掉一个场景（删除场景时） */
+  dropSceneState(rel: string): void {
+    const st = this.scenes.get(rel);
+    if (st?.timer) clearTimeout(st.timer);
+    this.scenes.delete(rel);
   }
 
   private emit(e: CoreEvent): void {
@@ -128,19 +178,19 @@ export class ProjectService {
   }
 
   /** 执行一次批量编辑 = 一个事务。 */
-  async edit(rel: string | undefined, ops: EditOp[], label: string, source: TxnSource): Promise<EditOutcome> {
+  async edit(rel: string | undefined, ops: EditOp[], label: string, source: TxnSource, extra: { custom?: Txn['custom'] } = {}): Promise<EditOutcome> {
     const st = await this.getScene(rel ?? this.activeScene);
     if (st.conflict) throw new CoreError('CONFLICT', '场景文件被外部修改，和编辑器里未写盘的改动冲突：' + st.rel, [], ['先调用 project_status 查看冲突，再决定保留哪一份']);
     let result;
-    try { result = applyEdit(st.doc, ops); } catch (e) { throw toCoreError(e); }
-    const refIssues = this.checkAssetRefs(result.changes);
+    try { result = applyEdit(st.doc, ops, this.editContext); } catch (e) { throw toCoreError(e); }
+    const refIssues = [...this.checkAssetRefs(result.changes), ...this.editCheckers.flatMap((fn) => fn(result.changes))];
     if (refIssues.length) {
       applyChanges(st.doc, result.changes, 'undo', result.settings);
       throw new CoreError('VALIDATION_FAILED', '资产引用无效（' + refIssues.length + ' 处）', refIssues, ['用 asset_search 查找正确的资产 GUID']);
     }
     if (result.changes.length === 0 && !result.settings) return { txn: null, refs: result.refs, changed: [], warnings: result.warnings };
     const fullLabel = source === 'ai' ? 'AI：' + label : label;
-    const txn = this.history.push({ label: fullLabel, source, scene: st.rel, changes: result.changes, settings: result.settings });
+    const txn = this.history.push({ label: fullLabel, source, scene: st.rel, changes: result.changes, settings: result.settings, custom: extra.custom });
     this.markDirty(st);
     if (result.settings) this.emit({ type: 'scene.settings', scene: st.rel, settings: st.doc.settings });
     this.emitChanges(st, txn.id, source, fullLabel, result.changes);
@@ -424,8 +474,10 @@ export class ProjectService {
   async undo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popUndo(txnId);
     for (const t of txns) {
+      if (t.custom) await t.custom.undo();
       if (t.fsops) { await this.applyFsOps(t.fsops, 'undo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
+      if (!t.scene) continue;
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'undo', t.settings);
       this.markDirty(st);
@@ -439,8 +491,10 @@ export class ProjectService {
   async redo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popRedo(txnId);
     for (const t of txns) {
+      if (t.custom) await t.custom.redo();
       if (t.fsops) { await this.applyFsOps(t.fsops, 'redo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
+      if (!t.scene) continue;
       const st = await this.getScene(t.scene);
       applyChanges(st.doc, t.changes, 'redo', t.settings);
       this.markDirty(st);
@@ -452,10 +506,11 @@ export class ProjectService {
   }
 
   private emitChanges(st: SceneState, txn: string | null, source: TxnSource | 'undo' | 'redo', label: string, changes: EntityChange[], dir: 'undo' | 'redo' = 'redo'): void {
-    const entities = changes.map((c) => {
+    let entities = changes.map((c) => {
       const entity = dir === 'undo' ? c.before : c.after;
       return { id: c.id, entity, index: entity ? st.doc.entities.findIndex((e) => e.id === c.id) : -1 };
     });
+    if (this.entityView) entities = this.entityView(st.rel, entities);
     this.emit({ type: 'scene.changed', scene: st.rel, txn, source, label, entities });
   }
 
@@ -515,6 +570,7 @@ export class ProjectService {
 
   /** 外部改了文件：没有未写盘改动就直接重载并记一个“外部修改”事务；有的话标记冲突。 */
   async onFileChanged(rel: string): Promise<void> {
+    for (const h of this.fileHooks) if (h(rel)) return;
     if (rel === 'project.json') return this.reloadManifest();
     if (rel === 'assets' || rel === 'materials' || rel.startsWith('assets/') || rel.startsWith('materials/')) { this.assets.onFsChange(rel); return; }
     if (rel.endsWith('.scene.json') && !this.scenes.has(rel)) { this.emit({ type: 'project.changed' }); return; }

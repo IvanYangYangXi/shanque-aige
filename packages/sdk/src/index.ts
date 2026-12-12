@@ -2,3 +2,4 @@
 export { defineComponent, t, type ComponentDef, type ComponentValue, type Vec3 } from '@aige/core';
 export { defineSystem, World, EntityHandle, Rng, type SystemDef, type SystemContext, type Phase } from '@aige/core';
 export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider } from '@aige/core';
+export * from './tables';

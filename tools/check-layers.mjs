@@ -10,14 +10,15 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOW = {
   core: [],
-  sdk: ['core'],
+  tables: ['core'],
+  sdk: ['core', 'tables'],
   runtime: ['core'],
-  'editor-core': ['core'],
-  'editor-ui': ['core', 'runtime'],
+  'editor-core': ['core', 'tables'],
+  'editor-ui': ['core', 'runtime', 'tables'],
   mcp: ['editor-core'],
   cli: ['core', 'editor-core', 'mcp'],
 };
-const NODE_ONLY_FORBIDDEN = { core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/] };
+const NODE_ONLY_FORBIDDEN = { tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/] };
 const GAMEPLAY_WORDS = new Set(['tower', 'towers', 'wave', 'waves', 'room', 'rooms', 'boon', 'boons', 'enemy', 'enemies', 'loot', 'skill', 'skills']);
 const GAMEPLAY_ZH = /塔防|波次|房间|技能|敌人/;
 /** 把一行代码拆成单词（同时拆开驼峰），返回第一个命中的玩法词 */

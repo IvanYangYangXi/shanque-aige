@@ -4,6 +4,7 @@ import { deepClone } from './json';
 import { getComponentDef, listComponentDefs, normalizeComponent, type Issue, type Vec3 } from './schema';
 import { canonicalEntity, type EntityData, type SceneDoc } from './scene';
 import { compose, decompose, invert, multiply, type Mat4 } from './transform';
+import { splitChildId, updateInstance, validateInstance, type EditContext } from './prefab';
 
 export interface CreateOp { op: 'create'; ref?: string; name?: string; parent?: string | null; folder?: string; hidden?: boolean; tags?: string[]; components?: Record<string, unknown> }
 export interface UpdateOp { op: 'update'; id: string; name?: string; folder?: string | null; hidden?: boolean; tags?: string[]; components?: Record<string, unknown>; set?: Record<string, unknown>; unset?: string[] }
@@ -20,7 +21,11 @@ export interface UngroupOp { op: 'ungroup'; id: string }
  */
 export interface FolderOp { op: 'folder'; action: 'create' | 'rename' | 'delete'; path: string; to?: string }
 export interface DuplicateOp { op: 'duplicate'; id: string; ref?: string; offset?: Vec3; name?: string }
-export interface InstantiateOp { op: 'instantiate'; prefab: string }
+/**
+ * 实例化预制体：prefab 是预制体 id 或路径（prefabs/xxx.prefab.json）；at 是实例的 Transform；
+ * overrides 按路径覆盖预制体里的值（entity 指定子实体，不写表示根实体）。场景里只保存 prefab + overrides，不展开
+ */
+export interface InstantiateOp { op: 'instantiate'; prefab: string; ref?: string; name?: string; parent?: string | null; folder?: string; tags?: string[]; at?: { pos?: Vec3; rot?: Vec3; scale?: Vec3 }; overrides?: { path: string; value: unknown; entity?: string }[]; snap?: string }
 export type EditOp = CreateOp | UpdateOp | DeleteOp | ReparentOp | GroupOp | UngroupOp | FolderOp | DuplicateOp | InstantiateOp;
 
 /** 单个实体的变化：before/after 为 null 分别表示新建/删除。 */
@@ -174,7 +179,7 @@ function keepWorldTransform(list: EntityData[], e: EntityData, newParent: string
  * 在场景上执行一批编辑操作。成功时原地修改 doc 并返回实体级变化；
  * 任一操作失败时抛出 EditError，doc 保持不变。
  */
-export function applyEdit(doc: SceneDoc, ops: EditOp[]): EditResult {
+export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): EditResult {
   if (!Array.isArray(ops) || ops.length === 0) throw new EditError('VALIDATION_FAILED', 'ops 不能为空', [{ path: 'ops', reason: '至少需要一个操作' }]);
   const work = doc.entities.slice();
   const originals = new Map<string, { entity: EntityData | null; index: number }>();
@@ -195,6 +200,7 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[]): EditResult {
   const mustFind = (raw: unknown, where: string): number => {
     const id = resolve(raw);
     const i = id ? find(id) : -1;
+    if (i < 0 && id && splitChildId(id)) throw new EditError('VALIDATION_FAILED', '预制体实例的子实体不能单独做这个操作：' + id, [{ path: where, reason: '子实体只能用 update 修改组件字段（记为覆盖）；要删除或移动请操作整个实例，或者修改预制体' }]);
     if (i < 0) throw new EditError('NOT_FOUND', '实体不存在：' + String(raw), [{ path: where, reason: '实体不存在，先用 scene_query 确认 id' }]);
     return i;
   };
@@ -218,7 +224,32 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[]): EditResult {
         break;
       }
       case 'update': {
-        const i = mustFind(op.id, p + '.id');
+        // 预制体实例（根或展开出来的子实体）：组件的修改记成覆盖
+        const child = splitChildId(resolve(op.id) ?? '');
+        const ii = child ? find(child.instance) : -1;
+        if (child && ii < 0) throw new EditError('NOT_FOUND', '实体不存在：' + String(op.id), [{ path: p + '.id', reason: '所属的预制体实例不存在' }]);
+        const inst = ii >= 0 ? work[ii]! : work[mustFind(op.id, p + '.id')]!;
+        if (inst.prefab) {
+          const pf = ctx.prefab?.(inst.prefab) ?? null;
+          if (!pf) { issues.push({ path: p + '.id', reason: '预制体不存在：' + inst.prefab + '（先修复预制体文件或删除这个实例）' }); break; }
+          const e = deepClone(inst);
+          if (child) {
+            if (op.name !== undefined || op.tags !== undefined || op.folder !== undefined || op.hidden !== undefined) issues.push({ path: p, reason: '预制体实例的子实体只能修改组件字段；改名请修改预制体' });
+          } else {
+            if (op.name !== undefined) setPath(e, 'name', op.name, p + '.name', issues);
+            if (op.tags !== undefined) setPath(e, 'tags', op.tags, p + '.tags', issues);
+            if (op.folder !== undefined) setPath(e, 'folder', op.folder, p + '.folder', issues);
+            if (op.hidden !== undefined) setPath(e, 'hidden', op.hidden, p + '.hidden', issues);
+            const plain: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(op.set ?? {})) if (!k.startsWith('components.')) setPath(e, k, v, p + '.set["' + k + '"]', issues); else plain[k] = v;
+            updateInstance(e, null, { components: op.components, set: plain, unset: op.unset }, pf, p, issues);
+          }
+          if (child) updateInstance(e, child.local, op, pf, p, issues);
+          touch(e.id);
+          work[ii >= 0 ? ii : find(inst.id)] = e;
+          break;
+        }
+        const i = find(inst.id);
         const e = deepClone(work[i]!);
         const dirty = new Set<string>();
         if (op.name !== undefined) setPath(e, 'name', op.name, p + '.name', issues);
@@ -359,11 +390,30 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[]): EditResult {
         } else issues.push({ path: p + '.action', reason: '必须是 create、rename 或 delete' });
         break;
       }
-      case 'instantiate':
-        issues.push({ path: p, reason: 'M1 暂不支持预制体实例化，请用 create' });
+      case 'instantiate': {
+        if (op.ref !== undefined && (typeof op.ref !== 'string' || refs[op.ref])) issues.push({ path: p + '.ref', reason: 'ref 必须是本批次内唯一的字符串' });
+        const pf = typeof op.prefab === 'string' && op.prefab ? ctx.prefab?.(op.prefab) ?? null : null;
+        if (!pf) { issues.push({ path: p + '.prefab', reason: '预制体不存在：' + String(op.prefab) + '（写预制体 id，或 prefabs/ 下的路径，例如 prefabs/pillar.prefab.json）' }); break; }
+        const parent = resolve(op.parent);
+        if (parent && find(parent) < 0) issues.push({ path: p + '.parent', reason: '父实体不存在：' + parent });
+        const id = newId('e');
+        const base = (pf.entities[0]!.components.Transform ?? {}) as Record<string, unknown>;
+        const e: EntityData = { id, name: typeof op.name === 'string' && op.name ? op.name : pf.name, parent, prefab: pf.id, components: { Transform: { ...deepClone(base), ...deepClone(op.at ?? {}) } } };
+        if (Array.isArray(op.overrides) && op.overrides.length) {
+          e.overrides = op.overrides.map((o) => { const x: { path: string; value: unknown; entity?: string } = { path: String(o?.path ?? ''), value: deepClone(o?.value) }; if (o?.entity) x.entity = String(o.entity); return x; });
+          e.overrides.forEach((o, k) => { if (o.entity && !pf.entities.some((x) => x.id === o.entity)) issues.push({ path: p + '.overrides[' + k + '].entity', reason: '预制体里没有这个实体：' + o.entity }); });
+        }
+        if (op.tags) e.tags = [...op.tags];
+        if (op.folder !== undefined) setPath(e, 'folder', op.folder, p + '.folder', issues);
+        if (op.snap) warnings.push('instantiate 的 snap 暂未实现，已按 at 的位置放置');
+        validateInstance(e, pf, p, issues);
+        touch(id);
+        work.push(e);
+        if (typeof op.ref === 'string') refs[op.ref] = id;
         break;
+      }
       default:
-        issues.push({ path: p + '.op', reason: '未知操作；可用：create、update、delete、reparent、group、ungroup、folder、duplicate' });
+        issues.push({ path: p + '.op', reason: '未知操作；可用：create、update、delete、reparent、group、ungroup、folder、duplicate、instantiate' });
     }
   });
 

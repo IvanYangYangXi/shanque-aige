@@ -12,7 +12,8 @@
     "three": "0.187.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zustand": "5.1.0"
+    "zustand": "5.1.0",
+    "@aige/tables": "workspace:*"
   },
   "devDependencies": {
     "@types/three": "0.187.0"
