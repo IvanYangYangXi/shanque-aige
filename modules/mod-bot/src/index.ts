@@ -143,7 +143,8 @@ defineBotFn?.({
     const low = hpFrac < Number(bot.params.lowHp ?? 0.35);
     if (low && bot.hasAction('cast')) {
       bot.keepDistance(target.e, 4, 6);
-      bot.press('cast');
+      const m2 = bot.memory as { lastCast?: number };
+      if (bot.time.elapsed - (m2.lastCast ?? -9) > 0.5) { bot.press('cast'); m2.lastCast = bot.time.elapsed; }
       return;
     }
     if (near >= 2 && bot.hasAction('special')) bot.hold('special');

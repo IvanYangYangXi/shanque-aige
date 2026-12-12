@@ -2,6 +2,7 @@
 // 只加载运行时（渲染、物理、项目脚本），不加载编辑器界面。
 // - Core 模式（地址带 token）：经 WS 调试桥连 Core，上报日志和状态，响应 run_observe 的截图和状态快照。
 // - 静态模式（Web 构建）：读 game.json，资源在 project/ 下。
+import { startDrive, type DriveParams } from '@aige/sim/drive';
 import * as THREE from 'three/webgpu';
 import { DEFAULT_INPUT_CONFIG, parseInputConfig, parseScene, setProjectComponents, type ComponentDef, type GameAsset, type GameManifest, type GameScripts, type InputConfig, type SceneDoc, type Tier } from '@aige/core';
 import { AssetLibrary, bindKeyboard, createRenderer, frameTimeBrief, fromBase64, handleInputRequest, HttpWorldSource, PlayRuntime, setDefaultWorldSource, type TerrainChunkData, type AssetInfo, type InputRequest, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
@@ -25,6 +26,7 @@ let manifest: GameManifest | null = null;
 let assetBase = 'project/';
 /** 运行时外壳（渲染管线、档位、相机跟随、动画音频 UI、场景切换），里面是 PlaySession（脚本、输入注入、求值、物理） */
 let rt: PlayRuntime | null = null;
+let perfDrive: { stop(): void } | null = null;
 const current = (): PlaySession | null => rt?.session ?? null;
 let inputConfig: InputConfig = DEFAULT_INPUT_CONFIG;
 let bridge: Bridge | null = null;
@@ -308,6 +310,16 @@ function registerBridgeHandlers(b: Bridge): void {
     if (p.tier) rt.setTier(p.tier);
     return rt.debugState();
   });
+  // perf_profile（docs/07 第 12.2 节）：Bot / 相机路径驱动、重置帧统计
+  b.handle('ui.perfDrive', async (p: DriveParams & { reset?: boolean }) => {
+    if (!rt?.world) throw new Error('没有在运行');
+    perfDrive?.stop();
+    const d = startDrive(rt.world, rt.session.scripts?.bots ?? [], p ?? {}, (m) => console.warn(m));
+    perfDrive = d;
+    if (p?.reset) rt.profiler.reset();
+    return d.info;
+  });
+  b.handle('ui.perfReset', async () => { rt?.profiler.reset(); return null; });
   b.onEvent = (e) => {
     if (e.type === 'scripts.built') void syncScripts();
     else if (e.type === 'tables.changed') void syncTables();

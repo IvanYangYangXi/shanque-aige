@@ -15,7 +15,8 @@
     "zustand": "5.1.0",
     "@aige/tables": "workspace:*",
     "@aige/sdk": "workspace:*",
-    "@aige/editor-sdk": "workspace:*"
+    "@aige/editor-sdk": "workspace:*",
+    "@aige/sim": "workspace:*"
   },
   "devDependencies": {
     "@types/three": "0.187.0"

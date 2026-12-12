@@ -1,6 +1,6 @@
 // run_eval：在两帧之间对运行中的世界求值一个只读表达式（docs/07 第 8.3 节）。
 // 静态检查在 Core 里做；这里只提供能用的名字，并把结果按 JSON 序列化（深度 ≤ 6、长度 ≤ 20000）。
-import type { EntityRecord, World } from '@aige/core';
+import { metricsOf, type EntityRecord, type World } from '@aige/core';
 import { tables } from '@aige/sdk';
 
 const clone = (v: unknown) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -47,6 +47,8 @@ export function evaluateExpr(w: World, expr: string): EvalResult {
     input: w.input.values(),
     events: (type?: string) => w.events.recent(type, 100),
     watches: clone(w.watches),
+    // metrics.* 上报的指标（docs/04 第 11.2 节）：编辑器里运行时也能看到当前这局的累计值
+    metrics: metricsOf(w).snapshot(),
     // 运行中的配表数据（配表热更新后就是新值）
     tables: Object.freeze({ get: (t: string, id: string) => clone(tables.get(String(t), String(id)) ?? null), rows: (t: string) => clone(tables.rows(String(t))), version: tables.version }),
   };

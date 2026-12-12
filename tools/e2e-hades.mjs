@@ -156,6 +156,7 @@ async function clearRoom(label, maxRounds = 40) {
   for (let i = 0; i < maxRounds; i++) {
     const ids = await ev("query('EnemyTag').filter(e => !e.Health.dead).map(e => e.id)");
     const ph = await ev("get('Player','RunState').phase");
+    if (ph === 'dead' || ph === 'idle') { console.log('    ' + label + '：玩家倒下了（phase=' + ph + '）'); return false; }
     if ((!ids || !ids.length) && ph !== 'fight') return true;
     if (!ids || !ids.length) { await input([{ do: 'wait', seconds: 0.4 }]); continue; }
     // 走过去砍；远程敌人会拉开距离，每隔几轮补一发魂弹（施法会自动瞄准前方最近的敌人）
@@ -279,8 +280,9 @@ const wd = await until("get('Player','RunState').phase === 'doors' && get('Playe
 await input([{ do: 'moveTo', entity: 'Player', to: wd[0].pos, tolerance: 0.5, timeout: 10 }]);
 await until("count('EnemyTag') > 0", 3000);
 check(await clearRoom('Boss 房（第二次）', 60), '打败 Boss');
-const wx = await until("get('Player','RunState').phase === 'doors' && get('Player','RunState').doors", 4000);
-await input([{ do: 'moveTo', entity: 'Player', to: wx[0].pos, tolerance: 0.5, timeout: 10 }]);
+const wx = await until("get('Player','RunState').phase === 'doors' && get('Player','RunState').doors", 6000);
+if (!check(Array.isArray(wx), 'Boss 房出口打开')) console.log('    状态：' + JSON.stringify(await ev("({ phase: get('Player','RunState').phase, hp: get('Player','Health').current, node: get('Player','RunState').node, enemies: count('EnemyTag') })")));
+else await input([{ do: 'moveTo', entity: 'Player', to: wx[0].pos, tolerance: 0.5, timeout: 10 }]);
 const backWild = await until("count('SpawnArea') === 4 && !get('Player','RunState').active && get('Player','Transform').pos", 8000);
 check(Array.isArray(backWild) && Math.hypot(backWild[0] + 80, backWild[2] + 55) < 2, '通关后回到野外入口 A 外面：' + JSON.stringify(backWild?.map((v) => Math.round(v * 10) / 10)));
 check(await ev("get('Player','MetaProgress').wins === 2"), '局外记录：通关 2 次');

@@ -144,6 +144,71 @@ export declare const tables: {
 /** 曲线列 [[t, v], ...] 按 t 线性插值 */
 export declare function evalCurve(curve: readonly (readonly number[])[], t: number): number;
 
+// ---- 指标（docs/04 第 11.2 节）：只能在系统里使用 ----
+export interface MetricsSnapshot {
+  totals: Record<string, number>;
+  by: Record<string, Record<string, number>>;
+  values: Record<string, number>;
+  samples: Record<string, number[]>;
+  outcome: string | null;
+  finishedAt: number | null;
+  finishData: unknown;
+}
+export declare const metrics: {
+  /** 计数（默认加 1）；by 是细分键（例如动作或来源的 id），汇总时给出各自的次数和占比 */
+  count(name: string, n?: number, by?: string | number): void;
+  /** 累加数值；by 同上 */
+  sum(name: string, value: number, by?: string | number): void;
+  /** 记录当前值（只保留最后一个） */
+  set(name: string, value: number): void;
+  /** 记录一个样本（汇总时给出分位数和分布） */
+  observe(name: string, value: number): void;
+  /** 本局结束（结局名由玩法定，例如 "win" / "lose"）；无头模拟收到后结束这一局 */
+  finish(outcome: string, data?: unknown): void;
+  snapshot(): MetricsSnapshot;
+};
+
+// ---- Bot（docs/04 第 11.3 节）：无头模拟 sim_run 用，编辑器里运行时不启用 ----
+export type ActionValue = boolean | number | Vec2;
+export type BotTarget = Vec3 | string | Entity;
+export interface BotFilter { components?: string[]; tag?: string; name?: string; maxDistance?: number; where?: (e: Entity) => boolean }
+export interface BotChoice { kind: string; title?: string; options: Array<{ title?: string; text?: string; tag?: string } | string> }
+export interface BotContext {
+  readonly world: World;
+  readonly time: { readonly elapsed: number; readonly frame: number };
+  /** Bot 专用随机流（不影响游戏的随机序列） */
+  readonly rng: Rng;
+  /** sim_run 的 bot.params */
+  readonly params: Readonly<Record<string, unknown>>;
+  /** Bot 自己的状态（每局独立） */
+  readonly memory: Record<string, unknown>;
+  /** 被控制的实体：params.entity，否则名为 Player 或带 player 标签的第一个实体 */
+  self(): Entity | undefined;
+  hold(action: string, value?: ActionValue): void;
+  press(action: string): void;
+  hasAction(action: string): boolean;
+  position(): Vec3 | null;
+  positionOf(target: BotTarget): Vec3 | null;
+  distanceTo(target: BotTarget): number;
+  nearest(filter?: BotFilter): Entity | undefined;
+  all(filter?: BotFilter): Entity[];
+  moveTo(target: BotTarget, o?: { action?: string; tolerance?: number }): boolean;
+  moveAway(target: BotTarget, o?: { action?: string }): void;
+  keepDistance(target: BotTarget, min: number, max: number, o?: { action?: string }): 'closer' | 'away' | 'ok';
+  attackNearest(filter?: BotFilter & { range?: number; action?: string; moveAction?: string }): Entity | undefined;
+  wander(o?: { action?: string; interval?: number }): void;
+  choose<T>(options: readonly T[], rule?: 'random' | 'first' | ((o: T, i: number) => number)): number;
+}
+export interface BotDef {
+  name: string;
+  description?: string;
+  params?: Record<string, { default?: unknown; description?: string }>;
+  init?(bot: BotContext): void;
+  think(bot: BotContext): void;
+  choose?(bot: BotContext, req: BotChoice): number;
+}
+export declare function defineBot<B extends BotDef>(def: B): B;
+
 // ---- 内置组件 ----
 export declare const Transform: ComponentType<{ pos: Vec3; rot: Vec3; scale: Vec3 }>;
 export declare const Primitive: ComponentType<{ shape: 'box' | 'sphere' | 'cylinder' | 'capsule' | 'cone' | 'plane'; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material: string | null }>;

@@ -31,7 +31,7 @@ export const CharacterMotor = defineComponent('CharacterMotor', {
 }, { label: '角色移动', category: '角色', description: '俯视角移动、冲刺（无敌帧）、瞄准' });
 
 /** 运行时状态（不在 Schema 里） */
-export interface MotorState { dashLeft?: number; dashCd?: number; charges?: number; dashDir?: [number, number]; moving?: boolean; dashing?: boolean; dashCount?: number }
+export interface MotorState { dashLeft?: number; dashCd?: number; charges?: number; dashDir?: [number, number]; moving?: boolean; dashing?: boolean; dashCount?: number; slide?: number }
 export type MotorData = ReturnType<typeof motorOf>;
 export const motorOf = (e: Entity) => e.get(CharacterMotor) as (NonNullable<ReturnType<Entity['get']>> & { speed: number; dashSpeed: number; dashTime: number; dashCooldown: number; dashInvuln: number; dashCharges: number; radius: number; turnRate: number; autoAim: number } & MotorState) | undefined;
 
@@ -162,7 +162,18 @@ defineSystem({
       }
       state.moving = vx !== 0 || vz !== 0;
       if (state.moving) {
-        const np = resolveSolids(world, [tr.pos[0] + vx * dt, tr.pos[1], tr.pos[2] + vz * dt], m.radius);
+        const tryMove = (x: number, z: number) => resolveSolids(world, [tr.pos[0] + x * dt, tr.pos[1], tr.pos[2] + z * dt], m.radius);
+        let np = tryMove(vx, vz);
+        const want = Math.hypot(vx, vz) * dt;
+        // 正面顶住障碍（柱子、柜台）时绕开：依次试着偏转 ±45° / ±80°，优先上次成功的方向
+        if (!state.dashing && want > 0 && Math.hypot(np[0] - tr.pos[0], np[2] - tr.pos[2]) < want * 0.35) {
+          const side = state.slide ?? 1;
+          for (const deg of [45 * side, -45 * side, 80 * side, -80 * side]) {
+            const r = (deg * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r);
+            const cand = tryMove(vx * cs - vz * sn, vx * sn + vz * cs);
+            if (Math.hypot(cand[0] - tr.pos[0], cand[2] - tr.pos[2]) > want * 0.6) { np = cand; state.slide = Math.sign(deg); break; }
+          }
+        }
         tr.pos = np;
       }
       // 朝向：转向瞄准方向（出招时）或移动方向
