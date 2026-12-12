@@ -1,5 +1,7 @@
 // 编辑器界面冒烟测试（Playwright）：右键飞行、描边开关、拖放导入、资源拖进视口、材质编辑。
-// 用法：node tools/ui-smoke.mjs --url <编辑器地址> [--project <项目目录>] [--channel msedge|chrome] [--playwright <playwright-core 目录>] [--shots <截图目录>]
+// 用法：node tools/ui-smoke.mjs --url <编辑器地址> [--project <项目目录>] [--channel msedge|chrome] [--playwright <playwright-core 目录>] [--shots <截图目录>] [--slot-model <模型文件名片段>]
+// 前置：先跑 e2e-assets（会建 Ball_Gold、RimFlash、Chrome 等），--sources 里要有一个带内嵌贴图材质的 glb；
+// 默认用 poc/preview-panel/make-test-assets.js 生成的 poc-textured-cube.glb，可用 --slot-model 换成别的模型。
 // 传 --project 时，测试结束后通过 MCP 删除测试中导入的资源（导入不进撤销历史）。
 // 无头 Chromium 一般没有 WebGPU，会走 WebGL2 后端，正好覆盖 T0/T1 的渲染路径。
 import { createRequire } from 'node:module';
@@ -7,7 +9,8 @@ import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { url: { type: 'string' }, playwright: { type: 'string' }, shots: { type: 'string' }, channel: { type: 'string', default: 'msedge' }, project: { type: 'string' } } });
+const { values } = parseArgs({ options: { url: { type: 'string' }, playwright: { type: 'string' }, shots: { type: 'string' }, channel: { type: 'string', default: 'msedge' }, project: { type: 'string' }, 'slot-model': { type: 'string', default: 'poc-textured-cube' } } });
+const slotModel = values['slot-model'];
 const pwDir = values.playwright ?? path.join(execSync('npm root -g').toString().trim(), '@playwright/cli/node_modules/playwright-core');
 const { chromium } = createRequire(import.meta.url)(pwDir);
 const shots = values.shots ?? '.';
@@ -206,6 +209,13 @@ console.log('2.1 颜色实时预览（拖动颜色选择器时不写盘）');
 const sky = s0.entities.find((e) => e.components.SkyLight);
 if (sky) {
   await page.locator('.left .row', { hasText: sky.name }).click();
+  // 天光可能被之前的自测（e2e-assets 第 5 步）切成了贴图模式：先切回 6 方向颜色，本节结束时撤销
+  const skyWasTexture = (sky.components.SkyLight.mode ?? 'colors') !== 'colors';
+  if (skyWasTexture) {
+    await page.locator('.sky .field', { hasText: '来源' }).locator('select').selectOption('colors');
+    await page.waitForSelector('.sky-lobes', { timeout: 5000 });
+    console.log('  （天光原为贴图模式，已临时切到 6 方向颜色）');
+  }
   const upInput = page.locator('.sky-row-up input[type=color]');
   const orig = await upInput.inputValue();
   await upInput.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -242,6 +252,10 @@ if (sky) {
   await page.keyboard.press('Control+z'); await sleep(500);
   const back = (await st()).entities.find((e) => e.id === sky.id).components.SkyLight;
   check(back.east === eOrig && JSON.stringify(back.eastDir ?? [90, 0]) === JSON.stringify(eDir0), 'Ctrl+Z 两次恢复颜色和方向（' + eOrig + '，' + JSON.stringify(eDir0) + '）');
+  if (skyWasTexture) {
+    await page.keyboard.press('Control+z'); await sleep(500);
+    check((await st()).entities.find((e) => e.id === sky.id).components.SkyLight.mode === sky.components.SkyLight.mode, '撤销临时切换，天光恢复为 ' + sky.components.SkyLight.mode + ' 模式');
+  }
 } else check(false, '场景里没有天光');
 
 const chromeMat = s0.assets.find((a) => a.path === 'materials/Chrome.material.json');
@@ -276,7 +290,7 @@ await page.evaluate(async ({ texPath, glbPath, x, y }) => {
   dt2.items.add(await get(texPath, 'dropped-tex.png'));
   const g = document.querySelector('.asset-grid').getBoundingClientRect();
   for (const type of ['dragenter', 'dragover', 'drop']) document.querySelector('.asset-grid').dispatchEvent(new DragEvent(type, { dataTransfer: dt2, bubbles: true, cancelable: true, clientX: g.right - 20, clientY: g.bottom - 10 }));
-}, { texPath: tex.path, glbPath: glb.path, x: cx, y: cy });
+}, { texPath: tex.path, glbPath: glb.path, x: box.x + box.width * 0.2, y: box.y + box.height * 0.8 });
 await page.waitForFunction((n) => window.__aige.state().assets.length >= n + 2, nAssets, { timeout: 15000 }).catch(() => {});
 await sleep(800);
 const s3 = await st();
@@ -350,9 +364,11 @@ await sleep(600);
 check(!(await st()).entities.some((e) => e.id === placedId), '焦点在复选框上按 Ctrl+Z，撤销了放置的模型');
 
 console.log('5.1 模型材质槽');
-const glbAsset = (await st()).assets.find((a) => /85f18313.*\.glb$/.test(a.path));
+const glbAsset = (await st()).assets.find((a) => a.type === 'model' && a.path.split('/').pop().includes(slotModel));
+if (!glbAsset) { console.log('  ✕ 找不到材质槽测试用的模型（文件名含 ' + slotModel + '），先用 e2e-assets 导入 make-test-assets.js 生成的素材'); process.exit(1); }
+const slotName = glbAsset.path.split('/').pop().replace(/\.[^.]+$/, '');
 await openDir(dirOf(glbAsset.path));
-await page.locator('.tile', { hasText: '85f18313' }).first().click();
+await page.locator('.tile', { hasText: slotModel }).first().click();
 await page.waitForSelector('.right .comp-title:has-text("材质槽")', { timeout: 15000 });
 const slotCount = await page.locator('.right .slot').count();
 check(slotCount > 0, '资源属性列出模型自带材质槽：' + slotCount + ' 个');
@@ -391,7 +407,7 @@ await page.keyboard.press('Control+z');
 await sleep(600);
 
 await openDir(dirOf(glbAsset.path));
-await page.locator('.tile', { hasText: '85f18313' }).first().click();
+await page.locator('.tile', { hasText: slotModel }).first().click();
 await page.waitForSelector('.right .comp-title:has-text("材质槽")', { timeout: 15000 });
 const nMat0 = (await st()).assets.filter((a) => a.type === 'material').length;
 await page.locator('.right button', { hasText: '全部转为可编辑材质' }).click();
@@ -411,7 +427,7 @@ await page.screenshot({ path: path.join(shots, 'ui-slot-extracted.png') });
 console.log('6. 清理：撤销转换材质产生的事务');
 for (let i = 0; i < 6; i++) {
   const top = await page.evaluate(() => window.__aige.state().history.filter((h) => !h.undone).at(-1)?.label ?? '');
-  if (!/^(修改资产设置 85f|新建材质 85f)/.test(top)) break;
+  if (!(top.startsWith('修改资产设置 ' + slotName) || top.startsWith('新建材质 ' + slotName))) break;
   await page.locator('.right').click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press('Control+z');
   await sleep(500);

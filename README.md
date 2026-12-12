@@ -22,17 +22,20 @@
 ## 快速开始
 
 ```bash
-# 安装依赖并构建（需要 Node ≥ 22、pnpm）
+# 安装依赖并构建（需要 Node ≥ 24、pnpm 12；Node 22.23 实测也能构建并通过全部自测，pnpm 会给 engine 警告）
 pnpm install
 pnpm build
 pnpm check            # 类型检查 + 分层检查 + 测试 + Skills 校验
 
 # 开发期把 aige 命令行注册到 ~/.local/bin，然后新建并打开项目
+# 插件的 MCP 用 `aige mcp` 启动，aige 必须在 PATH 里；~/.local/bin 不在 PATH 时用 --bin 指到已在 PATH 的目录，
+# Windows 上可以用 npm 全局目录：node tools/dev-link.mjs --bin "%APPDATA%/npm"
 node tools/dev-link.mjs
 aige new my-game --dir ../projects
 aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开
 
 # 同步并注册 WorkBuddy 插件（之后在插件市场的本地插件里启用）
+# 注册用 WorkBuddy 内置 plugin-creator 技能的 scripts/validate_plugin.py 和 register_plugin.py，参数是同步后的插件目录
 node tools/plugin-sync.mjs
 
 # M1 验收自测（第 2 段需要先打开第 1 段输出的编辑器地址）
@@ -40,8 +43,11 @@ node tools/e2e-m1.mjs setup --root ../projects --name m1-demo
 node tools/e2e-m1.mjs play --project ../projects/m1-demo
 
 # 资产/材质/天光自测（真实 MCP）和编辑器界面测试（Playwright + 本机 Edge；加 &backend=webgl2 测 WebGL2）
-node tools/e2e-assets.mjs --project ../projects/m1-demo --sources <放 glb/fbx 的目录>
-node tools/ui-smoke.mjs --url "<编辑器地址>" --project ../projects/m1-demo --shots ../projects/m1-demo/.aige
+# 两者都需要编辑器页面开着；必须先跑 e2e-assets，界面测试依赖它建的材质、材质球和带贴图的模型
+# 测试素材：node poc/preview-panel/make-test-assets.js 生成 poc-cube.glb、poc-textured-cube.glb、poc-checker.png
+node tools/e2e-assets.mjs --project ../projects/m1-demo --sources poc/preview-panel/test-assets --checker poc/preview-panel/test-assets/poc-checker.png
+# 默认从 `npm root -g`/@playwright/cli 找 playwright-core；装的是 playwright 包时用 --playwright 指过去
+node tools/ui-smoke.mjs --url "<编辑器地址>" --project ../projects/m1-demo --shots ../projects/m1-demo/.aige [--playwright <playwright-core 目录>]
 
 # 开启提交前检查（克隆后执行一次）
 git config core.hooksPath .githooks
@@ -62,5 +68,7 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 - PoC-1：预览面板承载编辑器，自动测试项已通过，还有已知问题（见 docs/11）
 - Skills v0.1.0 已安装到 WorkBuddy
 - M1 骨架：Core、最小编辑器、运行时（ECS + three + Rapier）、MCP 12 个工具、WorkBuddy 插件初版，验收自测 18 项通过（见 docs/10 第 1.1 节）
-- M1 追加：UE 式视口操作、选中描边、资产管理与拖放导入、材质系统（菲涅尔描边/闪烁、dither 半透、贴图槽）、天光（6 方向颜色或 HDR），MCP 18 个工具，Skills 0.2.0
-- 下一步：在 WorkBuddy 对话里走一遍验收；PoC-2 / PoC-3；M2 能力补全
+- M1 追加：UE 式视口操作、选中描边、资产管理与拖放导入、材质系统（菲涅尔描边/闪烁、dither 半透、贴图槽）、天光（6 方向颜色或 HDR）
+- 验收反馈修改（文档 v0.5～v0.8）：G 游戏视图、天光 6 方向独立控制、模型材质槽、贴图查看器、模型缩略图、大纲（文件夹/打组/显示隐藏）、资源目录与右键菜单、阴影自适应；MCP 19 个工具，Skills 0.2.4，插件 0.2.4
+- 2026-12-12 在新机器上复现环境并重跑全部自测：pnpm check（38 个测试）、e2e-m1 18 项、e2e-assets、ui-smoke（WebGPU 79 项 / WebGL2 80 项）全部通过（见 docs/10 第 1.4 节）
+- 下一步：在 WorkBuddy 对话里走一遍 M1 验收（顺带复测 PoC-1 的待复测项）；PoC-2 野外压测；M2 能力补全（脚本闭环优先）；PoC-3 等设备
