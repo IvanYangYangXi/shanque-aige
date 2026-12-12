@@ -21,6 +21,7 @@ import { attachCrossChecks, crossMethods } from './handlers/cross';
 import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
 import { simHandlers } from './handlers/sim';
+import { perfHandlers } from './handlers/perf';
 import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
 
@@ -292,6 +293,13 @@ export class CoreServer {
     });
   }
 
+  /** 在 Core 内部按名字调用一个 RPC 方法（组合流程用，例如 perf_profile 依次调用 run.start / run.control / run.perf） */
+  invoke(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const fn = this.methods[method];
+    if (!fn) return Promise.reject(new CoreError('NOT_FOUND', '未知方法：' + method));
+    return fn(params, { role: 'core', pending: new Map() } as unknown as Client);
+  }
+
   requireEditor(): Client {
     const ed = this.editors()[0];
     if (!ed) throw new CoreError('EDITOR_UNAVAILABLE', '没有打开的编辑器页面，运行和截图需要编辑器', [], ['调用 project_open 拿到编辑器地址，并在预览面板中打开', '打开后再重试']);
@@ -507,6 +515,7 @@ export class CoreServer {
       ...worldHandlers(this),
       ...renderHandlers({ editor: () => this.requireEditor(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
       ...simHandlers(this),
+      ...perfHandlers(this),
     };
   }
 }

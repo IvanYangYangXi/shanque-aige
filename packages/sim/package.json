@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./bot": "./src/bot.ts"
+    "./bot": "./src/bot.ts",
+    "./strategies": "./src/strategies.ts"
   },
   "dependencies": {
     "@aige/core": "workspace:*",

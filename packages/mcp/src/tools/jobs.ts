@@ -2,7 +2,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ToolCtx } from './world';
-import { simNext } from './sim';
+import { perfNext, simNext } from './sim';
 
 export function registerJobTools(server: McpServer, ctx: ToolCtx): void {
   const { core, wrap, ok } = ctx;
@@ -23,6 +23,7 @@ export function registerJobTools(server: McpServer, ctx: ToolCtx): void {
     const next = j.status === 'running' ? ['任务还在运行：稍后再调用 job_status(job_id="' + j.id + '", wait_ms=5000)']
       : j.status === 'failed' ? ['按 error 修正后重新发起任务']
       : j.kind === 'sim_run' && j.status === 'done' ? simNext((j as { result?: unknown }).result)
+      : j.kind === 'perf_profile' && j.status === 'done' ? perfNext((j as { result?: unknown }).result)
       : j.kind === 'navmesh_bake' && j.status === 'done' ? ['run_start 后脚本可以用 navigation.findPath 寻路；编辑器“视口 ▾ → 导航网格”可以查看覆盖范围'] : [];
     return ok(r, next);
   }));

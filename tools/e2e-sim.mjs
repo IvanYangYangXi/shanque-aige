@@ -100,12 +100,31 @@ check(tools.includes('sim_run') && tools.includes('job_status'), 'sim_run、job_
 
 const report = { at: new Date().toISOString(), runs: RUNS };
 let dir = '';
+let browser = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function openPage(url, backend) {
+  if (!browser) {
+    const pwCandidates = [values.playwright, 'C:/Users/Administrator/AppData/Roaming/npm/node_modules/playwright/node_modules/playwright-core', (() => { try { return path.join(execSync('npm root -g').toString().trim(), 'playwright/node_modules/playwright-core'); } catch { return null; } })()].filter(Boolean);
+    let chromium = null;
+    for (const p of pwCandidates) { try { chromium = createRequire(import.meta.url)(p).chromium; break; } catch { /* 下一个 */ } }
+    if (!chromium) throw new Error('找不到 playwright-core，用 --playwright 指定目录');
+    browser = await chromium.launch({ channel: values.channel, headless: !values.headed, args: ['--enable-unsafe-webgpu', '--use-angle=d3d11'] });
+  }
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.errors = [];
+  page.on('pageerror', (err) => page.errors.push(String(err)));
+  await page.goto(url + (backend === 'webgl2' ? '&backend=webgl2' : ''));
+  let editors = 0;
+  for (let i = 0; i < 80 && !editors; i++) { await sleep(250); editors = (await call('project_status')).data?.editors ?? 0; }
+  return { page, editors };
+}
 try {
   console.log('1. 新建空白项目、写收集玩法脚本');
   const created = await call('project_create', { name, displayName: '无头模拟自测' });
   if (!check(created.ok, 'project_create：' + (created.data?.path ?? JSON.stringify(created.error)))) throw new Error('stop');
   dir = created.data.path;
-  check((await call('project_open', { path: dir })).ok, 'project_open');
+  const opened = await call('project_open', { path: dir });
+  check(opened.ok, 'project_open');
   await fs.mkdir(path.join(dir, 'scripts'), { recursive: true });
   await fs.writeFile(path.join(dir, 'scripts/game.ts'), GAME());
   const sc = await call('script_check', {});
@@ -189,10 +208,49 @@ try {
   const cancel = await call('job_status', { job_id: jid, cancel: true });
   const after = await call('job_status', { job_id: jid, wait_ms: 20000 });
   check(cancel.ok && after.data?.job?.status === 'cancelled', '取消后状态 cancelled');
+
+  if (!values['no-perf']) {
+    console.log('8. perf_profile');
+    const noEd = await call('perf_profile', { tiers: ['T3'], seconds: 1 });
+    check(!noEd.ok && noEd.error.code === 'EDITOR_UNAVAILABLE', '没有编辑器页面 → EDITOR_UNAVAILABLE');
+    const bad = await call('perf_profile', { seconds: 999, camera: { points: [[0, 0, 0]] } });
+    check(!bad.ok && bad.error.code === 'VALIDATION_FAILED' && bad.error.details?.length === 2, '采样秒数超范围、相机路径少于 2 点 → VALIDATION_FAILED');
+    const { page, editors } = await openPage(opened.data.url);
+    check(editors > 0, '编辑器页面已连接（WebGPU）');
+    const t1 = Date.now();
+    const pr = await call('perf_profile', { tiers: ['T0', 'T1', 'T3'], seconds: 3, warmup: 1, bot: { name: 'Greedy' }, wait_ms: 180000 });
+    const pj = pr.data?.job;
+    check(pr.ok && pj?.status === 'done', 'perf_profile（Bot Greedy 驱动）完成：' + (pj?.status ?? JSON.stringify(pr.error)) + '，' + (Date.now() - t1) + 'ms' + (pj?.error ? ' ' + JSON.stringify(pj.error) : ''));
+    const tb = pj?.result?.table ?? [];
+    check(tb.map((t) => t.tier).join(',') === 'T0,T1,T3', '三个档位都有结果：' + tb.map((t) => t.tier).join('、'));
+    for (const t of tb) check(t.fps > 0 && t.drawCalls > 0 && t.triangles > 0 && t.budgetP99Ms > 0, t.tier + '（' + t.backend + '）：' + t.fps + ' fps，平均 ' + t.avgMs + 'ms，P99 ' + t.p99Ms + 'ms（预算 ' + t.budgetP99Ms + '），DC ' + t.drawCalls + '，三角形 ' + t.triangles + '，贴图 ' + t.textureMB + 'MB，' + (t.pass ? '在预算内' : '超预算：' + t.over.join('；')));
+    const tiersRes = pj?.result?.tiers ?? [];
+    check(tiersRes.every((t) => t.byEntity?.length > 0 && t.byMaterial?.length > 0), '每个档位都有按实体、材质的归因（第一名：' + tiersRes[0]?.byEntity?.[0]?.name + '）');
+    check(tiersRes.every((t) => t.frameTime.samples >= 30), '每个档位采样帧数 ≥ 30（' + tiersRes.map((t) => t.frameTime.samples).join('/') + '）');
+    check((pj?.result?.warnings ?? []).some((w) => w.includes('WebGL2')), 'WebGPU 页面上测 T0/T1 时提示以 WebGL2 为准');
+    check(await fs.stat(path.join(dir, pj?.result?.report ?? 'x')).then(() => true, () => false), '报告写进 ' + pj?.result?.report);
+    const st2 = await call('project_status');
+    check(!st2.data?.running, '结束后自动 run_stop');
+    report.perf = { webgpu: tb };
+    const cam = await call('perf_profile', { tiers: ['T3'], seconds: 2, warmup: 0.5, camera: { points: [[0, 8, 10], [10, 8, 10], [10, 8, -10]] }, wait_ms: 60000 });
+    check(cam.ok && cam.data.job.status === 'done' && cam.data.job.result.drive === 'camera', '相机路径驱动（T3）完成：P99 ' + cam.data?.job?.result?.table?.[0]?.p99Ms + 'ms');
+    check(page.errors.length === 0, '页面 0 报错' + (page.errors.length ? '：' + page.errors.slice(0, 2).join(' | ') : ''));
+    await page.close();
+    await sleep(800);
+    const gl = await openPage(opened.data.url, 'webgl2');
+    check(gl.editors > 0, '编辑器页面已连接（WebGL2）');
+    const pg = await call('perf_profile', { tiers: ['T0', 'T1'], seconds: 3, warmup: 1, bot: { name: 'aige.wander' }, wait_ms: 120000 });
+    const gt = pg.data?.job?.result?.table ?? [];
+    check(pg.ok && gt.length === 2 && gt.every((t) => t.backend === 'WebGL2'), 'WebGL2：' + gt.map((t) => t.tier + ' ' + t.fps + ' fps，P99 ' + t.p99Ms + 'ms，DC ' + t.drawCalls).join('；'));
+    check(!(pg.data?.job?.result?.warnings ?? []).some((w) => w.includes('WebGL2 为准')), 'WebGL2 页面上没有后端提示');
+    report.perf.webgl2 = gt;
+    await gl.page.close();
+  }
 } catch (e) {
   if (e.message !== 'stop') { console.error(e); failures++; }
 } finally {
   if (dir) { await fs.mkdir(path.join(dir, '.aige'), { recursive: true }); await fs.writeFile(path.join(dir, '.aige/e2e-sim.json'), JSON.stringify(report, null, 2)); }
+  await browser?.close();
   await client.close();
 }
 console.log((failures ? '失败 ' + failures + ' 项，' : '全部通过，') + '通过 ' + passed + ' 项');

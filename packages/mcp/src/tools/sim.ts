@@ -61,6 +61,45 @@ export function registerSimTools(server: McpServer, ctx: ToolCtx): void {
   }));
 }
 
+/** perf_profile：在编辑器页面里按档位运行并采集帧时间、Draw Call、三角形、贴图内存和归因 */
+export function registerPerfTools(server: McpServer, ctx: ToolCtx): void {
+  const { core, wrap, ok } = ctx;
+  server.registerTool('perf_profile', {
+    title: '性能分析',
+    description: '在编辑器页面里依次按指定档位（默认 T0、T1、T3，强制档位）运行当前场景：预热后采样，返回每个档位的帧时间（平均、P99、fps）、Draw Call、三角形、贴图内存、超出档位预算的项，以及造成超标的实体、材质和贴图（按三角形 / Draw Call / 贴图内存排序）。\n' +
+      '- 驱动方式三选一：不操作（默认）；bot（和 sim_run 同一套 Bot，例如 { name: "aige.wander" }）；camera（主相机沿 points 匀速平移）\n' +
+      '- 需要编辑器页面打开且在前台（后台标签页的帧会被浏览器暂停）；会占用运行（结束时自动 run_stop）\n' +
+      '- 长任务：返回 job，用 job_status 取结果；wait_ms > 0 时直接等结果',
+    inputSchema: {
+      scene: z.string().optional(),
+      tiers: z.array(z.enum(['T0', 'T1', 'T2', 'T3'])).optional().describe('默认 ["T0", "T1", "T3"]'),
+      seconds: z.number().optional().describe('每个档位采样秒数，默认 5'),
+      warmup: z.number().optional().describe('每个档位预热秒数（不计入），默认 1.5'),
+      seed: z.number().int().optional(),
+      bot: z.object({ name: z.string(), params: z.record(z.string(), z.unknown()).optional() }).optional(),
+      camera: z.object({ points: z.array(z.tuple([z.number(), z.number(), z.number()])), seconds: z.number().optional() }).optional().describe('相机路径：主相机位置沿折线匀速移动（朝向不变），seconds 是走完全程的游戏秒数'),
+      top: z.number().int().optional().describe('归因列表长度，默认 5'),
+      wait_ms: z.number().int().min(0).max(600000).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  }, wrap(async (a: any) => {
+    const c = await core();
+    const { wait_ms, ...params } = a;
+    const r = await c.call<{ job: any }>('perf.profile', params, 30000);
+    let job = r.job;
+    if (wait_ms && job.status === 'running') job = (await c.call<{ job: any }>('job.status', { id: job.id, wait: wait_ms }, wait_ms + 15000)).job;
+    const next = job.status === 'running' ? ['用 job_status(job_id="' + job.id + '", wait_ms=30000) 取结果'] : job.status === 'done' ? perfNext(job.result) : ['按 error 修正后重试'];
+    return ok({ job }, next, { warnings: job.result?.warnings });
+  }));
+}
+
+export function perfNext(res: any): string[] {
+  if (!res?.table) return [];
+  const bad = res.table.filter((t: any) => !t.pass);
+  if (!bad.length) return ['全部档位都在预算内（' + res.table.map((t: any) => t.tier + ' P99 ' + t.p99Ms + 'ms').join('，') + '）'];
+  return [...(res.advice ?? []).slice(0, 5), '改完后对同样的档位再跑一次 perf_profile 对比'];
+}
+
 /** 模拟完成后的下一步建议 */
 export function simNext(res: any): string[] {
   const out: string[] = [];

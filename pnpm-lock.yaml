@@ -308,6 +308,9 @@ importers:
       '@aige/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@aige/sim':
+        specifier: workspace:*
+        version: link:../sim
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables
