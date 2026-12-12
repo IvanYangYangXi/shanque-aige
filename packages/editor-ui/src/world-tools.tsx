@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
 import { applyTerrainOp, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
-import { fromBase64, NavRuntime, setDefaultWorldSource, type TerrainChunkData, type Viewport as _V } from './world-deps';
+import { fromBase64, NavRuntime, setDefaultWorldSource, setFoliageDensityScale, type TerrainChunkData, type Viewport as _V } from './world-deps';
 import * as A from './actions';
 import type { Rpc } from './rpc';
 import { get as getEditor, addLocalLog, toast, useStore } from './store';
@@ -333,4 +333,10 @@ export const worldDebug = {
   agentMoveTo: (id: string, to: Vec3) => { const b = getNavigationBackend(); if (!b) return false; return b.addAgent(id, { speed: 4 }) && b.setAgentTarget(id, to); },
   agent: (id: string) => getNavigationBackend()?.agentState(id) ?? null,
   setTool: (p: Partial<WorldToolState>) => setWt(p),
+  /** 档位的植被密度倍率（T0 0.3） */
+  setDensity: (k: number) => setFoliageDensityScale(k),
+  /** 渲染统计：draw call、三角形、几何体和贴图数 */
+  renderInfo: () => { const r = A.viewport()?.renderer as unknown as { info?: { render?: { calls?: number; drawCalls?: number; triangles?: number }; memory?: { geometries?: number; textures?: number } } } | undefined; const i = r?.info; const v = A.viewport(); const sc = v?.play ? v.play.view.scene : v?.view.scene; let meshes = 0, instanced = 0; sc?.traverseVisible((o) => { const m = o as THREE.Mesh & { isInstancedMesh?: boolean }; if (m.isMesh) { if (m.isInstancedMesh) instanced++; else meshes++; } }); return i ? { visibleMeshes: meshes, visibleInstanced: instanced, geometries: i.memory?.geometries ?? 0, textures: i.memory?.textures ?? 0 } : null; },
+  /** 编辑器相机移到 pos 看向 target（性能测试的相机路径用） */
+  setCamera: (pos: Vec3, target: Vec3) => { const v = A.viewport(); v?.cam.set(new THREE.Vector3(...pos), new THREE.Vector3(...target)); },
 };

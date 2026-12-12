@@ -80,6 +80,21 @@ M1 已实现：project_create、project_open、project_status、project_resolve_
 
 M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修改 run_start、run_observe、sdk_docs、project_status，见第 8 节。
 
+### 3.1 大场景、地形、植被、导航和长任务（2026-12-13，world 车道）
+
+新增 5 个工具：world_manage、terrain_edit、foliage_scatter、navmesh_bake、job_status。“新建大场景”原计划放在 scene_manage 里，scene_manage 由 tables 车道实现，所以先单独提供 world_manage（合并时 scene_manage 的新建大场景可以直接调用 Core 的 world.create）。
+
+| 工具 | 参数要点 | 返回 |
+|---|---|---|
+| world_manage | action：create（name、chunks=[x,z]、chunkSize、baseHeight、noise）/ info / configure（set: { layers, foliage, streaming, nav }，可撤销） | 区块数、世界范围、高度范围、图层（paint 用序号）、植被类型和数量、导航状态（是否过期） |
+| terrain_edit | ops：raise / lower（amount 米）、smooth / flatten（strength，flatten 的 height）、set、noise（amount、scale、seed）、paint（layer、strength）、import（file、range、region）；笔刷位置用 center、points（一笔，点之间自动插值）或 region | 修改的区块、高度范围、贴回地面的植被区块；txn |
+| foliage_scatter | types（定义或修改植被类型）；rules：type、density（株/m²）、region / polygon、slope、height、layer { index, min }、minSpacing、scale、seed；action：add / replace / erase（erase: region、polygon、polygons、types） | 每条规则的候选数、放下数、按原因的拒绝数；总株数；txn |
+| navmesh_bake | scene、nav（临时覆盖参数）、wait | job（job_id、状态）；完成后 result 带覆盖统计和缓存路径 |
+| job_status | job_id、wait_ms（最多等这么久）、cancel；不传 job_id 列出最近的任务 | status：running / done / failed / cancelled，progress（0～100）、message、result、error |
+
+- JobManager 在 `packages/editor-core/src/jobs.ts`（CoreServer.jobs），接口：start(kind, label, fn(ctx), { key })、get、list、cancel、wait；ctx.progress(百分比, 说明)、ctx.check()（取消后抛出）、ctx.signal。同一个 key 同时只能有一个运行中的任务，重复发起返回 BUSY。sim_run、perf_profile、asset_import 直接复用。任务变化广播 `job.changed` 事件。
+- 地形、植被、大场景设置的修改都是一个事务（Core 的 history 新增 `custom` 事务类型），editor_undo 可以撤销；地形改动后自动把该区域植被贴回地面。
+
 ## 4. 示例：scene_edit
 
 ```json
