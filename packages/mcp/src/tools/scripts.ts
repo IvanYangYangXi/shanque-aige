@@ -122,6 +122,9 @@ const stepSchema = z.object({
   tolerance: z.number().min(0).optional().describe('moveTo：到达距离，默认 0.3'),
   timeout: z.number().min(0).optional().describe('moveTo：超时秒数，默认 10'),
   code: z.string().optional().describe('key：KeyboardEvent.code，例如 KeyW'),
+  also: z.record(z.string(), z.union([z.literal(true), z.literal('hold'), z.number(), z.tuple([z.number(), z.number()])])).optional()
+    .describe('hold / moveTo：同时注入的其他动作。按钮写 true（本步第一个固定步按一下，例如跑动中起跳 {"jump":true}）或 "hold"（整段按住）；axis 写数字、axis2 写 [x, y]（整段保持）'),
+  space: z.enum(['world', 'camera']).optional().describe('moveTo：world（默认，move 的 x → 世界 +X、y → 世界 -Z）；camera 按运行时 camera.yaw() 换算（第三人称、按相机朝向移动的角色用）'),
 });
 
 export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
@@ -150,7 +153,7 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 
   server.registerTool('run_input', {
     title: '模拟输入',
-    description: '向运行中的游戏注入动作序列（1～100 步，总时长 ≤ 120 秒游戏时间）。do：hold（按住按钮或让轴保持 value）、press（按一下）、wait、moveTo（闭环移动 entity 到 to，按 XZ 方向设置 axis2 动作，距离 ≤ tolerance 结束）、key（按住原始按键）。执行期间屏蔽真实键盘鼠标；新的 run_input 会中止上一段。realtime=false 时不等真实时间连续执行固定步（页面在后台也能跑，结果可复现）。',
+    description: '向运行中的游戏注入动作序列（1～100 步，总时长 ≤ 120 秒游戏时间）。do：hold（按住按钮或让轴保持 value）、press（按一下）、wait、moveTo（闭环移动 entity 到 to，按 XZ 方向设置 axis2 动作，距离 ≤ tolerance 结束；space=camera 按相机方位角换算）、key（按住原始按键）。hold / moveTo 可以带 also 同时注入其他动作（例如按住移动的同时起跳）。执行期间屏蔽真实键盘鼠标；新的 run_input 会中止上一段。realtime=false 时不等真实时间连续执行固定步（页面在后台也能跑，结果可复现；run_start(paused=true) 或 run_control 暂停时也能推进，推进完保持暂停）。',
     inputSchema: {
       steps: z.array(stepSchema).min(1).max(100),
       realtime: z.boolean().default(true).describe('false：不等真实时间，连续执行固定步'),
@@ -160,6 +163,7 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
     const r = await (await core()).call('run.input', a, 250000);
     const next: string[] = [];
     if (r.stalled) next.push('页面在后台被暂停：用 realtime=false 重试');
+    if (r.paused) next.push('运行处于暂停状态：用 realtime=false 推进，或 run_control(pause=false) 继续后再用实时输入');
     if (r.newErrors > 0) next.push('执行期间新增 ' + r.newErrors + ' 条报错：用 run_observe(logsSince=' + r.sinceCursor + ') 查看');
     if (Array.isArray(r.steps) && r.steps.some((s: { status: string }) => s.status === 'timeout')) next.push('有步骤超时：用 run_eval 看实体位置，或者加大 timeout');
     next.push('用 run_eval 读取结果，或 run_observe(screenshot=true) 截图');
@@ -169,7 +173,7 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 
   server.registerTool('run_eval', {
     title: '读取运行状态',
-    description: '在运行中的游戏里求值一个只读 JavaScript 表达式（≤ 2000 字符）。可用：find(nameOrId) → 实体副本 { id, name, tags, alive, <组件名>: {…} }；get(nameOrId, 组件) → 组件数据；query(...组件) → 实体副本数组；count(...组件)；time { elapsed, frame }；input（各动作当前值）；events(type?)（最近 120 步的事件）；watches；Math（random 除外）、Object.keys/values/entries、JSON.stringify、Number、String、Array.isArray。可用简写箭头函数和 map/filter/find/some/every/reduce/slice/includes/indexOf/join/at/flat/toFixed 等只读方法；不能赋值、new、定义 function。例如 get(\'Player\',\'Score\').value、count(\'Coin\')、query(\'Coin\').map(e => e.Transform.pos)。',
+    description: '在运行中的游戏里求值一个只读 JavaScript 表达式（≤ 2000 字符）。可用：find(nameOrId) → 实体副本 { id, name, tags, alive, <组件名>: {…} }；get(nameOrId, 组件) → 组件数据；query(...组件) → 实体副本数组；count(...组件)；time { elapsed, frame }；input（各动作当前值）；events(type?)（最近 120 步的事件）；watches；metrics；tables.get / rows；camera { entity, yaw, pitch, position, forward }（只读，yaw 是脚本里 camera.yaw() 的值，pitch / position / forward 来自主相机）；Math（random 除外）、Object.keys/values/entries、JSON.stringify、Number、String、Array.isArray。可用简写箭头函数和 map/filter/find/some/every/reduce/slice/includes/indexOf/join/at/flat/toFixed 等只读方法；不能赋值、new、定义 function。例如 get(\'Player\',\'Score\').value、count(\'Coin\')、query(\'Coin\').map(e => e.Transform.pos)。',
     inputSchema: { expr: z.string().max(2000) },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => ok(await (await core()).call('run.eval', a))));

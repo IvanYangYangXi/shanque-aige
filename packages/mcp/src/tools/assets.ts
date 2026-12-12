@@ -57,7 +57,8 @@ export function registerAssetTools(server: McpServer, { core, wrap, ok }: AssetT
     description: '把本机文件或文件夹导入项目（复制，不移动原文件）：glb / gltf / fbx / obj、png / jpg / webp、hdr / exr、wav / ogg / mp3。\n' +
       '- 导入预设 preset（character / building / prop / tile / foliage / sprite / ui，或项目 assets/presets.json 里的自定义预设）决定目标目录、尺寸规范化、轴心、朝向和检查规则；不传时按文件名前缀（ch_、bld_、prop_、tile_、fol_、spr_、ui_）或内容（带骨骼 → character）推断。\n' +
       '- 入库后在后台做规范检查（面数、骨骼、贴图尺寸、2 的幂、负缩放、包围盒、命名），结果写进 meta.validation；并生成优化 glb + LOD、KTX2 产物。wait=true 时等处理完再返回。\n' +
-      '- 生成的资源请带上 source（工具、提示词），之后可以按原提示词重新生成。也可以直接把文件放进项目的 assets/_inbox/（或 _inbox/<预设名>/），1.5 秒后自动导入。',
+      '- 生成的资源请带上 source（工具、提示词），之后可以按原提示词重新生成。也可以直接把文件放进项目的 assets/_inbox/（或 _inbox/<预设名>/），1.5 秒后自动导入。\n' +
+      '- 其他格式（例如 .csv 关卡数据）：编辑器扩展用 registerImporter 登记了这个扩展名时，交给扩展导入器处理（需要编辑器页面打开），结果在 extImported，原始文件移到 assets/data/。',
     inputSchema: {
       paths: z.array(z.string()).min(1).describe('本机绝对路径'),
       dir: z.string().optional().describe('导入到这个资源文件夹（原样放入，不按类型分开），例如 assets/characters；不传则按预设或类型放'),
@@ -77,7 +78,8 @@ export function registerAssetTools(server: McpServer, { core, wrap, ok }: AssetT
     const next = ['模型：scene_edit 新建实体 { Model: { asset: "<GUID>" } }', 'hdr/exr：设置 SkyLight { mode: "texture", texture: "<GUID>" }', '贴图：material_edit 设置 textures.<贴图槽>'];
     if (!a.wait) next.push('规范检查在后台进行：稍后用 asset_info 或 asset_search(status="fail") 查看结果');
     if (items.some((x) => ((x.meta as { validation?: { status?: string } })?.validation?.status) === 'fail')) next.unshift('有资产规范检查 fail：看 validation.items 里的 fix，修正后用 asset_manage(action="reimport") 重新导入');
-    return ok({ imported: items.map(slim), skipped: r.skipped }, next, { warnings: r.warnings });
+    if (r.extImported?.length) next.unshift('有 ' + r.extImported.length + ' 个文件由编辑器扩展的导入器处理（extImported），原始文件保存在 assets/data/');
+    return ok({ imported: items.map(slim), skipped: r.skipped, ...(r.extImported?.length ? { extImported: r.extImported } : {}) }, next, { warnings: r.warnings });
   }));
 
   server.registerTool('asset_info', {

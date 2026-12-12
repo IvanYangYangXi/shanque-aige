@@ -1,6 +1,6 @@
 // 无头模拟的通用接口（docs/04 第 11 节）：指标记录器和 Bot 策略的类型。
 // 引擎只认通用名字（计数、求和、取值、分布、结局），具体是什么由玩法模块上报；这里不出现任何玩法概念。
-import type { ActionValue } from './input';
+import type { ActionValue, MoveSpace } from './input';
 import type { EntityHandle, Rng, World } from './ecs';
 import type { Vec3 } from './schema';
 
@@ -147,14 +147,17 @@ export interface BotContext {
   all(filter?: BotFilter): EntityHandle[];
 
   // ---- 基础行为（每步调用一次；内部用 hold / press） ----
-  /** 朝目标移动（axis2 动作，默认 move）；距离 ≤ tolerance（默认 0.3）时不动并返回 true */
-  moveTo(target: BotTarget, o?: { action?: string; tolerance?: number }): boolean;
+  /**
+   * 朝目标移动（axis2 动作，默认 move）；距离 ≤ tolerance（默认 0.3）时不动并返回 true。
+   * space：'world'（默认，俯视映射 x → +X、y → -Z）或 'camera'（按 camera.yaw() 换算，第三人称角色用）
+   */
+  moveTo(target: BotTarget, o?: { action?: string; tolerance?: number; space?: MoveSpace }): boolean;
   /** 远离目标 */
-  moveAway(target: BotTarget, o?: { action?: string }): void;
+  moveAway(target: BotTarget, o?: { action?: string; space?: MoveSpace }): void;
   /** 保持距离：小于 min 时远离，大于 max 时靠近；返回当前在做什么 */
-  keepDistance(target: BotTarget, min: number, max: number, o?: { action?: string }): 'closer' | 'away' | 'ok';
+  keepDistance(target: BotTarget, min: number, max: number, o?: { action?: string; space?: MoveSpace }): 'closer' | 'away' | 'ok';
   /** 找最近的目标：在 range（默认 1.5）以内就按 attack 动作（默认 attack），否则靠近；没有目标时返回 undefined */
-  attackNearest(filter?: BotFilter & { range?: number; action?: string; moveAction?: string }): EntityHandle | undefined;
+  attackNearest(filter?: BotFilter & { range?: number; action?: string; moveAction?: string; space?: MoveSpace }): EntityHandle | undefined;
   /** 随机游走：每隔 interval 秒（默认 1.5）换一个方向 */
   wander(o?: { action?: string; interval?: number }): void;
   /** 从选项里选一个：rule 为 'random'（默认）、'first'，或返回分数的函数（取最高分） */

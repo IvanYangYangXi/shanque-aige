@@ -462,13 +462,13 @@ export class CoreServer {
       },
       'asset.processInbox': async (params) => {
         const r = await p.assets.processInbox(str(params.folder), undefined, str(params.targetDir));
-        return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
+        return { imported: r.imported, skipped: r.skipped, ...(r.extImported.length ? { extImported: r.extImported } : {}), warnings: p.assets.warnings.splice(0) };
       },
       'asset.import': async (params) => {
         const files = Array.isArray(params.paths) ? params.paths.map(String) : [];
         if (!files.length) throw new CoreError('VALIDATION_FAILED', 'paths 不能为空');
         const r = await p.assets.importLocal(files, (params.source as Record<string, string>) ?? undefined, str(params.dir));
-        return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
+        return { imported: r.imported, skipped: r.skipped, ...(r.extImported.length ? { extImported: r.extImported } : {}), warnings: p.assets.warnings.splice(0) };
       },
       'asset.createMaterial': async (params, c) => p.createMaterial(String(params.name ?? 'NewMaterial'), params.material as Record<string, unknown> | undefined, c.role === 'mcp' ? 'ai' : 'user', str(params.dir)),
       'asset.editMaterial': async (params, c) => p.editMaterial(String(params.guid), (params.set as Record<string, unknown>) ?? {}, (params.unset as string[]) ?? [], str(params.label), c.role === 'mcp' ? 'ai' : 'user'),
@@ -478,7 +478,7 @@ export class CoreServer {
         const ed = this.requireEditor();
         const scene = str(params.scene) ?? p.activeScene;
         await p.getScene(scene);
-        const r = await this.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1 });
+        const r = await this.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, paused: params.paused === true });
         this.running = { scene, since: new Date().toISOString() };
         this.pushLog('info', '运行开始：' + scene, 'core');
         return { running: true, scene, editor: ed.name, ...(r as object) };

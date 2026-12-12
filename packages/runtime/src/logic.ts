@@ -4,6 +4,7 @@ export * from './physics';
 export * from './inject';
 export * from './scripts';
 export * from './evaluate';
+export * from './camera-state';
 export { NavRuntime, initNavigation } from './world/nav';
 export { createRegionSystem } from './world/regions';
 export { heightfieldDesc } from './world/heightfield';

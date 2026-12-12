@@ -77,3 +77,17 @@ export function transformPoint(m: Mat4, p: Vec3): Vec3 {
     m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!,
   ];
 }
+
+/** 实体的世界矩阵：沿 parent 链把 Transform 乘起来（lookup 返回父 ID 和本地 Transform；最多 64 层，防环） */
+export function worldMatrixOf(lookup: (id: string) => { parent: string | null; tr?: Partial<TRS> } | undefined, id: string): Mat4 | null {
+  let n = lookup(id);
+  if (!n) return null;
+  let m = compose(n.tr ?? {});
+  for (let i = 0; n.parent && i < 64; i++) {
+    const p = lookup(n.parent);
+    if (!p) break;
+    m = multiply(compose(p.tr ?? {}), m);
+    n = p;
+  }
+  return m;
+}

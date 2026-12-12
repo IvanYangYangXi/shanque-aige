@@ -12,6 +12,7 @@ import { createCameraRig } from './camera-rig';
 import { createAnimationModule } from './animation';
 import { AudioEngine } from './audio';
 import { GameUI, hudBarSystem } from './game-ui';
+export { EDITOR_UI_SAFE_TOP } from './game-ui';
 import { IndexedDbSave } from './save';
 import { PhysicsDebugDraw } from './physics-debug';
 import { FrameProfiler, type PerfReport } from './profiler';
@@ -35,6 +36,10 @@ export interface PlayRuntimeOptions extends PlayOptions {
   /** 档位变化、场景切换通知（编辑器显示提示） */
   onTierChange?: (tier: Tier, reason: string) => void;
   onSceneLoaded?: (scene: string) => void;
+  /** 启动后停在第 0 个固定步（run_start paused=true）；run_control(pause=false) 或单步继续 */
+  paused?: boolean;
+  /** 游戏 UI 的顶部安全区（像素）：编辑器视口里留给运行工具栏，UI 层整体从这里往下排 */
+  uiSafeTop?: number;
 }
 
 interface AudioSrcData { clip: string | null; bus: 'sfx' | 'music' | 'ui'; volume: number; pitch: number; loop: boolean; autoplay: boolean; spatial: boolean; refDistance: number; maxDistance: number }
@@ -82,7 +87,8 @@ export class PlayRuntime {
     this.profiler = new FrameProfiler(o.renderer.renderer);
     const positionOf = (e: string) => this.positionOf(e);
     this.audio = new AudioEngine({ urlOf: o.assetUrl, positionOf, log: (l, m) => o.log?.(l, m) });
-    this.ui = new GameUI(o.container, { positionOf, urlOf: o.assetUrl });
+    this.ui = new GameUI(o.container, { positionOf, urlOf: o.assetUrl, safeTop: o.uiSafeTop });
+    this.paused = !!o.paused;
     this.save = new IndexedDbSave(o.project);
     // 档位：强制 > 玩家设置 > 保存的自动结果 > 现场检测（再跑 1.5 秒基准）
     const dev = { backend: o.renderer.backend, gpu: o.renderer.gpu, memoryGB: (navigator as { deviceMemory?: number }).deviceMemory, touch: (navigator.maxTouchPoints ?? 0) > 0 && matchMedia?.('(pointer: coarse)').matches };

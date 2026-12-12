@@ -102,6 +102,20 @@ export function registerExtRpc(): void {
       importers: list(r.importers, (v) => v.id), errors: useExt.getState().errors, sources: useExt.getState().sources,
     };
   });
+  // 资产 Inbox 流水线认不出类型的文件（docs/06 第 3 节）：交给扩展名匹配的导入器（registerImporter）
+  rpc.handle('ui.extImport', async (p: { file: string; ext: string; text: string }) => {
+    await loading;
+    const ext = String(p.ext ?? '').toLowerCase();
+    const imp = [...useExt.getState().registry.importers.values()].find((d) => (d.extensions ?? []).some((e) => e.toLowerCase() === ext || '.' + e.toLowerCase().replace(/^\./, '') === ext));
+    if (!imp) return { handled: false };
+    try {
+      const result = await imp.import(p.text, { ...editorContext(), file: p.file });
+      addLocalLog('info', '扩展导入器 ' + imp.id + ' 已处理 ' + p.file, 'editor');
+      return { handled: true, importer: imp.id, result: result === undefined ? null : JSON.parse(JSON.stringify(result)) };
+    } catch (e) {
+      return { handled: true, importer: imp.id, error: (e as Error).message ?? String(e) };
+    }
+  });
   rpc.handle('ui.extCommand', async (p: { id: string; args?: Record<string, unknown> }) => {
     await loading;
     const cmd = useExt.getState().registry.commands.get(p.id);

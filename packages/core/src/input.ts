@@ -153,3 +153,20 @@ function normalize2(v: [number, number]): [number, number] {
   const len = Math.hypot(v[0], v[1]);
   return len > 1 ? [v[0] / len, v[1] / len] : [v[0], v[1]];
 }
+
+/** 移动输入的坐标空间：world = 俯视映射（x → 世界 +X、y → 世界 -Z）；camera = 按相机方位角（camera.yaw()）换算 */
+export type MoveSpace = 'world' | 'camera';
+
+/**
+ * 世界 XZ 方向 → axis2 移动输入（单位向量）。camera 空间是第三人称移动公式的逆运算：
+ * 游戏把输入 [x, y] 换算成世界方向 x·右方 + y·前方，前方 = [-sin(yaw), 0, -cos(yaw)]、右方 = [cos(yaw), 0, -sin(yaw)]，
+ * 所以 x = d·右方、y = d·前方。yaw = 0 时和 world 空间相同。
+ */
+export function moveInputFor(dx: number, dz: number, yawDeg = 0): [number, number] {
+  const len = Math.hypot(dx, dz);
+  if (!(len > 1e-9)) return [0, 0];
+  const ux = dx / len, uz = dz / len;
+  if (!yawDeg) return [ux, -uz];
+  const r = (yawDeg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+  return [ux * c - uz * sn, -ux * sn - uz * c];
+}

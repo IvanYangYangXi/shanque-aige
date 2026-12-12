@@ -89,6 +89,9 @@ async function loadSceneDoc(rel: string): Promise<SceneDoc> {
   return parseScene(await fetchText(assetUrlFor(assetBase, { path: rel, version: manifest?.builtAt ?? '0' })));
 }
 
+// run_start(paused=true)：独立运行时启动后停在第 0 帧（地址参数 paused=1，或 Core 的 ui.run 带 paused）
+let startPaused = new URLSearchParams(location.search).get('paused') === '1';
+
 async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeScale: number, scripts: ScriptBundle | null): Promise<void> {
   stopScene();
   const m = manifest!;
@@ -113,7 +116,9 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
     forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
     onTierChange: (t, reason) => log('info', '性能档位 ' + t + '：' + reason, 'runtime'),
     onSceneLoaded: (s) => { stats.scene = s; },
+    paused: startPaused,
   });
+  startPaused = false;
   stats.running = true;
   stats.scene = sceneRel;
   stats.scripts = scripts?.id ?? null;
@@ -268,16 +273,17 @@ function screenshot(maxSize: number): { dataUrl: string; width: number; height: 
 }
 
 function registerBridgeHandlers(b: Bridge): void {
-  b.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number }) => {
+  b.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; paused?: boolean }) => {
     if (p.action === 'stop') {
       stopScene();
       setStatus('已停止运行，可以关闭这个窗口');
       if (q.windowed) setTimeout(() => window.close(), 300);
       return { running: false };
     }
+    startPaused = p.paused === true;
     await bootFromCore(p.scene ?? stats.scene, p.seed ?? q.seed, p.timeScale ?? q.timeScale);
     await nextFrames(3);
-    return { running: true };
+    return { running: true, paused: !!rt?.paused, frame: current()?.world?.time.fixedFrame ?? 0 };
   });
   b.handle('ui.screenshot', async (p: { maxSize?: number }) => {
     if (!renderer) throw new Error('播放器还没有初始化');
@@ -287,7 +293,7 @@ function registerBridgeHandlers(b: Bridge): void {
   });
   b.handle('ui.state', async (p: { ids?: string[]; components?: string[] }) => { const s = current(); return s ? { mode: 'play', ...s.snapshot(p ?? {}) } : { mode: 'stopped', entities: [] }; });
   // run_input / run_eval / watches / frameTime / run_control：和编辑器视口内运行相同的处理
-  b.handle('ui.input', async (p: InputRequest) => handleInputRequest(current(), p, nextFrames));
+  b.handle('ui.input', async (p: InputRequest) => handleInputRequest(current(), p, nextFrames, () => !!rt?.paused));
   b.handle('ui.eval', async (p: { expr: string }) => {
     const s = current();
     if (!s?.world) throw new Error('没有在运行');
