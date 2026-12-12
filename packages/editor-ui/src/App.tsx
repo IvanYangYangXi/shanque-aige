@@ -7,6 +7,7 @@ import { ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
+import { WorldToolbar } from './world-tools';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -52,6 +53,7 @@ function Toolbar() {
         <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
       </div>
       <ViewMenu />
+      <WorldToolbar />
       <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
         <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>

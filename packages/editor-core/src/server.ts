@@ -18,6 +18,9 @@ import type { TxnSource } from './history';
 import { scriptHandlers, ScriptService } from './handlers/scripts';
 import { tablesHandlers, tablesStatus } from './handlers/tables';
 import { attachCrossChecks } from './handlers/cross';
+import { JobManager } from './jobs';
+import { jobHandlers } from './handlers/jobs';
+import { worldHandlers } from './handlers/world';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -87,6 +90,8 @@ export class CoreServer {
   private methods: Record<string, Method>;
   private stopped = false;
   onStop: (() => void) | null = null;
+  /** 长任务（烘焙、模拟、性能测试、批量导入），docs/07 第 2 节 */
+  readonly jobs = new JobManager();
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
@@ -135,6 +140,7 @@ export class CoreServer {
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    this.jobs.cancelAll();
     if (this.idleTimer) clearTimeout(this.idleTimer);
     for (const c of this.clients) c.ws.close(1001, 'core stopping');
     await this.scripts.stop();
@@ -491,6 +497,8 @@ export class CoreServer {
       },
       'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
       ...tablesHandlers(this),
+      ...jobHandlers(this),
+      ...worldHandlers(this),
     };
   }
 }

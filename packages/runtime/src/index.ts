@@ -9,3 +9,4 @@ export * from './inject';
 export * from './evaluate';
 export * from './keyboard';
 export * from './debug-draw';
+export * from './world';

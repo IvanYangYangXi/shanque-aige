@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { existsSync, promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { createProject, startCore, type CoreServer } from '@aige/editor-core';
+
+const TEMPLATE = path.resolve(__dirname, '../../../templates/blank-3d');
+
+class Rpc {
+  private seq = 0;
+  private pending = new Map<number, (m: { result?: unknown; error?: { message: string; data?: { code: string } } }) => void>();
+  events: { type: string; [k: string]: unknown }[] = [];
+  constructor(readonly ws: WebSocket) {
+    ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      if (m.method === 'event') this.events.push(m.params);
+      else if (m.id !== undefined && this.pending.has(m.id)) { this.pending.get(m.id)!(m); this.pending.delete(m.id); }
+    });
+  }
+  static async connect(port: number, token: string) {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws?role=mcp&token=' + token);
+    await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+    return new Rpc(ws);
+  }
+  call<T = any>(method: string, params: unknown = {}): Promise<T> {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, (m) => (m.error ? reject(Object.assign(new Error(m.error.message), { code: m.error.data?.code })) : resolve(m.result as T)));
+      this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+    });
+  }
+}
+
+let dir: string, core: CoreServer, ai: Rpc;
+const S = 'scenes/wild/scene.json';
+
+beforeAll(async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'aige-world-'));
+  dir = await createProject({ templateDir: TEMPLATE, dest: path.join(tmp, 'w'), name: 'w' });
+  core = await startCore({ projectDir: dir, uiDir: path.join(tmp, 'ui') });
+  ai = await Rpc.connect(core.port, core.token);
+});
+afterAll(async () => { ai?.ws.close(); await core?.stop(); });
+
+describe('大场景 Core', () => {
+  it('新建 2×2 大场景：scene.json + 地形 PNG', async () => {
+    const r = await ai.call('world.create', { name: 'wild', chunks: [2, 2], noise: { amount: 3, seed: 2 } });
+    expect(r.scene).toBe(S);
+    expect(r.chunks).toBe(4);
+    expect(r.bounds).toEqual({ min: [-64, -64], max: [64, 64] });
+    expect(existsSync(path.join(dir, 'scenes/wild/terrain/-1_-1.height.png'))).toBe(true);
+    const info = await ai.call('project.info');
+    expect(info.scenes).toContain(S);
+    expect(info.activeScene).toBe(S);
+  });
+
+  it('实体按区块写盘，撤销后区块文件删除', async () => {
+    const ops = [{ op: 'create', name: 'RockA', components: { Transform: { pos: [10, 0, 10] }, Primitive: {} } }, { op: 'create', name: 'RockB', components: { Transform: { pos: [-10, 0, -10] }, Primitive: {} } }];
+    const r = await ai.call('scene.edit', { scene: S, ops, label: '摆石头' });
+    await ai.call('file.flush');
+    const a = JSON.parse(await fs.readFile(path.join(dir, 'scenes/wild/chunks/0_0.json'), 'utf8'));
+    expect(a.entities.map((e: { name: string }) => e.name)).toEqual(['RockA']);
+    const main = JSON.parse(await fs.readFile(path.join(dir, S), 'utf8'));
+    expect(main.entities.map((e: { name: string }) => e.name)).toEqual(['SkyLight', 'Sun']);
+    await ai.call('history.undo', { txn: r.txn });
+    await ai.call('file.flush');
+    expect(existsSync(path.join(dir, 'scenes/wild/chunks/0_0.json'))).toBe(false);
+  });
+
+  it('terrain_edit：雕刻 + 绘制 + 导入高度图，可撤销', async () => {
+    const r = await ai.call('terrain.edit', { scene: S, label: '堆山', ops: [{ op: 'raise', center: [0, 0], radius: 20, amount: 10 }, { op: 'paint', center: [0, 0], radius: 8, layer: 2, strength: 1 }] });
+    expect(r.chunks.length).toBe(4);
+    expect(r.heightRange[1]).toBeGreaterThan(9);
+    const t = await ai.call('terrain.get', { scene: S, chunks: ['0_0'] });
+    const h = new Uint16Array(Buffer.from(t.chunks[0].heights, 'base64').buffer.slice(0));
+    expect(h.length).toBe(129 * 129);
+    await ai.call('history.undo', { txn: r.txn });
+    const info = await ai.call('world.info', { scene: S });
+    expect(info.heightRange[1]).toBeLessThan(5);
+    // 导入：2×2 的 16 位 PNG
+    const { encodePng } = await import('@aige/core');
+    const { deflateSync } = await import('node:zlib');
+    const png = encodePng({ width: 2, height: 2, channels: 1, bitDepth: 16, data: new Uint16Array([0, 65535, 0, 65535]) }, (d) => new Uint8Array(deflateSync(d)));
+    await fs.writeFile(path.join(dir, 'hm.png'), png);
+    const imp = await ai.call('terrain.edit', { scene: S, ops: [{ op: 'import', file: 'hm.png', range: [0, 20] }] });
+    expect(imp.heightRange[0]).toBeCloseTo(0, 1);
+    expect(imp.heightRange[1]).toBeCloseTo(20, 1);
+    await ai.call('file.flush');
+    expect(existsSync(path.join(dir, 'scenes/wild/terrain/0_0.splat0.png'))).toBe(true);
+  });
+
+  it('foliage_scatter：定义类型 + 规则布置 + 撤销', async () => {
+    const r = await ai.call('foliage.scatter', { scene: S, types: [{ id: 'tree', mesh: 'tree' }], rules: [{ type: 'tree', density: 0.02, minSpacing: 2, seed: 3 }] });
+    expect(r.results[0].placed).toBeGreaterThan(100);
+    expect(r.total).toBe(r.results[0].placed);
+    await ai.call('file.flush');
+    const files = await fs.readdir(path.join(dir, 'scenes/wild/foliage'));
+    expect(files.length).toBe(4);
+    const info = await ai.call('world.info', { scene: S });
+    expect(info.foliageTypes.map((f: { id: string }) => f.id)).toEqual(['tree']);
+    await ai.call('history.undo', { txn: r.txn });
+    const info2 = await ai.call('world.info', { scene: S });
+    expect(info2.foliageTotal).toBe(0);
+    expect(info2.foliageTypes).toEqual([]);
+    await ai.call('history.redo');
+    expect((await ai.call('world.info', { scene: S })).foliageTotal).toBe(r.total);
+  });
+
+  it('navmesh_bake：任务 + 覆盖统计 + 缓存', async () => {
+    const { job } = await ai.call('navmesh.bake', { scene: S });
+    expect(job.status).toBe('running');
+    let j = job;
+    for (let i = 0; i < 200 && j.status === 'running'; i++) j = (await ai.call('job.status', { id: job.id, wait: 500 })).job;
+    expect(j.error?.message ?? null).toBeNull();
+    expect(j.status).toBe('done');
+    expect(j.result.stats.tiles).toBeGreaterThan(0);
+    expect(j.result.stats.coverage).toBeGreaterThan(0.5);
+    expect(existsSync(path.join(dir, j.result.cache))).toBe(true);
+    const nav = await ai.call('navmesh.get', { scene: S });
+    expect(nav.data.length).toBeGreaterThan(100);
+    const list = await ai.call('job.status', {});
+    expect(list.jobs[0].id).toBe(job.id);
+  });
+
+  it('同一场景重复烘焙返回 BUSY；取消任务', async () => {
+    const a = await ai.call('navmesh.bake', { scene: S });
+    await expect(ai.call('navmesh.bake', { scene: S })).rejects.toMatchObject({ code: 'BUSY' });
+    const c = await ai.call('job.status', { id: a.job.id, cancel: true, wait: 2000 });
+    expect(['cancelled', 'done']).toContain(c.job.status);
+  });
+});

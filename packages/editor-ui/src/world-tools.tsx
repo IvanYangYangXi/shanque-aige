@@ -1,0 +1,342 @@
+// 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
+// 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
+import { useState } from 'react';
+import { create } from 'zustand';
+import * as THREE from 'three/webgpu';
+import { applyTerrainOp, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
+import { fromBase64, NavRuntime, setDefaultWorldSource, setFoliageDensityScale, type TerrainChunkData, type Viewport as _V } from './world-deps';
+import * as A from './actions';
+import type { Rpc } from './rpc';
+import { get as getEditor, addLocalLog, toast, useStore } from './store';
+import type { Viewport } from './viewport';
+
+export type WorldTool = 'none' | 'terrain' | 'foliage';
+export type TerrainMode = 'raise' | 'lower' | 'smooth' | 'flatten' | 'paint';
+
+interface WorldToolState {
+  tool: WorldTool;
+  mode: TerrainMode;
+  radius: number;
+  strength: number;
+  falloff: number;
+  amount: number;
+  layer: number;
+  foliageType: string;
+  density: number;
+  erase: boolean;
+  navVisible: boolean;
+}
+
+export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, layer: 1, foliageType: '', density: 0.05, erase: false, navVisible: false }));
+const wt = () => useWorldTool.getState();
+const setWt = useWorldTool.setState;
+void (null as unknown as _V);
+
+let rpc: Rpc | null = null;
+
+/** 编辑器的大场景数据来源：走 Core 的 RPC（拿到 Core 内存里最新的数据） */
+export function installWorldSource(r: Rpc): void {
+  rpc = r;
+  setDefaultWorldSource({
+    terrain: async (keys) => {
+      const res = await r.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string }[] }>('terrain.get', { scene: getEditor().scene, chunks: keys });
+      return res.chunks.map((c): TerrainChunkData => {
+        const hb = fromBase64(c.heights);
+        return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [fromBase64(c.splat0), fromBase64(c.splat1)] };
+      });
+    },
+    foliage: async (keys) => {
+      const res = await r.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: getEditor().scene, chunks: keys });
+      return new Map(res.chunks.map((c) => [c.key, c.types] as const));
+    },
+    navmesh: async () => {
+      const res = await r.call<{ data: string | null }>('navmesh.get', { scene: getEditor().scene });
+      return res.data ? fromBase64(res.data) : null;
+    },
+  });
+}
+
+/** Core 广播的大场景事件 */
+export function onWorldEvent(e: { type: string; scene?: string; chunks?: string[] }): void {
+  const v = A.viewport();
+  if (!v || e.scene !== getEditor().scene) return;
+  if (e.type === 'terrain.changed') { void v.view.world?.refreshTerrain(e.chunks ?? []); if (brush && !brush.active) brush.snapshot.clear(); }
+  if (e.type === 'foliage.changed') void v.view.world?.refreshFoliage(e.chunks ?? []);
+  if (e.type === 'navmesh.changed' && wt().navVisible) void showNavMesh(v, true);
+}
+
+// ---------------- 导航网格显示 ----------------
+let navMesh: THREE.Mesh | null = null;
+export async function showNavMesh(v: Viewport, on: boolean): Promise<void> {
+  navMesh?.removeFromParent();
+  navMesh?.geometry.dispose();
+  navMesh = null;
+  setWt({ navVisible: on });
+  if (!on || !rpc) return;
+  const res = await rpc.call<{ data: string | null; meta: { stats: { tiles: number; polygons: number; coverage: number | null } } | null }>('navmesh.get', { scene: getEditor().scene });
+  if (!res.data) { toast('还没有烘焙导航网格：用 navmesh_bake'); return; }
+  const nav = await NavRuntime.load(fromBase64(res.data));
+  const dm = nav.debugMesh();
+  nav.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(dm.positions, 3));
+  g.setIndex(new THREE.BufferAttribute(dm.indices, 1));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicNodeMaterial({ color: '#1fd4ff', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.position.y = 0.05;
+  m.renderOrder = 5;
+  m.userData.editorOnly = true;
+  navMesh = m;
+  v.view.scene.add(m);
+  const st = res.meta?.stats;
+  if (st) toast('导航网格：' + st.tiles + ' 个 Tile，' + st.polygons + ' 个多边形' + (st.coverage !== null ? '，覆盖 ' + Math.round(st.coverage * 100) + '%' : ''));
+}
+
+// ---------------- 笔刷 ----------------
+class Brush {
+  active = false;
+  points: [number, number][] = [];
+  /** 笔画开始时的地形快照（本地预览每次都从它重新计算，结果和 Core 一致） */
+  snapshot = new Map<string, TerrainChunk>();
+  cursor: THREE.Mesh;
+  private raf = 0;
+  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume'; index: number; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
+
+  constructor(readonly v: Viewport) {
+    this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: '#ffd166', depthTest: false, transparent: true }));
+    this.cursor.renderOrder = 20;
+    this.cursor.visible = false;
+    this.cursor.userData.editorOnly = true;
+    v.view.scene.add(this.cursor);
+    v.canvas.addEventListener('pointerdown', this.down, true);
+    v.canvas.addEventListener('pointermove', this.move, true);
+    v.canvas.addEventListener('pointerup', this.up, true);
+    v.canvas.addEventListener('pointerleave', () => { this.cursor.visible = false; });
+  }
+
+  dispose(): void {
+    this.v.canvas.removeEventListener('pointerdown', this.down, true);
+    this.v.canvas.removeEventListener('pointermove', this.move, true);
+    this.v.canvas.removeEventListener('pointerup', this.up, true);
+    this.cursor.removeFromParent();
+  }
+
+  private ray(e: PointerEvent): THREE.Raycaster {
+    const r = this.v.canvas.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.v.camera);
+    return ray;
+  }
+
+  private hit(e: PointerEvent): THREE.Vector3 | null {
+    const w = this.v.view.world;
+    return w ? w.raycast(this.ray(e)) : null;
+  }
+
+  private enabled(): boolean { return wt().tool !== 'none' && !!this.v.view.world && !getEditor().playing; }
+
+  private down = (e: PointerEvent) => {
+    if (e.button !== 0 || e.altKey) return;
+    if (this.tryHandle(e)) return;
+    if (!this.enabled()) return;
+    const p = this.hit(e);
+    if (!p) return;
+    e.stopImmediatePropagation();
+    this.v.canvas.setPointerCapture(e.pointerId);
+    this.active = true;
+    this.points = [[p.x, p.z]];
+    this.snapshot.clear();
+    this.preview();
+  };
+
+  private move = (e: PointerEvent) => {
+    if (this.dragHandle) { this.dragMove(e); e.stopImmediatePropagation(); return; }
+    if (!this.enabled()) { this.cursor.visible = false; return; }
+    const p = this.hit(e);
+    if (p) {
+      this.cursor.visible = true;
+      this.cursor.position.set(p.x, p.y + 0.1, p.z);
+      const r = wt().radius;
+      this.cursor.scale.set(r, 1, r);
+      (this.cursor.material as THREE.MeshBasicNodeMaterial).color.set(wt().tool === 'foliage' ? (wt().erase ? '#ff6b6b' : '#7bd389') : '#ffd166');
+    }
+    if (!this.active || !p) return;
+    e.stopImmediatePropagation();
+    const last = this.points[this.points.length - 1]!;
+    if (Math.hypot(p.x - last[0], p.z - last[1]) < Math.max(0.3, wt().radius * 0.3)) return;
+    this.points.push([p.x, p.z]);
+    if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.preview(); });
+  };
+
+  private up = (e: PointerEvent) => {
+    if (this.dragHandle) { e.stopImmediatePropagation(); void this.dragEnd(); return; }
+    if (!this.active) return;
+    e.stopImmediatePropagation();
+    this.active = false;
+    void this.commit();
+  };
+
+  private op(): TerrainOp {
+    const s = wt();
+    return { op: s.mode, points: this.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), radius: s.radius, strength: s.strength, falloff: s.falloff, amount: s.amount, layer: s.layer };
+  }
+
+  /** 本地预览：从快照重新计算整笔，替换已加载区块的地形 */
+  private preview(): void {
+    if (wt().tool !== 'terrain') return;
+    const w = this.v.view.world;
+    if (!w) return;
+    const op = this.op();
+    if (op.op === 'flatten' && op.height === undefined) op.height = w.field.heightAt(this.points[0]![0], this.points[0]![1]);
+    for (const [k, c] of this.snapshot) w.setTerrainData(k, c.clone());
+    const touched = new Map<string, TerrainChunk>();
+    applyTerrainOp(w.field, op, (k) => {
+      let c = touched.get(k);
+      if (!c) {
+        const cur = w.terrainOf(k)!;
+        if (!this.snapshot.has(k)) this.snapshot.set(k, cur.clone());
+        c = cur.clone();
+        touched.set(k, c);
+      }
+      return c;
+    });
+    for (const [k, c] of touched) w.setTerrainData(k, c);
+  }
+
+  private async commit(): Promise<void> {
+    const s = wt();
+    const scene = getEditor().scene;
+    try {
+      if (s.tool === 'terrain') {
+        const op = this.op();
+        if (op.op === 'flatten') op.height = this.v.view.world?.field.heightAt(this.points[0]![0], this.points[0]![1]);
+        const names: Record<TerrainMode, string> = { raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制图层' };
+        await rpc!.call('terrain.edit', { scene, ops: [op], label: '地形笔刷：' + names[op.op as TerrainMode] });
+      } else if (s.tool === 'foliage') {
+        const circle = (p: [number, number]) => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos((i / 16) * Math.PI * 2) * s.radius, p[1] + Math.sin((i / 16) * Math.PI * 2) * s.radius] as [number, number]);
+        if (s.erase) await rpc!.call('foliage.scatter', { scene, action: 'erase', erase: { polygons: this.points.map(circle), types: s.foliageType ? [s.foliageType] : undefined }, label: '擦除植被' });
+        else {
+          if (!s.foliageType) { toast('先在植被工具里选一种植被（没有类型时用 foliage_scatter 定义）'); return; }
+          const rules = this.points.map((p) => ({ type: s.foliageType, density: s.density, polygon: circle(p), minSpacing: 1 / Math.sqrt(s.density) * 0.6, seed: Math.floor(Math.random() * 1e6) }));
+          await rpc!.call('foliage.scatter', { scene, rules, label: '植被笔刷：' + s.foliageType });
+        }
+      }
+    } catch (e) {
+      addLocalLog('error', '笔刷失败：' + ((e as Error).message ?? e));
+      const w = this.v.view.world;
+      for (const [k, c] of this.snapshot) w?.setTerrainData(k, c.clone());
+    } finally {
+      this.points = [];
+    }
+  }
+
+  // ---- 样条 / 区域的点：拖动选中实体的控制点；按住 Ctrl 在地面点击给选中的样条追加点 ----
+  private tryHandle(e: PointerEvent): boolean {
+    const sel = getEditor().selection;
+    if (sel.length !== 1 || getEditor().playing) return false;
+    const node = this.v.view.nodes.get(sel[0]!)?.node;
+    if (!node) return false;
+    const handles: THREE.Object3D[] = [];
+    node.traverse((o) => { if (o.userData.handle?.id === sel[0]) handles.push(o); });
+    if (!handles.length) return false;
+    const ray = this.ray(e);
+    const h = ray.intersectObjects(handles, false)[0];
+    if (h) {
+      e.stopImmediatePropagation();
+      this.v.canvas.setPointerCapture(e.pointerId);
+      const wp = h.object.getWorldPosition(new THREE.Vector3());
+      this.dragHandle = { ...h.object.userData.handle, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
+      return true;
+    }
+    const doc = getEditor().doc;
+    const ent = doc?.entities.find((x) => x.id === sel[0]);
+    if (e.ctrlKey && ent?.components.Spline) {
+      const p = this.v.view.world?.raycast(ray) ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (!p) return false;
+      e.stopImmediatePropagation();
+      const local = node.worldToLocal(p.clone());
+      const pts = [...((ent.components.Spline as { points: Vec3[] }).points ?? []), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
+      void A.setPath(ent.id, 'components.Spline.points', pts);
+      return true;
+    }
+    return false;
+  }
+
+  private dragMove(e: PointerEvent): void {
+    const d = this.dragHandle!;
+    const p = this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
+    if (!p) return;
+    const w = this.v.view.world;
+    if (w) p.y = w.field.heightAt(p.x, p.z) + (d.component === 'Spline' ? 0 : 0);
+    d.mesh.position.copy(d.mesh.parent!.worldToLocal(p.clone()));
+  }
+
+  private async dragEnd(): Promise<void> {
+    const d = this.dragHandle!;
+    this.dragHandle = null;
+    const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
+    if (!ent) return;
+    const pts = [...((ent.components[d.component] as { points: Vec3[] }).points ?? [])];
+    const lp = d.mesh.position;
+    pts[d.index] = [lp.x, d.component === 'Spline' ? lp.y : pts[d.index]![1], lp.z].map((n) => Math.round(n * 100) / 100) as Vec3;
+    await A.setPath(d.id, 'components.' + d.component + '.points', pts);
+  }
+}
+
+let brush: Brush | null = null;
+export function attachWorldTools(v: Viewport | null): void {
+  brush?.dispose();
+  brush = v ? new Brush(v) : null;
+}
+
+// ---------------- 工具栏 ----------------
+export function WorldToolbar() {
+  const doc = useStore((st) => st.doc);
+  const s = useWorldTool();
+  const [open, setOpen] = useState<WorldTool>('none');
+  const settings = worldSettingsOf(doc);
+  if (!settings) return null;
+  const toggle = (t: WorldTool) => { setWt({ tool: s.tool === t ? 'none' : t }); setOpen(s.tool === t ? 'none' : t); };
+  const slider = (label: string, key: 'radius' | 'strength' | 'falloff' | 'amount' | 'density', min: number, max: number, step: number) => (
+    <label className="item slider">{label} <input type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => setWt({ [key]: Number(e.target.value) } as Partial<WorldToolState>)} /> <span className="mono">{s[key]}</span></label>
+  );
+  return (
+    <div className="group menu-wrap">
+      <button className={s.tool === 'terrain' ? 'on' : ''} title="地形笔刷：左键拖动绘制（按住右键仍然是转视角）" onClick={() => toggle('terrain')}>地形</button>
+      <button className={s.tool === 'foliage' ? 'on' : ''} title="植被笔刷" onClick={() => toggle('foliage')}>植被</button>
+      <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
+      {open === 'terrain' && s.tool === 'terrain' && <div className="menu world-menu" onMouseLeave={() => setOpen('none')}>
+        <div className="menu-note">地形笔刷（精度只影响手感，存储固定 129×129/块）</div>
+        <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制' }[m]}</button>)}</div>
+        {slider('大小', 'radius', 1, 60, 0.5)}
+        {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
+        {slider('衰减', 'falloff', 0, 1, 0.05)}
+        {s.mode === 'paint' && <label className="item">图层 <select value={s.layer} onChange={(e) => setWt({ layer: Number(e.target.value) })}>{settings.layers.map((l, i) => <option key={i} value={i}>{i}：{l.name}</option>)}</select></label>}
+      </div>}
+      {open === 'foliage' && s.tool === 'foliage' && <div className="menu world-menu" onMouseLeave={() => setOpen('none')}>
+        <div className="menu-note">植被笔刷</div>
+        <label className="item">类型 <select value={s.foliageType} onChange={(e) => setWt({ foliageType: e.target.value })}><option value="">（擦除时为全部）</option>{settings.foliage.map((f) => <option key={f.id} value={f.id}>{f.name}（{f.mesh}）</option>)}</select></label>
+        {slider('大小', 'radius', 1, 60, 0.5)}
+        {slider('密度(株/m²)', 'density', 0.005, 4, 0.005)}
+        <label className="item check"><input type="checkbox" checked={s.erase} onChange={() => setWt({ erase: !s.erase })} /> 擦除</label>
+      </div>}
+    </div>
+  );
+}
+
+/** 调试和自动化测试用 */
+export const worldDebug = {
+  stats: () => { const v = A.viewport(); return v ? { edit: v.view.world?.stats() ?? null, play: v.play?.view.world?.stats() ?? null } : null; },
+  heightAt: (x: number, z: number) => A.viewport()?.view.world?.field.heightAt(x, z) ?? null,
+  findPath: (from: Vec3, to: Vec3) => getNavigationBackend()?.findPath(from, to) ?? null,
+  nav: () => getNavigationBackend()?.stats() ?? null,
+  /** 让实体作为导航代理走到 to（运行中） */
+  agentMoveTo: (id: string, to: Vec3) => { const b = getNavigationBackend(); if (!b) return false; return b.addAgent(id, { speed: 4 }) && b.setAgentTarget(id, to); },
+  agent: (id: string) => getNavigationBackend()?.agentState(id) ?? null,
+  setTool: (p: Partial<WorldToolState>) => setWt(p),
+  /** 档位的植被密度倍率（T0 0.3） */
+  setDensity: (k: number) => setFoliageDensityScale(k),
+  /** 渲染统计：draw call、三角形、几何体和贴图数 */
+  renderInfo: () => { const r = A.viewport()?.renderer as unknown as { info?: { render?: { calls?: number; drawCalls?: number; triangles?: number }; memory?: { geometries?: number; textures?: number } } } | undefined; const i = r?.info; const v = A.viewport(); const sc = v?.play ? v.play.view.scene : v?.view.scene; let meshes = 0, instanced = 0; sc?.traverseVisible((o) => { const m = o as THREE.Mesh & { isInstancedMesh?: boolean }; if (m.isMesh) { if (m.isInstancedMesh) instanced++; else meshes++; } }); return i ? { visibleMeshes: meshes, visibleInstanced: instanced, geometries: i.memory?.geometries ?? 0, textures: i.memory?.textures ?? 0 } : null; },
+  /** 编辑器相机移到 pos 看向 target（性能测试的相机路径用） */
+  setCamera: (pos: Vec3, target: Vec3) => { const v = A.viewport(); v?.cam.set(new THREE.Vector3(...pos), new THREE.Vector3(...target)); },
+};

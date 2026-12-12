@@ -13,6 +13,7 @@
     "@aige/core": "workspace:*",
     "three": "0.187.0",
     "@dimforge/rapier3d-compat": "0.21.0",
+    "recast-navigation": "0.44.0",
     "@aige/sdk": "workspace:*"
   }
 }

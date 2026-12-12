@@ -5,6 +5,7 @@ import { Rpc } from './rpc';
 import { initTablesSync } from './tables-panel';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
+import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
 import { setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
 import type { InputStep, ScriptBundle, ScriptHostCallbacks } from '@aige/runtime';
 
@@ -63,6 +64,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
 });
 A.bindRpc(rpc);
+installWorldSource(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
 
@@ -89,6 +91,7 @@ rpc.onEvent((e) => {
       break;
     case 'input.changed': A.viewport()?.play?.setInputConfig(e.input as InputConfig); break;
     case 'log': addRemoteLog(e.entry as LogEntry); break;
+    default: onWorldEvent(e as { type: string });
   }
 });
 
@@ -195,6 +198,7 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 // 调试和自动化测试用：读取状态、把实体换算成屏幕坐标（不提供修改能力）
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
+  world: worldDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
   /** 运行中 debug.line / debug.sphere 的数量 */
   debugDrawCount: () => A.viewport()?.play?.debugDraw.count ?? null,

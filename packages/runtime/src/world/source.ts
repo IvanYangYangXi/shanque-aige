@@ -1,0 +1,62 @@
+// 大场景数据来源：编辑器里走 Core 的 RPC（拿到的是内存里最新的数据），发布后的游戏走 HTTP 读文件（PNG 用 DecompressionStream 解压）。
+import { decodePng, foliageFromFile, TerrainChunk, type FoliageChunk } from '@aige/core';
+
+export interface TerrainChunkData { key: string; heights: Uint16Array; splat: [Uint8Array, Uint8Array]; version: number }
+
+export interface WorldDataSource {
+  terrain(keys: string[]): Promise<TerrainChunkData[]>;
+  foliage(keys: string[]): Promise<Map<string, FoliageChunk>>;
+  /** 烘焙好的导航数据（TileCache 导出），没有时返回 null */
+  navmesh(): Promise<Uint8Array | null>;
+}
+
+let defaultSource: WorldDataSource | null = null;
+/** 编辑器在启动时注册默认数据源，PlaySession 创建的 SceneView 也会用它 */
+export function setDefaultWorldSource(s: WorldDataSource | null): void { defaultSource = s; }
+export function getDefaultWorldSource(): WorldDataSource | null { return defaultSource; }
+
+export function toTerrainChunk(d: TerrainChunkData): TerrainChunk {
+  return new TerrainChunk(d.key, d.heights, d.splat);
+}
+
+/** base64 → Uint8Array */
+export function fromBase64(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function inflateBrowser(d: Uint8Array): Promise<Uint8Array> {
+  const ds = new DecompressionStream('deflate');
+  const stream = new Blob([d as BlobPart]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** 发布后的游戏：按文件读 scenes/<名字>/terrain/*.png 和 foliage/*.json */
+export class HttpWorldSource implements WorldDataSource {
+  constructor(readonly base: string, readonly sceneDir: string, readonly res = { height: 129, splat: 256 }) {}
+  private url(rel: string): string { return this.base.replace(/\/$/, '') + '/' + (this.sceneDir + '/' + rel).split('/').map(encodeURIComponent).join('/'); }
+  private async png(rel: string): Promise<Uint8Array | Uint16Array | null> {
+    const r = await fetch(this.url(rel));
+    if (!r.ok) return null;
+    return (await decodePng(new Uint8Array(await r.arrayBuffer()), inflateBrowser)).data;
+  }
+  async terrain(keys: string[]): Promise<TerrainChunkData[]> {
+    return Promise.all(keys.map(async (key) => {
+      const h = ((await this.png('terrain/' + key + '.height.png')) as Uint16Array | null) ?? new Uint16Array(this.res.height ** 2);
+      const s0 = ((await this.png('terrain/' + key + '.splat0.png')) as Uint8Array | null) ?? new Uint8Array(this.res.splat ** 2 * 4).map((_, i) => (i % 4 === 0 ? 255 : 0));
+      const s1 = ((await this.png('terrain/' + key + '.splat1.png')) as Uint8Array | null) ?? new Uint8Array(this.res.splat ** 2 * 4);
+      return { key, heights: h, splat: [s0, s1] as [Uint8Array, Uint8Array], version: 0 };
+    }));
+  }
+  async foliage(keys: string[]): Promise<Map<string, FoliageChunk>> {
+    const out = new Map<string, FoliageChunk>();
+    await Promise.all(keys.map(async (k) => { const r = await fetch(this.url('foliage/' + k + '.json')); out.set(k, r.ok ? foliageFromFile(await r.json()) : {}); }));
+    return out;
+  }
+  async navmesh(): Promise<Uint8Array | null> {
+    const r = await fetch(this.url('navmesh.bin'));
+    return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+  }
+}

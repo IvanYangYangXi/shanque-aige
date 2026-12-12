@@ -11,6 +11,7 @@
     "@aige/core": "workspace:*",
     "fflate": "0.8.4",
     "ktx2-encoder": "0.6.0",
+    "recast-navigation": "0.44.0",
     "ws": "8.23.2",
     "@aige/scripting": "workspace:*",
     "@aige/sdk": "workspace:*",
