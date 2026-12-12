@@ -67,7 +67,8 @@
 | | sdk_docs | 查询 SDK、组件、系统的文档和示例（M2-1 增加 topic=sdk，components 包含项目组件，第 8.6 节） | 否 |
 | 运行 | run_start | 启动运行：视口内 / 独立窗口 / 浏览器；可以设置场景、种子、倍速（M2-1 变更见第 8.4 节） | 否 |
 | | run_stop | 停止运行 | 否 |
-| | run_observe | 截图、查询游戏状态、增量读取日志和报错（脚本报错带文件和行号，第 8.5 节）、读取帧时间 | 否 |
+| | run_observe | 截图、查询游戏状态、增量读取日志和报错（脚本报错带文件和行号，第 8.5 节）、读取帧时间（运行中返回 frameTime，第 9 节） | 否 |
+| | run_control | 运行调试：暂停、单步、倍速、碰撞体和触发区可视化、切换性能档位（第 9 节） | 否 |
 | | run_input | 注入动作序列（例如移动到某点、按下技能），可以设置时长（M2-1，第 8.2 节） | 否 |
 | | run_eval | 在游戏沙箱中求值一个只读表达式（M2-1，第 8.3 节） | 否 |
 | | sim_run | 无头模拟：场景、种子、时长、Bot 策略、指标（job） | 否 |
@@ -287,3 +288,29 @@ hints.next：
 - sdk_docs 增加 topic = sdk：04 第 13.2 节的 API 清单和示例，以及当前项目 input.json 里的动作。
 - topic = components 的结果包含项目组件，每个都带 `source: "scripts/xxx.ts"`。
 - project_status 增加 `scripts: { build, errors, warnings }`；脚本有 error 时，问题列表和 hints.next 里都会出现。
+## 9. 运行调试和帧时间（2026-12-13 实现，渲染车道）
+
+### 9.1 run_control
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| pause | bool | true 暂停，false 继续 |
+| step | int 1～600 | 暂停并推进 N 个固定步（每步 1/60 秒） |
+| timeScale | 0.05～10 | 时间倍速 |
+| colliders / triggers | bool | 显示碰撞体（绿，角色控制器青）/ 触发区（黄：仅触发碰撞体、传送点范围） |
+| tier | auto / T0～T3 | 性能档位，只影响这次运行（玩家设置保存在浏览器 localStorage） |
+
+- 返回运行状态：scene、paused、timeScale、tier、tierInfo（自动检测结果和原因）、frame（逻辑帧号）、audio、ui、animation、debugDraw、post（当前后处理）等。
+- 没有运行时返回 NOT_RUNNING；参数不合法返回 VALIDATION_FAILED（MCP 层的 schema 先拦一遍）。
+- 实现：`packages/mcp/src/tools/render.ts` → Core `run.control`（`packages/editor-core/src/handlers/render.ts`）→ 编辑器页面 `ui.runControl`。
+
+### 9.2 run_observe.frameTime
+
+运行中 run_observe 的结果多一个 frameTime 字段（取不到时没有这个字段）：
+
+```json
+{ "tier": "T2", "backend": "WebGPU", "avgMs": 16.7, "p99Ms": 21.3, "maxMs": 40.1, "fps": 59.9, "samples": 600,
+  "logicMs": 0.6, "renderMs": 2.1, "drawCalls": 101, "triangles": 36705, "resolutionScale": 1, "paused": false, "timeScale": 1, "over": [] }
+```
+
+完整采集（按实体 / 材质 / 贴图归因）用 Core RPC `run.perf`，字段见 04 第 9.2 节；perf_profile 基于它实现。
