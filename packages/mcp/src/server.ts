@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CoreError, createProject } from '@aige/editor-core';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
+import { registerScriptTools, SDK_DOC } from './tools/scripts';
 
 export interface McpOptions {
   engineHome: string;
@@ -64,7 +65,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   };
 
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create / project_open，把返回的 url 打开到预览面板；摆放和修改场景只用 scene_edit（不要手写场景 JSON）；每次写操作都可以用 editor_undo 撤销；用 run_start + run_observe 运行并截图检查。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create / project_open，把返回的 url 打开到预览面板；摆放和修改场景只用 scene_edit（不要手写场景 JSON）；每次写操作都可以用 editor_undo 撤销；用 run_start + run_observe 运行并截图检查。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查，运行中用 run_input 模拟操作、run_eval 读取状态。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -205,13 +206,13 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 运行 ----------------
   server.registerTool('run_start', {
     title: '开始运行',
-    description: '在编辑器视口里运行当前场景（M1 只支持视口内运行，带物理）。运行的是场景副本，停止后编辑数据不变。需要编辑器页面已打开。',
+    description: '在编辑器视口里运行当前场景（视口内运行，带物理和项目脚本）。运行的是场景副本，停止后编辑数据不变。有还没构建的脚本改动会先构建；脚本有语法、lint error 或清单错误时返回 SCRIPT_ERROR（类型错误不拦）。返回 build（脚本版本）和 actions（input.json 里的动作）。需要编辑器页面已打开。',
     inputSchema: {
       scene: z.string().optional(),
-      seed: z.number().int().optional().describe('随机种子，默认 1'),
+      seed: z.number().int().optional().describe('随机种子（rng 的主种子），默认 1'),
       timeScale: z.number().min(0.1).max(10).optional(),
     },
-  }, wrap(async (a) => ok(await (await core()).call('run.start', a), ['等 1～2 秒后用 run_observe(screenshot=true) 截图并读取日志'])));
+  }, wrap(async (a) => ok(await (await core()).call('run.start', a, 40000), ['用 run_observe 查看 scriptErrors；用 run_input 模拟操作', '等 1～2 秒后用 run_observe(screenshot=true) 截图'])));
 
   server.registerTool('run_stop', {
     title: '停止运行',
@@ -225,7 +226,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     inputSchema: {
       screenshot: z.boolean().default(true),
       maxSize: z.number().int().min(256).max(2048).optional(),
-      state: z.object({ ids: z.array(z.string()).optional(), components: z.array(z.string()).optional() }).optional().describe('需要运行状态快照时传，例如 {"components":["Transform"]}'),
+      state: z.object({ ids: z.array(z.string()).optional(), names: z.array(z.string()).optional(), components: z.array(z.string()).optional() }).optional().describe('需要运行状态快照时传，例如 {"names":["Player"],"components":["Transform"]}'),
       logsSince: z.number().int().optional(),
       logLimit: z.number().int().min(1).max(500).optional(),
     },
@@ -233,7 +234,10 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   }, wrap(async (a) => {
     const r = await (await core()).call('run.observe', a);
     const images = splitShot(r.screenshot, current!);
-    const next = r.errors ? ['日志里有 ' + r.errors + ' 条报错，先看 logs 里 level=error 的条目'] : [];
+    const next: string[] = [];
+    for (const e of (r.scriptErrors ?? []).slice(0, 3)) next.push('修改 ' + e.file + ':' + e.line + '（系统 ' + e.system + ' 已停用），保存后会自动热重载，再用 run_observe 确认 scriptErrors 为空');
+    if (r.build?.status === 'failed') next.push('脚本构建失败，游戏还在用旧版本运行：用 script_check 查看诊断');
+    if (r.errors && !next.length) next.push('日志里有 ' + r.errors + ' 条报错，先看 logs 里 level=error 的条目');
     return ok(r, next, { images });
   }));
 
@@ -343,14 +347,22 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 文档 ----------------
   server.registerTool('sdk_docs', {
     title: 'SDK 文档',
-    description: '查询文档。topic=components：全部内置组件的字段；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
-    inputSchema: { topic: z.enum(['components', 'scene_edit', 'materials']).default('components') },
+    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug）和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
+    inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials']).default('components') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
     if (a.topic === 'scene_edit') return ok({ markdown: SCENE_EDIT_DOC });
+    if (a.topic === 'sdk') {
+      const r = await (await core()).call('docs.input');
+      const actions = Object.entries(r.input.actions as Record<string, { type: string; keys: unknown[] }>).map(([k, v]) => '| ' + k + ' | ' + v.type + ' | ' + JSON.stringify(v.keys) + ' |');
+      return ok({ markdown: SDK_DOC + '\n## 当前项目的输入动作（settings/input.json）\n| 动作 | 类型 | 按键 |\n|---|---|---|\n' + actions.join('\n') + '\n' });
+    }
     if (a.topic === 'materials') return ok(await (await core()).call('docs.materials'));
     return ok(await (await core()).call('docs.components'));
   }));
+
+  // ---------------- 脚本（docs/07 第 8 节） ----------------
+  registerScriptTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。

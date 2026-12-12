@@ -23,7 +23,7 @@ export interface SceneState {
 }
 
 export interface Problem {
-  kind: 'conflict' | 'parse-error' | 'write-error';
+  kind: 'conflict' | 'parse-error' | 'write-error' | 'script';
   file: string;
   message: string;
   at: string;
@@ -37,7 +37,10 @@ export type CoreEvent =
   | { type: 'project.changed' }
   | { type: 'problem'; problem: Problem }
   | { type: 'problem.resolved'; file: string }
-  | ({ type: 'assets.changed' } & AssetsChanged);
+  | ({ type: 'assets.changed' } & AssetsChanged)
+  | { type: 'scripts.built'; [k: string]: unknown }
+  | { type: 'input.changed'; [k: string]: unknown }
+  | { type: 'log'; [k: string]: unknown };
 
 type Listener = (e: CoreEvent) => void;
 
@@ -58,6 +61,8 @@ export class ProjectService {
   readonly problems = new Map<string, Problem>();
   activeScene: string;
   private listeners = new Set<Listener>();
+  /** 项目里任意文件变化（已防抖，路径相对项目根）；脚本监听用 */
+  readonly fileHooks = new Set<(rel: string) => void>();
   private watcher: FSWatcher | null = null;
   private pendingFs = new Map<string, NodeJS.Timeout>();
   private manifestHash = '';
@@ -489,6 +494,22 @@ export class ProjectService {
     for (const st of this.scenes.values()) if (st.dirty) await this.write(st);
   }
 
+  /** 整批替换某一类问题（key 以 prefix 开头的）；脚本诊断用 */
+  setProblems(prefix: string, list: { key: string; problem: Problem }[]): void {
+    let changed = false;
+    for (const k of [...this.problems.keys()]) if (k.startsWith(prefix) && !list.some((x) => x.key === k)) { const old = this.problems.get(k)!; this.problems.delete(k); this.emit({ type: 'problem.resolved', file: old.file }); changed = true; }
+    for (const x of list) {
+      const old = this.problems.get(x.key);
+      if (old && old.message === x.problem.message) continue;
+      this.problems.set(x.key, x.problem);
+      this.emit({ type: 'problem', problem: x.problem });
+      changed = true;
+    }
+    void changed;
+  }
+
+  emitEvent(e: CoreEvent): void { this.emit(e); }
+
   private addProblem(key: string, p: Problem): void {
     this.problems.set(key, p);
     this.emit({ type: 'problem', problem: p });
@@ -515,6 +536,7 @@ export class ProjectService {
 
   /** 外部改了文件：没有未写盘改动就直接重载并记一个“外部修改”事务；有的话标记冲突。 */
   async onFileChanged(rel: string): Promise<void> {
+    for (const fn of this.fileHooks) { try { fn(rel); } catch { /* 忽略 */ } }
     if (rel === 'project.json') return this.reloadManifest();
     if (rel === 'assets' || rel === 'materials' || rel.startsWith('assets/') || rel.startsWith('materials/')) { this.assets.onFsChange(rel); return; }
     if (rel.endsWith('.scene.json') && !this.scenes.has(rel)) { this.emit({ type: 'project.changed' }); return; }

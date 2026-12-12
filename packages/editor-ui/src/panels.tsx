@@ -12,6 +12,7 @@ export { Outliner as Hierarchy } from './outliner';
 export function Details() {
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
+  useStore((s) => s.componentsVersion); // 脚本里的组件定义变了要重新渲染
   if (selection.length === 0) return <div className="panel"><div className="panel-title">Details</div><div className="empty">在视口或层级里选中一个实体</div></div>;
   if (selection.length > 1) return <div className="panel"><div className="panel-title">Details</div><div className="empty">已选中 {selection.length} 个实体</div></div>;
   const e = doc?.entities.find((x) => x.id === selection[0]);
@@ -26,7 +27,7 @@ export function Details() {
         {Object.entries(e.components).map(([name, data]) => <ComponentBox key={name} entity={e} name={name} data={data as Record<string, unknown>} />)}
         <select className="add" value="" onChange={(ev) => { if (ev.target.value) void A.addComponent(e.id, ev.target.value); }}>
           <option value="">+ 添加组件</option>
-          {missing.map((d) => <option key={d.name} value={d.name}>{d.label}（{d.name}）</option>)}
+          {missing.map((d) => <option key={d.name} value={d.name}>{d.label}（{d.name}）{d.builtin ? '' : ' · 脚本'}</option>)}
         </select>
       </div>
     </div>
@@ -39,7 +40,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
   return (
     <div className="comp">
       <div className="comp-title" onClick={() => setOpen(!open)}>
-        <span>{open ? '▾' : '▸'} {def?.label ?? name}</span>
+        <span title={def?.source ? '定义在 ' + def.source + (def.line ? ':' + def.line : '') : undefined}>{open ? '▾' : '▸'} {def?.label ?? name}{def && !def.builtin && <span className="muted mono"> · {def.source ?? '脚本'}</span>}{!def && <span className="muted"> · 未定义的组件</span>}</span>
         {name !== 'Transform' && <button className="x" title="移除组件" onClick={(ev) => { ev.stopPropagation(); void A.removeComponent(entity.id, name); }}>×</button>}
       </div>
       {open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
@@ -68,6 +69,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
       input = <div className="vec3">{[0, 1, 2].map((i) => <NumberInput key={i} axis={'XYZ'[i]} value={v[i]!} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
       break;
     }
+    case 'entityRef': input = <TextInput value={(value as string | null) ?? ''} onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
     case 'bool': input = <input type="checkbox" checked={!!value} onChange={(ev) => onCommit(ev.target.checked)} />; break;
     case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
@@ -156,7 +158,7 @@ export function LogsPanel() {
     <div className="list logs">
       <div className="log-tools"><button onClick={() => set({ logs: [] })}>清空</button></div>
       {logs.map((l) => (
-        <div key={l.seq + l.at} className={'log ' + l.level}><span className="muted mono">{l.at.slice(11, 19)}</span> <span className="muted">[{l.source}]</span> {l.msg}</div>
+        <div key={l.seq + l.at} className={'log ' + l.level}><span className="muted mono">{l.at.slice(11, 19)}</span> <span className="muted">[{l.source}]</span> {l.file && <span className="mono loc">{l.file}:{l.line}{l.col ? ':' + l.col : ''}</span>} {l.msg}{l.count && l.count > 1 ? <span className="muted">（×{l.count}）</span> : null}</div>
       ))}
       <div ref={end} />
     </div>

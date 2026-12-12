@@ -13,10 +13,11 @@ import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
 import type { TxnSource } from './history';
+import { scriptHandlers, ScriptService } from './handlers/scripts';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
-interface Client {
+export interface Client {
   id: number;
   ws: WebSocket;
   role: ClientRole;
@@ -33,6 +34,14 @@ export interface LogEntry {
   msg: string;
   at: string;
   source: string;
+  /** 脚本和构建日志的位置（docs/07 第 8.5 节）：行列从 1 开始，路径相对项目根目录 */
+  file?: string;
+  line?: number;
+  col?: number;
+  system?: string;
+  buildId?: number;
+  count?: number;
+  stack?: string[];
 }
 
 export interface CoreServerOptions {
@@ -44,6 +53,8 @@ export interface CoreServerOptions {
   /** 没有任何客户端连接超过这么多秒就退出；0 表示不自动退出 */
   idleExitSec?: number;
   writeSessionFile?: boolean;
+  /** 引擎根目录（找 TypeScript 和 SDK 类型声明）；不传时从 uiDir 往上三级推出 */
+  engineHome?: string;
 }
 
 const MIME: Record<string, string> = {
@@ -53,7 +64,7 @@ const MIME: Record<string, string> = {
   '.ktx2': 'image/ktx2', '.hdr': 'application/octet-stream', '.map': 'application/json',
 };
 
-type Method = (params: Record<string, unknown>, client: Client) => Promise<unknown>;
+export type Method = (params: Record<string, unknown>, client: Client) => Promise<unknown>;
 
 export class CoreServer {
   readonly token: string;
@@ -64,8 +75,9 @@ export class CoreServer {
   private clients = new Set<Client>();
   private clientSeq = 0;
   private reqSeq = 0;
-  private logs: LogEntry[] = [];
-  private logSeq = 0;
+  logs: LogEntry[] = [];
+  logSeq = 0;
+  readonly scripts: ScriptService;
   running: { scene: string; since: string } | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
   private methods: Record<string, Method>;
@@ -74,6 +86,7 @@ export class CoreServer {
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
+    this.scripts = new ScriptService(this, opts.engineHome ?? path.resolve(opts.uiDir, '..', '..', '..'));
     this.methods = this.buildMethods();
     project.on((e) => this.broadcast(e));
   }
@@ -105,6 +118,7 @@ export class CoreServer {
     }
     this.port = (this.http.address() as { port: number }).port;
     this.project.startWatching();
+    await this.scripts.start();
     if (this.opts.writeSessionFile !== false) {
       const s: SessionInfo = { format: SESSION_FORMAT, pid: this.pid, port: this.port, token: this.token, url: this.url, project: this.project.root, engineVersion: ENGINE_VERSION, startedAt: new Date().toISOString() };
       await writeSession(this.project.root, s);
@@ -117,6 +131,7 @@ export class CoreServer {
     this.stopped = true;
     if (this.idleTimer) clearTimeout(this.idleTimer);
     for (const c of this.clients) c.ws.close(1001, 'core stopping');
+    await this.scripts.stop();
     await this.project.close();
     await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
     this.wss?.close();
@@ -212,7 +227,7 @@ export class CoreServer {
     });
   }
 
-  private editors(): Client[] {
+  editors(): Client[] {
     return [...this.clients].filter((c) => c.role === 'editor').sort((a, b) => Number(b.visible) - Number(a.visible) || b.lastActive - a.lastActive);
   }
 
@@ -245,13 +260,13 @@ export class CoreServer {
     if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(obj));
   }
 
-  private broadcast(e: CoreEvent): void {
+  broadcast(e: CoreEvent): void {
     const s = JSON.stringify({ jsonrpc: '2.0', method: 'event', params: e });
     for (const c of this.clients) if (c.ws.readyState === c.ws.OPEN) c.ws.send(s);
   }
 
   /** Core → 编辑器页面的请求（截图、运行、视图）。 */
-  private request(c: Client, method: string, params: unknown, timeoutMs = 15000): Promise<unknown> {
+  request(c: Client, method: string, params: unknown, timeoutMs = 15000): Promise<unknown> {
     const id = ++this.reqSeq;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { c.pending.delete(id); reject(new CoreError('EDITOR_UNAVAILABLE', '编辑器页面没有响应（' + method + '）')); }, timeoutMs);
@@ -260,18 +275,22 @@ export class CoreServer {
     });
   }
 
-  private requireEditor(): Client {
+  requireEditor(): Client {
     const ed = this.editors()[0];
     if (!ed) throw new CoreError('EDITOR_UNAVAILABLE', '没有打开的编辑器页面，运行和截图需要编辑器', [], ['调用 project_open 拿到编辑器地址，并在预览面板中打开', '打开后再重试']);
     return ed;
   }
 
-  private pushLog(level: LogEntry['level'], msg: string, source: string): void {
-    this.logs.push({ seq: ++this.logSeq, level, msg: msg.slice(0, 4000), at: new Date().toISOString(), source });
+  pushLog(level: LogEntry['level'], msg: string, source: string, extra: Partial<LogEntry> = {}): LogEntry {
+    const entry: LogEntry = { seq: ++this.logSeq, level, msg: msg.slice(0, 4000), at: new Date().toISOString(), source, ...extra };
+    this.logs.push(entry);
     if (this.logs.length > 1000) this.logs.splice(0, this.logs.length - 1000);
+    // 脚本和构建日志推给编辑器页面（日志面板显示“文件:行”）
+    if (source === 'script' || source === 'build') this.broadcast({ type: 'log', entry });
+    return entry;
   }
 
-  private async saveScreenshot(dataUrl: string): Promise<string> {
+  async saveScreenshot(dataUrl: string): Promise<string> {
     const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(dataUrl);
     if (!m) throw new CoreError('INTERNAL', '截图数据格式错误');
     const rel = '.aige/screenshots/shot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + (m[1] === 'png' ? 'png' : 'jpg');
@@ -291,6 +310,12 @@ export class CoreServer {
   }
 
   private buildMethods(): Record<string, Method> {
+    const base = this.baseMethods();
+    // 脚本闭环（docs/07 第 8 节）：新增 script.check / run.input / run.eval，并增强 run.start / run.observe / project.status / docs
+    return { ...base, ...scriptHandlers(this, base) };
+  }
+
+  private baseMethods(): Record<string, Method> {
     const strList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
     const p = this.project;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);

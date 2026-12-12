@@ -11,6 +11,10 @@ const r = (...p) => path.join(root, ...p);
 const uiDist = r('packages/editor-ui/dist');
 rmSync(uiDist, { recursive: true, force: true });
 mkdirSync(uiDist, { recursive: true });
+// SDK 的类型声明：项目的 .aige/tsconfig.base.json 把 @aige/sdk 指到这里（docs/04 第 13.3 节）
+mkdirSync(r('packages/sdk/dist/types'), { recursive: true });
+cpSync(r('packages/sdk/types/index.d.ts'), r('packages/sdk/dist/types/index.d.ts'));
+
 const copyStatic = () => {
   cpSync(r('packages/editor-ui/index.html'), path.join(uiDist, 'index.html'));
   cpSync(r('packages/editor-ui/src/editor.css'), path.join(uiDist, 'editor.css'));
@@ -20,7 +24,8 @@ const nodeOpts = {
   entryPoints: [r('packages/cli/src/main.ts')],
   outfile: r('packages/cli/dist/aige.mjs'),
   bundle: true, platform: 'node', format: 'esm', target: 'node24', sourcemap: 'linked',
-  external: ['bufferutil', 'utf-8-validate'],
+  // esbuild、oxc-parser 带原生二进制，不能打进单文件（脚本编译和 lint 在 Core 里用）
+  external: ['bufferutil', 'utf-8-validate', 'esbuild', 'oxc-parser'],
   banner: { js: "import { createRequire as __aigeCreateRequire } from 'node:module'; const require = __aigeCreateRequire(import.meta.url);" },
   logLevel: 'info',
 };

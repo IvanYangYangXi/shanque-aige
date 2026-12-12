@@ -1,0 +1,155 @@
+// 输入动作状态（docs/04 第 13.2.6 节）：纯逻辑，Node 里也能跑。
+// 按键来源：真实键盘鼠标（keyDown / keyUp）或 run_input 注入（inject）；注入期间屏蔽真实按键。
+export const INPUT_FORMAT = 'aige.input/1';
+
+export type ActionType = 'button' | 'axis' | 'axis2';
+export interface Axis2Keys { up: string; down: string; left: string; right: string }
+export interface AxisKeys { negative: string; positive: string }
+export interface ActionConfig { type: ActionType; keys: Array<string | Axis2Keys | AxisKeys> }
+export interface InputConfig { format: typeof INPUT_FORMAT; actions: Record<string, ActionConfig> }
+
+/** 项目里没有 settings/input.json 时使用（和 blank-3d 模板相同） */
+export const DEFAULT_INPUT_CONFIG: InputConfig = {
+  format: INPUT_FORMAT,
+  actions: {
+    move: { type: 'axis2', keys: [{ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' }, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }] },
+    jump: { type: 'button', keys: ['Space'] },
+    interact: { type: 'button', keys: ['KeyE'] },
+    attack: { type: 'button', keys: ['Mouse0'] },
+    dash: { type: 'button', keys: ['ShiftLeft'] },
+  },
+};
+
+/** 校验 input.json；返回规范化后的配置和问题列表 */
+export function parseInputConfig(raw: unknown): { config: InputConfig; issues: string[] } {
+  const issues: string[] = [];
+  const r = raw as Partial<InputConfig> | null;
+  if (!r || typeof r !== 'object' || typeof r.actions !== 'object' || r.actions === null) return { config: DEFAULT_INPUT_CONFIG, issues: ['input.json 必须是 { "format": "aige.input/1", "actions": { … } }'] };
+  const actions: Record<string, ActionConfig> = {};
+  for (const [name, a] of Object.entries(r.actions)) {
+    if (!a || !['button', 'axis', 'axis2'].includes(a.type) || !Array.isArray(a.keys)) { issues.push('动作 ' + name + '：type 必须是 button / axis / axis2，keys 必须是数组'); continue; }
+    actions[name] = { type: a.type, keys: a.keys };
+  }
+  return { config: { format: INPUT_FORMAT, actions }, issues };
+}
+
+export type ActionValue = boolean | number | [number, number];
+
+interface ActionState { held: boolean; prevHeld: boolean; pressed: boolean; released: boolean; latchDown: boolean; latchUp: boolean; value: ActionValue }
+
+const zero = (t: ActionType): ActionValue => (t === 'button' ? false : t === 'axis' ? 0 : [0, 0]);
+
+export class InputState {
+  private config: InputConfig = DEFAULT_INPUT_CONFIG;
+  private down = new Set<string>();
+  private states = new Map<string, ActionState>();
+  /** 注入的动作值（run_input）；不为 null 时屏蔽真实按键 */
+  private injected: Map<string, ActionValue> | null = null;
+  /** 注入的原始按键（run_input 的 key 步骤） */
+  private injectedKeys = new Set<string>();
+
+  constructor(config: InputConfig = DEFAULT_INPUT_CONFIG) { this.setConfig(config); }
+
+  setConfig(config: InputConfig): void {
+    this.config = config;
+    for (const [name, a] of Object.entries(config.actions)) {
+      const s = this.states.get(name);
+      if (!s) this.states.set(name, { held: false, prevHeld: false, pressed: false, released: false, latchDown: false, latchUp: false, value: zero(a.type) });
+      else if (typeof s.value !== typeof zero(a.type) || Array.isArray(s.value) !== Array.isArray(zero(a.type))) s.value = zero(a.type);
+    }
+    for (const k of [...this.states.keys()]) if (!(k in config.actions)) this.states.delete(k);
+  }
+
+  getConfig(): InputConfig { return this.config; }
+  actionNames(): string[] { return Object.keys(this.config.actions); }
+  actionType(name: string): ActionType | undefined { return this.config.actions[name]?.type; }
+
+  private require(name: string): ActionState {
+    const s = this.states.get(name);
+    if (!s) throw new Error('输入动作不存在：' + name + '；settings/input.json 里的动作有：' + (this.actionNames().join('、') || '（无）'));
+    return s;
+  }
+
+  // ---- 真实键盘鼠标 ----
+  keyDown(code: string): void {
+    if (this.down.has(code)) return;
+    this.down.add(code);
+    if (this.injected) return;
+    for (const [name, a] of Object.entries(this.config.actions)) if (a.type === 'button' && a.keys.includes(code)) this.states.get(name)!.latchDown = true;
+  }
+  keyUp(code: string): void {
+    if (!this.down.delete(code)) return;
+    if (this.injected) return;
+    for (const [name, a] of Object.entries(this.config.actions)) if (a.type === 'button' && a.keys.includes(code)) this.states.get(name)!.latchUp = true;
+  }
+  /** 失去焦点时松开全部按键 */
+  releaseAll(): void { for (const c of [...this.down]) this.keyUp(c); }
+
+  // ---- run_input 注入 ----
+  /** 开始注入：屏蔽真实按键，所有动作归零 */
+  beginInject(): void { this.injected = new Map(); this.injectedKeys.clear(); }
+  /** 设置一个动作在接下来的固定步里的值（button 用 true/false） */
+  inject(name: string, value: ActionValue): void {
+    if (!this.injected) this.beginInject();
+    this.require(name);
+    this.injected!.set(name, value);
+  }
+  injectKey(code: string, down: boolean): void {
+    if (!this.injected) this.beginInject();
+    if (down) this.injectedKeys.add(code); else this.injectedKeys.delete(code);
+  }
+  clearInjected(): void { this.injected?.clear(); this.injectedKeys.clear(); }
+  /** 结束注入，恢复真实按键 */
+  endInject(): void { this.injected = null; this.injectedKeys.clear(); }
+  get injecting(): boolean { return this.injected !== null; }
+
+  private keyHeld(code: string): boolean { return this.injected ? this.injectedKeys.has(code) : this.down.has(code); }
+
+  private computeFromKeys(a: ActionConfig): ActionValue {
+    if (a.type === 'button') return a.keys.some((k) => typeof k === 'string' && this.keyHeld(k));
+    if (a.type === 'axis') {
+      let v = 0;
+      for (const k of a.keys) if (typeof k === 'object' && 'positive' in k) v += (this.keyHeld(k.positive) ? 1 : 0) - (this.keyHeld(k.negative) ? 1 : 0);
+      return Math.max(-1, Math.min(1, v));
+    }
+    let x = 0, y = 0;
+    for (const k of a.keys) if (typeof k === 'object' && 'up' in k) { x += (this.keyHeld(k.right) ? 1 : 0) - (this.keyHeld(k.left) ? 1 : 0); y += (this.keyHeld(k.up) ? 1 : 0) - (this.keyHeld(k.down) ? 1 : 0); }
+    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+    return normalize2([x, y]);
+  }
+
+  /** 每个固定步开始时调用：计算本步的动作值和按下 / 松开 */
+  step(): void {
+    for (const [name, a] of Object.entries(this.config.actions)) {
+      const s = this.states.get(name)!;
+      let v: ActionValue = this.injected?.has(name) ? this.injected.get(name)! : this.computeFromKeys(a);
+      if (a.type === 'axis2' && Array.isArray(v)) v = normalize2(v);
+      if (a.type === 'axis' && typeof v === 'number') v = Math.max(-1, Math.min(1, v));
+      s.value = v;
+      s.prevHeld = s.held;
+      s.held = a.type === 'button' ? v === true : a.type === 'axis' ? v !== 0 : (v as number[])[0] !== 0 || (v as number[])[1] !== 0;
+      s.pressed = (s.held && !s.prevHeld) || s.latchDown;
+      s.released = (!s.held && s.prevHeld) || (s.latchUp && !s.held) || (s.latchDown && s.latchUp && !s.held);
+      s.latchDown = s.latchUp = false;
+    }
+  }
+
+  // ---- 脚本读取 ----
+  axis2(name: string): [number, number] { const s = this.require(name); return Array.isArray(s.value) ? [s.value[0], s.value[1]] : [0, 0]; }
+  axis(name: string): number { const s = this.require(name); return typeof s.value === 'number' ? s.value : 0; }
+  held(name: string): boolean { return this.require(name).held; }
+  pressed(name: string): boolean { return this.require(name).pressed; }
+  released(name: string): boolean { return this.require(name).released; }
+
+  /** 当前各动作的值（run_eval 的 input） */
+  values(): Record<string, ActionValue> {
+    const out: Record<string, ActionValue> = {};
+    for (const [k, s] of this.states) out[k] = Array.isArray(s.value) ? [s.value[0], s.value[1]] : s.value;
+    return out;
+  }
+}
+
+function normalize2(v: [number, number]): [number, number] {
+  const len = Math.hypot(v[0], v[1]);
+  return len > 1 ? [v[0] / len, v[1] / len] : [v[0], v[1]];
+}

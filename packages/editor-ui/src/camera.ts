@@ -113,9 +113,12 @@ export class EditorCamera {
   };
 
   // ---------------- 键盘（只在按住右键时生效） ----------------
+  /** 运行期间关掉 WASD 飞行（键盘交给游戏的输入动作） */
+  noFly = false;
+
   private onKeyDown = (e: KeyboardEvent) => {
     this.shift = e.shiftKey;
-    if (!this.flying || !FLY_KEYS.has(e.code)) return;
+    if (this.noFly || !this.flying || !FLY_KEYS.has(e.code)) return;
     e.preventDefault();
     e.stopPropagation();
     // 用事件发生的时间（e.timeStamp），主线程忙、事件晚处理时也不会少算按住时长

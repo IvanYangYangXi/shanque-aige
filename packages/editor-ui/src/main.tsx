@@ -3,7 +3,25 @@ import { App } from './App';
 import * as A from './actions';
 import { Rpc } from './rpc';
 import { hex, slotTextures } from './model-util';
-import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
+import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
+import { setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
+import type { InputStep, ScriptBundle, ScriptHostCallbacks } from '@aige/runtime';
+
+// ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
+const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'> = {
+  onError: (e) => rpc.notify('runtime.scriptError', e),
+  onLog: (e) => rpc.notify('runtime.scriptLog', e),
+  onApplied: (buildId) => rpc.notify('scripts.applied', { buildId }),
+};
+const registerComponents = (defs: ComponentDef[]) => { setProjectComponents(defs); set({ componentsVersion: get().componentsVersion + 1 }); };
+async function syncScripts(reloadRunning: boolean): Promise<void> {
+  const r = await rpc.call<{ bundle: ScriptBundle | null; input: InputConfig }>('script.bundle');
+  if (r.bundle) registerComponents(r.bundle.components);
+  const play = A.viewport()?.play;
+  if (reloadRunning && play && r.bundle && play.scripts?.buildId !== r.bundle.id) {
+    play.reloadScripts(r.bundle);
+  }
+}
 
 const params = new URLSearchParams(location.search);
 const urlToken = params.get('token');
@@ -41,6 +59,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
+  await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
 });
 A.bindRpc(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
@@ -63,19 +82,62 @@ rpc.onEvent((e) => {
     case 'project.changed': void A.loadProject(); break;
     case 'problem':
     case 'problem.resolved': void A.refreshStatus(); break;
+    case 'scripts.built':
+      registerComponents(e.components as ComponentDef[]);
+      if (A.viewport()?.play) void syncScripts(true);
+      break;
+    case 'input.changed': A.viewport()?.play?.setInputConfig(e.input as InputConfig); break;
+    case 'log': addRemoteLog(e.entry as LogEntry); break;
   }
 });
 
 // ---- Core → 编辑器页面的请求 ----
-rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number }) => {
+rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; scripts?: ScriptBundle | null; input?: InputConfig }) => {
   const v = A.viewport();
   if (!v) throw new Error('视口还没有初始化');
   if (p.action === 'stop') { v.stopPlay(); return { running: false }; }
   if (p.scene && p.scene !== get().scene) { await rpc.call('scene.setActive', { scene: p.scene }); await A.loadScene(p.scene); }
-  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1);
+  if (p.scripts) registerComponents(p.scripts.components);
+  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents);
   await nextFrames(3);
   return { running: true };
 });
+
+// run_input（docs/07 第 8.2 节）
+rpc.handle('ui.input', async (p: { steps: InputStep[]; realtime?: boolean; wait?: boolean }) => {
+  const play = A.viewport()?.play;
+  if (!play?.world) throw new Error('没有在运行');
+  const world = play.world;
+  const { issues, driver } = play.startInput(p.steps);
+  if (!driver) return { issues };
+  const f0 = world.time.fixedFrame;
+  const summary = (extra: Record<string, unknown> = {}) => ({ completed: driver.completed && driver.results.every((r) => r.status !== 'aborted'), frames: driver.frames, gameSeconds: Math.round((world.time.fixedFrame - f0) / 60 * 1000) / 1000, steps: driver.results, ...extra });
+  if (p.realtime === false) {
+    const run = play.runHeadless(driver);
+    if (p.wait === false) return { started: true, steps: driver.results.length };
+    await run;
+    await nextFrames(1);
+    return summary({ realtime: false });
+  }
+  if (p.wait === false) return { started: true, steps: driver.results.length };
+  // 实时推进：真实时间连续 2 秒没有推进固定步（页面在后台被暂停）就返回 stalled
+  let lastFrame = world.time.fixedFrame, lastAt = performance.now();
+  while (!driver.completed) {
+    await Promise.race([driver.done, new Promise((r) => setTimeout(r, 250))]);
+    if (driver.completed || !play.world) break;
+    if (world.time.fixedFrame !== lastFrame) { lastFrame = world.time.fixedFrame; lastAt = performance.now(); }
+    else if (performance.now() - lastAt > 2000) { driver.abort(); return summary({ completed: false, stalled: true, reason: '编辑器页面在后台被浏览器暂停，固定步没有推进；用 realtime=false 重试' }); }
+  }
+  return summary({ realtime: true });
+});
+
+rpc.handle('ui.eval', async (p: { expr: string }) => {
+  const play = A.viewport()?.play;
+  if (!play?.world) throw new Error('没有在运行');
+  return play.evaluate(p.expr);
+});
+
+rpc.handle('ui.watches', async () => ({ ...(A.viewport()?.play?.world?.watches ?? {}) }));
 
 rpc.handle('ui.screenshot', async (p: { maxSize?: number }) => {
   const v = A.viewport();
@@ -84,7 +146,7 @@ rpc.handle('ui.screenshot', async (p: { maxSize?: number }) => {
   return v.screenshot(p.maxSize ?? 1280);
 });
 
-rpc.handle('ui.state', async (p: { ids?: string[]; components?: string[] }) => {
+rpc.handle('ui.state', async (p: { ids?: string[]; names?: string[]; components?: string[] }) => {
   const v = A.viewport();
   if (!v) throw new Error('视口还没有初始化');
   return v.snapshot(p ?? {});
@@ -133,6 +195,8 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
+  /** 运行中 debug.line / debug.sphere 的数量 */
+  debugDrawCount: () => A.viewport()?.play?.debugDraw.count ?? null,
   materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
   nodeShown: (id: string) => { let o = (A.viewport()?.view.nodes.get(id)?.node ?? null) as { visible: boolean; parent: any } | null; if (!o) return null; for (; o; o = o.parent) if (!o.visible) return false; return true; },
   worldPos: (id: string) => { const n = A.viewport()?.view.nodes.get(id)?.node; if (!n) return null; n.updateWorldMatrix(true, false); return n.getWorldPosition(n.position.clone()).toArray().map((x) => Math.round(x * 1000) / 1000); },

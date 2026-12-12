@@ -5,6 +5,10 @@ export type CoreErrorCode =
   | 'BUSY'
   | 'EDITOR_UNAVAILABLE'
   | 'CONFIRM_REQUIRED'
+  | 'SCRIPT_ERROR'
+  | 'NOT_RUNNING'
+  | 'EVAL_REJECTED'
+  | 'EVAL_FAILED'
   | 'INTERNAL';
 
 export interface ErrorDetail {

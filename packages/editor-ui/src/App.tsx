@@ -133,9 +133,23 @@ function ViewportView() {
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
+      {playing && <WatchBar />}
       {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
+    </div>
+  );
+}
+
+/** 监视栏：运行中 debug.watch 的最新值（docs/04 第 13.2.8 节） */
+function WatchBar() {
+  const watches = useStore((s) => s.watches);
+  const keys = Object.keys(watches);
+  if (!keys.length) return null;
+  return (
+    <div className="watch-bar" title="脚本里 debug.watch(key, value) 的最新值">
+      <div className="muted">监视</div>
+      {keys.slice(0, 20).map((k) => <div key={k} className="mono"><span className="muted">{k}</span> = {JSON.stringify(watches[k])?.slice(0, 80)}</div>)}
     </div>
   );
 }

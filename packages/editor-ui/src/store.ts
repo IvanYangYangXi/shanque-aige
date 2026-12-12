@@ -5,7 +5,7 @@ import type { ConnState } from './rpc';
 export type Tool = 'select' | 'move' | 'rotate' | 'scale';
 
 export interface TxnSummary { id: string; label: string; source: 'ai' | 'user' | 'external'; scene: string; at: string; count: number; undone: boolean }
-export interface LogEntry { seq: number; level: 'log' | 'info' | 'warn' | 'error'; msg: string; at: string; source: string }
+export interface LogEntry { seq: number; level: 'log' | 'info' | 'warn' | 'error'; msg: string; at: string; source: string; file?: string; line?: number; col?: number; system?: string; count?: number }
 export interface Problem { kind: string; file: string; message: string; at: string }
 export interface ProjectInfo { name: string; displayName: string; root: string; startScene: string; activeScene: string; scenes: string[]; url: string; engineVersion: string }
 
@@ -94,6 +94,10 @@ interface State {
   renaming: string | null;
   /** 正在上传导入的文件数 */
   importing: number;
+  /** 项目组件（脚本）定义变了就加 1，Details 面板据此刷新 */
+  componentsVersion: number;
+  /** 运行中 debug.watch 的值（监视栏） */
+  watches: Record<string, unknown>;
 }
 
 export const useStore = create<State>(() => ({
@@ -125,6 +129,8 @@ export const useStore = create<State>(() => ({
   dialog: null,
   renaming: null,
   importing: 0,
+  componentsVersion: 0,
+  watches: {},
 }));
 
 export const set = useStore.setState;
@@ -137,6 +143,12 @@ export function toast(text: string) {
 let logSeq = 0;
 let logSink: ((level: LogEntry['level'], msg: string, source: string) => void) | null = null;
 export function setLogSink(fn: typeof logSink) { logSink = fn; }
+
+/** Core 推来的日志（脚本、构建），只显示，不再转发 */
+export function addRemoteLog(e: LogEntry) {
+  const logs = get().logs.concat({ ...e, seq: --logSeq });
+  set({ logs: logs.slice(-500) });
+}
 
 /** 记一条日志：显示在日志面板，同时转发给 Core（agent 可通过 run_observe 读取）。 */
 export function addLocalLog(level: LogEntry['level'], msg: string, source = 'editor') {
