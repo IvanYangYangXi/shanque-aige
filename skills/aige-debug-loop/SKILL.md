@@ -24,6 +24,7 @@ agent_created: true
    - 按相机朝向移动的角色（第三人称，脚本用 `camera.yaw()` 换算方向）加 `"space": "camera"`：按当前相机方位角换算输入，转过视角也能走到；默认 `"world"` 是俯视映射（x → +X、y → −Z），只适合不随相机转的操控
    - 同时按多个动作用 `also`：`{ "do": "hold", "action": "move", "value": [0, 1], "seconds": 0.6, "also": { "jump": true } }` 是跑动中起跳（按钮写 true 只在第一个固定步按一下，写 "hold" 整段按住；轴写数字或 [x, y] 整段保持）。串行的 hold → press 在起跳那一步 move 是 0，平台跳跃要用 also
    - `{ "do": "hold", "action": "move", "value": [1, 0], "seconds": 1 }`、`{ "do": "press", "action": "attack" }`、`{ "do": "wait", "seconds": 0.5 }`、`{ "do": "key", "code": "KeyE", "seconds": 0.2 }`
+   - 鼠标指向：`{ "do": "pointer", "world": [x, y, z] }` 把鼠标指向世界坐标（一直保持到再次设置或整段结束），脚本的 `input.pointerGround(y)` 读到的就是这一点；任意步骤也可以带 `"pointer": [x, y, z]`，点地面写成 `{ "do": "press", "action": "place", "pointer": [x, 0, z] }`（place 是 input.json 里配成 Mouse0 的动作）
    - 需要可复现或页面可能在后台时用 `realtime: false`。返回 `stalled` 时改用 realtime=false 重试；某步 `timeout` 时用 `run_eval` 看位置或加大 timeout；`newErrors > 0` 时用 `run_observe(logsSince=…)` 看新报错。
 4. **读结果**：`run_eval` 求值单个只读表达式，例如 `get('Player','Score').value`、`count('Coin')`、`query('Coin').map(e => e.Transform.pos)`、`events('pickup.collected').length`、`input.move`、`watches`、`time.frame`。
    - 可用名字：find、get、query、count、time、input、events、watches、metrics、tables.get / rows、camera、Math（random 除外）、JSON.stringify 等；可以用箭头函数和 map / filter / reduce 等只读方法。

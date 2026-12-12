@@ -26,7 +26,9 @@ agent_created: true
    |---|---|---|
    | `blank-3d` | 其他所有类型（第三人称、平台跳跃、收集等） | 地面、天光、主相机、默认 input.json |
    | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |
-   | tower-defense | 塔防 | 放置网格、建造 / 升级 / 出售、经济、炮塔、波次配表、塔防 Bot（见第 5 节：合并后提供） |
+   | `tower-defense` | 塔防 | 放置网格、建造 / 升级 / 出售（鼠标点地面或键盘光标）、经济、4 种塔、6 种敌人、10 波配表、塔防 Bot（`sim_run` 的 bot.name = "td"） |
+
+   塔防的核心闭环：改 turrets / enemies / waves / economy 表（`table_write`）→ `run_start` → `run_input`（`{ "do": "press", "action": "place", "pointer": [x, 0, z] }` 点地面建造，或 move 光标 + build1～4，nextWave 提前开波）→ `run_eval`（`get('Game','Wallet').gold`、`get('Base','Health').current`、`get('Game','TdGame')`）→ `sim_run`（bot.name = "td"）看胜率和 td.final_wave 分布。加敌人 = enemies 加一行再在 waves 某一波的 groups 里引用；加塔 = turrets 加一行 + Builder.slots 加 id。
 
    接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
 4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板。
@@ -108,6 +110,4 @@ agent_created: true
 
 当前会话里没有某个工具或模板时，**禁止**用手写项目文件或别的工具模拟它。告诉用户这一步暂时做不了，然后跳过这一步，继续做能做的部分。**以当前会话的工具列表和 `project_create` 的 template 参数为准**，有就直接用。
 
-| 名称 | 用途 | 没有时怎么做 |
-|---|---|---|
-| 模板 tower-defense | 塔防模板（放置网格、建造 / 升级 / 出售、炮塔、波次配表、塔防 Bot），在引擎的 wp-td 分支开发，合并后提供 | `project_create` 的 template 里没有它时用 `blank-3d` 从头搭，并告诉用户塔防模板还没有合并 |
+目前文档里规划的工具和模板都已提供。用户要的模板不在 `project_create` 的 template 里时，用 `blank-3d` 从头搭，并告诉用户没有现成模板。

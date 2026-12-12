@@ -91,3 +91,26 @@ e2e 覆盖：project_create(template=tower-defense) 及 schema 里有这个模�
 ## 9. 提交
 
 见 `git log wp-td`：c1089c6（模块、模板、e2e、API 检查）、cc024c6（HUD、e2e 补充、回归基线、文档），以及本报告所在的提交。
+
+## 10. 合并后的修补（final 车道，2026-12-13）
+
+| 项 | 处理 | 结果 |
+|---|---|---|
+| 鼠标点地面建造（第 4 节“未完成”） | 引擎新增 input.pointer / pointerRay / pointerGround（04 §13.2.6），run_input 支持 pointer（07 §8.2）；mod-build 的 Builder 加 pointer、selected：鼠标指着格子时光标跟着走，place（Mouse0）在空格上建造选中的塔、在塔上升级；HUD 建造栏的 onUse 接上 selectSlot（点按钮选塔）。键盘方式保留 | e2e-td：run_input 指向 (7,6) 点左键建出炮塔、点箭塔是升级、点建造栏第 2 格选中炮塔、真实鼠标在视口里移动光标跟着走 |
+| 场景文件里模块组件字段必须写全（第 5 节） | 加载场景时按 Schema 补默认值（Core、编辑器页面、运行时、无头模拟、scene_edit），04 §13.2.1 | 模板场景的 Builder 只写 slots、component，ControlIntent 只写 driver；e2e-td 检查 Core 和运行时都补齐 |
+| mod-encounter 掉落时序（第 5 节、09 §11.5） | mod-encounter 里修（掉落金币缓存），公开 API 不变；去掉 Turret.Fire before Encounter.Drops 的绕法 | 单测 modules/mod-encounter/test/drops.test.ts；`check-module-api --base 7b039fc --fixes mod-encounter` 通过（声明文件逐文件相同） |
+| 第 1 波对新手偏难（第 4 节） | waves 的 w01：8 个步兵、间隔 1.2 秒 → 6 个、间隔 4 秒；第 1 波变简单后 Bot 胜率升到 83%，骑士 hp 750 → 800 拉回 | 见下表 |
+
+数值（`node tools/td-balance.mjs`，真实 MCP sim_run；新手局 = newbie Bot 只建箭塔 (4,3) + 冰塔 (6,4)，和 e2e-td 的位置相同，提前开第 1 波）：
+
+| 配置 | 新手 2 座塔第 1 波漏怪（10 局均值） | td Bot 100 局胜率 | 结束波次 p50 |
+|---|---|---|---|
+| 原来（w01 8×1.2 秒，骑士 750） | 7（击杀 1） | 66% | 10 |
+| w01 6×4 秒，骑士 750 | 0 | 83% | 10 |
+| w01 6×4 秒，骑士 850 | 0 | 55% | 10 |
+| w01 6×4 秒，骑士 820 | 0 | 69% | 10 |
+| **采用：w01 6×4 秒，骑士 800** | **0（击杀 6）** | **72%**（负 28%，超时 0，脚本错误 0，112 秒） | 10（p10 9） |
+
+其他试过的第 1 波：6×3 秒漏 1.7、6×3.5 秒漏 1、5×3.5 秒漏 0.2。巨像血量 12000 → 14000 对胜率没有影响（Boss 几乎每局都漏过去，胜负取决于漏 Boss 前剩的生命）。新增按波次的指标 td.wave_leaked / td.wave_kills（by w1～w10）给数值平衡用。
+
+e2e-td 现在 **57 项**（原 50 项 + 补默认值 2 项 + 新手守住第 1 波 1 项 + 鼠标 4 项），第 1 波敌人数从 waves 表读。

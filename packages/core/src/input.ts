@@ -1,5 +1,8 @@
 // 输入动作状态（docs/04 第 13.2.6 节）：纯逻辑，Node 里也能跑。
 // 按键来源：真实键盘鼠标（keyDown / keyUp）或 run_input 注入（inject）；注入期间屏蔽真实按键。
+import { rayGround, screenToRay, worldToScreen, type PointerCamera, type PointerRay } from './pointer';
+import type { Vec3 } from './schema';
+
 export const INPUT_FORMAT = 'aige.input/1';
 
 export type ActionType = 'button' | 'axis' | 'axis2';
@@ -47,6 +50,15 @@ export class InputState {
   private injected: Map<string, ActionValue> | null = null;
   /** 注入的原始按键（run_input 的 key 步骤） */
   private injectedKeys = new Set<string>();
+  /** 真实鼠标：视口内的像素坐标和视口大小（离开视口时为 null） */
+  private ptrScreen: [number, number] | null = null;
+  private viewSize: [number, number] | null = null;
+  /** run_input 注入的指针（指向的世界坐标）；整段序列内保持，序列结束时清除 */
+  private injectedPointer: Vec3 | null = null;
+  /** 本固定步的指针快照（step() 时计算，同一步里读到的值一致） */
+  private ptr: { screen: [number, number] | null; ray: PointerRay | null } = { screen: null, ray: null };
+  /** 主相机（World 构造时接上；无头环境没有相机时返回 null） */
+  camera: (() => PointerCamera | null) | null = null;
 
   constructor(config: InputConfig = DEFAULT_INPUT_CONFIG) { this.setConfig(config); }
 
@@ -82,12 +94,16 @@ export class InputState {
     if (this.injected) return;
     for (const [name, a] of Object.entries(this.config.actions)) if (a.type === 'button' && a.keys.includes(code)) this.states.get(name)!.latchUp = true;
   }
+  /** 鼠标在游戏视口里移动：x, y 是相对视口左上角的 CSS 像素，w, h 是视口大小 */
+  setPointer(x: number, y: number, w: number, h: number): void { this.ptrScreen = [x, y]; this.viewSize = [w, h]; }
+  /** 鼠标离开游戏视口 */
+  clearPointer(): void { this.ptrScreen = null; }
   /** 失去焦点时松开全部按键 */
   releaseAll(): void { for (const c of [...this.down]) this.keyUp(c); }
 
   // ---- run_input 注入 ----
   /** 开始注入：屏蔽真实按键，所有动作归零 */
-  beginInject(): void { this.injected = new Map(); this.injectedKeys.clear(); }
+  beginInject(): void { this.injected = new Map(); this.injectedKeys.clear(); this.injectedPointer = null; }
   /** 设置一个动作在接下来的固定步里的值（button 用 true/false） */
   inject(name: string, value: ActionValue): void {
     if (!this.injected) this.beginInject();
@@ -98,9 +114,15 @@ export class InputState {
     if (!this.injected) this.beginInject();
     if (down) this.injectedKeys.add(code); else this.injectedKeys.delete(code);
   }
+  /** 注入指针指向的世界坐标（null = 不指向任何地方）；在接下来的固定步里一直保持，直到再次设置或注入结束 */
+  injectPointer(world: Vec3 | null): void {
+    if (!this.injected) this.beginInject();
+    this.injectedPointer = world ? [world[0], world[1], world[2]] : null;
+  }
+  /** 清掉本步注入的动作和按键（指针保持，像鼠标停在原处） */
   clearInjected(): void { this.injected?.clear(); this.injectedKeys.clear(); }
-  /** 结束注入，恢复真实按键 */
-  endInject(): void { this.injected = null; this.injectedKeys.clear(); }
+  /** 结束注入，恢复真实按键和鼠标 */
+  endInject(): void { this.injected = null; this.injectedKeys.clear(); this.injectedPointer = null; }
   get injecting(): boolean { return this.injected !== null; }
 
   private keyHeld(code: string): boolean { return this.injected ? this.injectedKeys.has(code) : this.down.has(code); }
@@ -118,8 +140,34 @@ export class InputState {
     return normalize2([x, y]);
   }
 
+  /**
+   * 本步的指针：注入中用注入的世界坐标（射线从主相机射向它；没有相机时竖直向下穿过它），
+   * 否则用真实鼠标位置和主相机算射线。无头环境（没有鼠标、没有注入）为 null。
+   */
+  private computePointer(): { screen: [number, number] | null; ray: PointerRay | null } {
+    if (this.injected) {
+      const p = this.injectedPointer;
+      if (!p) return { screen: null, ray: null };
+      const cam = this.camera?.() ?? null;
+      const size = this.viewSize;
+      const screen = cam && size ? worldToScreen(cam, p, size[0], size[1]) : null;
+      if (cam) {
+        const o: Vec3 = [cam.matrix[12]!, cam.matrix[13]!, cam.matrix[14]!];
+        const d: Vec3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+        const l = Math.hypot(d[0], d[1], d[2]);
+        if (l > 1e-6) return { screen, ray: { origin: o, dir: [d[0] / l, d[1] / l, d[2] / l] } };
+      }
+      return { screen, ray: { origin: [p[0], p[1] + 1000, p[2]], dir: [0, -1, 0] } };
+    }
+    if (!this.ptrScreen || !this.viewSize) return { screen: null, ray: null };
+    const cam = this.camera?.() ?? null;
+    const [x, y] = this.ptrScreen, [w, h] = this.viewSize;
+    return { screen: [x, y], ray: cam ? screenToRay(cam, x, y, w, h) : null };
+  }
+
   /** 每个固定步开始时调用：计算本步的动作值和按下 / 松开 */
   step(): void {
+    this.ptr = this.computePointer();
     for (const [name, a] of Object.entries(this.config.actions)) {
       const s = this.states.get(name)!;
       let v: ActionValue = this.injected?.has(name) ? this.injected.get(name)! : this.computeFromKeys(a);
@@ -140,6 +188,13 @@ export class InputState {
   held(name: string): boolean { return this.require(name).held; }
   pressed(name: string): boolean { return this.require(name).pressed; }
   released(name: string): boolean { return this.require(name).released; }
+
+  /** 鼠标在游戏视口里的像素坐标（左上角为原点）；不在视口里、无头环境为 null。注入的指针能投影到屏幕时也有值 */
+  pointer(): [number, number] | null { return this.ptr.screen ? [this.ptr.screen[0], this.ptr.screen[1]] : null; }
+  /** 从主相机穿过鼠标位置的世界射线（dir 是单位向量）；没有鼠标或没有主相机时为 null */
+  pointerRay(): PointerRay | null { const r = this.ptr.ray; return r ? { origin: [...r.origin] as Vec3, dir: [...r.dir] as Vec3 } : null; }
+  /** 鼠标射线和水平面 y = planeY（默认 0）的交点：鼠标指着的地面位置；没有鼠标、看不到这个平面时为 null */
+  pointerGround(planeY = 0): Vec3 | null { return this.ptr.ray ? rayGround(this.ptr.ray, planeY) : null; }
 
   /** 当前各动作的值（run_eval 的 input） */
   values(): Record<string, ActionValue> {

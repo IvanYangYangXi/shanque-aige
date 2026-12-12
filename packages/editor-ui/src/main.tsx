@@ -9,7 +9,7 @@ import { registerPerfDriveHandlers } from './perf-drive';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
 import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
-import { setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
+import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
@@ -18,7 +18,13 @@ const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>
   onLog: (e) => rpc.notify('runtime.scriptLog', e),
   onApplied: (buildId) => rpc.notify('scripts.applied', { buildId }),
 };
-const registerComponents = (defs: ComponentDef[]) => { setProjectComponents(defs); set({ componentsVersion: get().componentsVersion + 1 }); };
+// 组件登记后，当前场景里没写全的项目 / 模块组件字段按 Schema 补默认值（Details 面板和视口内运行看到的是完整数据）
+const registerComponents = (defs: ComponentDef[]) => {
+  setProjectComponents(defs);
+  const doc = get().doc;
+  if (doc && fillSceneDefaults(doc) > 0) set({ doc: { ...doc, entities: [...doc.entities] } });
+  set({ componentsVersion: get().componentsVersion + 1 });
+};
 async function syncScripts(reloadRunning: boolean): Promise<void> {
   const r = await rpc.call<{ bundle: ScriptBundle | null; input: InputConfig }>('script.bundle');
   if (r.bundle) registerComponents(r.bundle.components);

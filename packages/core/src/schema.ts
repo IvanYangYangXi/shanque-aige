@@ -256,6 +256,27 @@ export function normalizeComponent(def: ComponentDef, data: unknown, path: strin
   return { value, issues };
 }
 
+/**
+ * 给组件数据补上缺的字段（按 Schema 默认值，只补顶层缺失或 undefined 的字段；不校验、不改已有值）。
+ * 默认只处理项目 / 模块组件（脚本里 defineComponent 的）；返回补了几个字段。
+ */
+export function fillComponentDefaults(name: string, data: unknown, o: { builtin?: boolean } = {}): number {
+  const def = registry.get(name);
+  if (!def || (def.builtin && !o.builtin) || !data || typeof data !== 'object' || Array.isArray(data)) return 0;
+  const v = data as Record<string, unknown>;
+  let n = 0;
+  for (const k of def.order) if (v[k] === undefined) { v[k] = clone(def.fields[k]!.default); n++; }
+  return n;
+}
+
+/** 一个实体的全部组件补默认值（components 可以是场景文件里的对象，也可以是运行时的 Map）；返回补了几个字段 */
+export function fillEntityDefaults(components: Record<string, unknown> | Map<string, unknown>, o: { builtin?: boolean } = {}): number {
+  let n = 0;
+  const entries = components instanceof Map ? [...components.entries()] : Object.entries(components ?? {});
+  for (const [name, data] of entries) n += fillComponentDefaults(name, data, o);
+  return n;
+}
+
 export function defaultsOf(def: ComponentDef): Record<string, unknown> {
   const v: Record<string, unknown> = {};
   for (const k of def.order) v[k] = clone(def.fields[k]!.default);

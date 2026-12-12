@@ -77,6 +77,11 @@ check(['BuildGrid', 'Builder', 'PathAgent', 'Turret', 'Wallet', 'Health', 'AiBra
 check(['Build.Input', 'Build.PathFollow', 'Turret.Fire', 'Economy.Run', 'Ai.Think', 'Status.Tick', 'Td.Waves'].every((s) => systems.includes(s)), '系统：建造、寻路、开火、经济、AI、状态、波次（' + systems.length + ' 个）');
 const pv = await call('project_validate', {});
 check(pv.ok && pv.data.errors === 0, 'project_validate 0 错误' + (pv.data?.errors ? JSON.stringify(pv.data.issues.slice(0, 3)) : ''));
+// 场景文件里 Builder 只写了 slots、component（模板生成器有意不写全）：Core 加载场景后按 Schema 补齐
+const sceneText = await fs.readFile(path.join(dir, 'scenes/main.scene.json'), 'utf8');
+const bq = await call('scene_query', { name: 'Builder', fields: ['components.Builder', 'components.ControlIntent'] });
+const bqB = bq.data?.items?.[0]?.components?.Builder;
+check(!/"clamp"/.test(sceneText) && bqB?.clamp === true && bqB?.refund === 0.7 && bqB?.pointer === true && bqB?.table === 'turrets', '场景文件只写了部分字段，Core 按 Schema 补默认值：' + JSON.stringify(bqB));
 const bots = await call('sim_run', { action: 'bots' });
 check(bots.data?.project?.some((b) => b.name === 'td'), '项目 Bot：' + (bots.data?.project ?? []).map((b) => b.name + '（' + b.file + '）').join('、'));
 
@@ -110,6 +115,9 @@ check(run.ok, 'run_start' + (run.ok ? '' : '：' + JSON.stringify(run.error)));
 const ready = await until("get('Game','TdGame').phase === 'prep'", 10000);
 check(ready === true, '开局进入准备阶段');
 const gold0 = await ev("get('Game','Wallet').gold"), lives0 = await ev("get('Base','Health').current");
+const bRun = await ev("get('Builder','Builder')");
+const ci = await ev("get('Builder','ControlIntent')");
+check(bRun?.clamp === true && bRun?.upgradeKey === 'turret' && bRun?.selected === 0 && Array.isArray(ci?.move), '运行时也补齐了没写的字段（Builder.clamp / upgradeKey / selected、ControlIntent.move）');
 check(gold0 === 220 && lives0 === 20, '开局按 economy 表：金币 ' + gold0 + '、生命 ' + lives0);
 // 路径格上建造会被拒绝
 await input([{ do: 'moveTo', entity: 'Builder', to: cellPos(3, 2), tolerance: 0.3, timeout: 5 }, { do: 'press', action: 'build1' }, { do: 'wait', seconds: 0.2 }]);
@@ -133,7 +141,9 @@ const early = await ev("get('Game','Wallet').gold") - gold1;
 const done = await until("(get('Game','TdGame').wave === 1 && get('Game','TdGame').phase === 'prep') || get('Game','TdGame').phase === 'lost'", 120000, 500);
 const st = await ev("({ phase: get('Game','TdGame').phase, wave: get('Game','TdGame').wave, kills: get('Game','TdGame').kills, leaked: get('Game','TdGame').leaked, gold: get('Game','Wallet').gold, earned: get('Game','Wallet').earned, spent: get('Game','Wallet').spent, lives: get('Base','Health').current, shots: query('Turret').length })");
 check(done === true && st?.phase === 'prep', '第 1 波打完，回到准备阶段：' + JSON.stringify(st));
-const w1 = 8, bounty = 5, bonus = 20;
+const wq = await call('table_query', { table: 'waves', limit: 100 });
+const w1 = (wq.data?.rows?.find((r) => r.id === 'w01')?.groups ?? []).reduce((n, g) => n + g.count, 0), bounty = 5, bonus = 20;
+check(st && st.leaked === 0, '新手 2 座塔（箭塔 + 冰塔）守住第 1 波：漏 ' + st?.leaked);
 check(st && st.kills + st.leaked === w1, '第 1 波 ' + w1 + ' 个敌人：击杀 ' + st?.kills + '、漏 ' + st?.leaked);
 check(st && st.lives === 20 - st.leaked, 'run_eval 校验生命：20 − 漏怪 ' + st?.leaked + ' = ' + st?.lives);
 check(st && st.gold === gold1 + early + st.kills * bounty + bonus, 'run_eval 校验金币：' + gold1 + ' + 提前开波 ' + early + ' + 击杀 ' + st?.kills + '×' + bounty + ' + 清波奖励 ' + bonus + ' = ' + st?.gold);
@@ -142,8 +152,31 @@ check(st && st.gold === 220 - st.spent + st.earned, '钱包收支一致：220 �
 await input([{ do: 'moveTo', entity: 'Builder', to: cellPos(4, 3), tolerance: 0.3, timeout: 5 }, { do: 'press', action: 'upgrade' }, { do: 'wait', seconds: 0.2 }]);
 const lv = await ev("query('Building').map((e) => get(e.id, 'Building')).find((b) => b.def === 'arrow')");
 check(lv?.level === 2 && (await ev("get('Game','Wallet').gold")) === st.gold - 40, '升级箭塔到 2 级（扣 40）');
+// 鼠标（暂停后用 realtime=false 推进，结果不受第 2 波影响）：
+//   点 HUD 建造栏第 2 格（炮塔）→ Builder.selected = 1；run_input 把指针指向空格子、点左键 → 建造选中的炮塔；指向箭塔点左键 → 升级
+await call('run_control', { pause: true });
+const slots = page.locator('.aige-ui .slot');
+if (await slots.count() >= 2) await slots.nth(1).click({ timeout: 5000 }).catch((err) => console.log('    点击建造栏失败：' + String(err.message).split('\n')[0]));
+await input([{ do: 'wait', seconds: 0.05 }], false);
+check((await ev("get('Builder','Builder').selected")) === 1, '点建造栏第 2 格选中炮塔（Builder.selected = 1；建造栏内容不变时不重建 DOM，点击才能落到同一个元素上）');
+const spentM = await ev("get('Game','Wallet').spent");
+await input([{ do: 'pointer', world: [cellPos(7, 6)[0], 0, cellPos(7, 6)[2]] }, { do: 'wait', seconds: 0.1 }, { do: 'press', action: 'place' }, { do: 'wait', seconds: 0.1 }], false);
+const bm = await ev("get('Builder','Builder')");
+const defs = await ev("query('Building').map((e) => get(e.id, 'Building').def + '@' + get(e.id, 'Building').cell.join(','))");
+check(bm?.cell?.[0] === 7 && bm?.cell?.[1] === 6 && bm?.last === 'build cannon ok' && defs?.includes('cannon@7,6') && (await ev("get('Game','Wallet').spent")) === spentM + T.cannon.cost, '鼠标指向 (7,6) 点左键建造选中的炮塔：' + bm?.last + '，' + JSON.stringify(defs));
+await input([{ do: 'press', action: 'place', pointer: [cellPos(4, 3)[0], 0, cellPos(4, 3)[2]] }, { do: 'wait', seconds: 0.1 }], false);
+const bm2 = await ev("get('Builder','Builder')");
+check(bm2?.cell?.[0] === 4 && bm2?.cell?.[1] === 3 && /upgrade/.test(bm2?.last ?? ''), '鼠标点在箭塔上是升级：' + bm2?.last);
+await call('run_control', { pause: false });
+// 真实鼠标：在视口画布上移动，光标跟着鼠标指着的格子走（input.pointerGround）
+const boxes = await page.locator('canvas').evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+const vb = boxes.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+const cellAtMouse = async (fx, fy) => { await page.mouse.move(vb.x + vb.width * fx, vb.y + vb.height * fy); await sleep(500); return ev("get('Builder','Builder').cell"); };
+const m1 = vb ? await cellAtMouse(0.4, 0.5) : null, m2 = vb ? await cellAtMouse(0.6, 0.62) : null;
+check(Array.isArray(m1) && Array.isArray(m2) && m2[0] > m1[0] && m2[1] > m1[1], '真实鼠标在视口里移动，建造光标跟着走：' + JSON.stringify(m1) + ' → ' + JSON.stringify(m2));
+await page.mouse.move(5, 5);
 const hud = await page.evaluate(() => document.body.innerText);
-check(/金币 \d+/.test(hud) && /生命 \d+ \/ 20/.test(hud) && /波次 1 \/ 10/.test(hud) && hud.includes('箭塔'), 'HUD：金币、生命、波次、建造栏（页面文字）');
+check(/金币 \d+/.test(hud) && /生命 \d+ \/ 20/.test(hud) && /波次 \d+ \/ 10/.test(hud) && hud.includes('箭塔'), 'HUD：金币、生命、波次、建造栏（页面文字）');
 await page.screenshot({ path: path.join(dir, '.aige', 'e2e-td-play.png') });
 const obs = await call('run_observe', { logLimit: 200, screenshot: true });
 check(obs.ok && obs.data.scriptErrors.length === 0 && !obs.data.logs.some((l) => l.level === 'error'), '运行中 0 报错' + (obs.data?.logs?.filter((l) => l.level === 'error').slice(0, 2).map((l) => l.msg).join('；') ?? ''));
@@ -194,7 +227,7 @@ await call('run_stop', {});
 console.log('8. 复用模块公开 API 零修改');
 const { execFileSync } = await import('node:child_process');
 let apiOut = '';
-try { apiOut = execFileSync(process.execPath, [path.join(engine, 'tools/check-module-api.mjs'), '--out', path.join(dir, '.aige', 'module-api.json')], { cwd: engine, encoding: 'utf8' }); } catch (err) { apiOut = String(err.stdout ?? err.message); }
+try { apiOut = execFileSync(process.execPath, [path.join(engine, 'tools/check-module-api.mjs'), '--fixes', 'mod-encounter', '--out', path.join(dir, '.aige', 'module-api.json')], { cwd: engine, encoding: 'utf8' }); } catch (err) { apiOut = String(err.stdout ?? err.message); }
 check(/公开 API 零修改/.test(apiOut), 'tools/check-module-api.mjs：' + apiOut.trim().split('\n').pop());
 check(pageErrors.length === 0, '页面 0 报错' + (pageErrors.length ? '：' + pageErrors.slice(0, 2).join('；') : ''));
 

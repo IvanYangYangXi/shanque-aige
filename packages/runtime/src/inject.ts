@@ -5,7 +5,7 @@ import { moveInputFor, services, worldMatrixOf, type ActionValue, type MoveSpace
 export type AlsoValue = true | 'hold' | number | [number, number];
 
 export interface InputStep {
-  do: 'hold' | 'press' | 'wait' | 'moveTo' | 'key';
+  do: 'hold' | 'press' | 'wait' | 'moveTo' | 'key' | 'pointer';
   action?: string;
   value?: boolean | number | [number, number];
   seconds?: number;
@@ -18,6 +18,10 @@ export interface InputStep {
   also?: Record<string, AlsoValue>;
   /** moveTo：world（默认，x → 世界 +X、y → 世界 -Z）或 camera（按 camera.yaw() 换算，第三人称角色用） */
   space?: MoveSpace;
+  /** pointer：鼠标指向的世界坐标（null = 移出视口） */
+  world?: [number, number, number] | null;
+  /** 任意步骤：这一步开始时先把鼠标指向这个世界坐标 */
+  pointer?: [number, number, number] | null;
 }
 
 export interface StepResult { i: number; do: InputStep['do']; status: 'done' | 'timeout' | 'aborted' | 'pending'; frames: number; finalDistance?: number }
@@ -55,8 +59,10 @@ export function validateSteps(w: World, steps: InputStep[]): InputIssue[] {
   const actions = w.input.actionNames();
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > 100) return [{ path: 'steps', reason: '必须是 1～100 个步骤' }];
   let total = 0;
+  const vec3 = (v: unknown) => v === null || (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)));
   steps.forEach((s, i) => {
     const p = 'steps[' + i + ']';
+    if (s && s.pointer !== undefined && !vec3(s.pointer)) issues.push({ path: p + '.pointer', reason: 'pointer 必须是世界坐标 [x, y, z] 或 null' });
     const act = (name: string | undefined, field = 'action') => {
       const type = name ? w.input.actionType(name) : undefined;
       if (!type) issues.push({ path: p + '.' + field, reason: '动作不存在：' + String(name) + '；input.json 里的动作有：' + actions.join('、') });
@@ -74,6 +80,7 @@ export function validateSteps(w: World, steps: InputStep[]): InputIssue[] {
       }
       case 'press': act(s.action); total += 1 / FPS; break;
       case 'wait': total += s.seconds ?? 0; break;
+      case 'pointer': if (s.world === undefined || !vec3(s.world)) issues.push({ path: p + '.world', reason: 'pointer 步骤需要 world：世界坐标 [x, y, z]（或 null 表示移出视口）' }); total += s.seconds ?? 0; break;
       case 'key': if (typeof s.code !== 'string') issues.push({ path: p + '.code', reason: '需要 KeyboardEvent.code，例如 KeyW' }); total += s.seconds ?? 0; break;
       case 'moveTo': {
         const t = act(s.action ?? 'move');
@@ -87,7 +94,7 @@ export function validateSteps(w: World, steps: InputStep[]): InputIssue[] {
         total += s.timeout ?? 10;
         break;
       }
-      default: issues.push({ path: p + '.do', reason: '必须是 hold / press / wait / moveTo / key' });
+      default: issues.push({ path: p + '.do', reason: '必须是 hold / press / wait / moveTo / key / pointer' });
     }
     if ((s?.seconds ?? 0) < 0) issues.push({ path: p + '.seconds', reason: '不能为负数' });
   });
@@ -142,6 +149,8 @@ export class InputDriver {
       if (s.do === 'moveTo') return;
       const n = s.do === 'press' ? 1 : framesOf(s.seconds);
       if (this.stepFrames < n) return;
+      // 0 帧的步骤（pointer 默认 0 秒）在这里结算时也要把指针设上
+      if (this.stepFrames === 0) { if (s.do === 'pointer') this.w.input.injectPointer(s.world ?? null); else if (s.pointer !== undefined) this.w.input.injectPointer(s.pointer); }
       const r = this.results[this.i]!;
       r.status = 'done'; r.frames = this.stepFrames; this.i++; this.stepFrames = 0; this.lastTarget = null;
     }
@@ -164,6 +173,11 @@ export class InputDriver {
       const s = this.steps[this.i]!;
       const r = this.results[this.i]!;
       const next = (status: StepResult['status']) => { r.status = status; r.frames = this.stepFrames; this.i++; this.stepFrames = 0; this.lastTarget = null; };
+      // 指针：步骤开始时设置，之后保持（像鼠标停在那里）
+      if (this.stepFrames === 0) {
+        if (s.do === 'pointer') inp.injectPointer(s.world ?? null);
+        else if (s.pointer !== undefined) inp.injectPointer(s.pointer);
+      }
       if (s.do === 'moveTo') {
         const me = posOf(this.w, s.entity!);
         const tgt = typeof s.to === 'string' ? posOf(this.w, s.to) ?? this.lastTarget : (s.to as [number, number, number]);

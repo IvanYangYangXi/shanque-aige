@@ -2,10 +2,11 @@
 // M2-1 增加：运行中 spawn / destroy、find / findAll、事件队列、输入动作状态、Rng.fork（docs/04 第 13.2 节）。
 import { newId } from './ids';
 import { deepClone } from './json';
-import { defaultsOf, getComponentDef, type ComponentDef, type ComponentValue } from './schema';
+import { defaultsOf, fillEntityDefaults, getComponentDef, type ComponentDef, type ComponentValue } from './schema';
 import type { SceneDoc } from './scene';
 import { EventQueue } from './events';
 import { InputState } from './input';
+import { mainCameraOf } from './pointer';
 
 export type Phase = 'input' | 'logic' | 'physics' | 'post-logic' | 'render-sync';
 export const PHASES: readonly Phase[] = ['input', 'logic', 'physics', 'post-logic', 'render-sync'];
@@ -137,16 +138,24 @@ export class World {
   /** 单帧最多补几个固定步，防止卡顿后“死亡螺旋” */
   maxSubSteps = 5;
 
-  constructor(seed = 1) { this.rng = new Rng(seed); }
+  constructor(seed = 1) { this.rng = new Rng(seed); this.input.camera = () => mainCameraOf(this.entities); }
 
   static fromScene(doc: SceneDoc, seed = 1): World {
     const w = new World(seed);
     for (const e of doc.entities) {
       const comps = new Map<string, Record<string, unknown>>();
       for (const [k, v] of Object.entries(e.components)) comps.set(k, deepClone(v) as Record<string, unknown>);
+      fillEntityDefaults(comps); // 场景文件里没写的项目 / 模块组件字段按 Schema 补默认值
       w.entities.set(e.id, { id: e.id, name: e.name, parent: e.parent, tags: [...(e.tags ?? [])], components: comps });
     }
     return w;
+  }
+
+  /** 全部实体的项目 / 模块组件补默认值（脚本组件登记之后调用）；返回补了几个字段 */
+  fillComponentDefaults(): number {
+    let n = 0;
+    for (const r of this.entities.values()) n += fillEntityDefaults(r.components);
+    return n;
   }
 
   handle(id: string): EntityHandle | undefined {

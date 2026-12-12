@@ -66,7 +66,20 @@ export function spawnEnemy(world: World, id: string, pos: Vec3, anchor?: string 
   if (row.model) comps.Model = { asset: row.model, castShadow: true };
   else comps.Primitive = { shape: row.boss ? 'cylinder' : 'capsule', size: [size[0]!, size[1]!, size[2]!], color: row.color ?? '#e63946', castShadow: true };
   if (row.boss) comps.HudBar = { value: row.hp, max: row.hp, color: '#ff6b6b', width: 120, offset: size[1]! + 0.8, label: row.name ?? 'Boss' };
-  return world.spawn({ name: row.name ?? id, tags: ['enemy', ...(row.boss ? ['boss'] : [])], components: comps });
+  const e = world.spawn({ name: row.name ?? id, tags: ['enemy', ...(row.boss ? ['boss'] : [])], components: comps });
+  if ((row.gold ?? 0) > 0) goldCacheOf(world).set(e.id, row.gold!);
+  return e;
+}
+
+/**
+ * 掉落金币的缓存（实体 id → EnemyTag.gold）：Encounter.Drops 每步刷新一次。
+ * 击杀发生在 Drops 之后的系统里时，下一步读到 combat.death 时实体已经被 Combat.Death 移除，从这里取金币（docs/09 第 11.5 节）。
+ */
+const goldCaches = new WeakMap<object, Map<string, number>>();
+function goldCacheOf(world: World): Map<string, number> {
+  let m = goldCaches.get(world);
+  if (!m) { m = new Map(); goldCaches.set(world, m); }
+  return m;
 }
 
 /** 按房间类型和深度挑一个遭遇（权重） */
@@ -205,11 +218,17 @@ defineSystem({
   phase: 'logic',
   after: ['Encounter.Run'],
   update({ world }) {
+    const cache = goldCacheOf(world);
     for (const ev of events.read<{ id: string; team: string; pos: Vec3 }>('combat.death')) {
       if (ev.team !== 'enemy') continue;
-      const e = world.find(ev.id);
-      const gold = e?.get(EnemyTag)?.gold ?? 0;
+      const tag = world.find(ev.id)?.get(EnemyTag);
+      // 实体还在（击杀发生在本系统之前）取当前值；已经被移除（击杀发生在本系统之后的系统里）取上一步缓存的值
+      const gold = tag ? tag.gold ?? 0 : cache.get(ev.id) ?? 0;
+      cache.delete(ev.id);
       if (gold > 0) events.emit('reward.gold', { amount: gold, pos: ev.pos });
     }
+    // 刷新缓存：只保留还活着的敌人（运行中被改过的 gold 也跟着更新）
+    cache.clear();
+    for (const e of world.query([EnemyTag])) { const g = e.get(EnemyTag)!.gold; if (g > 0) cache.set(e.id, g); }
   },
 });

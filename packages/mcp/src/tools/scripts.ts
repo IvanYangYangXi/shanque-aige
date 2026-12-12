@@ -71,6 +71,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | time.dt / time.elapsed / time.frame | 固定步长、游戏秒数、固定步序号（不提供真实时间） |
 | rng.next() / range(min,max) / int(min,max) / chance(p) / pick(arr) / fork(label) | 由 run_start 的 seed 决定，可复现 |
 | input.axis2(a) / axis(a) / held(a) / pressed(a) / released(a) | 动作名见 settings/input.json；不存在时抛错 |
+| input.pointer() / pointerRay() / pointerGround(y = 0) | 鼠标：视口像素坐标、从主相机出发的世界射线 { origin, dir }、和水平面 y 的交点（点地面建造 / 移动）；鼠标不在视口、无头模拟时为 null。鼠标左键是按键 Mouse0（在 input.json 里配成按钮动作） |
 | events.emit(type, data?) / events.read(type) | 事件保留两个固定步，每个系统每个事件只读到一次；type 写成“模块.事件” |
 | debug.log / info / warn / error(...) / assert(cond, msg) | 写入运行日志，自动带“文件:行” |
 | debug.watch(key, value) | 监视栏、run_observe.watches、run_eval 的 watches |
@@ -113,7 +114,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 `;
 
 const stepSchema = z.object({
-  do: z.enum(['hold', 'press', 'wait', 'moveTo', 'key']),
+  do: z.enum(['hold', 'press', 'wait', 'moveTo', 'key', 'pointer']),
   action: z.string().optional().describe('动作名（settings/input.json）；moveTo 默认 move'),
   value: z.union([z.boolean(), z.number(), z.tuple([z.number(), z.number()])]).optional().describe('hold 的值：axis2 写 [x, y]，axis 写数字，按钮不写'),
   seconds: z.number().min(0).optional().describe('游戏时间（秒），按 1/60 换算成固定步'),
@@ -125,6 +126,8 @@ const stepSchema = z.object({
   also: z.record(z.string(), z.union([z.literal(true), z.literal('hold'), z.number(), z.tuple([z.number(), z.number()])])).optional()
     .describe('hold / moveTo：同时注入的其他动作。按钮写 true（本步第一个固定步按一下，例如跑动中起跳 {"jump":true}）或 "hold"（整段按住）；axis 写数字、axis2 写 [x, y]（整段保持）'),
   space: z.enum(['world', 'camera']).optional().describe('moveTo：world（默认，move 的 x → 世界 +X、y → 世界 -Z）；camera 按运行时 camera.yaw() 换算（第三人称、按相机朝向移动的角色用）'),
+  world: z.tuple([z.number(), z.number(), z.number()]).nullable().optional().describe('pointer：鼠标指向的世界坐标（null = 移出视口）；之后一直保持到再次设置或整段结束。脚本里 input.pointerGround(y) 得到从主相机射向这一点的射线和 y 平面的交点（点在 y 平面上时就是这一点）'),
+  pointer: z.tuple([z.number(), z.number(), z.number()]).nullable().optional().describe('任意步骤：这一步开始时先把鼠标指向这个世界坐标（等价于在前面加一步 { do: "pointer", world }），例如 { do: "press", action: "place", pointer: [x, 0, z] } 是点地面'),
 });
 
 export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
@@ -153,7 +156,7 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 
   server.registerTool('run_input', {
     title: '模拟输入',
-    description: '向运行中的游戏注入动作序列（1～100 步，总时长 ≤ 120 秒游戏时间）。do：hold（按住按钮或让轴保持 value）、press（按一下）、wait、moveTo（闭环移动 entity 到 to，按 XZ 方向设置 axis2 动作，距离 ≤ tolerance 结束；space=camera 按相机方位角换算）、key（按住原始按键）。hold / moveTo 可以带 also 同时注入其他动作（例如按住移动的同时起跳）。执行期间屏蔽真实键盘鼠标；新的 run_input 会中止上一段。realtime=false 时不等真实时间连续执行固定步（页面在后台也能跑，结果可复现；run_start(paused=true) 或 run_control 暂停时也能推进，推进完保持暂停）。',
+    description: '向运行中的游戏注入动作序列（1～100 步，总时长 ≤ 120 秒游戏时间）。do：hold（按住按钮或让轴保持 value）、press（按一下）、wait、moveTo（闭环移动 entity 到 to，按 XZ 方向设置 axis2 动作，距离 ≤ tolerance 结束；space=camera 按相机方位角换算）、key（按住原始按键）、pointer（把鼠标指向世界坐标 world，seconds 默认 0；任意步骤也可以带 pointer 字段，脚本用 input.pointerGround / pointerRay 读取）。hold / moveTo 可以带 also 同时注入其他动作（例如按住移动的同时起跳）。执行期间屏蔽真实键盘鼠标；新的 run_input 会中止上一段。realtime=false 时不等真实时间连续执行固定步（页面在后台也能跑，结果可复现；run_start(paused=true) 或 run_control 暂停时也能推进，推进完保持暂停）。',
     inputSchema: {
       steps: z.array(stepSchema).min(1).max(100),
       realtime: z.boolean().default(true).describe('false：不等真实时间，连续执行固定步'),

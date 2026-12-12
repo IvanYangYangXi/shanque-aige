@@ -74,8 +74,7 @@ function fire(world: World, tw: Entity, d: TurretData, st: TurretStats, target: 
 defineSystem({
   name: 'Turret.Fire',
   phase: 'logic',
-  // 在 mod-encounter 的掉落系统之前：同一帧里被打死的敌人还在，掉落能读到它的金币
-  before: ['Combat.Projectiles', 'Encounter.Drops'],
+  before: ['Combat.Projectiles'],
   query: [Turret],
   update({ world, entities, dt }) {
     for (const tw of entities) {

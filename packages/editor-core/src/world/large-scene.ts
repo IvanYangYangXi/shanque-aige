@@ -2,7 +2,7 @@
 // 写盘时按 entityChunks 的规则拆回 scene.json（常驻实体）和 chunks/x_z.json，只写内容变化了的文件。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { canonicalEntity, CHUNK_FORMAT, entityChunks, parseChunkKey, parseScene, serializeScene, toFileText, worldSettingsOf, FormatError, type EntityData, type SceneDoc } from '@aige/core';
+import { canonicalEntity, CHUNK_FORMAT, entityChunks, fillSceneDefaults, parseChunkKey, parseScene, serializeScene, toFileText, worldSettingsOf, FormatError, type EntityData, type SceneDoc } from '@aige/core';
 import { atomicWrite, readTextIfExists, sha1 } from '../fsutil';
 
 /** scenes/<名字>/scene.json 是大场景 */
@@ -41,6 +41,7 @@ export async function loadLargeScene(root: string, rel: string): Promise<{ doc: 
       doc.entities.push(e);
     }
   }
+  fillSceneDefaults(doc);
   return { doc, files, text };
 }
 

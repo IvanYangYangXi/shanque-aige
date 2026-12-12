@@ -2,7 +2,7 @@
 // 运行时报错映射成“文件:行”、script.check / run.input / run.eval，以及 run.start / run.observe / project.status 的增强。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_INPUT_CONFIG, describeComponents, getComponentDef, listComponentDefs, parseInputConfig, type InputConfig } from '@aige/core';
+import { DEFAULT_INPUT_CONFIG, describeComponents, fillSceneDefaults, getComponentDef, listComponentDefs, parseInputConfig, type InputConfig } from '@aige/core';
 import { checkEvalExpr, ScriptBuilder, TypeChecker, writeTsconfigBase, type BuildResult, type Diagnostic, type PublishedBuild } from '@aige/scripting';
 import { CoreError, type ErrorDetail } from '../errors';
 import type { CoreServer, LogEntry, Method } from '../server';
@@ -87,6 +87,8 @@ export class ScriptService {
   }
 
   private onPublished(b: PublishedBuild): void {
+    // 组件登记后，已加载场景里没写全的项目 / 模块组件字段补默认值（只改内存；编辑器页面在 registerComponents 时同样补）
+    for (const st of this.project.scenes.values()) fillSceneDefaults(st.doc);
     this.server.pushLog('info', '脚本构建完成：build ' + b.id + '，' + b.manifest.components.length + ' 个组件，' + b.manifest.systems.length + ' 个系统', 'core');
     this.server.broadcast({ type: 'scripts.built', id: b.id, components: b.manifest.components, systems: b.manifest.systems, running: !!this.server.running });
   }

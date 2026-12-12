@@ -108,6 +108,12 @@ export declare const input: {
   held(action: string): boolean;
   pressed(action: string): boolean;
   released(action: string): boolean;
+  /** 鼠标在游戏视口里的像素坐标（左上角为原点）；鼠标不在视口里、无头模拟（sim_run）时为 null。run_input 注入的指针能投影到屏幕时也有值 */
+  pointer(): Vec2 | null;
+  /** 从主相机穿过鼠标位置的世界射线（dir 是单位向量）；没有鼠标或没有主相机时为 null */
+  pointerRay(): { origin: Vec3; dir: Vec3 } | null;
+  /** 鼠标指着的地面位置：射线和水平面 y = planeY（默认 0）的交点；没有鼠标、看不到这个平面时为 null。点地面建造、点地面移动用它 */
+  pointerGround(planeY?: number): Vec3 | null;
 };
 export declare const events: {
   emit(type: string, data?: unknown): void;
