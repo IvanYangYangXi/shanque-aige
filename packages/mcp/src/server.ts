@@ -13,6 +13,7 @@ import { registerAssetTools } from './tools/assets';
 import { registerJobTools } from './tools/jobs';
 import { registerWorldTools } from './tools/world';
 import { registerRenderTools } from './tools/render';
+import { registerProductTools } from './tools/product';
 import { registerPerfTools, registerSimTools } from './tools/sim';
 
 export interface McpOptions {
@@ -213,13 +214,14 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 运行 ----------------
   server.registerTool('run_start', {
     title: '开始运行',
-    description: '在编辑器视口里运行当前场景（视口内运行，带物理和项目脚本）。运行的是场景副本，停止后编辑数据不变。有还没构建的脚本改动会先构建；脚本有语法、lint error 或清单错误时返回 SCRIPT_ERROR（类型错误不拦）。返回 build（脚本版本）和 actions（input.json 里的动作）。需要编辑器页面已打开。',
+    description: '运行当前场景（带物理和项目脚本）。运行的是场景副本，停止后编辑数据不变。mode=viewport（默认）在编辑器视口里运行，需要编辑器页面已打开；mode=window 打开独立窗口运行（干净的运行时，更接近发布后的环境，不需要编辑器页面）；mode=browser 返回播放器地址 url，打开后开始运行。三种方式都可以用 run_observe 截图、读状态和日志，用 run_input 注入输入、run_eval 求值，脚本保存后自动热重载。有还没构建的脚本改动会先构建；脚本有语法、lint error 或清单错误时返回 SCRIPT_ERROR（类型错误不拦）。返回 build（脚本版本）和 actions（input.json 里的动作）。',
     inputSchema: {
       scene: z.string().optional(),
+      mode: z.enum(['viewport', 'window', 'browser']).optional().describe('运行方式，默认 viewport'),
       seed: z.number().int().optional().describe('随机种子（rng 的主种子），默认 1'),
       timeScale: z.number().min(0.1).max(10).optional(),
     },
-  }, wrap(async (a) => ok(await (await core()).call('run.start', a, 40000), ['用 run_observe 查看 scriptErrors；用 run_input 模拟操作', '等 1～2 秒后用 run_observe(screenshot=true) 截图'])));
+  }, wrap(async (a) => { const r = await (await core()).call('run.start', a, 60000); return ok(r, r.waiting ? r.hints : ['用 run_observe 查看 scriptErrors；用 run_input 模拟操作', '等 1～2 秒后用 run_observe(screenshot=true) 截图并读取日志']); }));
 
   server.registerTool('run_stop', {
     title: '停止运行',
@@ -300,6 +302,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerJobTools(server, { core, wrap, ok });
   registerWorldTools(server, { core, wrap, ok });
   registerRenderTools(server, { core, ok, wrap });
+  registerProductTools(server, { core, ok, wrap });
   registerSimTools(server, { core, wrap, ok });
   registerPerfTools(server, { core, wrap, ok });
 

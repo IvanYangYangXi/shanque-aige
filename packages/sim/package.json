@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./bot": "./src/bot.ts",
-    "./strategies": "./src/strategies.ts"
+    "./strategies": "./src/strategies.ts",
+    "./drive": "./src/drive.ts"
   },
   "dependencies": {
     "@aige/core": "workspace:*",

@@ -245,6 +245,24 @@ try {
     check(!(pg.data?.job?.result?.warnings ?? []).some((w) => w.includes('WebGL2 为准')), 'WebGL2 页面上没有后端提示');
     report.perf.webgl2 = gt;
     await gl.page.close();
+
+    console.log('9. perf_profile mode=browser（独立运行时播放器）');
+    const pb = await call('perf_profile', { mode: 'browser', tiers: ['T3'], seconds: 2, warmup: 0.5, bot: { name: 'aige.seek', params: { target: { components: ['Coin'] } } } });
+    let url = null, players = [];
+    for (let i = 0; i < 50 && !url; i++) { await sleep(200); const js = await call('job_status', { job_id: pb.data?.job?.id }); url = /请打开 (\S+)/.exec(js.data?.job?.message ?? '')?.[1] ?? null; }
+    check(!!url, 'job 进度里给出播放器地址');
+    if (url) {
+      const pl = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      pl.errors = [];
+      pl.on('pageerror', (err) => pl.errors.push(String(err)));
+      await pl.goto(url);
+      players.push(pl);
+    }
+    const pbr = await call('job_status', { job_id: pb.data?.job?.id, wait_ms: 60000 });
+    const pt = pbr.data?.job?.result?.table?.[0];
+    check(pbr.data?.job?.status === 'done' && pt?.fps > 0 && pt?.drawCalls > 0, '播放器里 T3：' + pt?.fps + ' fps，P99 ' + pt?.p99Ms + 'ms，DC ' + pt?.drawCalls + (pbr.data?.job?.error ? ' ' + JSON.stringify(pbr.data.job.error) : ''));
+    check(players.every((x) => x.errors.length === 0), '播放器页面 0 报错');
+    for (const x of players) await x.close().catch(() => {});
   }
 } catch (e) {
   if (e.message !== 'stop') { console.error(e); failures++; }

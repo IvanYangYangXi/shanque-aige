@@ -1,0 +1,16 @@
+{
+  "name": "@aige/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "山雀-AI游戏编辑器 桌面版（Electron 壳）",
+  "main": "dist/main.cjs",
+  "author": "AIGE",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/build.mjs && node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  }
+}

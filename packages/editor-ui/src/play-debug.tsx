@@ -2,7 +2,7 @@
 // 同时提供 Core 调用的 ui.runControl / ui.perf（MCP 的 run_control 和 run_observe.frameTime 走这里）。
 import { useEffect, useState } from 'react';
 import { services, type Tier } from '@aige/core';
-import type { PerfReport, PlayRuntime } from '@aige/runtime';
+import { frameTimeBrief, type PlayRuntime } from '@aige/runtime';
 import * as A from './actions';
 import type { Rpc } from './rpc';
 
@@ -26,10 +26,8 @@ export function applyRunControl(p: RunControl) {
   return rt.debugState();
 }
 
-/** run_observe 用的精简帧统计 */
-export function frameTimeBrief(r: PerfReport) {
-  return { tier: r.tier, backend: r.backend, avgMs: r.frameTime.avg, p99Ms: r.frameTime.p99, maxMs: r.frameTime.max, fps: r.frameTime.fps, samples: r.frameTime.samples, logicMs: r.logicMs, renderMs: r.renderMs, drawCalls: r.drawCalls, triangles: r.triangles, resolutionScale: r.resolutionScale, paused: r.paused, timeScale: r.timeScale, over: r.over };
-}
+/** run_observe 用的精简帧统计（实现移到 @aige/runtime，播放器共用） */
+export { frameTimeBrief };
 
 export function registerPlayDebugHandlers(rpc: Rpc): void {
   rpc.handle('ui.runControl', async (p: RunControl) => applyRunControl(p ?? {}));

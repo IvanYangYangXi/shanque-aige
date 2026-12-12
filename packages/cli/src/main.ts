@@ -6,17 +6,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ENGINE_VERSION } from '@aige/core';
-import { createProject, CoreError, probeSession, readSession, startCore } from '@aige/editor-core';
+import { createProject, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
+import { runProductCommand } from './product';
 import { ensureCore, runMcpServer } from '@aige/mcp';
 
 const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
 
 用法：
   aige new <项目名> [--dir <父目录>] [--display-name <显示名>] [--template blank-3d]
-  aige open [项目目录]            启动（或复用）编辑器核心，打印编辑器地址
+  aige open [项目目录] [--idle-exit 秒]   启动（或复用）编辑器核心，打印编辑器地址
   aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file] [--detach]
   aige status [项目目录]
   aige mcp [--project <目录>] [--projects-root <目录>]
+  aige build web [项目目录] [--out <目录>] [--scene <场景>]... [--serve]
+  aige serve <目录> [--port N]      本机静态服务（试玩 Web 构建）
+  aige report [项目目录] [--note <描述>] [--upload]   导出问题报告（zip，不含资产）
   aige version
 `;
 
@@ -66,6 +70,7 @@ async function main() {
         return;
       }
       const root = path.resolve(values.project);
+      installCrashLogging('core', root);
       if (values['log-file']) {
         const { mkdirSync } = await import('node:fs');
         mkdirSync(path.join(root, '.aige'), { recursive: true });
@@ -84,8 +89,9 @@ async function main() {
       return;
     }
     case 'open': {
-      const dir = path.resolve(rest[0] ?? process.cwd());
-      const c = await ensureCore(dir, { cliPath, idleExitSec: 0 });
+      const { values: ov, positionals: op } = parseArgs({ args: rest, allowPositionals: true, options: { 'idle-exit': { type: 'string' } } });
+      const dir = path.resolve(op[0] ?? process.cwd());
+      const c = await ensureCore(dir, { cliPath, idleExitSec: ov['idle-exit'] ? Number(ov['idle-exit']) : 0 });
       process.stdout.write('编辑器地址：' + c.session.url + '\n');
       c.close();
       return;
@@ -102,6 +108,11 @@ async function main() {
       await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : defaultProjectsRoot(), project: values.project, version: ENGINE_VERSION });
       return;
     }
+    case 'build':
+    case 'serve':
+    case 'report':
+      await runProductCommand(cmd, rest, { home, cliPath });
+      return;
     case 'version':
     case '--version':
     case '-v':

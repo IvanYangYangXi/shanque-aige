@@ -13,3 +13,4 @@ export * from './world';
 export * from './play-runtime';
 export * from './perf';
 export * from './profiler';
+export * from './remote-play';

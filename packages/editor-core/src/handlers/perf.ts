@@ -54,8 +54,9 @@ export function perfHandlers(server: CoreServer): Record<string, Method> {
     'perf.profile': async (params) => {
       const issues = validatePerfParams(params);
       if (issues.length) throw new CoreError('VALIDATION_FAILED', 'perf_profile 参数不合法（' + issues.length + ' 处）', issues);
-      const ed = server.requireEditor();
-      void ed;
+      const mode = typeof params.mode === 'string' ? params.mode : 'viewport';
+      if (!['viewport', 'window', 'browser'].includes(mode)) throw new CoreError('VALIDATION_FAILED', 'mode 必须是 viewport、window 或 browser');
+      if (mode === 'viewport') server.requireEditor();
       const scene = (typeof params.scene === 'string' && params.scene) || p.activeScene;
       await p.getScene(scene);
       const tiers = (Array.isArray(params.tiers) ? params.tiers.map(String) : ['T0', 'T1', 'T3']) as string[];
@@ -65,6 +66,11 @@ export function perfHandlers(server: CoreServer): Record<string, Method> {
       const drive = isObj(params.bot) ? { bot: { name: String(params.bot.name), params: isObj(params.bot.params) ? params.bot.params : {} } }
         : isObj(params.camera) ? { camera: { points: params.camera.points as number[][], seconds: typeof params.camera.seconds === 'number' ? params.camera.seconds : warmup + seconds } } : {};
       const top = Number(params.top) || 5;
+      // 独立运行时：等播放器连上（mode=browser 时由调用方打开返回的地址）
+      const waitTarget = async (url?: string) => {
+        for (let i = 0; i < 100; i++) { if (server.runTargetOrNull() && (await server.invoke('run.perf', { profile: false }).then(() => true, () => false))) return; await sleep(200); }
+        throw new CoreError('EDITOR_UNAVAILABLE', '独立运行时的播放器 20 秒内没有就绪' + (url ? '（mode=browser 时要先打开 ' + url + '）' : ''));
+      };
       const job = server.jobs.start('perf_profile', '性能分析：' + scene + '（' + tiers.join('/') + '）', async (ctx) => {
         const results: (PerfRep & { pass: boolean })[] = [];
         const warnings: string[] = [];
@@ -74,12 +80,13 @@ export function perfHandlers(server: CoreServer): Record<string, Method> {
             ctx.check();
             ctx.progress((i / tiers.length) * 100, tier + '：启动');
             if (server.running) await server.invoke('run.stop').catch(() => {});
-            await server.invoke('run.start', { scene, seed });
+            const started = (await server.invoke('run.start', { scene, seed, mode })) as { url?: string };
+            if (mode !== 'viewport') { if (started.url) ctx.progress(((i + 0.1) / tiers.length) * 100, tier + '：等待播放器连接，请打开 ' + started.url); await waitTarget(started.url); }
             await server.invoke('run.control', { tier });
-            if (drive.bot || drive.camera) await server.request(server.requireEditor(), 'ui.perfDrive', drive, 10000);
+            if (drive.bot || drive.camera) await server.request(server.runTarget(), 'ui.perfDrive', drive, 10000);
             ctx.progress(((i + 0.2) / tiers.length) * 100, tier + '：预热 ' + warmup + ' 秒');
             await sleep(warmup * 1000, ctx.signal);
-            await server.request(server.requireEditor(), 'ui.perfReset', {}, 5000);
+            await server.request(server.runTarget(), 'ui.perfReset', {}, 5000);
             ctx.progress(((i + 0.4) / tiers.length) * 100, tier + '：采样 ' + seconds + ' 秒');
             await sleep(seconds * 1000, ctx.signal);
             ctx.check();

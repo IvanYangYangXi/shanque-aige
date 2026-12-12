@@ -72,6 +72,7 @@ export function registerPerfTools(server: McpServer, ctx: ToolCtx): void {
       '- 长任务：返回 job，用 job_status 取结果；wait_ms > 0 时直接等结果',
     inputSchema: {
       scene: z.string().optional(),
+      mode: z.enum(['viewport', 'window', 'browser']).optional().describe('viewport（默认，编辑器视口内）/ window（独立窗口，需要桌面版）/ browser（独立运行时播放器，返回地址后要在浏览器里打开，20 秒内没连上会失败）'),
       tiers: z.array(z.enum(['T0', 'T1', 'T2', 'T3'])).optional().describe('默认 ["T0", "T1", "T3"]'),
       seconds: z.number().optional().describe('每个档位采样秒数，默认 5'),
       warmup: z.number().optional().describe('每个档位预热秒数（不计入），默认 1.5'),

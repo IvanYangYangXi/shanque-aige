@@ -1,0 +1,20 @@
+{
+  "name": "@aige/player",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "独立运行时播放器：只加载运行时，不加载编辑器界面（独立窗口、浏览器、Web 构建共用）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "@aige/runtime": "workspace:*",
+    "@aige/tables": "workspace:*",
+    "three": "0.187.0",
+    "@aige/sim": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}
