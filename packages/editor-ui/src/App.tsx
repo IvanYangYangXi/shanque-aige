@@ -10,6 +10,7 @@ import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
+import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 
 function useNarrow() {
@@ -57,6 +58,7 @@ function Toolbar() {
       </div>
       <ViewMenu />
       <WorldToolbar />
+      <ExtMenu />
       <HelpMenu />
       <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
@@ -274,8 +276,9 @@ function BottomTabs() {
         <button className={tab === 'history' ? 'on' : ''} onClick={() => set({ bottomTab: 'history' })}>撤销历史</button>
         <button className={tab === 'logs' ? 'on' : ''} onClick={() => set({ bottomTab: 'logs' })}>日志{nErrors ? ' (' + nErrors + ')' : ''}</button>
         <button className={tab === 'problems' ? 'on' : ''} onClick={() => set({ bottomTab: 'problems' })}>问题{nProblems ? ' (' + nProblems + ')' : ''}</button>
+        <ExtPanelTabs />
       </div>
-      <div className="tab-body">{tab === 'assets' ? <AssetBrowser /> : tab === 'tables' ? <TablesPanel /> : tab === 'workflow' ? <WorkflowPanel /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
+      <div className="tab-body">{tab.startsWith('ext:') ? <ExtPanelBody tab={tab} /> : tab === 'assets' ? <AssetBrowser /> : tab === 'tables' ? <TablesPanel /> : tab === 'workflow' ? <WorkflowPanel /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
     </div>
   );
 }

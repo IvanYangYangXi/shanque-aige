@@ -1,0 +1,10 @@
+[
+{"id":"r_court","name":"庭院","prefab":"prefabs/rooms/r_court.prefab.json","type":"combat","biome":"crypt","weight":1,"exits":2},
+{"id":"r_crossing","name":"十字回廊","prefab":"prefabs/rooms/r_crossing.prefab.json","type":"combat","biome":"crypt","weight":1,"exits":2},
+{"id":"r_crypt","name":"墓室","prefab":"prefabs/rooms/r_crypt.prefab.json","type":"combat","biome":"crypt","weight":1,"exits":2},
+{"id":"r_hall","name":"石柱大厅","prefab":"prefabs/rooms/r_hall.prefab.json","type":"combat","biome":"crypt","weight":1,"exits":2},
+{"id":"r_pit","name":"深坑","prefab":"prefabs/rooms/r_pit.prefab.json","type":"combat","biome":"crypt","weight":1,"exits":2},
+{"id":"r_shop","name":"冥河商人","prefab":"prefabs/rooms/r_shop.prefab.json","type":"shop","biome":"crypt","weight":1,"exits":2},
+{"id":"r_shrine","name":"祝福神龛","prefab":"prefabs/rooms/r_shrine.prefab.json","type":"reward","biome":"crypt","weight":1,"exits":2},
+{"id":"r_throne","name":"守墓者王座","prefab":"prefabs/rooms/r_throne.prefab.json","type":"boss","biome":"crypt","weight":1,"exits":1}
+]

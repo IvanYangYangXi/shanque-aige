@@ -1,0 +1,72 @@
+{
+  "format": "aige.input/1",
+  "actions": {
+    "move": {
+      "type": "axis2",
+      "keys": [
+        {
+          "up": "KeyW",
+          "down": "KeyS",
+          "left": "KeyA",
+          "right": "KeyD"
+        },
+        {
+          "up": "ArrowUp",
+          "down": "ArrowDown",
+          "left": "ArrowLeft",
+          "right": "ArrowRight"
+        }
+      ]
+    },
+    "attack": {
+      "type": "button",
+      "keys": [
+        "Mouse0",
+        "KeyJ"
+      ]
+    },
+    "special": {
+      "type": "button",
+      "keys": [
+        "Mouse2",
+        "KeyK"
+      ]
+    },
+    "cast": {
+      "type": "button",
+      "keys": [
+        "KeyQ"
+      ]
+    },
+    "dash": {
+      "type": "button",
+      "keys": [
+        "Space"
+      ]
+    },
+    "interact": {
+      "type": "button",
+      "keys": [
+        "KeyE"
+      ]
+    },
+    "choose1": {
+      "type": "button",
+      "keys": [
+        "Digit1"
+      ]
+    },
+    "choose2": {
+      "type": "button",
+      "keys": [
+        "Digit2"
+      ]
+    },
+    "choose3": {
+      "type": "button",
+      "keys": [
+        "Digit3"
+      ]
+    }
+  }
+}

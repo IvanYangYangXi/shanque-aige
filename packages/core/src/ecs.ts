@@ -28,6 +28,8 @@ export class EntityHandle {
   constructor(readonly world: World, readonly record: EntityRecord) {}
   get id() { return this.record.id; }
   get name() { return this.record.name; }
+  /** 父实体 ID（没有父实体时为 null） */
+  get parent(): string | null { return this.record.parent ?? null; }
   get tags(): readonly string[] { return this.record.tags; }
   get alive() { return this.record.alive !== false && this.world.entities.get(this.record.id) === this.record; }
   has(c: CompKey) { return this.record.components.has(keyOf(c)); }

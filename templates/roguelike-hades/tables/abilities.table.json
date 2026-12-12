@@ -1,0 +1,18 @@
+[
+{"cooldown":8,"charges":1,"windup":1,"active":0.06,"recovery":0.5,"knockback":1,"id":"b_summon","name":"亡者召集","type":"cast","damage":0,"shape":"self","summon":"husk","summonCount":3,"selfStatus":"rage"},
+{"cooldown":1.4,"charges":1,"windup":0.5,"active":0.06,"recovery":0.45,"knockback":3,"id":"b_sweep","name":"横扫","type":"attack","damage":16,"shape":"arc","range":3.6,"angle":200},
+{"cooldown":3.2,"charges":1,"windup":0.6,"active":0.06,"recovery":0.4,"knockback":1,"id":"b_volley","name":"骨雨","type":"special","damage":10,"shape":"projectile","range":16,"projectileSpeed":10,"count":7,"spread":120,"color":"#ff4d6d"},
+{"cooldown":0,"charges":1,"windup":0.04,"active":0.06,"recovery":0.2,"knockback":1,"id":"dash_strike","name":"冲刺斩","text":"冲刺中按攻击：沿冲刺方向贯穿","type":"dashAttack","damage":16,"shape":"line","range":3.6,"width":1.5,"lunge":1.5,"anim":"dash_attack","vfx":"thrust"},
+{"cooldown":1.1,"charges":1,"windup":0.4,"active":0.06,"recovery":0.35,"knockback":1,"id":"e_bite","name":"撕咬","type":"attack","damage":8,"shape":"arc","range":1.7,"angle":90},
+{"cooldown":3.2,"charges":1,"windup":0.65,"active":0.35,"recovery":0.5,"knockback":3,"id":"e_charge","name":"冲撞","type":"special","damage":14,"shape":"line","range":1.6,"width":1.6,"lunge":6},
+{"cooldown":1.8,"charges":1,"windup":0.45,"active":0.06,"recovery":0.3,"knockback":1,"id":"e_shot","name":"骨箭","type":"attack","damage":9,"shape":"projectile","range":15,"projectileSpeed":11,"color":"#ff7a59"},
+{"cooldown":3.5,"charges":1,"windup":0.75,"active":0.06,"recovery":0.5,"knockback":3,"id":"e_slam","name":"震地","type":"special","damage":18,"shape":"circle","range":3,"status":"chill"},
+{"cooldown":7,"charges":1,"windup":0.9,"active":0.06,"recovery":0.4,"knockback":1,"id":"e_summon","name":"唤尸","type":"cast","damage":0,"shape":"self","summon":"husk","summonCount":2},
+{"cooldown":1.2,"charges":1,"windup":0.22,"active":0.06,"recovery":0.3,"knockback":3,"id":"heavy_slash","name":"重劈","text":"右键：蓄力重劈，前方大扇形","type":"special","damage":30,"shape":"arc","range":3.3,"angle":140,"anim":"special","vfx":"cleave"},
+{"cooldown":2.4,"charges":1,"windup":0.25,"active":0.06,"recovery":0.3,"knockback":2.5,"id":"nova","name":"炎爆","text":"以自身为中心爆炸并点燃（奖励解锁）","type":"special","damage":26,"shape":"circle","range":4,"status":"burn","color":"#ff7a59","anim":"special","vfx":"nova"},
+{"cooldown":2,"charges":2,"windup":0.1,"active":0.06,"recovery":0.15,"knockback":1,"id":"spirit_bolt","name":"魂弹","text":"Q：发射魂弹，命中后目标虚弱","type":"cast","damage":18,"shape":"projectile","range":15,"projectileSpeed":18,"status":"weak","color":"#7cc7ff","anim":"cast","vfx":"bolt"},
+{"cooldown":0,"charges":1,"windup":0.08,"active":0.06,"recovery":0.18,"knockback":1,"id":"strike_1","name":"斩击·一","text":"三段连击的第一段","type":"attack","damage":12,"shape":"arc","range":2.3,"angle":110,"combo":"strike_2","comboWindow":0.45,"anim":"attack1","vfx":"slash"},
+{"cooldown":0,"charges":1,"windup":0.08,"active":0.06,"recovery":0.18,"knockback":1,"id":"strike_2","name":"斩击·二","text":"连击第二段","type":"attack","damage":14,"shape":"arc","range":2.3,"angle":110,"combo":"strike_3","comboWindow":0.45,"anim":"attack2","vfx":"slash"},
+{"cooldown":0,"charges":1,"windup":0.12,"active":0.06,"recovery":0.3,"knockback":2.5,"id":"strike_3","name":"斩击·终","text":"连击终结：大范围、强击退","type":"attack","damage":22,"shape":"arc","range":2.7,"angle":170,"lunge":0.8,"anim":"attack3","vfx":"slash_big"},
+{"cooldown":2.2,"charges":2,"windup":0.08,"active":0.06,"recovery":0.18,"knockback":1,"id":"volley","name":"扇形魂弹","text":"一次发射 3 枚魂弹（奖励解锁）","type":"cast","damage":14,"shape":"projectile","range":14,"projectileSpeed":17,"count":3,"spread":36,"status":"weak","color":"#a0e7ff","anim":"cast","vfx":"bolt"}
+]

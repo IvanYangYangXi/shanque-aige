@@ -1,0 +1,64 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@aige/sdk": [
+        "../packages/sdk/types/index.d.ts"
+      ],
+      "@aige/editor-sdk": [
+        "../packages/editor-sdk/src/index.ts"
+      ],
+      "@aige/mod-character": [
+        "./mod-character/src/index.ts"
+      ],
+      "@aige/mod-combat": [
+        "./mod-combat/src/index.ts"
+      ],
+      "@aige/mod-ability": [
+        "./mod-ability/src/index.ts"
+      ],
+      "@aige/mod-status": [
+        "./mod-status/src/index.ts"
+      ],
+      "@aige/mod-ai": [
+        "./mod-ai/src/index.ts"
+      ],
+      "@aige/mod-roomgraph": [
+        "./mod-roomgraph/src/index.ts"
+      ],
+      "@aige/mod-encounter": [
+        "./mod-encounter/src/index.ts"
+      ],
+      "@aige/mod-reward": [
+        "./mod-reward/src/index.ts"
+      ],
+      "@aige/mod-meta": [
+        "./mod-meta/src/index.ts"
+      ],
+      "@aige/mod-bot": [
+        "./mod-bot/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "./*/src/**/*.ts",
+    "./*/editor/**/*.ts",
+    "./*/test/**/*.ts"
+  ],
+  "exclude": [
+    "./*/test/**"
+  ]
+}

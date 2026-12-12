@@ -4,6 +4,7 @@ import { existsSync, promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Diagnostic } from './diagnostics';
+import { resolveModules } from './modules';
 
 /** 引擎构建出来的 SDK 类型声明 */
 export function sdkTypesPath(engineHome: string): string {
@@ -20,11 +21,15 @@ export function tscPath(engineHome: string): string | null {
 
 /** 生成 .aige/tsconfig.base.json：把 @aige/sdk 指向引擎的类型声明 */
 export async function writeTsconfigBase(root: string, engineHome: string): Promise<void> {
+  // project.json 引用的模块：@aige/mod-xxx 指到模块的入口源码（docs/04 第 13.11 节）
+  const mods = (await resolveModules(root, engineHome).catch(() => ({ modules: [] }))).modules;
+  const paths: Record<string, string[]> = { '@aige/sdk': [sdkTypesPath(engineHome).split(path.sep).join('/')] };
+  for (const m of mods) paths[m.name] = [m.entry.split(path.sep).join('/')];
   const cfg = {
     compilerOptions: {
       target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022'], types: [],
       strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, isolatedModules: true,
-      paths: { '@aige/sdk': [sdkTypesPath(engineHome).split(path.sep).join('/')] },
+      paths,
     },
     include: ['../scripts/**/*.ts'],
     exclude: ['../scripts/editor/**'],

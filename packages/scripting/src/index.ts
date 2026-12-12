@@ -6,3 +6,5 @@ export * from './manifest';
 export * from './typecheck';
 export * from './builder';
 export * from './evalcheck';
+export * from './modules';
+export * from './editor-builder';

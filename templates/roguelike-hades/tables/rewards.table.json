@@ -1,0 +1,22 @@
+[
+{"weight":1,"maxPicks":9,"id":"rw_big_heal","name":"圣泉","text":"回复 100 生命","rarity":"rare","kind":"heal","value":100},
+{"weight":1,"maxPicks":1,"id":"rw_brutal","name":"残暴","text":"暴击伤害 +50%","rarity":"rare","kind":"stat","stat":"critMult","value":0.5,"requires":["rw_keen"]},
+{"weight":1,"maxPicks":1,"id":"rw_dash_edge","name":"影袭","text":"冲刺斩伤害 +14","rarity":"common","kind":"abilityMod","slot":"dashAttack","value":14},
+{"weight":1,"maxPicks":1,"id":"rw_fire_blade","name":"炎刃","text":"普通攻击附带灼烧","rarity":"rare","kind":"abilityMod","slot":"attack","status":"burn","excludes":["rw_frost_blade"]},
+{"weight":1,"maxPicks":2,"id":"rw_flurry","name":"连舞","text":"攻速 +15%","rarity":"rare","kind":"stat","stat":"attackSpeedMul","value":0.15},
+{"weight":1,"maxPicks":1,"id":"rw_frost_blade","name":"霜刃","text":"普通攻击附带冰缓","rarity":"rare","kind":"abilityMod","slot":"attack","status":"chill","excludes":["rw_fire_blade"]},
+{"weight":1,"maxPicks":9,"id":"rw_gold","name":"冥币袋","text":"获得 40 金币","rarity":"common","kind":"gold","value":40},
+{"weight":1,"maxPicks":2,"id":"rw_guard","name":"坚韧之印","text":"受到伤害 -10%","rarity":"common","kind":"stat","stat":"damageTakenMul","value":-0.1},
+{"weight":1,"maxPicks":2,"id":"rw_haste","name":"迅捷祝福","text":"获得迅捷：移速和攻速提升","rarity":"rare","kind":"status","status":"haste"},
+{"weight":1,"maxPicks":9,"id":"rw_heal","name":"生命泉","text":"回复 40 生命","rarity":"common","kind":"heal","value":40},
+{"weight":1,"maxPicks":2,"id":"rw_heavy_edge","name":"重刃","text":"重劈伤害 +12","rarity":"common","kind":"abilityMod","slot":"special","value":12},
+{"weight":1,"maxPicks":1,"id":"rw_inferno","name":"业火","text":"炎爆伤害 +20","rarity":"legendary","kind":"abilityMod","slot":"special","value":20,"requires":["rw_nova"]},
+{"weight":1,"maxPicks":3,"id":"rw_keen","name":"锐利之印","text":"暴击率 +8%","rarity":"common","kind":"stat","stat":"critChance","value":0.08},
+{"weight":1,"maxPicks":3,"id":"rw_might","name":"力量之印","text":"伤害 +10%","rarity":"common","kind":"stat","stat":"damageMul","value":0.1},
+{"weight":1,"maxPicks":1,"id":"rw_nova","name":"炎爆术","text":"右键换成炎爆：周身爆炸并点燃","rarity":"epic","kind":"ability","slot":"special","ability":"nova","minDepth":1},
+{"weight":1,"maxPicks":3,"id":"rw_rage","name":"狂怒祝福","text":"获得一层狂怒：伤害 +12%","rarity":"rare","kind":"status","status":"rage"},
+{"weight":1,"maxPicks":1,"id":"rw_sharp_bolt","name":"锋锐魂弹","text":"施法伤害 +10，并附带易伤","rarity":"rare","kind":"abilityMod","slot":"cast","status":"vulnerable","value":10},
+{"weight":1,"maxPicks":2,"id":"rw_swift","name":"疾行之印","text":"移速 +10%","rarity":"common","kind":"stat","stat":"speedMul","value":0.1},
+{"weight":1,"maxPicks":3,"id":"rw_vigor","name":"活力之印","text":"生命上限 +20","rarity":"common","kind":"stat","stat":"maxHpBonus","value":20},
+{"weight":1,"maxPicks":1,"id":"rw_volley","name":"扇形魂弹","text":"Q 换成一次发射 3 枚魂弹","rarity":"epic","kind":"ability","slot":"cast","ability":"volley","minDepth":1}
+]

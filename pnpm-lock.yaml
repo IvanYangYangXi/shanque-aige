@@ -309,14 +309,22 @@ importers:
         specifier: 8.23.2
         version: 8.23.2
 
+  packages/editor-sdk: {}
+
   packages/editor-ui:
     dependencies:
       '@aige/core':
         specifier: workspace:*
         version: link:../core
+      '@aige/editor-sdk':
+        specifier: workspace:*
+        version: link:../editor-sdk
       '@aige/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@aige/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@aige/sim':
         specifier: workspace:*
         version: link:../sim

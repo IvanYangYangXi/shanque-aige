@@ -1,0 +1,89 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "敌人",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "model": {
+      "type": "assetRef",
+      "assetType": "model",
+      "nullable": true
+    },
+    "color": {
+      "type": "color"
+    },
+    "size": {
+      "type": "vec3",
+      "title": "白盒尺寸"
+    },
+    "hp": {
+      "type": "number",
+      "minimum": 1
+    },
+    "armor": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.9
+    },
+    "speed": {
+      "type": "number",
+      "minimum": 0
+    },
+    "behavior": {
+      "type": "enum",
+      "enum": [
+        "melee",
+        "ranged",
+        "charger",
+        "summoner",
+        "elite",
+        "boss"
+      ],
+      "title": "AI 行为"
+    },
+    "attack": {
+      "type": "rowRef",
+      "table": "abilities",
+      "nullable": true
+    },
+    "special": {
+      "type": "rowRef",
+      "table": "abilities",
+      "nullable": true
+    },
+    "cast": {
+      "type": "rowRef",
+      "table": "abilities",
+      "nullable": true
+    },
+    "perception": {
+      "type": "number",
+      "minimum": 0
+    },
+    "attackRange": {
+      "type": "number",
+      "minimum": 0
+    },
+    "preferredDistance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "gold": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "掉落金币"
+    },
+    "boss": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "hp",
+    "behavior"
+  ]
+}

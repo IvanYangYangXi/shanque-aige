@@ -74,7 +74,14 @@ function hoist(stmts: Node[], scope: Scope, fnScope: Scope): void {
 export interface LintResult { diagnostics: Diagnostic[]; parseOk: boolean }
 
 /** 检查一个脚本文件。file 是相对项目根目录的路径（scripts/xxx.ts） */
-export function lintScript(file: string, text: string): LintResult {
+export interface LintOptions {
+  /** 相对导入必须留在这个目录里（默认 scripts/，且不能进 scripts/editor/）；模块文件是模块自己的目录 */
+  scope?: string;
+  /** 允许的包名导入（@aige/sdk 总是允许）：project.json 里声明的模块 */
+  packages?: ReadonlySet<string>;
+}
+
+export function lintScript(file: string, text: string, opts: LintOptions = {}): LintResult {
   const out: Diagnostic[] = [];
   const res = parseSync(file, text, { sourceType: 'module', lang: 'ts' } as never);
   const li = new LineIndex(text);
@@ -90,14 +97,15 @@ export function lintScript(file: string, text: string): LintResult {
   const fileDir = path.posix.dirname(file);
   const checkSource = (src: Node, stmt: Node) => {
     const spec = String(src.value);
-    if (spec === '@aige/sdk') return;
+    if (spec === '@aige/sdk' || opts.packages?.has(spec)) return;
+    const scope = opts.scope ?? 'scripts/';
     if (spec.startsWith('./') || spec.startsWith('../')) {
       const resolved = path.posix.normalize(path.posix.join(fileDir, spec));
-      if (resolved.startsWith('scripts/') && !resolved.startsWith('scripts/editor/')) return;
-      report('aige/no-restricted-import', stmt, '脚本只能导入 scripts/ 里的文件，不能导入 ' + spec);
+      if (resolved.startsWith(scope) && !resolved.startsWith('scripts/editor/')) return;
+      report('aige/no-restricted-import', stmt, '脚本只能导入 ' + scope + ' 里的文件，不能导入 ' + spec);
       return;
     }
-    report('aige/no-restricted-import', stmt, '脚本只能从 @aige/sdk 导入，不能导入 ' + spec);
+    report('aige/no-restricted-import', stmt, '脚本只能从 @aige/sdk' + (opts.packages?.size ? ' 和 project.json 声明的模块' : '') + ' 导入，不能导入 ' + spec);
   };
   for (const s of program.body as Node[]) {
     if ((s.type === 'ImportDeclaration' || s.type === 'ExportAllDeclaration' || s.type === 'ExportNamedDeclaration') && s.source) checkSource(s.source, s);

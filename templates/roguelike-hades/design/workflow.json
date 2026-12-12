@@ -1,0 +1,12 @@
+{
+  "format": "aige.workflow/1",
+  "stage": "core",
+  "stages": {
+    "concept": {
+      "status": "done"
+    },
+    "core": {
+      "status": "active"
+    }
+  }
+}

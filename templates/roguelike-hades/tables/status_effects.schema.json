@@ -1,0 +1,81 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "状态",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 0,
+      "title": "持续（秒，0 = 永久）"
+    },
+    "maxStacks": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stackRule": {
+      "type": "enum",
+      "enum": [
+        "refresh",
+        "add",
+        "independent"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "excludeTags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "modifiers": {
+      "type": "object",
+      "properties": {
+        "damageMul": {
+          "type": "number"
+        },
+        "damageTakenMul": {
+          "type": "number"
+        },
+        "speedMul": {
+          "type": "number"
+        },
+        "critChance": {
+          "type": "number"
+        },
+        "critMult": {
+          "type": "number"
+        },
+        "attackSpeedMul": {
+          "type": "number"
+        },
+        "maxHpBonus": {
+          "type": "number"
+        }
+      }
+    },
+    "tickDamage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "color": {
+      "type": "color"
+    }
+  },
+  "required": [
+    "name",
+    "duration"
+  ]
+}

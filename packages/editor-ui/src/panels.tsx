@@ -1,3 +1,4 @@
+import { ExtInspector, inspectorReplaces } from './extensions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
 import * as A from './actions';
@@ -45,7 +46,8 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
         <span title={def?.source ? '定义在 ' + def.source + (def.line ? ':' + def.line : '') : undefined}>{open ? '▾' : '▸'} {def?.label ?? name}{def && !def.builtin && <span className="muted mono"> · {def.source ?? '脚本'}</span>}{!def && <span className="muted"> · 未定义的组件</span>}</span>
         {name !== 'Transform' && <button className="x" title="移除组件" onClick={(ev) => { ev.stopPropagation(); void A.removeComponent(entity.id, name); }}>×</button>}
       </div>
-      {open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
+      {open && <ExtInspector entity={entity} name={name} data={data} />}
+      {open && inspectorReplaces(name) ? null : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}

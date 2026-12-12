@@ -1,0 +1,149 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "技能",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "type": {
+      "type": "enum",
+      "enum": [
+        "attack",
+        "special",
+        "cast",
+        "dash",
+        "dashAttack"
+      ]
+    },
+    "damage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "cooldown": {
+      "type": "number",
+      "minimum": 0
+    },
+    "charges": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "shape": {
+      "type": "enum",
+      "enum": [
+        "arc",
+        "circle",
+        "line",
+        "projectile",
+        "self"
+      ],
+      "title": "范围形状"
+    },
+    "range": {
+      "type": "number",
+      "minimum": 0
+    },
+    "angle": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 360
+    },
+    "width": {
+      "type": "number",
+      "minimum": 0
+    },
+    "windup": {
+      "type": "number",
+      "minimum": 0
+    },
+    "active": {
+      "type": "number",
+      "minimum": 0
+    },
+    "recovery": {
+      "type": "number",
+      "minimum": 0
+    },
+    "lunge": {
+      "type": "number",
+      "minimum": 0
+    },
+    "knockback": {
+      "type": "number",
+      "minimum": 0
+    },
+    "crit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "projectileSpeed": {
+      "type": "number",
+      "minimum": 0
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "spread": {
+      "type": "number",
+      "minimum": 0
+    },
+    "status": {
+      "type": "rowRef",
+      "table": "status_effects",
+      "nullable": true
+    },
+    "selfStatus": {
+      "type": "rowRef",
+      "table": "status_effects",
+      "nullable": true
+    },
+    "combo": {
+      "type": "rowRef",
+      "table": "abilities",
+      "nullable": true
+    },
+    "comboWindow": {
+      "type": "number",
+      "minimum": 0
+    },
+    "summon": {
+      "type": "rowRef",
+      "table": "enemies",
+      "nullable": true
+    },
+    "summonCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "anim": {
+      "type": "string",
+      "title": "动画"
+    },
+    "vfx": {
+      "type": "string",
+      "title": "特效"
+    },
+    "sfx": {
+      "type": "assetRef",
+      "assetType": "audio",
+      "nullable": true,
+      "title": "音效"
+    },
+    "color": {
+      "type": "color"
+    }
+  },
+  "required": [
+    "name",
+    "type",
+    "damage",
+    "shape"
+  ]
+}

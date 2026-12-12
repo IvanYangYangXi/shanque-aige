@@ -24,6 +24,7 @@ import { simHandlers } from './handlers/sim';
 import { perfHandlers } from './handlers/perf';
 import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
+import { editorExtHandlers } from './handlers/editor-ext';
 import { withProductMethods } from './handlers/product';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
@@ -537,6 +538,7 @@ export class CoreServer {
       ...renderHandlers({ editor: () => this.runTarget(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
       ...simHandlers(this),
       ...perfHandlers(this),
+      ...editorExtHandlers(this),
     };
   }
 }

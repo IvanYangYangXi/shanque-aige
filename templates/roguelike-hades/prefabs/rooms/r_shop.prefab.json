@@ -1,0 +1,519 @@
+{
+  "format": "aige.prefab/1",
+  "id": "a_00000000000000000000000007",
+  "name": "冥河商人",
+  "entities": [
+    {
+      "id": "l1",
+      "name": "冥河商人",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "RoomBounds": {
+          "room": "r_shop",
+          "size": [
+            23,
+            4,
+            23
+          ]
+        }
+      }
+    },
+    {
+      "id": "l2",
+      "name": "Floor",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            -0.05,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            24,
+            0.1,
+            24
+          ],
+          "color": "#4a3f2a",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "l3",
+      "name": "Wall_W",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            0.6,
+            2,
+            24
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l4",
+      "name": "Wall_E",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            12,
+            1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            0.6,
+            2,
+            24
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l5",
+      "name": "Wall_S",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            1,
+            12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            24,
+            2,
+            0.6
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l6",
+      "name": "Wall_N1",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            -8.5,
+            1,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            7,
+            2,
+            0.6
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l7",
+      "name": "Wall_N2",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            1,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            5,
+            2,
+            0.6
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l8",
+      "name": "Wall_N3",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            8.5,
+            1,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            7,
+            2,
+            0.6
+          ],
+          "color": "#24232b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l9",
+      "name": "PlayerSpawn",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.9,
+            9.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "PlayerSpawn": {
+          "note": "进门的位置"
+        }
+      }
+    },
+    {
+      "id": "l10",
+      "name": "Door_1",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            -4,
+            0.15,
+            -11.4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2.6,
+            0.3,
+            1.2
+          ],
+          "color": "#5c5f66",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RoomDoor": {
+          "dir": "north",
+          "kind": "exit",
+          "radius": 1.5
+        },
+        "Highlight": {
+          "enabled": false,
+          "color": "#ffd166",
+          "thickness": 2,
+          "pulse": 1.5
+        }
+      }
+    },
+    {
+      "id": "l11",
+      "name": "Door_2",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            4,
+            0.15,
+            -11.4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2.6,
+            0.3,
+            1.2
+          ],
+          "color": "#5c5f66",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RoomDoor": {
+          "dir": "north",
+          "kind": "exit",
+          "radius": 1.5
+        },
+        "Highlight": {
+          "enabled": false,
+          "color": "#ffd166",
+          "thickness": 2,
+          "pulse": 1.5
+        }
+      }
+    },
+    {
+      "id": "l12",
+      "name": "Merchant",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            1,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "capsule",
+          "size": [
+            1,
+            2,
+            1
+          ],
+          "color": "#ffd166",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    },
+    {
+      "id": "l13",
+      "name": "Counter",
+      "parent": "l1",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.5,
+            -2.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            5,
+            1,
+            0.8
+          ],
+          "color": "#6b4f2a",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      },
+      "tags": [
+        "solid"
+      ]
+    }
+  ]
+}

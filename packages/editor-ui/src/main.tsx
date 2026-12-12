@@ -4,6 +4,7 @@ import * as A from './actions';
 import { Rpc } from './rpc';
 import { initTablesSync } from './tables-panel';
 import { registerPlayDebugHandlers } from './play-debug';
+import { loadExtensions, registerExtRpc, startGizmoLoop } from './extensions';
 import { registerPerfDriveHandlers } from './perf-drive';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
@@ -64,10 +65,14 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.refreshHistory();
   await A.refreshStatus();
   await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
+  // 编辑器扩展（docs/05 第 8 节）
+  await loadExtensions().catch((e) => addLocalLog('warn', '加载编辑器扩展失败：' + (e as Error).message));
+  startGizmoLoop();
 });
 A.bindRpc(rpc);
 installWorldSource(rpc);
 registerPlayDebugHandlers(rpc);
+registerExtRpc();
 registerPerfDriveHandlers(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
@@ -93,6 +98,7 @@ rpc.onEvent((e) => {
       registerComponents(e.components as ComponentDef[]);
       if (A.viewport()?.play) void syncScripts(true);
       break;
+    case 'editorExt.built': void loadExtensions(); break;
     case 'input.changed': A.viewport()?.play?.setInputConfig(e.input as InputConfig); break;
     case 'log': addRemoteLog(e.entry as LogEntry); break;
     default: onWorldEvent(e as { type: string });

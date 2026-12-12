@@ -1,0 +1,11 @@
+[
+{"id":"enc_archers","waves":[{"enemies":[{"enemy":"archer","count":2},{"enemy":"husk","count":1}]},{"enemies":[{"enemy":"archer","count":2}],"delay":1.5}],"roomTypes":["combat"],"minDepth":1,"maxDepth":6,"weight":2},
+{"id":"enc_boss","waves":[{"enemies":[{"enemy":"warden","count":1}]}],"roomTypes":["boss"],"minDepth":0,"maxDepth":99,"weight":1},
+{"id":"enc_brutes","waves":[{"enemies":[{"enemy":"brute","count":1},{"enemy":"husk","count":2}]},{"enemies":[{"enemy":"brute","count":1},{"enemy":"archer","count":1}],"delay":2}],"roomTypes":["combat"],"minDepth":2,"maxDepth":6,"weight":2},
+{"id":"enc_cult","waves":[{"enemies":[{"enemy":"cultist","count":1},{"enemy":"husk","count":2}]},{"enemies":[{"enemy":"cultist","count":1},{"enemy":"archer","count":1}],"delay":2}],"roomTypes":["combat"],"minDepth":2,"maxDepth":6,"weight":2},
+{"id":"enc_husks","waves":[{"enemies":[{"enemy":"husk","count":3}]},{"enemies":[{"enemy":"husk","count":2},{"enemy":"archer","count":1}],"delay":1.5}],"roomTypes":["combat"],"minDepth":1,"maxDepth":6,"weight":3},
+{"id":"enc_intro","waves":[{"enemies":[{"enemy":"husk","count":2}]}],"roomTypes":["combat"],"minDepth":0,"maxDepth":0,"weight":1},
+{"id":"enc_knight","waves":[{"enemies":[{"enemy":"husk","count":2},{"enemy":"archer","count":1}]},{"enemies":[{"enemy":"knight","count":1}],"delay":1.5}],"roomTypes":["combat"],"minDepth":3,"maxDepth":6,"weight":1.5},
+{"id":"wild_elite","waves":[{"enemies":[{"enemy":"brute","count":1},{"enemy":"husk","count":2}]},{"enemies":[{"enemy":"knight","count":1}],"delay":2}],"roomTypes":[],"minDepth":0,"maxDepth":99,"weight":0},
+{"id":"wild_pack","waves":[{"enemies":[{"enemy":"husk","count":3}]},{"enemies":[{"enemy":"archer","count":2}],"delay":2}],"roomTypes":[],"minDepth":0,"maxDepth":99,"weight":0}
+]

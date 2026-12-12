@@ -1,0 +1,87 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "角色",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "title": "名字"
+    },
+    "model": {
+      "type": "assetRef",
+      "assetType": "model",
+      "nullable": true,
+      "title": "模型（为空时用白盒胶囊体）"
+    },
+    "color": {
+      "type": "color",
+      "title": "白盒颜色"
+    },
+    "height": {
+      "type": "number",
+      "minimum": 0.5,
+      "title": "身高"
+    },
+    "hp": {
+      "type": "number",
+      "minimum": 1,
+      "title": "生命"
+    },
+    "armor": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.9,
+      "title": "抗性"
+    },
+    "speed": {
+      "type": "number",
+      "minimum": 0,
+      "title": "移速"
+    },
+    "dashSpeed": {
+      "type": "number",
+      "minimum": 0
+    },
+    "dashTime": {
+      "type": "number",
+      "minimum": 0.01
+    },
+    "dashCooldown": {
+      "type": "number",
+      "minimum": 0
+    },
+    "dashCharges": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "abilities": {
+      "type": "object",
+      "title": "初始技能",
+      "properties": {
+        "attack": {
+          "type": "rowRef",
+          "table": "abilities"
+        },
+        "special": {
+          "type": "rowRef",
+          "table": "abilities"
+        },
+        "cast": {
+          "type": "rowRef",
+          "table": "abilities"
+        },
+        "dashAttack": {
+          "type": "rowRef",
+          "table": "abilities"
+        }
+      }
+    }
+  },
+  "required": [
+    "name",
+    "hp",
+    "speed"
+  ]
+}

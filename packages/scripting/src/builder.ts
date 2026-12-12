@@ -9,6 +9,7 @@ import { sortDiagnostics, type Diagnostic } from './diagnostics';
 import { lintScript } from './lint';
 import { extractManifest, type ScriptManifest } from './manifest';
 import { BundleMap, mapStack, type MappedStack } from './sourcemap';
+import { displayPath, listModuleFiles, resolveModules, rewriteMapSources, type ResolvedModule } from './modules';
 
 export const SCRIPTS_DIR = 'scripts';
 const OUT_DIR = '.aige/scripts';
@@ -57,6 +58,8 @@ export interface ScriptBuilderOptions {
   root: string;
   /** 发布新版本后调用（Core 用来广播 scripts.built） */
   onPublished?: (b: PublishedBuild) => void;
+  /** 引擎根目录（解析 project.json 里引用的引擎模块 <引擎>/modules/*）；不传时只能用项目里的本地模块 */
+  engineHome?: string;
 }
 
 export class ScriptBuilder {
@@ -71,6 +74,9 @@ export class ScriptBuilder {
   private nextId = 1;
   private running: Promise<BuildResult> | null = null;
   private lintCache = new Map<string, { hash: string; diags: Diagnostic[]; parseOk: boolean }>();
+  /** 当前构建用到的模块（esbuild 插件按它解析 @aige/mod-xxx） */
+  modules: ResolvedModule[] = [];
+  private moduleDiags: Diagnostic[] = [];
 
   constructor(private opts: ScriptBuilderOptions) { this.root = path.resolve(opts.root); }
 
@@ -90,10 +96,18 @@ export class ScriptBuilder {
   }
 
   /** 当前磁盘上脚本的内容哈希 */
-  async diskHash(): Promise<{ hash: string; files: { rel: string; text: string }[] }> {
+  async diskHash(): Promise<{ hash: string; files: { rel: string; text: string }[]; moduleFiles: { rel: string; text: string; module: ResolvedModule }[] }> {
     const list = await listScripts(this.root);
     const files = await Promise.all(list.map(async (rel) => ({ rel, text: await fs.readFile(this.abs(rel), 'utf8').catch(() => '') })));
-    return { hash: sha1(files.map((f) => f.rel + '\u0000' + f.text).join('\u0001')), files };
+    // project.json 引用的模块：源码和项目脚本一起打包，改动也参与哈希
+    const res = await resolveModules(this.root, this.opts.engineHome);
+    this.modules = res.modules;
+    this.moduleDiags = res.diagnostics;
+    const moduleFiles: { rel: string; text: string; module: ResolvedModule }[] = [];
+    for (const m of res.modules) for (const abs of await listModuleFiles(m)) moduleFiles.push({ rel: displayPath(this.root, abs, res.modules), text: await fs.readFile(abs, 'utf8').catch(() => ''), module: m });
+    const all = [...moduleFiles, ...files];
+    const sig = res.modules.map((m) => m.name + '@' + m.dir).join('|') + '#' + JSON.stringify(res.diagnostics.map((d) => d.message));
+    return { hash: sha1(sig + '\u0002' + all.map((f) => f.rel + '\u0000' + f.text).join('\u0001')), files, moduleFiles };
   }
 
   /** 有还没构建的改动就构建；构建串行执行。force 时忽略哈希 */
@@ -106,25 +120,28 @@ export class ScriptBuilder {
 
   private async doBuild(force: boolean): Promise<BuildResult> {
     const t0 = performance.now();
-    const { hash, files } = await this.diskHash();
+    const { hash, files, moduleFiles } = await this.diskHash();
     if (!force && this.last && hash === this.lastHash) return { ...this.last, rebuilt: false, published: null };
     this.lastHash = hash;
-    const diags: Diagnostic[] = [];
+    const diags: Diagnostic[] = [...this.moduleDiags];
 
-    // 1. 入口：按路径字典序 import 每个脚本
+    // 1. 入口：先按依赖顺序 import 模块，再按路径字典序 import 每个脚本
     const entryRel = OUT_DIR + '/entry.ts';
-    const entryText = '// 由 Core 生成，不要手改\n' + files.map((f) => "import '../../" + f.rel + "';").join('\n') + '\n';
+    const entryText = '// 由 Core 生成，不要手改\n' + this.modules.map((m) => "import '" + m.name + "';").join('\n') + (this.modules.length ? '\n' : '') + files.map((f) => "import '../../" + f.rel + "';").join('\n') + '\n';
     await fs.mkdir(this.abs(OUT_DIR), { recursive: true });
     if ((await fs.readFile(this.abs(entryRel), 'utf8').catch(() => '')) !== entryText) await fs.writeFile(this.abs(entryRel), entryText);
 
     // 2. lint（按内容哈希缓存）
-    for (const f of files) {
-      const h = sha1(f.text);
+    const packages = new Set(this.modules.map((m) => m.name));
+    const pkgSig = [...packages].join(',');
+    for (const f of [...moduleFiles, ...files]) {
+      const h = sha1(pkgSig + '\u0000' + f.text);
       let c = this.lintCache.get(f.rel);
-      if (!c || c.hash !== h) { const r = lintScript(f.rel, f.text); c = { hash: h, diags: r.diagnostics, parseOk: r.parseOk }; this.lintCache.set(f.rel, c); }
+      const scope = 'module' in f ? (f as { module: ResolvedModule }).module.display + '/' : undefined;
+      if (!c || c.hash !== h) { const r = lintScript(f.rel, f.text, { packages, scope }); c = { hash: h, diags: r.diagnostics, parseOk: r.parseOk }; this.lintCache.set(f.rel, c); }
       diags.push(...c.diags);
     }
-    for (const k of [...this.lintCache.keys()]) if (!files.some((f) => f.rel === k)) this.lintCache.delete(k);
+    for (const k of [...this.lintCache.keys()]) if (!files.some((f) => f.rel === k) && !moduleFiles.some((f) => f.rel === k)) this.lintCache.delete(k);
 
     // 3. esbuild
     let code = '', mapText = '';
@@ -132,6 +149,7 @@ export class ScriptBuilder {
       this.ctx ??= await esbuild.context(this.esbuildOptions(entryRel));
       const r = await this.ctx.rebuild();
       for (const o of r.outputFiles ?? []) { if (o.path.endsWith('.map')) mapText = o.text; else code = o.text; }
+      mapText = rewriteMapSources(mapText, this.root, OUT_DIR, this.modules);
     } catch (e) {
       const errs = (e as esbuild.BuildFailure).errors ?? [{ text: String((e as Error)?.message ?? e), location: null }];
       for (const m of errs) diags.push(this.esbuildDiag(m));
@@ -171,6 +189,8 @@ export class ScriptBuilder {
 
   private esbuildOptions(entryRel: string): esbuild.BuildOptions & { write: false } {
     const scriptsAbs = this.abs(SCRIPTS_DIR);
+    const self = this;
+    const inside = (dir: string, abs: string) => { const rel = path.relative(dir, abs); return !rel.startsWith('..') && !path.isAbsolute(rel); };
     return {
       absWorkingDir: this.root,
       entryPoints: [entryRel],
@@ -184,10 +204,15 @@ export class ScriptBuilder {
           b.onResolve({ filter: /.*/ }, (args) => {
             if (args.kind === 'entry-point') return undefined;
             if (args.path === '@aige/sdk') return { path: 'sdk', namespace: 'aige-sdk' };
+            const mod = self.modules.find((m) => m.name === args.path);
+            if (mod) return { path: mod.entry };
             if (args.path.startsWith('./') || args.path.startsWith('../')) {
               const abs = path.resolve(args.resolveDir, args.path);
               const rel = path.relative(scriptsAbs, abs);
               if (!rel.startsWith('..') && !path.isAbsolute(rel) && !rel.split(path.sep).includes('editor')) return undefined;
+              // 模块内部的相对导入（不能进模块的 editor/）
+              const owner = self.modules.find((m) => inside(m.dir, args.resolveDir));
+              if (owner && inside(owner.dir, abs) && !inside(path.join(owner.dir, 'editor'), abs)) return undefined;
             }
             // 其他导入由 lint 报错（aige/no-restricted-import）；这里换成空模块，避免重复报“找不到模块”
             return { path: args.path, namespace: 'aige-blocked' };

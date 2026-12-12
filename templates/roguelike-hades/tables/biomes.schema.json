@@ -1,0 +1,80 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "生物群系",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "length": {
+      "type": "integer",
+      "minimum": 2,
+      "title": "房间链长度"
+    },
+    "typeWeights": {
+      "type": "object",
+      "properties": {
+        "combat": {
+          "type": "number"
+        },
+        "elite": {
+          "type": "number"
+        },
+        "reward": {
+          "type": "number"
+        },
+        "shop": {
+          "type": "number"
+        }
+      },
+      "title": "房间类型权重"
+    },
+    "required": {
+      "type": "array",
+      "title": "必出房间",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "enum",
+            "enum": [
+              "combat",
+              "elite",
+              "reward",
+              "shop",
+              "boss"
+            ]
+          },
+          "minDepth": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxDepth": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "minDepth",
+          "maxDepth"
+        ]
+      }
+    },
+    "branchChance": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "wildScene": {
+      "type": "string",
+      "title": "野外场景"
+    }
+  },
+  "required": [
+    "name",
+    "length"
+  ]
+}

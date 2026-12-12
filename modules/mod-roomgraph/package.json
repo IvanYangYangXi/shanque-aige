@@ -1,0 +1,17 @@
+{
+  "name": "@aige/mod-roomgraph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "房间预制体规范、房间图生成、房间类型、门和出入口、一局的流程（docs/09 第 4、6 节）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-combat": "0.1.0",
+    "@aige/mod-character": "0.1.0",
+    "@aige/mod-encounter": "0.1.0"
+  }
+}

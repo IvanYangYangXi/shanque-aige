@@ -11,7 +11,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "dev": "node tools/build.mjs --watch",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p modules/tsconfig.json",
     "test": "vitest run",
     "check:layers": "node tools/check-layers.mjs",
     "check:skills-tools": "node tools/check-skills-tools.mjs",

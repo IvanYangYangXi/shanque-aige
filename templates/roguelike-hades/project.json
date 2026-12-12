@@ -1,0 +1,30 @@
+{
+  "format": "aige.project/1",
+  "name": "roguelike-hades",
+  "displayName": "类哈迪斯肉鸽",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "roguelike-hades",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/hub.scene.json",
+  "modules": {
+    "@aige/mod-combat": "0.1.0",
+    "@aige/mod-status": "0.1.0",
+    "@aige/mod-character": "0.1.0",
+    "@aige/mod-ability": "0.1.0",
+    "@aige/mod-ai": "0.1.0",
+    "@aige/mod-encounter": "0.1.0",
+    "@aige/mod-roomgraph": "0.1.0",
+    "@aige/mod-reward": "0.1.0",
+    "@aige/mod-meta": "0.1.0",
+    "@aige/mod-bot": "0.1.0"
+  },
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  }
+}
