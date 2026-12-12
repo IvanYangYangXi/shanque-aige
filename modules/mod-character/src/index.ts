@@ -3,7 +3,7 @@
 // 敌人由 mod-ai 填写，Bot 由 mod-bot 填写；Character.Move 和技能系统只读 ControlIntent，所以三者走同一条路径。
 // 输入动作（settings/input.json）：move（axis2）、attack、special、cast、dash、interact、choose1～3（按钮）；缺少的动作视为没按。
 // 碰撞：带 solid 标签的盒子（Primitive box × Transform.scale）做圆-矩形推出；场地边界由 mod-roomgraph 的 RoomBounds 限制。
-import { defineComponent, defineSystem, input, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
+import { defineComponent, defineSystem, input, physics, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
 import { Health, Hitstop, Hurtbox, norm2, resolveSolids, worldPos, yawOf } from '@aige/mod-combat';
 
 export const ControlIntent = defineComponent('ControlIntent', {
@@ -28,12 +28,13 @@ export const CharacterMotor = defineComponent('CharacterMotor', {
   radius: t.number(0.45, { label: '碰撞半径', min: 0.05 }),
   turnRate: t.number(900, { label: '转身速度（度/秒）', min: 0 }),
   autoAim: t.number(8, { label: '自动瞄准距离（米）', min: 0, description: '瞄准方向自动吸附到前方扇形内最近的敌对目标；0 表示关闭' }),
+  followGround: t.bool(true, { label: '贴地', description: '移动时向下射线贴到地面（大场景地形、带 Collider 的地面）；没有碰到地面时保持高度' }),
 }, { label: '角色移动', category: '角色', description: '俯视角移动、冲刺（无敌帧）、瞄准' });
 
 /** 运行时状态（不在 Schema 里） */
 export interface MotorState { dashLeft?: number; dashCd?: number; charges?: number; dashDir?: [number, number]; moving?: boolean; dashing?: boolean; dashCount?: number; slide?: number }
 export type MotorData = ReturnType<typeof motorOf>;
-export const motorOf = (e: Entity) => e.get(CharacterMotor) as (NonNullable<ReturnType<Entity['get']>> & { speed: number; dashSpeed: number; dashTime: number; dashCooldown: number; dashInvuln: number; dashCharges: number; radius: number; turnRate: number; autoAim: number } & MotorState) | undefined;
+export const motorOf = (e: Entity) => e.get(CharacterMotor) as (NonNullable<ReturnType<Entity['get']>> & { speed: number; dashSpeed: number; dashTime: number; dashCooldown: number; dashInvuln: number; dashCharges: number; radius: number; turnRate: number; autoAim: number; followGround?: boolean } & MotorState) | undefined;
 
 /** 玩家角色的配表行（characters，docs/09 第 5 节） */
 export interface CharacterRow { id: string; name?: string; model?: string | null; color?: string; height?: number; hp: number; speed: number; dashSpeed?: number; dashTime?: number; dashCooldown?: number; dashCharges?: number; abilities?: Record<string, string>; armor?: number }
@@ -175,6 +176,13 @@ defineSystem({
           }
         }
         tr.pos = np;
+        // 贴地：从头顶上方向下打射线（地形高度场、带 Collider 的地面），角色中心 = 地面 + 半身高
+        if (m.followGround !== false) {
+          try {
+            const hit = physics.raycast([np[0], np[1] + 4, np[2]], [0, -1, 0], 12, { exclude: [e.id], sensors: false });
+            if (hit) tr.pos = [np[0], hit.point[1] + (e.get(Hurtbox)?.height ?? 1.8) / 2, np[2]];
+          } catch { /* 没有物理服务：保持高度 */ }
+        }
       }
       // 朝向：转向瞄准方向（出招时）或移动方向
       const face = state.dashing && state.dashDir ? state.dashDir : (c.attack || c.special || c.cast || !state.moving) ? c.aim : norm2(vx, vz);

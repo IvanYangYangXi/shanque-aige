@@ -1,0 +1,33 @@
+{
+  "format": "aige.chunk/1",
+  "chunk": [0, 1],
+  "entities": [
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7R",
+      "name": "HubPortal",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 0.1, 110],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [2.4, 0.2, 2.4],
+          "color": "#c77dff",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "Portal": {
+          "targetScene": "scenes/hub.scene.json",
+          "spawn": "hub",
+          "radius": 1.4,
+          "triggerTag": "player"
+        }
+      }
+    }
+  ]
+}

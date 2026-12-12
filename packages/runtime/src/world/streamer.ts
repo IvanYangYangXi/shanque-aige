@@ -87,6 +87,14 @@ export class WorldStreamer {
     return k === null || this.chunks.get(k)?.state === 'loaded';
   }
 
+  /** 世界坐标 (x, z) 所在区块是否已加载；不在任何区块里时返回 true */
+  loadedAt(x: number, z: number): boolean {
+    const s = this.settings.chunkSize;
+    const k = Math.floor(x / s) + '_' + Math.floor(z / s);
+    if (!this.settings.chunks.includes(k)) return true;
+    return this.chunks.get(k)?.state === 'loaded';
+  }
+
   forget(id: string): void { this.entities.delete(id); this.chunkOf.delete(id); }
 
   /** 设置变化（图层、植被类型、流式半径）：更新并重建受影响的部分 */

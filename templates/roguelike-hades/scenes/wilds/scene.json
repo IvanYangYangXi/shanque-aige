@@ -1,0 +1,559 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_01M9NVH9AGTQRBW99E8XKEVNN4",
+  "settings": {
+    "world": {
+      "format": "aige.world/1",
+      "chunkSize": 64,
+      "heightRes": 129,
+      "splatRes": 256,
+      "heightRange": [-64, 192],
+      "chunks": ["-2_-2", "-1_-2", "0_-2", "1_-2", "-2_-1", "-1_-1", "0_-1", "1_-1", "-2_0", "-1_0", "0_0", "1_0", "-2_1", "-1_1", "0_1", "1_1"],
+      "layers": [
+        {
+          "name": "草地",
+          "color": "#4f7a3a",
+          "texture": null,
+          "tiling": 4
+        },
+        {
+          "name": "泥路",
+          "color": "#8a6f4a",
+          "texture": null,
+          "tiling": 4
+        },
+        {
+          "name": "岩地",
+          "color": "#77756d",
+          "texture": null,
+          "tiling": 4
+        },
+        {
+          "name": "暗草",
+          "color": "#3b5f30",
+          "texture": null,
+          "tiling": 4
+        }
+      ],
+      "foliage": [
+        {
+          "id": "tree",
+          "name": "tree",
+          "mesh": "tree",
+          "model": null,
+          "color": "#2d6a4f",
+          "scale": [0.9, 1.4],
+          "castShadow": true,
+          "cullDistance": 220,
+          "fadeStart": 150,
+          "lodDistance": 60,
+          "obstacleRadius": 0.5
+        },
+        {
+          "id": "pine",
+          "name": "pine",
+          "mesh": "pine",
+          "model": null,
+          "color": "#24523a",
+          "scale": [0.9, 1.5],
+          "castShadow": true,
+          "cullDistance": 220,
+          "fadeStart": 150,
+          "lodDistance": 60,
+          "obstacleRadius": 0.5
+        },
+        {
+          "id": "bush",
+          "name": "bush",
+          "mesh": "bush",
+          "model": null,
+          "color": "#4d7a33",
+          "scale": [0.6, 1.2],
+          "castShadow": true,
+          "cullDistance": 120,
+          "fadeStart": 70,
+          "lodDistance": 40,
+          "obstacleRadius": 0
+        },
+        {
+          "id": "rock",
+          "name": "rock",
+          "mesh": "rock",
+          "model": null,
+          "color": "#6c757d",
+          "scale": [0.6, 1.6],
+          "castShadow": true,
+          "cullDistance": 160,
+          "fadeStart": 100,
+          "lodDistance": 50,
+          "obstacleRadius": 0.6
+        },
+        {
+          "id": "grass",
+          "name": "grass",
+          "mesh": "grass",
+          "model": null,
+          "color": "#6f9a3c",
+          "scale": [0.7, 1.3],
+          "castShadow": false,
+          "cullDistance": 60,
+          "fadeStart": 30,
+          "lodDistance": 25,
+          "obstacleRadius": 0
+        }
+      ],
+      "streaming": {
+        "loadRadius": 96,
+        "unloadRadius": 128
+      },
+      "nav": {
+        "cellSize": 0.25,
+        "cellHeight": 0.2,
+        "agentRadius": 0.4,
+        "agentHeight": 1.8,
+        "agentMaxClimb": 0.5,
+        "agentMaxSlope": 40,
+        "tileSize": 16
+      }
+    },
+    "navmesh": {
+      "agentRadius": 0.4
+    },
+    "outlinerFolders": ["刷怪区", "地点", "路径"]
+  },
+  "entities": [
+    {
+      "id": "e_01M9NVH9AH6EM4PQ8WTJVP8JER",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 8, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#b8cdf0",
+          "upIntensity": 1,
+          "upDir": [0, 90],
+          "down": "#4a4540",
+          "downIntensity": 1,
+          "downDir": [0, -90],
+          "east": "#8f9bb0",
+          "eastIntensity": 1,
+          "eastDir": [90, 0],
+          "west": "#8f9bb0",
+          "westIntensity": 1,
+          "westDir": [270, 0],
+          "south": "#8f9bb0",
+          "southIntensity": 1,
+          "southDir": [180, 0],
+          "north": "#8f9bb0",
+          "northIntensity": 1,
+          "northDir": [0, 0],
+          "sharpness": 6,
+          "texture": null,
+          "rotation": 0,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVH9AH6EM4PQ8WTJVP8JES",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 30, 0],
+          "rot": [-55, 35, 0],
+          "scale": [1, 1, 1]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff4e0",
+          "intensity": 2.2,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7M",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 40, 0],
+          "rot": [50, 30, 20],
+          "scale": [1, 1, 1]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff1dc",
+          "intensity": 2.6,
+          "range": 10,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7N",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 8, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#9fb3d9",
+          "upIntensity": 1,
+          "upDir": [0, 90],
+          "down": "#3b3532",
+          "downIntensity": 1,
+          "downDir": [0, -90],
+          "east": "#9aa59a",
+          "eastIntensity": 1,
+          "eastDir": [90, 0],
+          "west": "#8f8a9e",
+          "westIntensity": 1,
+          "westDir": [270, 0],
+          "south": "#b09a8a",
+          "southIntensity": 1,
+          "southDir": [180, 0],
+          "north": "#8a8fb0",
+          "northIntensity": 1,
+          "northDir": [0, 0],
+          "sharpness": 6,
+          "texture": null,
+          "rotation": 0,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7P",
+      "name": "GameCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 14, 112],
+          "rot": [-55, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 800,
+          "main": true
+        },
+        "CameraFollow": {
+          "target": "Player",
+          "mode": "topdown",
+          "distance": 20,
+          "pitch": 55,
+          "yaw": 0,
+          "height": 1,
+          "lookAhead": 2,
+          "smoothing": 8,
+          "mouseOrbit": false,
+          "collide": false,
+          "fadeOccluders": true,
+          "fadeOpacity": 0.25
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7Q",
+      "name": "WildStart",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 0.9, 100],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SpawnPoint": {
+          "name": "wild_start"
+        },
+        "PlayerStart": {
+          "character": "hero"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7V",
+      "name": "GateAExit",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [-80, 0.9, -55],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SpawnPoint": {
+          "name": "gate_A_exit"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J3Y",
+      "name": "GateBExit",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [90, 0.9, -35],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SpawnPoint": {
+          "name": "gate_B_exit"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J3Z",
+      "name": "Area_Ruins",
+      "parent": null,
+      "folder": "刷怪区",
+      "components": {
+        "Transform": {
+          "pos": [-40, 0, 20],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [14, 4, 14],
+          "points": [],
+          "kind": "spawn",
+          "label": "Area_Ruins",
+          "filterTag": "player",
+          "color": "#ff7a59"
+        },
+        "SpawnArea": {
+          "encounter": "wild_pack",
+          "size": [14, 2, 14],
+          "activateDistance": 20,
+          "despawnDistance": 45,
+          "respawn": false,
+          "streamed": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J40",
+      "name": "Area_Bridge",
+      "parent": null,
+      "folder": "刷怪区",
+      "components": {
+        "Transform": {
+          "pos": [40, 0, 30],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [14, 4, 14],
+          "points": [],
+          "kind": "spawn",
+          "label": "Area_Bridge",
+          "filterTag": "player",
+          "color": "#ff7a59"
+        },
+        "SpawnArea": {
+          "encounter": "wild_pack",
+          "size": [14, 2, 14],
+          "activateDistance": 20,
+          "despawnDistance": 45,
+          "respawn": false,
+          "streamed": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J41",
+      "name": "Area_Barrow",
+      "parent": null,
+      "folder": "刷怪区",
+      "components": {
+        "Transform": {
+          "pos": [-60, 0, -20],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [14, 4, 14],
+          "points": [],
+          "kind": "spawn",
+          "label": "Area_Barrow",
+          "filterTag": "player",
+          "color": "#ff7a59"
+        },
+        "SpawnArea": {
+          "encounter": "wild_elite",
+          "size": [14, 2, 14],
+          "activateDistance": 20,
+          "despawnDistance": 45,
+          "respawn": false,
+          "streamed": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J42",
+      "name": "Area_Grove",
+      "parent": null,
+      "folder": "刷怪区",
+      "components": {
+        "Transform": {
+          "pos": [60, 0, -10],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [14, 4, 14],
+          "points": [],
+          "kind": "spawn",
+          "label": "Area_Grove",
+          "filterTag": "player",
+          "color": "#ff7a59"
+        },
+        "SpawnArea": {
+          "encounter": "wild_elite",
+          "size": [14, 2, 14],
+          "activateDistance": 20,
+          "despawnDistance": 45,
+          "respawn": false,
+          "streamed": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J43",
+      "name": "Loc_Ruins",
+      "parent": null,
+      "folder": "地点",
+      "components": {
+        "Transform": {
+          "pos": [-40, 0, 20],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [30, 6, 30],
+          "points": [],
+          "kind": "location",
+          "label": "Ruins",
+          "filterTag": "player",
+          "color": "#7cc7ff"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J44",
+      "name": "Loc_Barrow",
+      "parent": null,
+      "folder": "地点",
+      "components": {
+        "Transform": {
+          "pos": [-70, 0, -45],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [40, 6, 40],
+          "points": [],
+          "kind": "location",
+          "label": "Barrow",
+          "filterTag": "player",
+          "color": "#7cc7ff"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J45",
+      "name": "Loc_Grove",
+      "parent": null,
+      "folder": "地点",
+      "components": {
+        "Transform": {
+          "pos": [70, 0, -25],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "RegionVolume": {
+          "shape": "box",
+          "size": [40, 6, 40],
+          "points": [],
+          "kind": "location",
+          "label": "Grove",
+          "filterTag": "player",
+          "color": "#7cc7ff"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J46",
+      "name": "Road",
+      "parent": null,
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [0, 0, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Spline": {
+          "points": [
+            [0, 0.05, 112],
+            [0, 0.05, 60],
+            [-40, 0.05, 20],
+            [-80, 0.05, -55]
+          ],
+          "closed": false,
+          "tension": 0.5,
+          "width": 4,
+          "color": "#a68a64"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWBMQXWGPHBBAHJ2J47",
+      "name": "Road_B",
+      "parent": null,
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [0, 0, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Spline": {
+          "points": [
+            [0, 0.05, 60],
+            [40, 0.05, 30],
+            [90, 0.05, -35]
+          ],
+          "closed": false,
+          "tension": 0.5,
+          "width": 4,
+          "color": "#a68a64"
+        }
+      }
+    }
+  ]
+}

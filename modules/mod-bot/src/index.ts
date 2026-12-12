@@ -14,7 +14,7 @@
 //   rogue.death_depth（死亡层数，样本）、rogue.depth（当前深度）；一局结束时 metrics.finish("win" | "lose", { depth, rooms, seconds })。
 import * as sdk from '@aige/sdk';
 import { defineSystem, events, tables, type Entity, type Vec3 } from '@aige/sdk';
-import { Health, worldPos } from '@aige/mod-combat';
+import { Health, norm2, segmentBlocked, steerToward, worldPos } from '@aige/mod-combat';
 import { RARITY_WEIGHT, type RewardRow } from '@aige/mod-reward';
 
 // ---- 和 Bot 框架约定的最小接口（完整类型见 @aige/sdk 的 BotContext）----
@@ -58,28 +58,65 @@ export function threats(world: sdk.World, me: Vec3): Threat[] {
   return out.sort((a, b) => b.score - a.score);
 }
 
-/** 是否需要冲刺躲避：敌人前摇且自己在它的打击范围内，或者敌方投射物 0.35 秒内会打到 */
-export function danger(world: sdk.World, me: Vec3): Vec3 | null {
+/**
+ * 是否需要冲刺躲避，返回躲避方向（XZ 单位向量）或 null：
+ *   - 敌人近战前摇、自己在它的打击范围内：朝远离它的方向（径向）冲出范围；
+ *   - 敌方投射物 0.45 秒内会打到自己（线段到自己的距离 < 0.9）：垂直于弹道、朝自己所在的一侧冲开。
+ */
+export function danger(world: sdk.World, me: Vec3): [number, number] | null {
   for (const e of world.query(['EnemyTag', 'Abilities'])) {
     const cur = e.get<{ cur?: { ability: string; t: number; yaw: number } | null }>('Abilities')?.cur;
     if (!cur) continue;
     const row = tables.get<{ range?: number; windup?: number; shape?: string; lunge?: number }>('abilities', cur.ability);
-    if (!row || cur.t > (row.windup ?? 0.1)) continue;
+    if (!row || row.shape === 'projectile' || row.shape === 'self' || cur.t > (row.windup ?? 0.1)) continue;
+    // 前摇快结束时才躲（太早冲刺会被冲刺冷却卡住）
+    if ((row.windup ?? 0.1) - cur.t > 0.3) continue;
     const p = worldPos(world, e);
     const reach = (row.range ?? 2) + (row.lunge ?? 0) + 0.8;
-    if (row.shape !== 'projectile' && Math.hypot(p[0] - me[0], p[2] - me[2]) <= reach) return p;
+    if (Math.hypot(p[0] - me[0], p[2] - me[2]) <= reach) return norm2(me[0] - p[0], me[2] - p[2]);
   }
   for (const pr of world.query(['Projectile'])) {
     const d = pr.get<{ team: string; dir: [number, number]; speed: number }>('Projectile')!;
     if (d.team === 'player') continue;
     const p = pr.get<{ pos: Vec3 }>('Transform')!.pos;
-    const fx = p[0] + d.dir[0] * d.speed * 0.35, fz = p[2] + d.dir[1] * d.speed * 0.35;
-    // 线段到自己的距离
-    const vx = fx - p[0], vz = fz - p[2], wx = me[0] - p[0], wz = me[2] - p[2];
+    const vx = d.dir[0] * d.speed * 0.45, vz = d.dir[1] * d.speed * 0.45, wx = me[0] - p[0], wz = me[2] - p[2];
     const t = Math.max(0, Math.min(1, (vx * wx + vz * wz) / (vx * vx + vz * vz || 1)));
-    if (Math.hypot(p[0] + vx * t - me[0], p[2] + vz * t - me[2]) < 0.9) return p;
+    if (t <= 0) continue; // 已经飞过去了
+    if (Math.hypot(p[0] + vx * t - me[0], p[2] + vz * t - me[2]) < 0.9) {
+      // 垂直于弹道，朝自己相对弹道所在的一侧
+      const side = d.dir[0] * wz - d.dir[1] * wx >= 0 ? 1 : -1;
+      return [-d.dir[1] * side, d.dir[0] * side];
+    }
   }
   return null;
+}
+
+/** 沿视线或导航路径走向目标（被柱子挡住时绕过去）；返回是否已经到达 */
+function goTo(bot: BotCtx, pos: Vec3, goal: Vec3, tolerance: number): boolean {
+  if (Math.hypot(goal[0] - pos[0], goal[2] - pos[2]) <= tolerance) return true;
+  const d = steerToward(bot.world, pos, goal, 0.45);
+  bot.hold('move', [d[0], -d[1]]);
+  return false;
+}
+
+/** 卡住检测：想移动但 1.2 秒内走了不到 0.5 米，就朝侧面脱困 0.6 秒（必要时冲刺） */
+function unstuck(bot: BotCtx, pos: Vec3): boolean {
+  const m = bot.memory as { sp?: Vec3; st?: number; esc?: number; escDir?: [number, number] };
+  const now = bot.time.elapsed;
+  if (m.esc !== undefined && now < m.esc) { bot.hold('move', m.escDir!); return true; }
+  if (!m.sp || now - (m.st ?? 0) > 1.2) {
+    if (m.sp && Math.hypot(pos[0] - m.sp[0], pos[2] - m.sp[2]) < 0.5 && (m.st ?? 0) > 0) {
+      const ang = bot.rng.next() * Math.PI * 2;
+      m.escDir = [Math.cos(ang), Math.sin(ang)];
+      m.esc = now + 0.6;
+      m.sp = pos; m.st = now;
+      bot.hold('move', m.escDir);
+      bot.press('dash');
+      return true;
+    }
+    m.sp = pos; m.st = now;
+  }
+  return false;
 }
 
 const DOOR_PREF: readonly string[] = Object.freeze(['reward', 'shop', 'combat', 'elite', 'boss']);
@@ -121,36 +158,41 @@ defineBotFn?.({
       const pref = String(bot.params.prefer ?? DOOR_PREF.join(',')).split(',');
       const rank = (n: number) => (n < 0 ? -1 : pref.indexOf(run.graph?.nodes[n]?.type ?? '') + 0);
       const door = [...run.doors].sort((a, b) => (rank(a.node) < 0 ? 99 : rank(a.node)) - (rank(b.node) < 0 ? 99 : rank(b.node)))[0]!;
-      bot.moveTo(door.pos, { tolerance: 0.4 });
+      if (!unstuck(bot, pos)) goTo(bot, pos, door.pos, 0.4);
       return;
     }
     // 4. 战斗
     const list = threats(w, pos);
-    if (!list.length) return;
-    const mem = bot.memory as { lastDash?: number };
-    const threat = bot.params.dodge === false ? null : danger(w, pos);
-    if (threat && bot.time.elapsed - (mem.lastDash ?? -9) > 0.6) {
-      const dx = pos[0] - threat[0], dz = pos[2] - threat[2];
-      const l = Math.hypot(dx, dz) || 1;
-      // 垂直方向侧闪（比直接后退更容易躲开直线攻击）
-      bot.hold('move', [(-dz / l + dx / l) * 0.7, -((dx / l + dz / l) * 0.7)]);
+    if (!list.length) { (bot.memory as { st?: number }).st = 0; return; }
+    const mem = bot.memory as { lastDash?: number; lastCast?: number };
+    const dodge = bot.params.dodge === false ? null : danger(w, pos);
+    if (dodge && bot.time.elapsed - (mem.lastDash ?? -9) > 0.5) {
+      bot.hold('move', [dodge[0], -dodge[1]]);
       bot.press('dash');
       mem.lastDash = bot.time.elapsed;
       return;
     }
-    const target = list[0]!;
+    // 目标：威胁最大、而且看得见（被柱子挡住的排在后面）
+    const visible = list.filter((x) => !segmentBlocked(w, pos, x.pos, 0.1));
+    const target = visible[0] ?? list[0]!;
+    const seen = visible.length > 0 && visible[0] === target;
     const near = list.filter((x) => x.d < 3).length;
     const low = hpFrac < Number(bot.params.lowHp ?? 0.35);
-    if (low && bot.hasAction('cast')) {
-      bot.keepDistance(target.e, 4, 6);
-      const m2 = bot.memory as { lastCast?: number };
-      if (bot.time.elapsed - (m2.lastCast ?? -9) > 0.5) { bot.press('cast'); m2.lastCast = bot.time.elapsed; }
+    const castReady = bot.time.elapsed - (mem.lastCast ?? -9) > 0.5;
+    if (low && bot.hasAction('cast') && seen) {
+      // 低血量：保持 4～6 米放魂弹；卡住时先脱困
+      if (!unstuck(bot, pos)) {
+        if (target.d < 4) { const a = norm2(pos[0] - target.pos[0], pos[2] - target.pos[2]); bot.hold('move', [a[0], -a[1]]); }
+        else if (target.d > 6) goTo(bot, pos, target.pos, 6);
+      }
+      if (castReady) { bot.press('cast'); mem.lastCast = bot.time.elapsed; }
       return;
     }
     if (near >= 2 && bot.hasAction('special')) bot.hold('special');
-    if (target.d > 1.7) bot.moveTo(target.e, { tolerance: 1.5 });
-    else bot.hold('attack');
-    if (target.d < 6 && bot.hasAction('cast') && bot.rng.chance(0.03)) bot.press('cast');
+    const reach = target.behavior === 'boss' ? 2.4 : 1.7;
+    if (target.d > reach || !seen) { if (!unstuck(bot, pos)) goTo(bot, pos, target.pos, reach * 0.9); }
+    else { (bot.memory as { st?: number }).st = 0; bot.hold('attack'); }
+    if (seen && target.d < 9 && target.d > 3 && bot.hasAction('cast') && castReady && bot.rng.chance(0.08)) { bot.press('cast'); mem.lastCast = bot.time.elapsed; }
   },
   choose(bot, req) {
     if (req.kind !== 'cards') return bot.choose(req.options, 'random');
@@ -173,21 +215,35 @@ defineSystem({
     const cleared = events.read<{ seconds: number }>('room.cleared');
     const picks = events.read<{ id: string; offer: string[] }>('reward.picked');
     const ends = events.read<{ victory: boolean; depth: number; roomsCleared: number }>('run.end');
-    const enters = events.read<{ depth: number }>('room.enter');
+    const enters = events.read<{ depth: number; type: string }>('room.enter');
     if (!m) return;
     for (const h of hits) {
-      if (h.team === 'player') m.sum('rogue.damage_taken', h.amount);
+      if (h.team === 'player') { m.sum('rogue.damage_taken', h.amount); m.sum('rogue.hurt_by', h.amount, h.ability || 'other'); }
       else m.sum('rogue.damage', h.amount, h.ability || 'other');
     }
     for (const u of used) if (u.team === 'player') m.count('rogue.ability_use', 1, u.ability);
     for (const c of cleared) { m.observe('rogue.room_seconds', Math.round(c.seconds * 100) / 100); m.count('rogue.rooms_cleared'); }
     for (const p of picks) { m.count('rogue.reward_pick', 1, p.id); for (const o of p.offer ?? []) m.count('rogue.reward_offer', 1, o); }
-    for (const e of enters) m.set('rogue.depth', e.depth);
     const player = world.findAll({ tag: 'player' })[0];
     const h = player?.get(Health);
+    for (const e of enters) { m.set('rogue.depth', e.depth); if (e.type === 'boss' && h) m.observe('rogue.boss_enter_hp', Math.round((h.current / h.max) * 100) / 100); }
     if (h) m.set('rogue.hp', h.current);
+    // 诊断（超时局看最后的状态）：存活敌人数、玩家和最近敌人的位置
+    if (player) {
+      const me = worldPos(world, player);
+      const list = threats(world, me);
+      m.set('rogue.dbg_alive', list.length);
+      m.set('rogue.dbg_px', Math.round(me[0] * 10) / 10); m.set('rogue.dbg_pz', Math.round(me[2] * 10) / 10);
+      if (list[0]) { m.set('rogue.dbg_ex', Math.round(list[0].pos[0] * 10) / 10); m.set('rogue.dbg_ez', Math.round(list[0].pos[2] * 10) / 10); m.set('rogue.dbg_ehp', list[0].e.get(Health)!.current); }
+    }
     for (const e of ends) {
-      if (!e.victory) m.observe('rogue.death_depth', e.depth);
+      if (!e.victory) {
+        m.observe('rogue.death_depth', e.depth);
+        for (const b of world.query(['EnemyTag', 'Health'])) {
+          const bh = b.get(Health)!;
+          if (b.get<{ behavior: string }>('AiBrain')?.behavior === 'boss') m.observe('rogue.boss_hp_left', Math.round((bh.current / bh.max) * 100) / 100);
+        }
+      }
       m.finish(e.victory ? 'win' : 'lose', { depth: e.depth, rooms: e.roomsCleared });
     }
   },

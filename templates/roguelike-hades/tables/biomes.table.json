@@ -1,3 +1,3 @@
 [
-{"id":"crypt","name":"墓窟","length":7,"typeWeights":{"combat":6,"reward":1.5,"shop":0.5},"required":[{"type":"reward","minDepth":2,"maxDepth":2},{"type":"shop","minDepth":4,"maxDepth":5},{"type":"boss","minDepth":6,"maxDepth":6}],"branchChance":0.35,"wildScene":"scenes/wilds.scene.json"}
+{"id":"crypt","name":"墓窟","length":7,"typeWeights":{"combat":6,"reward":1.5,"shop":0.5},"required":[{"type":"reward","minDepth":2,"maxDepth":2},{"type":"shop","minDepth":4,"maxDepth":5},{"type":"boss","minDepth":6,"maxDepth":6}],"branchChance":0.35,"wildScene":"scenes/wilds/scene.json"}
 ]

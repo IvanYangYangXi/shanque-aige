@@ -3,10 +3,12 @@
 // 行为 behavior：melee（近战追击）、ranged（远程拉扯：保持 preferredDistance，能打就打）、charger（冲锋：拉开后用 special 冲过去）、
 //   summoner（召唤：远离玩家，cast 召唤小怪，近身时用 attack）、elite（近战 + 特殊攻击）、boss（按血量分阶段，阶段越高越频繁用 special / cast）。
 // 感知：perception 米内看得到目标（玩家），超出后回到 idle；受到伤害立即发现。
-// 移动：直线追击 + 绕开带 solid 标签的障碍（mod-character 的推出）；带 navigation 时可替换成寻路（见 docs/09 第 4 节）。
+// 移动（追击）：场景烘焙了导航网格时，敌人注册成“只转向”的导航代理（navigation.addAgent steer），移动方向取 Crowd 算出的速度
+//   （沿导航路径 + 群体避让，互相不挤成一团）；代理速度太小时用 steerToward（直线被 solid 挡住就沿 findPath 的下一个路点）。
+//   没有导航网格时：直线追击 + mod-character 的绕障。真正的移动仍由 mod-character 完成（击退、冲刺、出招减速都保留）。
 // state 字段给编辑器的“AI 状态”显示用（运行中在视口里画出来）。
-import { defineComponent, defineSystem, rng, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
-import { Health, Hitstop, norm2, worldPos } from '@aige/mod-combat';
+import { defineComponent, defineSystem, navigation, rng, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
+import { Health, Hitstop, norm2, steerToward, worldPos } from '@aige/mod-combat';
 import { ControlIntent } from '@aige/mod-character';
 import { abilityRow, timeline } from '@aige/mod-ability';
 
@@ -21,7 +23,7 @@ export const AiBrain = defineComponent('AiBrain', {
   target: t.entityRef({ label: '目标（只读）' }),
 }, { label: 'AI', category: 'AI', description: '效用 AI：每次思考给“追击、攻击、拉开距离、特殊攻击、召唤、游走”打分，取最高分。运行中编辑器视口里显示状态。' });
 
-type BrainData = { behavior: string; perception: number; attackRange: number; preferredDistance: number; think: number; aggression: number; state: string; target: string | null; next?: number; strafe?: number; wander?: [number, number] };
+type BrainData = { behavior: string; perception: number; attackRange: number; preferredDistance: number; think: number; aggression: number; state: string; target: string | null; next?: number; strafe?: number; wander?: [number, number]; agent?: boolean | null };
 type AbilData = { attack?: string | null; special?: string | null; cast?: string | null; slots?: Record<string, { charges: number }>; cur?: unknown };
 
 const ready = (a: AbilData | undefined, slot: 'attack' | 'special' | 'cast') => !!a?.[slot] && (a.slots?.[slot]?.charges ?? 1) > 0 && !a.cur;
@@ -81,6 +83,27 @@ export function scoreOptions(b: Pick<BrainData, 'behavior' | 'attackRange' | 'pr
   return o.sort((a, b2) => b2.score - a.score);
 }
 
+/** 追击的移动方向（ControlIntent.move，y 是 -Z）：导航代理的速度方向 → steerToward → 直线 */
+function chaseMove(world: World, e: Entity, b: BrainData, p: Vec3, goal: Vec3): [number, number] {
+  let dir: [number, number] | null = null;
+  if (navigation.available) {
+    try {
+      if (b.agent === undefined) {
+        const m = e.get<{ speed: number; radius: number }>('CharacterMotor');
+        b.agent = navigation.addAgent(e, { steer: true, radius: m?.radius ?? 0.45, speed: m?.speed ?? 3.5, acceleration: 30 });
+      }
+      if (b.agent) {
+        navigation.moveTo(e, goal);
+        const st = navigation.agent(e);
+        if (st && Math.hypot(st.velocity[0], st.velocity[2]) > 0.05) dir = norm2(st.velocity[0], st.velocity[2]);
+      }
+    } catch { b.agent = null; }
+  }
+  // 代理还没有速度（刚开始、刚被同步位置）或者没有导航：用路径 / 直线
+  if (!dir) dir = steerToward(world, p, goal, 0.45);
+  return [dir[0], -dir[1]];
+}
+
 defineSystem({
   name: 'Ai.Think',
   phase: 'logic',
@@ -95,7 +118,8 @@ defineSystem({
       if (c.driver !== 'ai') continue;
       c.attack = false; c.special = false; c.cast = false; c.dash = false;
       const h = e.get(Health);
-      if (h?.dead || (e.get(Hitstop)?.t ?? 0) > 0) { c.move = [0, 0]; continue; }
+      if (h?.dead) { c.move = [0, 0]; if (b.agent) { try { navigation.removeAgent(e); } catch { /* 无导航 */ } b.agent = null; } continue; }
+      if ((e.get(Hitstop)?.t ?? 0) > 0) { c.move = [0, 0]; continue; }
       b.next = (b.next ?? r.range(0, b.think)) - dt;
       if (b.next > 0) continue;
       b.next = b.think;
@@ -117,7 +141,7 @@ defineSystem({
       const opts = scoreOptions(b, found.d, dir, h ? h.current / h.max : 1, { attack: ready(ab, 'attack'), special: ready(ab, 'special'), cast: ready(ab, 'cast') }, b.strafe);
       const best = opts[0]!;
       b.state = best.name;
-      c.move = best.move;
+      c.move = best.name === 'chase' ? chaseMove(world, e, b, p, found.p) : best.move;
       if (best.slot) { c[best.slot] = true; }
     }
   },

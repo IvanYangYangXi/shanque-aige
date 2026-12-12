@@ -6,13 +6,15 @@ import { Worker } from 'node:worker_threads';
 import {
   applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
   importHeightmap, MAX_LAYERS, newId, normalizeWorldSettings, pngToGray01, reprojectFoliage, ruleRect, scatterFoliage, TerrainChunk, TerrainField, worldBounds, worldSettingsOf,
-  type FoliageChunk, type FoliageType, type Issue, type ScatterRule, type TerrainOp, type WorldSettings,
+  type FoliageChunk, type FoliageType, type Issue, type SceneDoc, type ScatterRule, type TerrainOp, type WorldSettings,
 } from '@aige/core';
 import { CoreError } from '../errors';
 import { atomicWrite, resolveInside, sha1 } from '../fsutil';
 import type { ProjectService, SceneState } from '../project';
 import type { CoreServer } from '../server';
 import { isLargeScenePath, splitLargeScene } from '../world/large-scene';
+import { tablesExt } from '../tables-ext';
+import '../world/prefab-nav-check';
 import { bakeNav, type NavBakeInput, type NavBakeOutput } from '../world/nav-bake';
 import { WorldStore, zinflate } from '../world/store';
 
@@ -325,11 +327,13 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         const store = large ? await worldStore(p, st.rel) : null;
         const s = store ? store.settings : null;
         const nav = { ...(s?.nav ?? normalizeWorldSettings({}).nav), ...((params.nav as object) ?? {}) };
-        const geo = buildNavGeometry(s, store ? store.field() : null, st.doc.entities, store ? store.foliage : null, num(params.terrainStep, 1));
+        // 预制体实例展开后再收集碰撞体（房间、建筑等预制体里的地面和墙也参与烘焙）
+        const entities = await navEntities(p, st.rel, st.doc);
+        const geo = buildNavGeometry(s, store ? store.field() : null, entities, store ? store.foliage : null, num(params.terrainStep, 1));
         if (!geo.indices.length) throw new CoreError('VALIDATION_FAILED', '场景里没有可以行走的表面', [], ['给地面加 Collider（例如平面 + Collider），或使用大场景地形']);
         const b = s ? worldBounds(s) : null;
         const terrainArea = b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0;
-        const inputHash = store ? navInputHash(store) : sha1(JSON.stringify(st.doc.entities.filter((e) => 'Collider' in e.components)));
+        const inputHash = store ? navInputHash(store) : sha1(JSON.stringify(entities.filter((e) => 'Collider' in e.components)));
         ctx.progress(20, '烘焙中（' + (geo.indices.length / 3) + ' 个三角形）');
         const out = await runBake({ positions: geo.positions, indices: geo.indices, nav, terrainArea }, ctx.signal);
         ctx.check();
@@ -359,6 +363,13 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
   };
 }
 
+/** 烘焙用的实体：预制体实例展开后的列表（没有预制体服务时用原文档） */
+async function navEntities(p: ProjectService, rel: string, doc: SceneDoc): Promise<SceneDoc['entities']> {
+  // 预制体服务挂在配表扩展上（懒加载），先确保它已经就绪
+  await tablesExt(p).ready.catch(() => undefined);
+  return (p.docView ? p.docView(rel, doc) : doc).entities;
+}
+
 /** 导航缓存文件的路径前缀（.tilecache / .json） */
 export const navCachePathOf = (rel: string) => '.aige/cache/nav/' + rel.replace(/[\/.]/g, '_');
 
@@ -367,7 +378,7 @@ export async function navmeshStatus(p: ProjectService, rel: string): Promise<{ b
   const meta = await fs.readFile(path.join(p.root, navCachePathOf(rel) + '.json'), 'utf8').then((t) => JSON.parse(t)).catch(() => null);
   if (!meta) return { baked: false, stale: false, coverage: null };
   const st = await p.getScene(rel);
-  const hash = st.large && worldSettingsOf(st.doc) ? navInputHash(await worldStore(p, rel)) : sha1(JSON.stringify(st.doc.entities.filter((e) => 'Collider' in e.components)));
+  const hash = st.large && worldSettingsOf(st.doc) ? navInputHash(await worldStore(p, rel)) : sha1(JSON.stringify((await navEntities(p, rel, st.doc)).filter((e) => 'Collider' in e.components)));
   return { baked: true, stale: meta.inputHash !== undefined && meta.inputHash !== hash, coverage: meta.stats?.coverage ?? null, bakedAt: meta.bakedAt, tiles: meta.stats?.tiles };
 }
 

@@ -6,7 +6,8 @@
 // 用法：发出 encounter.start { anchor, encounter }（anchor 是房间根实体或 SpawnArea 实体），敌人生成在 anchor 下的 EnemySpawn 上
 //   （没有时在 anchor 周围随机）；全部波次打完且没有活着的敌人时发出 encounter.cleared { anchor, encounter }。
 // 刷怪区 SpawnArea：玩家进入 activateDistance 时开始遭遇，离开 despawnDistance 后回收还活着的敌人（野外区域用，docs/09 第 7 节）。
-import { defineComponent, defineSystem, events, rng, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
+//   和大场景流式加载联动（streamed = true）：刷怪区所在区块还没加载（scene.chunkLoaded 为 false）时不激活；区块被卸载时立即回收。
+import { defineComponent, defineSystem, events, rng, scene, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
 import { Health, worldPos } from '@aige/mod-combat';
 
 export interface EnemyRow { id: string; name?: string; model?: string | null; color?: string; size?: number[]; hp: number; armor?: number; speed?: number; behavior?: string; attack?: string | null; special?: string | null; cast?: string | null; perception?: number; attackRange?: number; preferredDistance?: number; gold?: number; boss?: boolean; status?: string }
@@ -24,6 +25,7 @@ export const SpawnArea = defineComponent('SpawnArea', {
   activateDistance: t.number(22, { label: '激活距离', min: 0 }),
   despawnDistance: t.number(45, { label: '回收距离', min: 0 }),
   respawn: t.bool(false, { label: '清完后可以重刷' }),
+  streamed: t.bool(true, { label: '跟随区块加载', description: '大场景里所在区块加载后才激活，区块卸载时回收' }),
 }, { label: '刷怪区', category: '遭遇', description: '野外区域里按玩家距离激活的遭遇；离开足够远后回收' });
 
 /** 敌人实体上的标记 */
@@ -34,7 +36,12 @@ export const EnemyTag = defineComponent('EnemyTag', {
 }, { label: '敌人', category: '遭遇' });
 
 type EncState = { encounter: string; wave: number; delay: number; spawned: number; done: boolean; cleared: boolean };
-type AreaData = { encounter: string | null; size: Vec3; activateDistance: number; despawnDistance: number; respawn: boolean; active?: boolean; cleared?: boolean };
+type AreaData = { encounter: string | null; size: Vec3; activateDistance: number; despawnDistance: number; respawn: boolean; streamed?: boolean; active?: boolean; cleared?: boolean };
+
+/** 刷怪区所在区块是否已加载（普通场景、无头模拟、旧版 SDK 都视为已加载） */
+function areaLoaded(p: Vec3): boolean {
+  try { return (scene as { chunkLoaded?(p: Vec3): boolean }).chunkLoaded?.(p) ?? true; } catch { return true; }
+}
 
 export const enemyRow = (id: string) => tables.get<EnemyRow>('enemies', id);
 
@@ -177,15 +184,16 @@ defineSystem({
       const dist = Math.hypot(pp[0] - ap[0], pp[2] - ap[2]);
       const prog = a.get(EncounterProgress);
       if (prog?.cleared && !d.cleared) { d.cleared = true; d.active = false; }
-      if (!d.active && !(d.cleared && !d.respawn) && d.encounter && dist <= d.activateDistance) {
+      const loaded = d.streamed === false || areaLoaded(ap);
+      if (!d.active && !(d.cleared && !d.respawn) && d.encounter && dist <= d.activateDistance && loaded) {
         d.active = true;
         if (prog) a.remove(EncounterProgress);
         startEncounter(world, a, d.encounter);
-      } else if (d.active && dist > d.despawnDistance) {
+      } else if (d.active && (dist > d.despawnDistance || !loaded)) {
         d.active = false;
         for (const e of world.query([EnemyTag])) if (e.get(EnemyTag)!.anchor === a.id) e.destroy();
         a.remove(EncounterProgress);
-        debug.log('刷怪区回收：' + a.name);
+        debug.log('刷怪区回收：' + a.name + (loaded ? '' : '（区块已卸载）'));
       }
     }
   },

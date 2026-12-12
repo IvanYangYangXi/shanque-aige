@@ -33,7 +33,10 @@
             23
           ]
         }
-      }
+      },
+      "tags": [
+        "nav-required"
+      ]
     },
     {
       "id": "l2",
@@ -69,6 +72,22 @@
           "metallic": 0,
           "castShadow": false,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       }
     },
@@ -106,6 +125,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -146,6 +181,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -186,6 +237,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -226,6 +293,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -266,6 +349,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -306,6 +405,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -337,7 +452,10 @@
         "PlayerSpawn": {
           "note": "进门的位置"
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l10",
@@ -385,7 +503,10 @@
           "thickness": 2,
           "pulse": 1.5
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l11",
@@ -433,7 +554,10 @@
           "thickness": 2,
           "pulse": 1.5
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l12",
@@ -469,6 +593,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -509,6 +649,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [

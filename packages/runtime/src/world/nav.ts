@@ -12,7 +12,7 @@ const a = (p: { x: number; y: number; z: number }): Vec3 => [p.x, p.y, p.z];
 export class NavRuntime implements NavigationBackend {
   readonly query: NavMeshQuery;
   readonly crowd: Crowd;
-  private agents = new Map<string, { agent: CrowdAgent; target: Vec3 | null }>();
+  private agents = new Map<string, { agent: CrowdAgent; target: Vec3 | null; steer?: boolean }>();
   private obstacles = new Map<string, unknown>();
   private obstacleSeq = 0;
   private dirtyObstacles = false;
@@ -62,7 +62,7 @@ export class NavRuntime implements NavigationBackend {
     const start = pos ? this.closestPoint(pos, 6) : null;
     if (!start) return false;
     const agent = this.crowd.addAgent(v(start), { radius: o.radius ?? 0.4, height: o.height ?? 1.8, maxSpeed: o.speed ?? 3.5, maxAcceleration: o.acceleration ?? 12, collisionQueryRange: (o.radius ?? 0.4) * 12, pathOptimizationRange: 30, separationWeight: 2 });
-    this.agents.set(entityId, { agent, target: null });
+    this.agents.set(entityId, { agent, target: null, steer: !!o.steer });
     return true;
   }
 
@@ -120,10 +120,18 @@ export class NavRuntime implements NavigationBackend {
       for (let i = 0; i < 8; i++) { const r = this.tileCache.update(this.navMesh); if (r.upToDate) { this.dirtyObstacles = false; break; } }
     }
     if (!this.agents.size) return;
+    // 只转向的代理：先同步到实体当前位置（实体由脚本自己的移动系统移动）
+    for (const [id, e] of this.agents) {
+      if (!e.steer) continue;
+      const pos = world.handle(id)?.get<{ pos: Vec3 }>('Transform')?.pos;
+      const cur = e.agent.position();
+      if (pos && Math.hypot(pos[0] - cur.x, pos[2] - cur.z) > 0.3) { const p = this.closestPoint(pos, 2); if (p) e.agent.teleport(v(p)); if (e.target) e.agent.requestMoveTarget(v(e.target)); }
+    }
     this.crowd.update(dt);
     for (const [id, e] of this.agents) {
       const h = world.handle(id);
       if (!h) { this.removeAgent(id); continue; }
+      if (e.steer) continue;
       const tr = h.get<{ pos: Vec3; rot: Vec3 }>('Transform');
       if (!tr) continue;
       const p = e.agent.position(), vel = e.agent.velocity();

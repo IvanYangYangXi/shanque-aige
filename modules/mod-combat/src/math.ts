@@ -1,5 +1,5 @@
 // 平面数学（XZ 平面，y 向上）。约定和 docs/04 第 13.2.6 节一致：朝向 yaw 以度为单位，0 指向 -Z。
-import type { Entity, World, Vec3 } from '@aige/sdk';
+import { navigation, type Entity, type World, type Vec3 } from '@aige/sdk';
 
 export type V2 = [number, number];
 
@@ -95,4 +95,47 @@ export function resolveSolids(world: World, pos: Vec3, radius: number): Vec3 {
     }
   }
   return p;
+}
+
+/** 线段 a→b（XZ 平面）是否被带 solid 标签的盒子挡住；pad 是盒子向外扩的距离（角色半径） */
+export function segmentBlocked(world: World, a: Vec3, b: Vec3, pad = 0): boolean {
+  const dx = b[0] - a[0], dz = b[2] - a[2];
+  for (const s of world.findAll({ tag: 'solid' })) {
+    const sp = worldPos(world, s);
+    const st = s.get<{ scale: Vec3 }>('Transform');
+    const size = s.get<{ size: Vec3 }>('Primitive')?.size ?? [1, 1, 1];
+    const hx = (size[0] * (st?.scale?.[0] ?? 1)) / 2 + pad, hz = (size[2] * (st?.scale?.[2] ?? 1)) / 2 + pad;
+    // 粗筛：盒子不在线段的包围范围里
+    if (Math.max(a[0], b[0]) < sp[0] - hx || Math.min(a[0], b[0]) > sp[0] + hx || Math.max(a[2], b[2]) < sp[2] - hz || Math.min(a[2], b[2]) > sp[2] + hz) continue;
+    // slab 法
+    let t0 = 0, t1 = 1;
+    const slab = (o: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-9) return o >= lo && o <= hi;
+      let u = (lo - o) / d, v = (hi - o) / d;
+      if (u > v) { const w = u; u = v; v = w; }
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+      return t0 <= t1;
+    };
+    if (slab(a[0], dx, sp[0] - hx, sp[0] + hx) && slab(a[2], dz, sp[2] - hz, sp[2] + hz)) return true;
+  }
+  return false;
+}
+
+/**
+ * 从 from 走向 goal 的移动方向（XZ 单位向量）：直线没被挡住时直接走；被挡住且有导航网格时沿 navigation.findPath 的下一个路点走；
+ * 都不行时直接朝目标（交给移动系统的绕障）。返回 [dx, dz]。
+ */
+export function steerToward(world: World, from: Vec3, goal: Vec3, radius = 0.4): V2 {
+  const direct = norm2(goal[0] - from[0], goal[2] - from[2]);
+  if (!segmentBlocked(world, from, goal, radius)) return direct;
+  if (!navigation.available) return direct;
+  try {
+    const path = navigation.findPath(from, goal);
+    if (!path || path.length < 2) return direct;
+    for (let i = 1; i < path.length; i++) {
+      const q = path[i]!;
+      if (Math.hypot(q[0] - from[0], q[2] - from[2]) > 0.35) return norm2(q[0] - from[0], q[2] - from[2]);
+    }
+  } catch { /* 没有导航网格：直线 */ }
+  return direct;
 }

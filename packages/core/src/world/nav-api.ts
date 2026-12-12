@@ -9,6 +9,11 @@ export interface NavAgentOptions {
   speed?: number;
   /** 最大加速度（米/秒²） */
   acceleration?: number;
+  /**
+   * 只做转向（steer）：引擎不写回 Transform，而是每个固定步先把代理同步到实体当前位置，再算群体避让后的速度；
+   * 脚本读 agentState().velocity 作为移动方向，自己的移动系统负责真正移动（角色有击退、冲刺等自定义移动时用）
+   */
+  steer?: boolean;
 }
 
 export interface NavAgentState {

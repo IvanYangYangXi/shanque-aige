@@ -220,7 +220,7 @@ export declare const Collider: ComponentType<{ shape: 'auto' | 'box' | 'sphere' 
 export declare const SkyLight: ComponentType<Record<string, any>>;
 
 // ---------------- 寻路与区域（docs/04 第 6 节，world 车道；合并时补的声明） ----------------
-export interface NavAgentOptions { radius?: number; height?: number; /** 最大速度（米/秒） */ speed?: number; /** 最大加速度（米/秒²） */ acceleration?: number }
+export interface NavAgentOptions { radius?: number; height?: number; /** 最大速度（米/秒） */ speed?: number; /** 最大加速度（米/秒²） */ acceleration?: number; /** 只转向：引擎不写回 Transform，每步把代理同步到实体位置，脚本读 agent().velocity 自己移动 */ steer?: boolean }
 export interface NavAgentState { position: Vec3; velocity: Vec3; target: Vec3 | null; /** 已到达目标（距离 < 0.3m） */ arrived: boolean }
 export interface RegionEvent {
   type: 'enter' | 'exit';
@@ -301,6 +301,8 @@ export declare const scene: {
   load(scene: string, o?: { spawn?: string; keep?: string[] }): Promise<void>;
   teleport(entity: string, to: string | Vec3): boolean;
   onLoaded(cb: (scene: string) => void): () => void;
+  /** 大场景里 pos 所在区块是否已流式加载（普通场景、无头模拟返回 true） */
+  chunkLoaded?(pos: Vec3): boolean;
 };
 export type AnimParamValue = number | boolean;
 export declare const animation: {
