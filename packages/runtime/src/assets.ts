@@ -27,6 +27,8 @@ export interface AssetResolver {
   url(info: AssetInfo): string;
   /** 产物文件的 URL（相对 Core 的 /cache/）；不提供时不用产物 */
   cacheUrl?(rel: string, info: AssetInfo): string;
+  /** 找不到资产时重新拉取资产列表（例如刚放进 _inbox 的资产：场景变化可能比资产列表的刷新先到）；拉取后再查一次 */
+  refresh?(): Promise<void>;
 }
 
 /** 模型自带的一个材质槽。同一个材质对象被多个网格共用时只算一个槽 */
@@ -146,7 +148,17 @@ export class AssetLibrary {
   }
 
   // ---------------- 模型 ----------------
-  model(guid: string): Promise<ModelTemplate> {
+  /** 资产列表里还没有这个 GUID 时，先让宿主刷新一次资产列表（并发的请求共用一次刷新） */
+  private refreshing: Promise<void> | null = null;
+  private refreshFor(guid: string): Promise<boolean> | null {
+    if (this.resolver.get(guid) || !this.resolver.refresh) return null;
+    this.refreshing ??= this.resolver.refresh().catch(() => {}).finally(() => { this.refreshing = null; });
+    return this.refreshing.then(() => !!this.resolver.get(guid));
+  }
+
+  model(guid: string, retry = true): Promise<ModelTemplate> {
+    const wait = retry ? this.refreshFor(guid) : null;
+    if (wait) return wait.then(() => this.model(guid, false));
     let a: AssetInfo;
     try { a = this.info(guid, ['model']); } catch (e) { return Promise.reject(e); }
     const key = guid + '@' + a.version;
@@ -287,7 +299,9 @@ export class AssetLibrary {
   }
 
   // ---------------- 贴图 ----------------
-  texture(guid: string, srgb: boolean): Promise<THREE.Texture> {
+  texture(guid: string, srgb: boolean, retry = true): Promise<THREE.Texture> {
+    const wait = retry ? this.refreshFor(guid) : null;
+    if (wait) return wait.then(() => this.texture(guid, srgb, false));
     let a: AssetInfo;
     try { a = this.info(guid, ['texture', 'hdri']); } catch (e) { return Promise.reject(e); }
     const key = guid + '@' + a.version + (srgb ? ':s' : ':l');
@@ -341,6 +355,7 @@ export class AssetLibrary {
 
   /** 环境贴图（天光）：hdr / exr / 等距柱状投影的 png、jpg */
   async environment(guid: string): Promise<THREE.Texture> {
+    await this.refreshFor(guid);
     const a = this.info(guid, ['hdri', 'texture']);
     const t = await this.texture(guid, a.type === 'texture');
     t.mapping = THREE.EquirectangularReflectionMapping;

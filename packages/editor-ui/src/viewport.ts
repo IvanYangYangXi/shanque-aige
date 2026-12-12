@@ -12,6 +12,8 @@ import { get, set, useStore, addLocalLog, toast } from './store';
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
   onTransformCommit(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string): void;
+  /** 重新拉取资产列表（渲染时遇到列表里还没有的资产 GUID） */
+  refreshAssets?(): Promise<void>;
 }
 
 const DEG = Math.PI / 180;
@@ -58,6 +60,7 @@ export class Viewport {
       url: assetUrl,
       // 产物（优化 glb、KTX2）由 Core 的 /cache/ 提供；带资产版本参数，产物更新后自动换新
       cacheUrl: (rel, a) => '/cache/' + rel.split('/').map(encodeURIComponent).join('/') + '?v=' + encodeURIComponent(a.version),
+      refresh: () => this.cb.refreshAssets?.() ?? Promise.resolve(),
     });
     this.assets.onMaterialReplaced = (g) => this.view.refreshAssets([g]);
     this.view = new SceneView({ editor: true, assets: this.assets, onError: (m) => addLocalLog('error', m, 'editor') });

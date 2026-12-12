@@ -105,6 +105,7 @@ function ViewportView() {
         A.select(additive ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id]);
       },
       onTransformCommit: (id, t, mode) => { void A.commitTransform(id, t, mode); },
+      refreshAssets: () => A.refreshAssets(),
     });
     A.bindViewport(v);
     v.init().catch((e) => A.getRpc() && console.error('[aige] 视口初始化失败', e));
