@@ -25,6 +25,9 @@ const nodeOpts = {
   logLevel: 'info',
 };
 
+// 导航烘焙 Worker：Core 在 worker_threads 里运行（和 aige.mjs 放在同一目录）
+const navWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/editor-core/src/world/nav-worker.ts')], outfile: r('packages/cli/dist/nav-worker.mjs') };
+
 const threeWebgpu = {
   name: 'three-webgpu',
   setup(b) {
@@ -42,9 +45,9 @@ const uiOpts = {
 };
 
 if (watch) {
-  const [a, b] = await Promise.all([context(nodeOpts), context(uiOpts)]);
-  await Promise.all([a.watch(), b.watch()]);
+  const [a, b, c] = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts)]);
+  await Promise.all([a.watch(), b.watch(), c.watch()]);
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts)]);
 }

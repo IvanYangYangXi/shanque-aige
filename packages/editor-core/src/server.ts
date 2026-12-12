@@ -13,6 +13,9 @@ import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
 import type { TxnSource } from './history';
+import { JobManager } from './jobs';
+import { jobHandlers } from './handlers/jobs';
+import { worldHandlers } from './handlers/world';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -71,6 +74,8 @@ export class CoreServer {
   private methods: Record<string, Method>;
   private stopped = false;
   onStop: (() => void) | null = null;
+  /** 长任务（烘焙、模拟、性能测试、批量导入），docs/07 第 2 节 */
+  readonly jobs = new JobManager();
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
@@ -115,6 +120,7 @@ export class CoreServer {
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    this.jobs.cancelAll();
     if (this.idleTimer) clearTimeout(this.idleTimer);
     for (const c of this.clients) c.ws.close(1001, 'core stopping');
     await this.project.close();
@@ -449,6 +455,8 @@ export class CoreServer {
         return null;
       },
       'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
+      ...jobHandlers(this),
+      ...worldHandlers(this),
     };
   }
 }

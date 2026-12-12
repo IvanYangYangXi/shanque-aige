@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@aige/core": "workspace:*",
+    "recast-navigation": "0.44.0",
     "ws": "8.23.2"
   }
 }

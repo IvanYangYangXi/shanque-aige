@@ -14,6 +14,7 @@ export * from './create';
 export * from './fsutil';
 export * from './binding';
 export * from './assets';
+export * from './jobs';
 
 export interface StartCoreOptions extends CoreServerOptions {
   projectDir: string;

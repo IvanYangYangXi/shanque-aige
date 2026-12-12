@@ -1,5 +1,5 @@
 // 组件 Schema：一份定义同时驱动序列化、Details 面板、MCP 参数校验和组件文档（docs/04 第 3 节）。
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap';
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'vec3list';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -53,6 +53,8 @@ export const t = {
   /** 名称 → 资产 GUID 的映射（例如模型材质槽 → 材质）；值为 null 表示删除这一项 */
   assetMap: (assetKind: string, o: FieldOptions = {}) =>
     new Field<Record<string, string>>({ kind: 'assetMap', default: {}, assetKind, ...o }),
+  /** 点列表 [[x, y, z], ...]（样条控制点、多边形区域顶点） */
+  vec3List: (def: Vec3[] = [], o: FieldOptions = {}) => new Field<Vec3[]>({ kind: 'vec3list', default: def, ...o }),
 };
 
 export interface ComponentMeta {
@@ -163,6 +165,14 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
     case 'rowRef':
       if (typeof value !== 'string' || value === '') { issues.push({ path, reason: '必须是字符串 ID 或 null' }); return null; }
       return value;
+    case 'vec3list': {
+      if (!Array.isArray(value) || !value.every((p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === 'number' && Number.isFinite(n)))) {
+        issues.push({ path, reason: '必须是点数组，例如 [[0, 0, 0], [1, 0, 2]]' });
+        return clone(def.default);
+      }
+      if (def.max !== undefined && value.length > def.max) issues.push({ path, reason: '最多 ' + def.max + ' 个点' });
+      return value.map((p) => [p[0], p[1], p[2]]);
+    }
     case 'assetMap': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) { issues.push({ path, reason: '必须是对象：{ 名称: 资产 GUID }' }); return {}; }
       const out: Record<string, string> = {};

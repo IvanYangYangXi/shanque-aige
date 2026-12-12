@@ -10,6 +10,7 @@ import { AssetService, type AssetRecord, type AssetsChanged } from './assets';
 import { CoreError } from './errors';
 import { atomicWrite, readTextIfExists, resolveInside, sha1, toPosix } from './fsutil';
 import { History, type FileChange, type FsOp, type Txn, type TxnSource } from './history';
+import { isLargeScenePath, largeOwnerOf, loadLargeScene, writeLargeScene, type LargeFiles } from './world/large-scene';
 import { promises as fsp } from 'node:fs';
 
 export interface SceneState {
@@ -20,6 +21,8 @@ export interface SceneState {
   dirty: boolean;
   timer: NodeJS.Timeout | null;
   conflict: { at: string; diskText: string } | null;
+  /** 大场景（scenes/<名字>/scene.json + chunks/）：各文件上次写入的哈希 */
+  large?: LargeFiles;
 }
 
 export interface Problem {
@@ -37,7 +40,9 @@ export type CoreEvent =
   | { type: 'project.changed' }
   | { type: 'problem'; problem: Problem }
   | { type: 'problem.resolved'; file: string }
-  | ({ type: 'assets.changed' } & AssetsChanged);
+  | ({ type: 'assets.changed' } & AssetsChanged)
+  /** 领域模块的事件（terrain.changed、foliage.changed、job.changed 等） */
+  | { type: `${string}.${string}`; [k: string]: unknown };
 
 type Listener = (e: CoreEvent) => void;
 
@@ -62,6 +67,8 @@ export class ProjectService {
   private pendingFs = new Map<string, NodeJS.Timeout>();
   private manifestHash = '';
   readonly assets: AssetService;
+  /** flush（Ctrl+S、退出）时一起执行的写盘任务，例如地形和植被 */
+  readonly flushHooks = new Set<() => Promise<void>>();
 
   private constructor(readonly root: string, manifest: ProjectManifest) {
     this.manifest = manifest;
@@ -99,7 +106,7 @@ export class ProjectService {
       for (const it of items) {
         const abs = path.join(dir, it.name);
         if (it.isDirectory()) await walk(abs);
-        else if (it.name.endsWith('.scene.json')) out.push(toPosix(path.relative(this.root, abs)));
+        else if (it.name.endsWith('.scene.json') || (it.name === 'scene.json' && dir !== path.join(this.root, 'scenes'))) out.push(toPosix(path.relative(this.root, abs)));
       }
     };
     await walk(path.join(this.root, 'scenes'));
@@ -112,6 +119,14 @@ export class ProjectService {
     if (cached) return cached;
     let abs: string;
     try { abs = resolveInside(this.root, key); } catch (e) { throw new CoreError('VALIDATION_FAILED', (e as Error).message); }
+    if (isLargeScenePath(key)) {
+      let r;
+      try { r = await loadLargeScene(this.root, key); } catch (e) { throw toCoreError(e, key); }
+      if (!r) throw new CoreError('NOT_FOUND', '场景不存在：' + key, [], ['用 project_status 查看项目里的场景列表']);
+      const st: SceneState = { rel: key, abs, doc: r.doc, diskHash: sha1(r.text), dirty: false, timer: null, conflict: null, large: r.files };
+      this.scenes.set(key, st);
+      return st;
+    }
     const text = await readTextIfExists(abs);
     if (text === null) throw new CoreError('NOT_FOUND', '场景不存在：' + key, [], ['用 project_status 查看项目里的场景列表']);
     let doc: SceneDoc;
@@ -424,6 +439,7 @@ export class ProjectService {
   async undo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popUndo(txnId);
     for (const t of txns) {
+      if (t.custom) { await t.custom.undo(); continue; }
       if (t.fsops) { await this.applyFsOps(t.fsops, 'undo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
       const st = await this.getScene(t.scene);
@@ -439,6 +455,7 @@ export class ProjectService {
   async redo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popRedo(txnId);
     for (const t of txns) {
+      if (t.custom) { await t.custom.redo(); continue; }
       if (t.fsops) { await this.applyFsOps(t.fsops, 'redo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
       const st = await this.getScene(t.scene);
@@ -468,6 +485,18 @@ export class ProjectService {
   private async write(st: SceneState): Promise<void> {
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
     if (!st.dirty || st.conflict) return;
+    if (st.large) {
+      st.dirty = false;
+      try {
+        await writeLargeScene(this.root, st.rel, st.doc, st.large);
+        st.diskHash = st.large.get(st.rel) ?? st.diskHash;
+        if (this.problems.delete(st.rel + '#write')) this.emit({ type: 'problem.resolved', file: st.rel });
+      } catch (e) {
+        st.dirty = true;
+        this.addProblem(st.rel + '#write', { kind: 'write-error', file: st.rel, message: (e as Error).message, at: new Date().toISOString() });
+      }
+      return;
+    }
     const text = serializeScene(st.doc);
     const hash = sha1(text);
     st.dirty = false;
@@ -487,6 +516,7 @@ export class ProjectService {
   /** 立即把所有未写盘的改动写入磁盘（Ctrl+S、退出时）。 */
   async flush(): Promise<void> {
     for (const st of this.scenes.values()) if (st.dirty) await this.write(st);
+    for (const fn of this.flushHooks) await fn().catch(() => {});
   }
 
   private addProblem(key: string, p: Problem): void {
@@ -517,6 +547,8 @@ export class ProjectService {
   async onFileChanged(rel: string): Promise<void> {
     if (rel === 'project.json') return this.reloadManifest();
     if (rel === 'assets' || rel === 'materials' || rel.startsWith('assets/') || rel.startsWith('materials/')) { this.assets.onFsChange(rel); return; }
+    const largeKey = largeOwnerOf(rel, this.scenes.keys());
+    if (largeKey) return this.onLargeFileChanged(this.scenes.get(largeKey)!, rel);
     if (rel.endsWith('.scene.json') && !this.scenes.has(rel)) { this.emit({ type: 'project.changed' }); return; }
     const st = this.scenes.get(rel);
     if (!st) return;
@@ -549,6 +581,41 @@ export class ProjectService {
     this.emitChanges(st, txn.id, 'external', txn.label, changes);
     this.emit({ type: 'history.changed' });
   }
+
+  /** 大场景的 scene.json 或区块文件被外部修改：哈希和自己写入的一样就忽略；否则整体重载并按实体对比 */
+  private async onLargeFileChanged(st: SceneState, rel: string): Promise<void> {
+    const text = await readTextIfExists(path.join(this.root, rel));
+    if (text !== null && st.large?.get(rel) === sha1(text)) return;
+    if (text === null && !st.large?.has(rel)) return;
+    if (st.dirty) {
+      this.addProblem(st.rel + '#conflict', { kind: 'conflict', file: rel, message: '大场景文件被外部修改，同时编辑器里还有未写盘的改动（大场景不支持保留磁盘版本，下次写盘会覆盖）', at: new Date().toISOString() });
+      return;
+    }
+    let r;
+    try { r = await loadLargeScene(this.root, st.rel); } catch (e) {
+      const ce = toCoreError(e, rel);
+      this.addProblem(st.rel + '#parse', { kind: 'parse-error', file: rel, message: ce.message, at: new Date().toISOString() });
+      return;
+    }
+    if (!r) return;
+    if (this.problems.delete(st.rel + '#parse')) this.emit({ type: 'problem.resolved', file: st.rel });
+    const changes = diffScenes(st.doc, r.doc);
+    const settingsChanged = JSON.stringify(st.doc.settings) !== JSON.stringify(r.doc.settings);
+    st.doc = r.doc;
+    st.large = r.files;
+    st.diskHash = sha1(r.text);
+    if (settingsChanged) this.emit({ type: 'scene.settings', scene: st.rel, settings: r.doc.settings });
+    if (changes.length === 0) { this.emit({ type: 'scene.reloaded', scene: st.rel }); return; }
+    const txn = this.history.push({ label: '外部修改：' + rel, source: 'external', scene: st.rel, changes });
+    this.emitChanges(st, txn.id, 'external', txn.label, changes);
+    this.emit({ type: 'history.changed' });
+  }
+
+  /** 给领域模块（handlers/*）发事件：场景设置变化、自定义事件 */
+  notify(e: CoreEvent): void { this.emit(e); }
+
+  /** 标记场景需要写盘（领域模块直接改了 doc 之后调用） */
+  touchScene(st: SceneState): void { this.markDirty(st); }
 
   /** 解决冲突：keep=disk 用磁盘版本覆盖内存；keep=memory 用内存版本覆盖磁盘。 */
   async resolveConflict(rel: string, keep: 'disk' | 'memory'): Promise<void> {

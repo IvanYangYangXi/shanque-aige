@@ -23,6 +23,8 @@ export interface Txn {
   settings?: SettingsChange;
   files?: FileChange[];
   fsops?: FsOp[];
+  /** 自定义事务（地形、植被等二进制或派生数据）：撤销/重做时调用，count 计入历史条目数 */
+  custom?: { undo(): Promise<void>; redo(): Promise<void>; count?: number };
   at: string;
 }
 
@@ -80,7 +82,7 @@ export class History {
   }
 
   list(limit = 50): TxnSummary[] {
-    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.settings ? 1 : 0) + (t.files?.length ?? 0) + (t.fsops?.length ?? 0), undone });
+    const s = (t: Txn, undone: boolean): TxnSummary => ({ id: t.id, label: t.label, source: t.source, scene: t.scene, at: t.at, count: t.changes.length + (t.settings ? 1 : 0) + (t.files?.length ?? 0) + (t.fsops?.length ?? 0) + (t.custom?.count ?? 0), undone });
     return [...this.done.map((t) => s(t, false)), ...[...this.undone].reverse().map((t) => s(t, true))].slice(-limit);
   }
 
