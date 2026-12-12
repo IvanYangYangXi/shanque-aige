@@ -236,3 +236,36 @@ button.danger { background: #6a2424; border-color: var(--err); }
 .eye.all { color: var(--warn); }
 .eye.some { color: var(--warn); opacity: .7; }
 .eye.inherited { opacity: .35; }
+/* ---- 配表 / 工作流 / 预制体（tables-panel.tsx） ---- */
+.tables-panel { display: flex; height: 100%; min-height: 0; }
+.tables-list { width: 180px; border-right: 1px solid var(--line); overflow: auto; }
+.tables-list .row { display: flex; gap: 6px; padding: 3px 8px; cursor: pointer; align-items: center; }
+.tables-list .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tables-list .row.sel { background: var(--accent-weak); }
+.badge.err { background: #4a2020; color: #ffb4b4; border-radius: 8px; padding: 0 6px; }
+.tables-grid { flex: 1; overflow: auto; min-width: 0; }
+.tables-tools { display: flex; gap: 8px; align-items: center; padding: 4px 8px; position: sticky; top: 0; left: 0; background: var(--panel); z-index: 2; }
+table.grid { border-collapse: collapse; font-size: 12px; }
+table.grid th { position: sticky; top: 30px; background: var(--panel2); text-align: left; padding: 2px 6px; border: 1px solid var(--line); font-weight: 600; white-space: nowrap; z-index: 1; }
+table.grid td { border: 1px solid var(--line); padding: 1px 3px; vertical-align: middle; }
+table.grid td input:not([type=checkbox]):not([type=color]) { width: 110px; border-color: transparent; background: transparent; }
+table.grid td input:focus { border-color: var(--accent); background: #15171b; }
+table.grid td select { max-width: 150px; }
+table.grid td.bad, select.bad { background: #4a2020; outline: 1px solid var(--err); }
+.err-text { color: var(--err); }
+.workflow-panel { padding: 6px 10px; overflow: auto; height: 100%; }
+.wf-stages { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+.wf-stage { border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; color: var(--muted); }
+.wf-stage.done { color: var(--ok); border-color: var(--ok); }
+.wf-stage.skipped { text-decoration: line-through; }
+.wf-stage.cur { color: var(--text); border-color: var(--accent); background: var(--accent-weak); }
+.wf-check { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.wf-check .icon { width: 14px; text-align: center; }
+.wf-check.pass .icon { color: var(--ok); }
+.wf-check.fail .icon { color: var(--err); }
+.wf-check .detail { font-size: 11px; }
+.wf-actions { display: flex; gap: 6px; margin: 8px 0; }
+.prefab-info { border-color: #6b5ad6; }
+.prefab-info .override { display: flex; gap: 4px; align-items: center; }
+.prefab-info .override label { font-weight: 600; }
+.scene-switch { max-width: 180px; }

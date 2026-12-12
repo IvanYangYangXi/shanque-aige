@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as A from './actions';
 import { Rpc } from './rpc';
+import { initTablesSync } from './tables-panel';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
 
@@ -158,5 +159,6 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   },
 };
 
+initTablesSync(rpc);
 rpc.connect();
 createRoot(document.getElementById('root')!).render(<App />);

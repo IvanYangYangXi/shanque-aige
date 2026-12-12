@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { EntityData } from '@aige/core';
 import * as A from './actions';
 import { openMenu } from './overlays';
+import { createPrefabFromSelection } from './tables-panel';
 import { get, set, useStore, type MenuItem } from './store';
 
 const ENT_MIME = 'application/x-aige-entities';
@@ -117,6 +118,7 @@ export function Outliner() {
       'sep',
       { label: allHidden ? '显示' : '隐藏', hint: 'H', onClick: () => A.setHidden(sel, !allHidden) },
       { label: '复制 ID', disabled: sel.length !== 1, onClick: () => A.copyText(e.id, ' ID') },
+      { label: '创建预制体…', disabled: sel.length !== 1 || !!e.prefab || !!e.fromInstance, onClick: () => createPrefabFromSelection() },
       'sep',
       { label: '删除', hint: 'Delete', danger: true, onClick: () => A.deleteSelected() },
     ];

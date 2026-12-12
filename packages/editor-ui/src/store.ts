@@ -69,7 +69,7 @@ interface State {
   stats: { backend: string; gpu: string; fps: number };
   toast: { text: string; at: number } | null;
   narrowTab: 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
-  bottomTab: 'assets' | 'history' | 'logs' | 'problems';
+  bottomTab: 'assets' | 'history' | 'logs' | 'problems' | 'tables' | 'workflow';
   /** 资产库（Core 的索引） */
   assets: AssetRecord[];
   /** 资源浏览器里选中的资产（和场景实例选择互不影响） */

@@ -6,6 +6,7 @@ import { ImageViewer } from './image-viewer';
 import { ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
+import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -34,6 +35,7 @@ function Toolbar() {
   return (
     <div className="toolbar">
       <span className="brand" title={project?.root}>山雀 · {project?.displayName ?? '…'}</span>
+      <SceneSwitcher />
       <div className="group">
         {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
         <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
@@ -243,11 +245,13 @@ function BottomTabs() {
     <div className="bottom">
       <div className="tabs">
         <button className={tab === 'assets' ? 'on' : ''} onClick={() => set({ bottomTab: 'assets' })}>资源</button>
+        <button className={tab === 'tables' ? 'on' : ''} onClick={() => set({ bottomTab: 'tables' })}>配表</button>
+        <button className={tab === 'workflow' ? 'on' : ''} onClick={() => set({ bottomTab: 'workflow' })}>工作流</button>
         <button className={tab === 'history' ? 'on' : ''} onClick={() => set({ bottomTab: 'history' })}>撤销历史</button>
         <button className={tab === 'logs' ? 'on' : ''} onClick={() => set({ bottomTab: 'logs' })}>日志{nErrors ? ' (' + nErrors + ')' : ''}</button>
         <button className={tab === 'problems' ? 'on' : ''} onClick={() => set({ bottomTab: 'problems' })}>问题{nProblems ? ' (' + nProblems + ')' : ''}</button>
       </div>
-      <div className="tab-body">{tab === 'assets' ? <AssetBrowser /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
+      <div className="tab-body">{tab === 'assets' ? <AssetBrowser /> : tab === 'tables' ? <TablesPanel /> : tab === 'workflow' ? <WorkflowPanel /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
     </div>
   );
 }

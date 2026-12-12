@@ -4,6 +4,7 @@ import * as A from './actions';
 import { AssetPicker, ModelSlots } from './assets-panel';
 import { SkyLightEditor } from './sky-panel';
 import { useStore, set } from './store';
+import { PrefabInfo, RowRefPicker } from './tables-panel';
 
 // ---------------- 大纲（见 outliner.tsx） ----------------
 export { Outliner as Hierarchy } from './outliner';
@@ -23,6 +24,7 @@ export function Details() {
       <div className="details">
         <div className="field"><label>名称</label><TextInput value={e.name} onCommit={(v) => A.rename(e.id, v)} /></div>
         <div className="field"><label>ID</label><span className="mono muted sel-text">{e.id}</span></div>
+        <PrefabInfo entity={e} />
         {Object.entries(e.components).map(([name, data]) => <ComponentBox key={name} entity={e} name={name} data={data as Record<string, unknown>} />)}
         <select className="add" value="" onChange={(ev) => { if (ev.target.value) void A.addComponent(e.id, ev.target.value); }}>
           <option value="">+ 添加组件</option>
@@ -73,7 +75,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
     case 'assetMap': input = <span className="muted">{Object.keys((value as object) ?? {}).length} 项</span>; break;
     case 'assetRef': input = <AssetPicker kind={def.assetKind!} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
-    case 'rowRef': input = <TextInput value={(value as string) ?? ''} placeholder="null" onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
+    case 'rowRef': input = <RowRefPicker def={def} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;
   }
   return <div className="field" title={def.description}><label>{label}</label>{input}</div>;
