@@ -34,7 +34,8 @@
 | 测试 | 结果 |
 |---|---|
 | `pnpm check` | ✅ 类型检查、分层检查（8 个包，新增 tables）、vitest 54 个测试全部通过（本车道新增 16 个：tables 8、prefab 3、Core 集成 5）、Skills 校验通过 |
-| `node tools/e2e-tables.mjs --root ../projects-tables` | ✅ 42 / 42 项（真实 MCP stdio + Playwright 本机 Edge 无头，WebGPU）。连跑 3 次通过；第一次出现过 1 次“运行时间没推进”，原因是开始运行后头几帧编译着色器卡住，已改为运行 3 秒后再计时 |
+| `node tools/e2e-tables.mjs --root ../projects-tables` | ✅ 42 / 42 项（真实 MCP stdio + Playwright 本机 Edge 无头，WebGPU）。第一次跑出现过 1 次“运行时间没推进”（开始运行后头几帧编译着色器卡住），改为运行 3 秒后再计时，之后连跑 3 次全部通过 |
+| \`node tools/e2e-m1.mjs setup\`（回归） | ✅ 全部通过（scene_edit / 撤销 / 外部改文件重载没有受预制体改动影响） |
 
 e2e 覆盖：建表（agent 直接写 schema 文件）→ table_write（排序、键顺序）→ 非法值 / 悬空引用被拦 → 删除被引用行被拦 → dry_run → CONFIRM_REQUIRED → 撤销 → 外部改文件制造悬空引用，project_validate 和问题列表报出 → 修正后 0 错误 → agent 写预制体文件 → instantiate 两个实例（含子实体覆盖），场景文件只存 prefab + overrides → 非法覆盖被拦 → 工作流检查清单、确认、推进、跳过（原因写进 workflow.json）→ scene_manage 全套 → 打开编辑器页面运行：运行中读配表、预制体子实体在运行时展开 → table_write 改 hp，运行中的数据立即变化且游戏时间继续（没有重启）→ 外部改表文件同样生效 → 日志有“配表热更新”且 0 报错 → 外部改预制体文件，编辑器里两个实例同时更新 → 配表面板：非法输入被拦、改单元格、Ctrl+Z、悬空引用单元格标红 → 工作流面板 → 页面 0 报错。截图在测试项目的 `.aige/e2e-tables-panel.png`、`.aige/e2e-workflow-panel.png`。
 
