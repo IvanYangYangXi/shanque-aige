@@ -14,6 +14,7 @@ import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
 import type { TxnSource } from './history';
 import { scriptHandlers, ScriptService } from './handlers/scripts';
+import { tablesHandlers, tablesStatus } from './handlers/tables';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -281,6 +282,9 @@ export class CoreServer {
     return ed;
   }
 
+  /** 最近的日志（扩展模块用，例如工作流检查“运行 0 报错”） */
+  recentLogs(): LogEntry[] { return this.logs; }
+
   pushLog(level: LogEntry['level'], msg: string, source: string, extra: Partial<LogEntry> = {}): LogEntry {
     const entry: LogEntry = { seq: ++this.logSeq, level, msg: msg.slice(0, 4000), at: new Date().toISOString(), source, ...extra };
     this.logs.push(entry);
@@ -337,10 +341,12 @@ export class CoreServer {
         if (!editors) hints.push('编辑器页面没有打开：把 project_open 返回的 url 打开到预览面板，运行和截图需要它');
         if (st.doc.entities.length <= 3) hints.push('场景几乎是空的：用 scene_edit 摆放物体');
         hints.push('摆放后可用 run_start 运行，再用 run_observe 截图检查');
+        const lane = await tablesStatus(p);
+        hints.unshift(...lane.hints);
         return {
           project: await this.projectInfo(),
           activeScene: { path: st.rel, entities: st.doc.entities.length, dirty: st.dirty },
-          workflow: await p.readWorkflow(),
+          workflow: lane.workflow, tables: lane.tables, prefabs: lane.prefabs,
           assets: { total: p.assets.index.size, warnings: p.assets.warnings.slice(-10) },
           problems, editors, running: this.running,
           history: p.history.list(5),
@@ -355,7 +361,8 @@ export class CoreServer {
       },
       'scene.get': async (params) => {
         const st = await p.getScene(str(params.scene));
-        return { scene: st.rel, doc: st.doc };
+        // 编辑器拿到的是展开了预制体实例的场景（存储不展开）
+        return { scene: st.rel, doc: p.docView ? p.docView(st.rel, st.doc) : st.doc };
       },
       'scene.setActive': async (params) => {
         await p.setActiveScene(String(params.scene));
@@ -363,7 +370,9 @@ export class CoreServer {
       },
       'scene.query': async (params) => {
         const st = await p.getScene(str(params.scene));
-        return { scene: st.rel, ...queryScene(st.doc, params as SceneQuery) };
+        // expandPrefabs=true：按展开后的实体查询（预制体实例的子实体也能查到，组件是覆盖后的值）
+        const doc = params.expandPrefabs === true && p.docView ? p.docView(st.rel, st.doc) : st.doc;
+        return { scene: st.rel, ...queryScene(doc, params as SceneQuery) };
       },
       'scene.edit': async (params, c) => {
         const source: TxnSource = c.role === 'mcp' ? 'ai' : params.source === 'ai' ? 'ai' : 'user';
@@ -474,6 +483,7 @@ export class CoreServer {
         return null;
       },
       'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
+      ...tablesHandlers(this),
     };
   }
 }

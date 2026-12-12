@@ -8,6 +8,7 @@
     "./host": "./src/host.ts"
   },
   "dependencies": {
-    "@aige/core": "workspace:*"
+    "@aige/core": "workspace:*",
+    "@aige/tables": "workspace:*"
   }
 }

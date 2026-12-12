@@ -8,6 +8,7 @@ import { CoreError, createProject } from '@aige/editor-core';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
 import { registerScriptTools, SDK_DOC } from './tools/scripts';
+import { registerTablesTools } from './tools/tables';
 
 export interface McpOptions {
   engineHome: string;
@@ -144,6 +145,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       fields: z.array(z.string()).optional(),
       limit: z.number().int().min(1).max(500).optional(),
       cursor: z.string().optional(),
+      expandPrefabs: z.boolean().optional().describe('true：按展开后的实体查询（预制体实例的子实体也会列出，组件是覆盖后的值）；默认返回存储的数据（实例只有 prefab、Transform、overrides）'),
     },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
@@ -363,6 +365,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   // ---------------- 脚本（docs/07 第 8 节） ----------------
   registerScriptTools(server, { core, ok, wrap });
+  // ---------------- 配表、校验、工作流、场景管理（docs/07 第 9 节） ----------------
+  registerTablesTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。

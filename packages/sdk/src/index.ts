@@ -7,3 +7,4 @@ export { events } from './events';
 export { debug } from './debug';
 export { World, EntityHandle, Rng, type ComponentDef, type ComponentValue, type SystemDef, type SystemContext, type Phase, type Vec2, type Vec3 } from '@aige/core';
 export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider, SkyLight } from '@aige/core';
+export { tables, evalCurve, type TableRow } from './tables';

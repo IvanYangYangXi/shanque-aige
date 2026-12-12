@@ -1,0 +1,168 @@
+{
+  "format": "aige.workflow-stages/1",
+  "$comment": "七阶段创作流程的检查项定义（docs/08 第 3 节）。kind=manual 由 agent 询问用户后用 workflow_update(action=confirm) 标记；其余由引擎自动检查。检查器没有接入时状态为 unavailable，不阻止推进以外的操作。",
+  "stages": [
+    {
+      "id": "concept",
+      "label": "立项",
+      "output": "design/concept.md：类型、视角、核心循环、目标体验、范围",
+      "checks": [
+        {
+          "id": "concept-doc",
+          "label": "design/concept.md 包含必要章节（类型、视角、核心循环、目标体验、范围）",
+          "kind": "doc-sections",
+          "file": "design/concept.md",
+          "sections": [
+            "类型",
+            "视角",
+            "核心循环",
+            "目标体验",
+            "范围"
+          ]
+        },
+        {
+          "id": "concept-confirmed",
+          "label": "用户确认概念",
+          "kind": "manual"
+        }
+      ]
+    },
+    {
+      "id": "core-gameplay",
+      "label": "核心玩法",
+      "output": "可以玩的白盒：操控、1 种对手、2 个主动能力",
+      "checks": [
+        {
+          "id": "scripts-ok",
+          "label": "脚本构建 0 错误",
+          "kind": "scripts-no-errors"
+        },
+        {
+          "id": "run-no-errors",
+          "label": "最近一次运行 0 报错",
+          "kind": "run-no-errors"
+        },
+        {
+          "id": "bot-clear",
+          "label": "Bot 能在 120 秒内通过一个关卡单元",
+          "kind": "sim-clear",
+          "seconds": 120
+        },
+        {
+          "id": "playtest-confirmed",
+          "label": "用户试玩确认",
+          "kind": "manual"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "label": "配表",
+      "output": "角色、对手、能力、奖励等配表",
+      "checks": [
+        {
+          "id": "tables-exist",
+          "label": "至少有 1 张配表",
+          "kind": "tables-exist",
+          "min": 1
+        },
+        {
+          "id": "validate-zero",
+          "label": "project_validate 0 错误",
+          "kind": "validate-errors-zero"
+        },
+        {
+          "id": "no-dangling",
+          "label": "没有悬空引用（rowRef、assetRef）",
+          "kind": "no-dangling-refs"
+        }
+      ]
+    },
+    {
+      "id": "level",
+      "label": "关卡白盒",
+      "output": "关卡白盒、导航网格、关卡流程",
+      "checks": [
+        {
+          "id": "nav-coverage",
+          "label": "导航覆盖率 ≥ 95%",
+          "kind": "navmesh-coverage",
+          "min": 0.95
+        },
+        {
+          "id": "spawn-to-exit",
+          "label": "出生点能走到出口",
+          "kind": "nav-reachable"
+        },
+        {
+          "id": "level-chain",
+          "label": "关卡链能按种子生成",
+          "kind": "manual"
+        }
+      ]
+    },
+    {
+      "id": "art",
+      "label": "美术资源",
+      "output": "替换占位资源",
+      "checks": [
+        {
+          "id": "placeholder-ratio",
+          "label": "占位资源替换率 ≥ 80%（模型实体 / 可见实体）",
+          "kind": "placeholder-ratio",
+          "min": 0.8
+        },
+        {
+          "id": "assets-no-fail",
+          "label": "资产检查没有 fail",
+          "kind": "assets-no-fail"
+        }
+      ]
+    },
+    {
+      "id": "polish",
+      "label": "打磨",
+      "output": "特效、音效、UI、数值平衡、性能分档",
+      "checks": [
+        {
+          "id": "sim-balance",
+          "label": "sim_run 跑 100 局，死亡率落在目标区间",
+          "kind": "sim-balance",
+          "runs": 100
+        },
+        {
+          "id": "perf-budget",
+          "label": "perf_profile 在 T0～T3 都达到预算",
+          "kind": "perf-budget"
+        },
+        {
+          "id": "polish-confirmed",
+          "label": "用户确认打磨完成",
+          "kind": "manual"
+        }
+      ]
+    },
+    {
+      "id": "ship",
+      "label": "发布",
+      "output": "Web 构建、可分享的链接",
+      "checks": [
+        {
+          "id": "build-ok",
+          "label": "构建 0 错误",
+          "kind": "build-ok"
+        },
+        {
+          "id": "bundle-size",
+          "label": "包体 ≤ 预算",
+          "kind": "bundle-size"
+        },
+        {
+          "id": "published",
+          "label": "发布成功（用户确认链接可以打开）",
+          "kind": "manual"
+        }
+      ]
+    }
+  ]
+}

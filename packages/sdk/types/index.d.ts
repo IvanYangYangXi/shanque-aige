@@ -122,6 +122,26 @@ export declare const debug: {
   sphere(center: Vec3, radius: number, color?: string, seconds?: number): void;
 };
 
+/** 配表的一行：id 必有，其余列按表的 Schema（docs/03 第 4.5 节） */
+export type TableRow = Record<string, unknown> & { id: string };
+/** 配表只读 API（docs/04 第 4 节 tables）。拿到的行是冻结的；配表热更新后要重新 get 才能拿到新数值，不要缓存到组件里 */
+export declare const tables: {
+  /** 按 id 取一行；表或行不存在时返回 undefined */
+  get<T extends TableRow = TableRow>(table: string, id: string): T | undefined;
+  /** 按 id 取一行；不存在时抛错 */
+  require<T extends TableRow = TableRow>(table: string, id: string): T;
+  /** 一张表的全部行（按 id 排序）；表不存在时返回空数组 */
+  rows<T extends TableRow = TableRow>(table: string): readonly T[];
+  has(table: string, id?: string): boolean;
+  names(): string[];
+  /** 数据版本：每次配表热更新加 1 */
+  readonly version: number;
+  /** 配表热更新时回调（参数是变化的表名）；返回取消函数 */
+  onChange(fn: (tables: string[]) => void): () => void;
+};
+/** 曲线列 [[t, v], ...] 按 t 线性插值 */
+export declare function evalCurve(curve: readonly (readonly number[])[], t: number): number;
+
 // ---- 内置组件 ----
 export declare const Transform: ComponentType<{ pos: Vec3; rot: Vec3; scale: Vec3 }>;
 export declare const Primitive: ComponentType<{ shape: 'box' | 'sphere' | 'cylinder' | 'capsule' | 'cone' | 'plane'; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material: string | null }>;

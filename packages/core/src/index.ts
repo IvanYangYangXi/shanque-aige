@@ -12,5 +12,6 @@ export * from './migrate';
 export * from './transform';
 export * from './material';
 export * from './asset';
+export * from './prefab';
 
 export const ENGINE_VERSION = '0.1.0';
