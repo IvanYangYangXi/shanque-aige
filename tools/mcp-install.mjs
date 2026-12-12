@@ -4,7 +4,9 @@
 //   node tools/mcp-install.mjs install [--platform workbuddy] [--projects-root <目录>] [--config <mcp.json>]
 //   node tools/mcp-install.mjs status  [--platform workbuddy] [--config <mcp.json>]   # 检查配置，并真实启动一次列出工具
 //   node tools/mcp-install.mjs uninstall [--platform workbuddy] [--config <mcp.json>]
-// 说明见 docs/08 第 1.1 节。WorkBuddy 写入后不会自动生效：要在连接器管理页右上角的自定义连接器里对 aige 点“信任”，再开新对话。
+// 说明见 docs/08 第 1.1 节。WorkBuddy 写入后不会自动生效：要在连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再开新对话。
+// 名字不能叫 aige：WorkBuddy 把插件连接器和 mcp.json 里的连接器都编成 custom-mcp:<名字>，
+// 和本地插件 aige 的连接器同名时，自定义的这条会被插件那条顶掉（界面上点“连接”报“连接器 aige 尚未同步到本机”）。
 import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, renameSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,7 +24,9 @@ const p = PLATFORMS[values.platform];
 const die = (m) => { console.error('[mcp-install] ' + m); process.exit(2); };
 if (!p) die('未知平台 ' + values.platform + '，可选：' + Object.keys(PLATFORMS).join(', '));
 const file = path.resolve(values.config ?? p.config);
-const NAME = 'aige';
+const NAME = 'shanque-aige';
+const LEGACY = ['aige']; // 0.3.0 用过的名字，install 时迁移掉（只删指向本引擎的那条）
+const isOurs = (c) => c && c.command === 'node' && typeof c.args?.[0] === 'string' && c.args[0].replace(/\\/g, '/').endsWith('/packages/cli/bin/aige.mjs');
 
 function load() {
   if (!existsSync(file)) return { mcpServers: {} };
@@ -49,19 +53,26 @@ if (cmd === 'install') {
   const o = load();
   const before = JSON.stringify(o.mcpServers[NAME] ?? null);
   o.mcpServers[NAME] = wanted();
-  if (before === JSON.stringify(o.mcpServers[NAME])) console.log('已是最新：' + file);
+  const removed = LEGACY.filter((n) => isOurs(o.mcpServers[n]));
+  for (const n of removed) delete o.mcpServers[n];
+  if (removed.length) console.log('移除旧名字的配置：' + removed.join('、') + '（和插件连接器同名，会被顶掉）');
+  if (!removed.length && before === JSON.stringify(o.mcpServers[NAME])) console.log('已是最新：' + file);
   else { save(o); console.log((before === 'null' ? '已写入 ' : '已更新 ') + file + (existsSync(file + '.bak-aige') ? '（原文件备份为 mcp.json.bak-aige）' : '')); }
   console.log('  ' + NAME + ' → node ' + o.mcpServers[NAME].args.join(' '));
-  console.log('下一步（' + p.label + '）：打开连接器管理页，点右上角的自定义连接器入口，对 aige 点“信任”；然后新开一个对话，工具列表里应出现 project_status 等 19 个工具。');
+  console.log('下一步（' + p.label + '）：打开连接器管理页，点右上角的自定义连接器入口，对 ' + NAME + ' 点“信任”；然后新开一个对话，工具列表里应出现 project_status 等 19 个工具。');
+  console.log('注意：不要点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器，那条走插件市场，会报“尚未同步到本机”。');
 } else if (cmd === 'uninstall') {
   const o = load();
-  if (!o.mcpServers[NAME]) { console.log('没有 aige 配置：' + file); process.exit(0); }
-  delete o.mcpServers[NAME];
+  const names = [NAME, ...LEGACY.filter((n) => isOurs(o.mcpServers[n]))].filter((n) => o.mcpServers[n]);
+  if (!names.length) { console.log('没有山雀的配置：' + file); process.exit(0); }
+  for (const n of names) delete o.mcpServers[n];
   save(o);
-  console.log('已从 ' + file + ' 移除 aige');
+  console.log('已从 ' + file + ' 移除 ' + names.join('、'));
 } else if (cmd === 'status') {
-  const cur = load().mcpServers[NAME];
-  if (!cur) { console.log('✕ ' + file + ' 里没有 aige，执行：node tools/mcp-install.mjs install'); process.exit(1); }
+  const all = load().mcpServers;
+  const cur = all[NAME];
+  for (const n of LEGACY) if (isOurs(all[n])) console.log('! 还有旧名字 ' + n + ' 的配置（会被插件连接器顶掉），执行 install 迁移');
+  if (!cur) { console.log('✕ ' + file + ' 里没有 ' + NAME + '，执行：node tools/mcp-install.mjs install'); process.exit(1); }
   const same = cur.command === 'node' && cur.args?.[0] === entry;
   console.log((same ? '✓ ' : '! ') + '配置：' + cur.command + ' ' + (cur.args ?? []).join(' ') + (same ? '' : '（指向的不是当前引擎目录 ' + entry + '，需要重新 install）'));
   try {
@@ -72,7 +83,10 @@ if (cmd === 'install') {
     const tools = (await client.listTools()).tools.map((t) => t.name);
     await client.close();
     console.log('✓ 按配置启动成功，' + tools.length + ' 个工具：' + tools.join(', '));
-    console.log('如果新对话里仍然没有这些工具：确认在连接器管理页对 aige 点过“信任”，并且是在信任之后新开的对话。');
+    const approvals = path.join(path.dirname(file), 'mcp-approvals.json');
+    const trusted = existsSync(approvals) && Object.keys(JSON.parse(readFileSync(approvals, 'utf8') || '{}')).some((k) => k.includes(NAME));
+    console.log(trusted ? '✓ 已信任（' + approvals + '）' : '✕ 还没有信任：在连接器管理页右上角的自定义连接器里对 ' + NAME + ' 点“信任”');
+    console.log('信任之后要新开对话，工具才会出现。');
   } catch (e) { console.log('✕ 按配置启动失败：' + (e?.message ?? e)); process.exit(1); }
 } else {
   console.log('用法：node tools/mcp-install.mjs <install|status|uninstall> [--platform workbuddy] [--projects-root <目录>] [--config <mcp.json>]');

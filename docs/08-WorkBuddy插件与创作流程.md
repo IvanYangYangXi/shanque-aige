@@ -19,21 +19,29 @@ plugin-workbuddy/aige/
 
 ### 1.1 安装 aige MCP 连接器（开发期和内网试用，当前唯一可用的方式）
 
-2026-12-12 在 WorkBuddy 5.12.3 上实测：本地插件市场里的 aige 插件能注册、安装、启用，但**连接器不会进入对话**。新对话的日志是 `skipped plugin mcpServers (plugin:aige:aige, …) because strictMcpConfig is enabled`；会话里的 MCP 由宿主统一下发，只包含内置插件和在连接器管理里启用过的连接器，aige 不在其中，`list_installed_plugins` 也查不到它。所以现阶段改用**自定义 MCP 配置**：
+2026-12-12 在 WorkBuddy 5.12.3 上实测：本地插件市场里的 aige 插件能注册、安装、启用，但**连接器不会进入对话**。
+
+| 现象 | 原因 |
+|---|---|
+| 新对话日志 `skipped plugin mcpServers (plugin:aige:aige, …) because strictMcpConfig is enabled` | 会话里的 MCP 由宿主统一下发，只包含内置插件、启用过的市场连接器和已信任的自定义连接器 |
+| 插件详情里点“山雀编辑器”连接器的“连接”，报“连接器 aige 尚未同步到本机，请稍后重试” | 插件连接器按 ID 去插件市场目录里找运行配置（`wb:connectors:connect` → ConnectorLookup authority=market missing=1），本地创建的插件不在市场目录里，永远找不到 |
+| mcp.json 里写成 `aige` 时，自定义连接器列表里看不到它 | 宿主把插件连接器和 mcp.json 里的连接器都编号成 `custom-mcp:<名字>`，和插件的 aige 同名，被插件那条顶掉 |
+
+所以现阶段改用**自定义 MCP 配置**，连接器名字用 `shanque-aige`（不能叫 aige）：
 
 | 步骤 | 操作 | 结果 |
 |---|---|---|
 | 1 | 引擎目录执行 `pnpm install && pnpm build` | 生成 `packages/cli/dist/aige.mjs` |
-| 2 | `node tools/mcp-install.mjs install [--projects-root <项目父目录>]` | 把 aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`） |
-| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，应列出 19 个工具 |
-| 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 aige 点“信任” | 写入的配置不会自动生效，必须由用户确认 |
-| 5 | 新开一个对话 | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
+| 2 | `node tools/mcp-install.mjs install [--projects-root <项目父目录>]` | 把 shanque-aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`；旧版写的 aige 会被迁移掉） |
+| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，应列出 19 个工具，并显示是否已信任（读 `~/.workbuddy/mcp-approvals.json`） |
+| 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 **shanque-aige** 点“信任” | 写入的配置不会自动生效，必须由用户确认。**不要**点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器 |
+| 5 | 新开一个对话（列表里看不到 shanque-aige 或信任后仍没有工具时，先重启 WorkBuddy） | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
 
 - 配置写的是 `node <引擎目录>/packages/cli/bin/aige.mjs mcp`，**不依赖 aige 是否在 PATH 里**，也避开了 Windows 上 stdio 连接器不一定能解析 `aige.cmd` 的问题。引擎目录移动后要重新执行第 2 步。
 - 不传 `--projects-root` 时，项目默认放在 `~/AIGE/projects`（也可以用环境变量 `AIGE_PROJECTS_ROOT`）。
 - 卸载：`node tools/mcp-install.mjs uninstall`。
 - 会话里缺少山雀工具时，aige-guide 技能会按上面的步骤引导（技能 0.3.0 起）。
-- 插件方式保留，等宿主支持本地插件的 stdio 连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
+- 插件方式保留源码，但**现阶段不要安装本地插件**：它的连接器卡片点了只会报错，容易误导。已经装了的在插件市场里卸载即可，不影响自定义连接器。等宿主支持本地插件的连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
 
 ## 2. 端到端链路
 

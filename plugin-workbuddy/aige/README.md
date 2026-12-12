@@ -1,6 +1,6 @@
 # 山雀-AI游戏编辑器 WorkBuddy 插件（v0.3.0）
 
-> **现阶段请不要靠这个插件接入 MCP。** WorkBuddy 5.12.3 实测：本地插件能安装和启用，但 stdio 连接器不会进入对话（日志：`skipped plugin mcpServers … because strictMcpConfig is enabled`）。请在引擎目录执行 `node tools/mcp-install.mjs install`，再在连接器管理页对 aige 点“信任”，详见引擎文档 docs/08 第 1.1 节。
+> **现阶段请不要靠这个插件接入 MCP。** WorkBuddy 5.12.3 实测：本地插件能安装和启用，但 stdio 连接器不会进入对话（日志：`skipped plugin mcpServers … because strictMcpConfig is enabled`）。插件里的“山雀编辑器”连接器点“连接”会报“连接器 aige 尚未同步到本机”（本地插件不在市场目录里）。现阶段不要安装本插件；请在引擎目录执行 `node tools/mcp-install.mjs install`，再在连接器管理页的自定义连接器里对 shanque-aige 点“信任”，详见引擎文档 docs/08 第 1.1 节。
 
 让 WorkBuddy 通过 MCP 驱动本机的山雀编辑器（AIGE）：新建项目、摆放和编辑 3D 场景、撤销 AI 的操作、在编辑器视口里运行并截图。
 
