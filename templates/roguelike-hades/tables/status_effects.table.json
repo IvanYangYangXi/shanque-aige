@@ -1,0 +1,8 @@
+[
+{"id":"burn","name":"灼烧","text":"每秒受到火焰伤害，可叠 3 层","duration":3,"maxStacks":3,"stackRule":"add","tags":["debuff","fire"],"excludeTags":["ice"],"tickDamage":4,"color":"#ff7a59"},
+{"id":"chill","name":"冰缓","text":"移速降低 40%（和灼烧互斥）","duration":2.5,"maxStacks":1,"stackRule":"refresh","tags":["debuff","ice"],"excludeTags":["fire"],"modifiers":{"speedMul":-0.4,"attackSpeedMul":-0.2},"color":"#7cc7ff"},
+{"id":"haste","name":"迅捷","text":"移速 +20%、攻速 +15%（本局永久）","duration":0,"maxStacks":3,"stackRule":"add","tags":["buff"],"modifiers":{"speedMul":0.2,"attackSpeedMul":0.15},"color":"#3ddc97"},
+{"id":"rage","name":"狂怒","text":"伤害 +12%，每层叠加（本局永久）","duration":0,"maxStacks":5,"stackRule":"add","tags":["buff"],"modifiers":{"damageMul":0.12},"color":"#ff4d6d"},
+{"id":"vulnerable","name":"易伤","text":"受到的伤害提高 30%，可叠 2 层","duration":4,"maxStacks":2,"stackRule":"independent","tags":["debuff"],"modifiers":{"damageTakenMul":0.3},"color":"#ffd166"},
+{"id":"weak","name":"虚弱","text":"造成的伤害降低 25%","duration":4,"maxStacks":1,"stackRule":"refresh","tags":["debuff"],"modifiers":{"damageMul":-0.25},"color":"#b8b8b8"}
+]

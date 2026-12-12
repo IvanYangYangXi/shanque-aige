@@ -1,0 +1,17 @@
+{
+  "name": "@aige/mod-meta",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "局外货币和成长、存档（docs/09 第 4 节）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-combat": "0.1.0",
+    "@aige/mod-status": "0.1.0",
+    "@aige/mod-character": "0.1.0"
+  }
+}

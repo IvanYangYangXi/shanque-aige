@@ -1,0 +1,18 @@
+{
+  "name": "@aige/mod-encounter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "遭遇和波次、刷怪点、刷怪区、清场判定（docs/09 第 4 节）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-combat": "0.1.0",
+    "@aige/mod-character": "0.1.0",
+    "@aige/mod-ability": "0.1.0",
+    "@aige/mod-ai": "0.1.0"
+  }
+}

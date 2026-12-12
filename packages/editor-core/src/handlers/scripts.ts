@@ -30,7 +30,7 @@ export class ScriptService {
   private hook = (rel: string) => this.onFile(rel);
 
   constructor(private server: CoreServer, readonly engineHome: string) {
-    this.builder = new ScriptBuilder({ root: server.project.root, onPublished: (b) => this.onPublished(b) });
+    this.builder = new ScriptBuilder({ root: server.project.root, engineHome, onPublished: (b) => this.onPublished(b) });
     this.tsc = new TypeChecker(server.project.root, engineHome);
   }
 
@@ -52,7 +52,7 @@ export class ScriptService {
   }
 
   private onFile(rel: string): void {
-    if (rel === 'scripts' || rel.startsWith('scripts/')) {
+    if (rel === 'scripts' || rel.startsWith('scripts/') || rel === 'project.json' || rel === 'modules' || rel.startsWith('modules/')) {
       if (this.timer) clearTimeout(this.timer);
       this.timer = setTimeout(() => { this.timer = null; void this.rebuild().catch(() => {}); }, DEBOUNCE_MS);
     } else if (rel === 'settings/input.json' || rel === 'settings') {

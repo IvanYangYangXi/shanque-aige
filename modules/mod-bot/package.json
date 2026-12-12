@@ -1,0 +1,16 @@
+{
+  "name": "@aige/mod-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "肉鸽 Bot 策略（走位、攻击、冲刺躲避、选奖励）和数值指标（docs/09 第 9 节）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-combat": "0.1.0",
+    "@aige/mod-reward": "0.1.0"
+  }
+}

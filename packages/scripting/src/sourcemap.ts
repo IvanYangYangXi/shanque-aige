@@ -19,7 +19,8 @@ export class BundleMap {
     const p = originalPositionFor(this.tm, { line, column: Math.max(0, col - 1) });
     if (!p.source || p.line == null) return null;
     const file = path.posix.normalize(path.posix.join(this.mapDir, p.source.replace(/\\/g, '/')));
-    if (!file.startsWith('scripts/')) return null;
+    // 项目脚本，或者 project.json 引用的模块（显示路径见 modules.ts 的 displayPath）
+    if (!file.startsWith('scripts/') && !file.startsWith('@aige/mod-') && !file.startsWith('modules/')) return null;
     return { file, line: p.line, col: (p.column ?? 0) + 1, name: p.name };
   }
 }

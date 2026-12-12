@@ -9,6 +9,7 @@ import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './co
 import { SCENE_EDIT_DOC } from './docs';
 import { registerScriptTools, SDK_DOC } from './tools/scripts';
 import { registerTablesTools } from './tools/tables';
+import { registerEditorExtTools } from './tools/editor-ext';
 import { registerAssetTools } from './tools/assets';
 import { registerJobTools } from './tools/jobs';
 import { registerWorldTools } from './tools/world';
@@ -80,11 +81,11 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 项目 ----------------
   server.registerTool('project_create', {
     title: '新建项目',
-    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。M1 只有 blank-3d 模板。',
+    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。模板：blank-3d（空白 3D）、roguelike-hades（类哈迪斯俯视角动作肉鸽模板：Hub、关卡链、野外区域、9 张配表，玩法来自引擎自带的 @aige/mod-* 模块，docs/09）。',
     inputSchema: {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
-      template: z.enum(['blank-3d']).default('blank-3d'),
+      template: z.enum(['blank-3d', 'roguelike-hades']).default('blank-3d'),
       dir: z.string().optional().describe('放项目的父目录（绝对路径）；不传则用默认项目目录 ' + o.projectsRoot),
     },
     annotations: { destructiveHint: false, idempotentHint: false },
@@ -296,6 +297,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerScriptTools(server, { core, ok, wrap });
   // ---------------- 配表、校验、工作流、场景管理（docs/07 第 9 节） ----------------
   registerTablesTools(server, { core, ok, wrap });
+  registerEditorExtTools(server, { core, ok, wrap });
   registerJobTools(server, { core, wrap, ok });
   registerWorldTools(server, { core, wrap, ok });
   registerRenderTools(server, { core, ok, wrap });

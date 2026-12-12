@@ -1,0 +1,108 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "奖励",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "rarity": {
+      "type": "enum",
+      "enum": [
+        "common",
+        "rare",
+        "epic",
+        "legendary"
+      ]
+    },
+    "weight": {
+      "type": "number",
+      "minimum": 0
+    },
+    "maxPicks": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "rowRef",
+        "table": "rewards"
+      }
+    },
+    "excludes": {
+      "type": "array",
+      "items": {
+        "type": "rowRef",
+        "table": "rewards"
+      }
+    },
+    "minDepth": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "price": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "kind": {
+      "type": "enum",
+      "enum": [
+        "stat",
+        "status",
+        "ability",
+        "abilityMod",
+        "heal",
+        "gold"
+      ],
+      "title": "效果类型"
+    },
+    "stat": {
+      "type": "enum",
+      "enum": [
+        "damageMul",
+        "damageTakenMul",
+        "speedMul",
+        "critChance",
+        "critMult",
+        "attackSpeedMul",
+        "maxHpBonus"
+      ]
+    },
+    "value": {
+      "type": "number"
+    },
+    "status": {
+      "type": "rowRef",
+      "table": "status_effects",
+      "nullable": true
+    },
+    "slot": {
+      "type": "enum",
+      "enum": [
+        "attack",
+        "special",
+        "cast",
+        "dashAttack"
+      ]
+    },
+    "ability": {
+      "type": "rowRef",
+      "table": "abilities",
+      "nullable": true
+    },
+    "color": {
+      "type": "color"
+    }
+  },
+  "required": [
+    "name",
+    "rarity",
+    "kind"
+  ]
+}

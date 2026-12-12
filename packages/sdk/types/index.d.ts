@@ -43,6 +43,8 @@ export interface Entity {
   readonly id: string;
   readonly name: string;
   readonly tags: readonly string[];
+  /** 父实体 ID（没有父实体时为 null）；预制体实例的子实体的父实体是实例本身 */
+  readonly parent: string | null;
   /** destroy 之后为 false */
   readonly alive: boolean;
   /** 返回组件数据本身（直接修改就生效）；没有这个组件时返回 undefined */
@@ -127,11 +129,11 @@ export type TableRow = Record<string, unknown> & { id: string };
 /** 配表只读 API（docs/04 第 4 节 tables）。拿到的行是冻结的；配表热更新后要重新 get 才能拿到新数值，不要缓存到组件里 */
 export declare const tables: {
   /** 按 id 取一行；表或行不存在时返回 undefined */
-  get<T extends TableRow = TableRow>(table: string, id: string): T | undefined;
+  get<T = TableRow>(table: string, id: string): T | undefined;
   /** 按 id 取一行；不存在时抛错 */
-  require<T extends TableRow = TableRow>(table: string, id: string): T;
+  require<T = TableRow>(table: string, id: string): T;
   /** 一张表的全部行（按 id 排序）；表不存在时返回空数组 */
-  rows<T extends TableRow = TableRow>(table: string): readonly T[];
+  rows<T = TableRow>(table: string): readonly T[];
   has(table: string, id?: string): boolean;
   names(): string[];
   /** 数据版本：每次配表热更新加 1 */

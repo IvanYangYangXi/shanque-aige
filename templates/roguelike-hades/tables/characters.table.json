@@ -1,0 +1,3 @@
+[
+{"id":"hero","name":"影刃","model":null,"color":"#4cc9f0","height":1.8,"hp":100,"armor":0,"speed":7,"dashSpeed":22,"dashTime":0.16,"dashCooldown":0.45,"dashCharges":1,"abilities":{"attack":"strike_1","special":"heavy_slash","cast":"spirit_bolt","dashAttack":"dash_strike"}}
+]

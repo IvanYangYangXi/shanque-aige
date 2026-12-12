@@ -1,0 +1,74 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "遭遇",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "waves": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "enemies": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "enemy": {
+                  "type": "rowRef",
+                  "table": "enemies"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "enemy",
+                "count"
+              ]
+            }
+          },
+          "delay": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "enemies"
+        ]
+      }
+    },
+    "roomTypes": {
+      "type": "array",
+      "items": {
+        "type": "enum",
+        "enum": [
+          "combat",
+          "elite",
+          "boss",
+          "reward",
+          "shop"
+        ]
+      }
+    },
+    "minDepth": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "maxDepth": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "weight": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "waves"
+  ]
+}

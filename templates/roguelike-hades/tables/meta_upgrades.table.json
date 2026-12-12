@@ -1,0 +1,7 @@
+[
+{"id":"mu_guard","name":"石肤","text":"受到伤害 -4% / 级","cost":40,"stat":"damageTakenMul","value":-0.04,"max":3},
+{"id":"mu_luck","name":"天眷","text":"暴击率 +3% / 级","cost":35,"stat":"critChance","value":0.03,"max":3},
+{"id":"mu_might","name":"杀意","text":"伤害 +5% / 级","cost":30,"stat":"damageMul","value":0.05,"max":5},
+{"id":"mu_swift","name":"轻身","text":"移速 +4% / 级","cost":25,"stat":"speedMul","value":0.04,"max":3},
+{"id":"mu_vitality","name":"坚毅","text":"生命上限 +10 / 级","cost":20,"stat":"maxHpBonus","value":10,"max":5}
+]

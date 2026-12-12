@@ -17,7 +17,9 @@ const ALLOW = {
   // 资产格式解析与转换（只在 Node 里运行，可以用 three 的加载器读 FBX/OBJ；docs/06）
   'asset-convert': ['core'],
   'editor-core': ['core', 'asset-convert', 'scripting', 'sdk', 'tables'],
-  'editor-ui': ['core', 'runtime', 'tables'],
+  // 编辑器扩展 API（docs/05 第 8 节）：只有类型和注册表，玩法模块的 editor/ 依赖它
+  'editor-sdk': [],
+  'editor-ui': ['core', 'runtime', 'tables', 'sdk', 'editor-sdk'],
   mcp: ['editor-core'],
   cli: ['core', 'editor-core', 'mcp'],
 };

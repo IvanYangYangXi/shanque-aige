@@ -1,0 +1,422 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_00000000000000000000000016",
+  "settings": {
+    "camera": "topdown",
+    "background": "#0d0b12"
+  },
+  "entities": [
+    {
+      "id": "e_0000000000000000000000000S",
+      "name": "Ground",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            -0.1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            8,
+            0.2,
+            8
+          ],
+          "color": "#15131c",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 0,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000T",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            20,
+            0
+          ],
+          "rot": [
+            50,
+            30,
+            20
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff1dc",
+          "intensity": 2.6,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000V",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            8,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#9fb3d9",
+          "down": "#3b3532",
+          "east": "#9aa59a",
+          "west": "#8f8a9e",
+          "south": "#b09a8a",
+          "north": "#8a8fb0",
+          "texture": null,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000W",
+      "name": "GameCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            14,
+            12
+          ],
+          "rot": [
+            -55,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 600,
+          "main": true
+        },
+        "CameraFollow": {
+          "target": "Player",
+          "mode": "topdown",
+          "distance": 20,
+          "pitch": 55,
+          "yaw": 0,
+          "height": 1,
+          "lookAhead": 2,
+          "smoothing": 8,
+          "mouseOrbit": false,
+          "collide": false,
+          "fadeOccluders": true,
+          "fadeOpacity": 0.25
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000X",
+      "name": "PlayerStart",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.9,
+            10
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "PlayerStart": {
+          "character": "hero"
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000Y",
+      "name": "Room_hall",
+      "parent": null,
+      "prefab": "a_00000000000000000000000001",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000Z",
+      "name": "Room_crossing",
+      "parent": null,
+      "prefab": "a_00000000000000000000000002",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            40,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000010",
+      "name": "Room_pit",
+      "parent": null,
+      "prefab": "a_00000000000000000000000003",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            80,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000011",
+      "name": "Room_crypt",
+      "parent": null,
+      "prefab": "a_00000000000000000000000004",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            120,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000012",
+      "name": "Room_court",
+      "parent": null,
+      "prefab": "a_00000000000000000000000005",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            160,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000013",
+      "name": "Room_shrine",
+      "parent": null,
+      "prefab": "a_00000000000000000000000006",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            200,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000014",
+      "name": "Room_shop",
+      "parent": null,
+      "prefab": "a_00000000000000000000000007",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            240,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000015",
+      "name": "Room_throne",
+      "parent": null,
+      "prefab": "a_00000000000000000000000008",
+      "folder": "房间",
+      "components": {
+        "Transform": {
+          "pos": [
+            280,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}

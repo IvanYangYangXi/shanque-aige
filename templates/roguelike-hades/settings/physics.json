@@ -1,0 +1,8 @@
+{
+  "format": "aige.settings.physics/1",
+  "gravity": [
+    0,
+    -9.81,
+    0
+  ]
+}

@@ -22,6 +22,7 @@ import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
 import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
+import { editorExtHandlers } from './handlers/editor-ext';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -505,6 +506,7 @@ export class CoreServer {
       ...jobHandlers(this),
       ...worldHandlers(this),
       ...renderHandlers({ editor: () => this.requireEditor(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
+      ...editorExtHandlers(this),
     };
   }
 }

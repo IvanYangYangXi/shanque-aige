@@ -1,0 +1,47 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "房间",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "prefab": {
+      "type": "string",
+      "title": "预制体路径"
+    },
+    "type": {
+      "type": "enum",
+      "enum": [
+        "combat",
+        "elite",
+        "reward",
+        "shop",
+        "boss"
+      ],
+      "title": "房间类型"
+    },
+    "biome": {
+      "type": "rowRef",
+      "table": "biomes",
+      "nullable": true,
+      "title": "生物群系（为空表示通用）"
+    },
+    "weight": {
+      "type": "number",
+      "minimum": 0
+    },
+    "exits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "title": "出口数量"
+    }
+  },
+  "required": [
+    "prefab",
+    "type"
+  ]
+}

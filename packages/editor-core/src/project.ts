@@ -42,6 +42,7 @@ export type CoreEvent =
   | { type: 'problem.resolved'; file: string }
   | ({ type: 'assets.changed' } & AssetsChanged)
   | { type: 'scripts.built'; [k: string]: unknown }
+  | { type: 'editorExt.built'; [k: string]: unknown }
   | { type: 'input.changed'; [k: string]: unknown }
   | { type: 'log'; [k: string]: unknown }
   /** 领域模块的事件（terrain.changed、foliage.changed、job.changed 等） */

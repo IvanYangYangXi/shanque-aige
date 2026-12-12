@@ -1,0 +1,48 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "局外成长",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "基础价格（第 n 级 = 价格 × n）"
+    },
+    "stat": {
+      "type": "enum",
+      "enum": [
+        "damageMul",
+        "damageTakenMul",
+        "speedMul",
+        "critChance",
+        "critMult",
+        "attackSpeedMul",
+        "maxHpBonus"
+      ]
+    },
+    "value": {
+      "type": "number",
+      "title": "每级加成"
+    },
+    "max": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "等级上限"
+    }
+  },
+  "required": [
+    "name",
+    "cost",
+    "stat",
+    "value",
+    "max"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@aige/mod-combat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "受击框和伤害框、伤害管线（暴击、抗性、护盾）、受击反馈（顿帧、击退）、投射物（docs/09 第 4 节）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*"
+  }
+}

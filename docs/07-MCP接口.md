@@ -383,6 +383,21 @@ hints.next：
 
 `{ "op": "instantiate", "prefab": "prefabs/lamp.prefab.json" 或预制体 id, "ref", "name", "parent", "folder", "tags", "at": { "pos", "rot", "scale" }, "overrides": [{ "path", "value", "entity"? }] }`。snap 暂未实现（返回警告）。对实例的 update：Transform 改实例本身，其他组件字段记成覆盖，unset 覆盖路径表示还原；子实体 id `<实例 id>~<预制体实体 id>` 也可以 update（记成对子实体的覆盖）。预制体文件格式见 03 第 4.2.1 节，agent 可以直接写。编辑器里的“创建预制体”和“应用到预制体”走 Core 的 `prefab.create` / `prefab.apply`（暂未开放为 MCP 工具）。
 
+## 11. editor_command（2026-12-13 实现，hades 车道）
+
+列出或执行编辑器扩展（05 第 8 节）注册的命令。实现：MCP `packages/mcp/src/tools/editor-ext.ts`，Core `packages/editor-core/src/handlers/editor-ext.ts`（`editorExt.bundle`、`editorExt.list`、`editor.command`），页面 `packages/editor-ui/src/extensions.tsx`（`ui.extList`、`ui.extCommand`）。
+
+| 参数 | 说明 |
+|---|---|
+| list | true：返回扩展 bundle 的构建状态（sources、diagnostics）和页面里已注册的 inspectors / panels / gizmos / tools / commands / importers；页面没打开时 registered 为 null |
+| id、args | 执行命令；args 由命令自己定义（list 返回每个命令的 description） |
+
+- 执行命令需要编辑器页面打开（EDITOR_UNAVAILABLE）；没有这个命令时 NOT_FOUND，details 列出可用命令；命令抛错时 VALIDATION_FAILED。
+- 命令里通过 ctx.edit 做的场景修改是普通的可撤销事务（标为用户操作）。
+- 例子：`editor_command(id="roomgraph.generate", args={ seed: 7 })` 返回房间图（和运行时同一个生成函数，用来验证“同种子同结果”）；`editor_command(id="encounter.addSpawn", args={ pos: [3, 0, 3] })`。
+
+project_create 的 template 增加 `roguelike-hades`（docs/09）。
+
 ## 10. 运行调试和帧时间（2026-12-13 实现，渲染车道）
 
 ### 10.1 run_control

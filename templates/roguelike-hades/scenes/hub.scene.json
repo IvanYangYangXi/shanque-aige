@@ -1,0 +1,650 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_0000000000000000000000000R",
+  "settings": {
+    "camera": "topdown",
+    "background": "#15131c"
+  },
+  "entities": [
+    {
+      "id": "e_00000000000000000000000009",
+      "name": "Ground",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            -0.1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            36,
+            0.2,
+            36
+          ],
+          "color": "#3b3a46",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 0,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000A",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            20,
+            0
+          ],
+          "rot": [
+            50,
+            30,
+            20
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff1dc",
+          "intensity": 2.6,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000B",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            8,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#9fb3d9",
+          "down": "#3b3532",
+          "east": "#9aa59a",
+          "west": "#8f8a9e",
+          "south": "#b09a8a",
+          "north": "#8a8fb0",
+          "texture": null,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000C",
+      "name": "GameCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            14,
+            12
+          ],
+          "rot": [
+            -55,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 600,
+          "main": true
+        },
+        "CameraFollow": {
+          "target": "Player",
+          "mode": "topdown",
+          "distance": 20,
+          "pitch": 55,
+          "yaw": 0,
+          "height": 1,
+          "lookAhead": 2,
+          "smoothing": 8,
+          "mouseOrbit": false,
+          "collide": false,
+          "fadeOccluders": true,
+          "fadeOpacity": 0.25
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000D",
+      "name": "PlayerStart",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.9,
+            6
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "PlayerStart": {
+          "character": "hero"
+        },
+        "SpawnPoint": {
+          "name": "hub"
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000E",
+      "name": "DungeonGate",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.1,
+            -10
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            3,
+            0.2,
+            3
+          ],
+          "color": "#ff4d6d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RunGate": {
+          "biome": "crypt",
+          "scene": "scenes/dungeon.scene.json",
+          "returnSpawn": "",
+          "radius": 1.8,
+          "label": "进入墓窟"
+        },
+        "Highlight": {
+          "enabled": true,
+          "color": "#ff4d6d",
+          "thickness": 2,
+          "pulse": 1
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000F",
+      "name": "GateArch",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            2,
+            -11.8
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            5,
+            4,
+            0.8
+          ],
+          "color": "#2b2233",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000G",
+      "name": "WildsPortal",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            12,
+            0.1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2.4,
+            0.2,
+            2.4
+          ],
+          "color": "#3ddc97",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "Portal": {
+          "targetScene": "scenes/wilds.scene.json",
+          "spawn": "wild_start",
+          "radius": 1.4,
+          "triggerTag": "player"
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000H",
+      "name": "Shrine_vitality",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            0.75,
+            -6
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [
+            1,
+            1.5,
+            1
+          ],
+          "color": "#3ddc97",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "MetaShrine": {
+          "upgrade": "mu_vitality",
+          "radius": 1.8
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000J",
+      "name": "Shrine_might",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            0.75,
+            -2.8
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [
+            1,
+            1.5,
+            1
+          ],
+          "color": "#ff4d6d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "MetaShrine": {
+          "upgrade": "mu_might",
+          "radius": 1.8
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000K",
+      "name": "Shrine_swift",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            0.75,
+            0.40000000000000036
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [
+            1,
+            1.5,
+            1
+          ],
+          "color": "#7cc7ff",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "MetaShrine": {
+          "upgrade": "mu_swift",
+          "radius": 1.8
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000M",
+      "name": "Shrine_luck",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            0.75,
+            3.6000000000000014
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [
+            1,
+            1.5,
+            1
+          ],
+          "color": "#ffd166",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "MetaShrine": {
+          "upgrade": "mu_luck",
+          "radius": 1.8
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000N",
+      "name": "Shrine_guard",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12,
+            0.75,
+            6.800000000000001
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [
+            1,
+            1.5,
+            1
+          ],
+          "color": "#b8b8b8",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "MetaShrine": {
+          "upgrade": "mu_guard",
+          "radius": 1.8
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000P",
+      "name": "Hub_Wall_N",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -10,
+            1.5,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            12,
+            3,
+            0.8
+          ],
+          "color": "#2b2233",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000Q",
+      "name": "Hub_Wall_N2",
+      "parent": null,
+      "tags": [
+        "solid"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            10,
+            1.5,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            12,
+            3,
+            0.8
+          ],
+          "color": "#2b2233",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    }
+  ]
+}
