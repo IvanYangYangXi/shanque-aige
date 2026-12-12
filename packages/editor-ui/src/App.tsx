@@ -6,6 +6,7 @@ import { ImageViewer } from './image-viewer';
 import { ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
+import { HelpMenu, WelcomeGuide } from './onboarding';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -50,6 +51,7 @@ function Toolbar() {
         <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
       </div>
       <ViewMenu />
+      <HelpMenu />
       <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
         <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
@@ -136,6 +138,7 @@ function ViewportView() {
       {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
+      <WelcomeGuide />
     </div>
   );
 }

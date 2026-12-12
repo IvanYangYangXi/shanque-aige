@@ -236,3 +236,10 @@ button.danger { background: #6a2424; border-color: var(--err); }
 .eye.all { color: var(--warn); }
 .eye.some { color: var(--warn); opacity: .7; }
 .eye.inherited { opacity: .35; }
+
+/* 新手引导（onboarding.tsx） */
+.guide { position: absolute; left: 12px; bottom: 40px; width: 340px; background: var(--panel2); border: 1px solid var(--accent, #2f6fde); border-radius: 6px; box-shadow: 0 8px 24px #000a; z-index: 15; }
+.guide-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 0; }
+.guide-x { background: transparent; border: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.guide-body { padding: 6px 10px 8px; line-height: 1.6; }
+.guide-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }

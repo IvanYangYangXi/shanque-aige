@@ -198,6 +198,32 @@ check(!entries.some((n) => /\.(png|jpg|glb|gltf|fbx|hdr|exr|material\.json)$/i.t
 const summary = JSON.parse(readZip(await fs.readFile(rep.data.path)).find((e) => e.name === 'project/summary.json').data.toString('utf8'));
 check(summary.assets.total === 3 && summary.scenes[0].entities > 6, '项目摘要：3 个资产、场景 ' + summary.scenes[0].entities + ' 个实体');
 
+console.log('6. 编辑器：新手引导、帮助菜单导出问题报告、视口内运行（mode 默认 viewport）');
+const open = await call('project_open', { path: dir });
+const ep = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+await ep.goto(open.data.url);
+await ep.waitForSelector('.conn.open', { timeout: 20000 });
+await ep.waitForFunction(() => window.__aige?.state().stats.fps > 0, null, { timeout: 20000 });
+check(!(await ep.locator('.guide').count()), '自动化环境下引导不自动弹出（不挡视口）');
+await ep.click('button[title="帮助"]');
+await ep.click('.menu .item:has-text("新手引导")');
+await ep.waitForSelector('.guide', { timeout: 5000 });
+const steps = [];
+for (let i = 0; i < 3; i++) { steps.push(await ep.locator('.guide-head b').textContent()); await ep.click(i < 2 ? '.guide-foot button.on:has-text("下一步")' : '.guide-foot button.on:has-text("开始")'); }
+check(steps.length === 3 && steps[2].startsWith('3 / 3') && !(await ep.locator('.guide').count()), '新手引导 3 步：' + steps.join(' → '));
+const before = (await fs.readdir(path.join(dir, 'build', 'reports'))).length;
+await ep.click('button[title="帮助"]');
+await ep.click('.menu .item:has-text("导出问题报告")');
+await ep.waitForFunction(() => window.__aige.state().toast?.text?.startsWith('问题报告已导出'), null, { timeout: 15000 });
+check((await fs.readdir(path.join(dir, 'build', 'reports'))).length === before + 1, '帮助 → 导出问题报告生成新的 zip');
+const vr = await call('run_start', {});
+check(vr.ok && vr.data.mode === 'viewport' && vr.data.running, 'run_start 不带 mode 时仍在视口内运行');
+await sleep(1200);
+const vo = await call('run_observe', { screenshot: true });
+check(vo.ok && vo.data.screenshot?.view === 'game' && !vo.data.mode, '视口内运行的 run_observe 走编辑器页面');
+await call('run_stop');
+await ep.close();
+
 await browser.close();
 await client.close();
 console.log('\n通过 ' + passed + ' 项' + (failures ? '，失败 ' + failures + ' 项' : '，全部通过'));
