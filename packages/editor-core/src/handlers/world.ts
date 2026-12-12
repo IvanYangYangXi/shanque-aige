@@ -144,7 +144,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
   }
 
   // ---------- 导航烘焙 ----------
-  const navCachePath = (rel: string) => '.aige/cache/nav/' + rel.replace(/[\/.]/g, '_');
+  const navCachePath = navCachePathOf;
   const workerFile = (() => { try { return path.join(path.dirname(fileURLToPath(import.meta.url)), 'nav-worker.mjs'); } catch { return ''; } })();
 
   function runBake(input: NavBakeInput, signal: AbortSignal): Promise<NavBakeOutput & { inWorker: boolean }> {
@@ -357,6 +357,18 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       }
     },
   };
+}
+
+/** 导航缓存文件的路径前缀（.tilecache / .json） */
+export const navCachePathOf = (rel: string) => '.aige/cache/nav/' + rel.replace(/[\/.]/g, '_');
+
+/** 场景的导航网格状态（project_validate、工作流检查用；合并时补）：是否烘焙、是否过期、覆盖率（只有大场景有） */
+export async function navmeshStatus(p: ProjectService, rel: string): Promise<{ baked: boolean; stale: boolean; coverage: number | null; bakedAt?: string; tiles?: number }> {
+  const meta = await fs.readFile(path.join(p.root, navCachePathOf(rel) + '.json'), 'utf8').then((t) => JSON.parse(t)).catch(() => null);
+  if (!meta) return { baked: false, stale: false, coverage: null };
+  const st = await p.getScene(rel);
+  const hash = st.large && worldSettingsOf(st.doc) ? navInputHash(await worldStore(p, rel)) : sha1(JSON.stringify(st.doc.entities.filter((e) => 'Collider' in e.components)));
+  return { baked: true, stale: meta.inputHash !== undefined && meta.inputHash !== hash, coverage: meta.stats?.coverage ?? null, bakedAt: meta.bakedAt, tiles: meta.stats?.tiles };
 }
 
 /** 导航输入的指纹：地形版本 + 碰撞体 + 有阻挡的植被数量（用于判断缓存是否过期） */

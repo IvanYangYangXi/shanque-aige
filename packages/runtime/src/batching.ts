@@ -73,9 +73,10 @@ export class Batcher {
         this.members.delete(id);
         continue;
       }
-      const tr = rec.components.get('Transform') as { pos: number[]; rot: number[]; scale: number[] } | undefined;
+      const tr = rec.components.get('Transform') as { pos?: number[]; rot?: number[]; scale?: number[] } | undefined;
       if (!tr) continue;
-      const key = tr.pos.join(',') + '|' + tr.rot.join(',') + '|' + tr.scale.join(',');
+      // 预制体实例展开出来的子实体可能只写了 pos（rot、scale 用默认值）
+      const key = String(tr.pos ?? '') + '|' + String(tr.rot ?? '') + '|' + String(tr.scale ?? '');
       if (key === m.key) continue;
       const first = m.key === '';
       m.key = key;

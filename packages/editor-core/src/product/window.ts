@@ -43,7 +43,9 @@ export function openAppWindow(url: string, o: { width?: number; height?: number 
     via = 'desktop';
   } else if (exe) {
     const profile = path.join(userDir(), 'player-profile');
-    child = spawn(exe, ['--app=' + url, '--new-window', '--window-size=' + w + ',' + h, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-webgpu', '--disable-features=Translate'], { detached: true, stdio: 'ignore' });
+    child = spawn(exe, ['--app=' + url, '--new-window', '--window-size=' + w + ',' + h, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-webgpu', '--disable-features=Translate',
+      // 窗口被遮挡、最小化或锁屏时也继续运行（否则 requestAnimationFrame 停掉，run_observe 截图超时、物理不推进）
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'], { detached: true, stdio: 'ignore' });
     via = path.basename(exe);
   } else {
     // 找不到浏览器：交给系统默认浏览器（普通标签页）

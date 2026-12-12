@@ -4,7 +4,7 @@
 // - 静态模式（Web 构建）：读 game.json，资源在 project/ 下。
 import * as THREE from 'three/webgpu';
 import { DEFAULT_INPUT_CONFIG, parseInputConfig, parseScene, setProjectComponents, type ComponentDef, type GameAsset, type GameManifest, type GameScripts, type InputConfig, type SceneDoc, type Tier } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, frameTimeBrief, handleInputRequest, PlayRuntime, type AssetInfo, type InputRequest, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, createRenderer, frameTimeBrief, fromBase64, handleInputRequest, HttpWorldSource, PlayRuntime, setDefaultWorldSource, type TerrainChunkData, type AssetInfo, type InputRequest, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 import { tableStore } from '@aige/tables';
 import { Bridge } from './bridge';
 import { assetUrlFor, bridgeUrl, parsePlayerQuery } from './source';
@@ -98,6 +98,7 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
   assets.onMaterialReplaced = (g) => current()?.view.refreshAssets([g]);
   await Promise.allSettled(referencedMaterials(doc, byGuid).map((g) => assets.materialReady(g)));
   if (scripts) setProjectComponents(scripts.components);
+  stats.scene = sceneRel; // 大场景数据源按当前场景取数据
   const tierParam = new URLSearchParams(location.search).get('tier');
   rt = await PlayRuntime.start(doc, {
     seed, timeScale, assets, scripts, input: inputConfig, scriptEvents,
@@ -144,6 +145,7 @@ async function bootFromCore(scene: string | null, seed = q.seed, timeScale = q.t
   manifest = r.manifest;
   assetBase = '/project/';
   inputConfig = r.input ?? inputFrom(r.manifest);
+  installWorldSource();
   await syncTables();
   await startScene(r.scene, r.doc, seed, timeScale, await scriptsCode(r.manifest.scripts));
 }
@@ -152,12 +154,39 @@ async function bootStatic(): Promise<void> {
   manifest = JSON.parse(await fetchText('game.json')) as GameManifest;
   assetBase = 'project/';
   inputConfig = inputFrom(manifest);
+  installWorldSource();
   if (manifest.tables) tableStore().replace(manifest.tables as never);
   const rel = q.scene && manifest.scenes.includes(q.scene) ? q.scene : manifest.startScene;
   const doc = parseScene(await fetchText(assetUrlFor(assetBase, { path: rel, version: manifest.builtAt ?? '0' })));
   let scripts: ScriptBundle | null = null;
   try { scripts = await scriptsCode(manifest.scripts); } catch (e) { log('error', '项目脚本加载失败：' + (e as Error).message); }
   await startScene(rel, doc, q.seed, q.timeScale, scripts);
+}
+
+/** 大场景数据（地形、植被）和导航网格的来源：Core 模式走 Core 的 RPC，Web 构建读 project/ 下的文件（docs/04 第 8 节） */
+function installWorldSource(): void {
+  const scene = () => stats.scene;
+  if (bridge) {
+    const b = bridge;
+    setDefaultWorldSource({
+      terrain: async (keys) => {
+        const res = await b.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string }[] }>('terrain.get', { scene: scene(), chunks: keys });
+        return res.chunks.map((c): TerrainChunkData => { const hb = fromBase64(c.heights); return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [fromBase64(c.splat0), fromBase64(c.splat1)] }; });
+      },
+      foliage: async (keys) => new Map((await b.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: scene(), chunks: keys })).chunks.map((c) => [c.key, c.types] as const)),
+      navmesh: async () => { const res = await b.call<{ data: string | null }>('navmesh.get', { scene: scene() }).catch(() => null); return res?.data ? fromBase64(res.data) : null; },
+    });
+    return;
+  }
+  // Web 构建：大场景的 terrain/、foliage/ 在 project/scenes/<名字>/ 下；导航网格在 project/nav/<场景路径把 / 和 . 换成 _>.tilecache
+  const http = () => new HttpWorldSource(assetBase, scene().replace(/\/[^/]*$/, ''));
+  setDefaultWorldSource({
+    terrain: (keys) => http().terrain(keys),
+    foliage: (keys) => http().foliage(keys),
+    navmesh: async () => {
+      if (!manifest?.navmeshes?.includes(scene())) return null; // 没有烘焙过：不去请求，避免 404
+      const r = await fetch(assetBase + 'nav/' + scene().replace(/[\/.]/g, '_') + '.tilecache'); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; },
+  });
 }
 
 function inputFrom(m: GameManifest): InputConfig {
@@ -250,7 +279,8 @@ function registerBridgeHandlers(b: Bridge): void {
   });
   b.handle('ui.screenshot', async (p: { maxSize?: number }) => {
     if (!renderer) throw new Error('播放器还没有初始化');
-    await nextFrames(2);
+    // 页面在后台时 requestAnimationFrame 不触发：最多等 500ms，截图前会再渲染一帧
+    await Promise.race([nextFrames(2), new Promise((r) => setTimeout(r, 500))]);
     return screenshot(p.maxSize ?? 1280);
   });
   b.handle('ui.state', async (p: { ids?: string[]; components?: string[] }) => { const s = current(); return s ? { mode: 'play', ...s.snapshot(p ?? {}) } : { mode: 'stopped', entities: [] }; });
