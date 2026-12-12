@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { GAME, SCENE_OPS } from './sim-fixtures.mjs';
 
 const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values } = parseArgs({ options: { root: { type: 'string' }, name: { type: 'string' }, runs: { type: 'string', default: '100' }, 'no-perf': { type: 'boolean' }, playwright: { type: 'string' }, channel: { type: 'string', default: 'msedge' }, headed: { type: 'boolean' } } });
@@ -18,71 +19,6 @@ const RUNS = Number(values.runs);
 let failures = 0, passed = 0;
 const check = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✕ ') + msg); if (cond) passed++; else failures++; return cond; };
 
-export const GAME = (bug = false) => [
-  "import { defineComponent, defineSystem, defineBot, input, t, Transform, events, metrics, rng, time } from '@aige/sdk';",
-  '',
-  "export const Mover = defineComponent('Mover', { speed: t.number(5) });",
-  "export const Coin = defineComponent('Coin', { value: t.number(1) });",
-  "export const Spawner = defineComponent('Spawner', { count: t.number(8), radius: t.number(8), done: t.bool(false) });",
-  '',
-  'defineSystem({',
-  "  name: 'Spawn', phase: 'logic', query: [Spawner],",
-  '  update({ world, entities }) {',
-  '    for (const e of entities) {',
-  '      const s = e.get(Spawner)!;',
-  '      if (s.done) continue;',
-  '      s.done = true;',
-  '      for (let i = 0; i < s.count; i++) {',
-  "        world.spawn({ name: 'Coin_' + i, components: { Coin: { value: rng.int(1, 3) }, Transform: { pos: [rng.range(-s.radius, s.radius), 0.5, rng.range(-s.radius, s.radius)] } } });",
-  '      }',
-  '    }',
-  '  },',
-  '});',
-  '',
-  'defineSystem({',
-  "  name: 'Move', phase: 'logic', after: ['Spawn'], query: [Mover, Transform],",
-  '  update({ entities, dt }) {',
-  "    const [x, y] = input.axis2('move');",
-  '    for (const e of entities) { const p = e.get(Transform)!.pos; const v = e.get(Mover)!.speed; p[0] += x * v * dt; p[2] -= y * v * dt; }',
-  "    if (input.pressed('dash')) metrics.count('player.action', 1, 'dash');",
-  '  },',
-  '});',
-  '',
-  'defineSystem({',
-  "  name: 'Pickup', phase: 'logic', after: ['Move'], query: [Coin, Transform],",
-  '  update({ world, entities }) {',
-  "    const player = world.find('Player');",
-  bug ? "    const hero = world.find('Hero')!.get(Transform)!;" : '',
-  '    if (!player) return;',
-  '    const pp = player.get(Transform)!.pos;',
-  '    for (const c of entities) {',
-  '      const cp = c.get(Transform)!.pos;',
-  '      if (Math.hypot(cp[0] - pp[0], cp[2] - pp[2]) < 0.6) {',
-  '        const v = c.get(Coin)!.value;',
-  "        events.emit('pickup.collected', { value: v, kind: v >= 2 ? 'big' : 'small' });",
-  "        metrics.count('pickup.count', 1, v >= 2 ? 'big' : 'small');",
-  "        metrics.sum('pickup.value', v);",
-  "        metrics.observe('pickup.time', time.elapsed);",
-  '        c.destroy();',
-  '      }',
-  '    }',
-  "    if (time.frame > 2 && world.query([Coin]).length === 0) metrics.finish('win');",
-  '  },',
-  '});',
-  '',
-  'defineBot({',
-  "  name: 'Greedy',",
-  "  description: '总是走向价值最高的收集物（同价值取最近），远时冲刺',",
-  '  think(bot) {',
-  "    const all = bot.all({ components: ['Coin'] });",
-  '    if (!all.length) return;',
-  "    const best = all[bot.choose(all, (e, i) => (e.get(Coin)?.value ?? 0) * 100 - i)]!;",
-  '    bot.moveTo(best, { tolerance: 0.1 });',
-  "    if (bot.distanceTo(best) > 6) bot.press('dash');",
-  '  },',
-  '});',
-  '',
-].join('\n');
 
 await fs.mkdir(root, { recursive: true });
 const transport = new StdioClientTransport({ command: process.execPath, args: [path.join(engine, 'packages/cli/bin/aige.mjs'), 'mcp', '--projects-root', root], stderr: 'ignore' });
@@ -131,11 +67,7 @@ try {
   check(sc.ok && sc.data.errors === 0 && sc.data.systems.length === 3, 'script_check：errors = 0，3 个系统' + (sc.ok ? '' : JSON.stringify(sc.error)));
 
   console.log('2. scene_edit：Player、Spawner、地面');
-  const edit = await call('scene_edit', { label: '收集玩法', ops: [
-    { op: 'create', name: 'Player', tags: ['player'], components: { Transform: { pos: [0, 0.5, 0] }, Primitive: { shape: 'capsule', size: [0.6, 1, 0.6], color: '#4a90e2' }, Mover: {} } },
-    { op: 'create', name: 'Spawner', components: { Transform: { pos: [0, 0, 0] }, Spawner: { count: 8, radius: 8 } } },
-    { op: 'create', name: 'Ground', components: { Transform: { pos: [0, -0.05, 0] }, Primitive: { shape: 'box', size: [20, 0.1, 20], color: '#777777' }, Collider: { shape: 'auto' } } },
-  ] });
+  const edit = await call('scene_edit', { label: '收集玩法', ops: SCENE_OPS });
   check(edit.ok, 'scene_edit 成功' + (edit.ok ? '' : JSON.stringify(edit.error)));
 
   console.log('3. sim_run action=bots');

@@ -3,7 +3,9 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { SceneDoc } from '@aige/core';
+import { metricsOf, World, type SceneDoc } from '@aige/core';
+import { evaluateExpr } from '@aige/runtime/logic';
+import { checkEvalExpr } from '../../scripting/src/evalcheck';
 import { ScriptBuilder } from '../../scripting/src/builder';
 import { histogram, quantile, runBatch, runOnce, sameResult, stats, summarize, type SimBatchSpec } from '../src/index';
 import { COLLECT_SCRIPT, SCENE } from './fixture';
@@ -121,6 +123,14 @@ describe('无头模拟', () => {
     expect(r.botActions['choice:cards']).toBe(1);
     expect(r.values['choice.frame']).toBe(6); // 第 5 步提问，选择结果在下一步就能读到
     expect(r.values['ray.distance']).toBeCloseTo(5, 3);
+  });
+
+  it('run_eval 能读 metrics', () => {
+    const w = new World(1);
+    metricsOf(w).count('a.b', 2, 'x');
+    expect(checkEvalExpr("metrics.totals['a.b']")).toEqual([]);
+    expect(evaluateExpr(w, "metrics.totals['a.b']").value).toBe(2);
+    expect(evaluateExpr(w, 'metrics.by').value).toEqual({ 'a.b': { x: 2 } });
   });
 
   it('统计函数', () => {
