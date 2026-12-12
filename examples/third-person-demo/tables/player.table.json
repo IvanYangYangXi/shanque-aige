@@ -1,0 +1,3 @@
+[
+{"id":"default","moveSpeed":6,"jumpHeight":1.6,"turnSpeed":120,"groundAccel":40,"airAccel":12,"jumpBuffer":0.15,"coyoteTime":0.1}
+]

@@ -204,7 +204,7 @@ hints.next：
 | hold | action、value?、seconds | 按住按钮类动作（不写 value），或者让轴保持某个值（axis2 写 [x, y]，axis 写数字） |
 | press | action | 按下一个固定步后松开 |
 | wait | seconds | 什么都不按 |
-| moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10 | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作（x = dx，y = −dz，归一化），距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置） |
+| moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10 | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作（x = dx，y = −dz，归一化），距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置）。方向按俯视映射推算（x → 世界 +X，y → 世界 −Z），所以按相机朝向移动的第三人称角色只在相机方位角为 0 时能用 moveTo；其他角度用 hold，并按相机方位角 yaw 换算 value：朝世界水平方向 [dx, dz]（归一化）走时 value = [dx·cos(yaw) − dz·sin(yaw), −dx·sin(yaw) − dz·cos(yaw)]（前方 / 右方公式见 04 第 9 节） |
 | key | code、seconds | 按住原始按键（KeyboardEvent.code），经过 input.json 映射，用来验证按键绑定 |
 
 - seconds 是游戏时间，按 1/60 秒换算成固定步数（四舍五入）；整段总时长 ≤ 120 秒。
@@ -343,6 +343,7 @@ hints.next：
 - 决定：只有删除和整行替换算“覆盖”，需要 confirm；改单个数值不需要（否则每次调数值都要确认，agent 和用户都不方便）。
 - 校验只拦截这次写入**新引入**的问题（VALIDATION_FAILED，details 指到 `表[id].列`）；表里原来就有的问题作为 warnings 返回，不阻止修正其他行。删除仍被引用的行会因为产生悬空引用而失败，可以在同一次调用里一起改掉引用者。
 - 一次调用 = 一个可撤销事务（撤销历史标为“AI：写配表 …”）。写入后广播 `tables.changed`，运行中的游戏立即换成新数据。
+- 刚写完 `tables/<表>.schema.json` 就调用 table_write 也可以：文件监听有 60ms 防抖，写入前如果这张表还有没处理的文件事件或者内存里没有表结构，Core 先从磁盘加载（demo 车道补，原来会返回 NOT_FOUND）。
 
 ### 9.3 project_validate（只读）
 

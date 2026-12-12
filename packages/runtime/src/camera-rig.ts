@@ -31,6 +31,8 @@ export function createCameraRig(o: CameraRigOptions): { system: SystemDef; api: 
   let orbitD = { yaw: 0, pitch: 0 };
   let mouseD = { yaw: 0, pitch: 0 };
   let shake = { strength: 0, left: 0, total: 0 };
+  // 第一个跟随相机这一帧的方位角（camera.yaw() 返回它）
+  let lastYaw: number | null = null;
   const fader = new OcclusionFader(o.view, o.batcher ?? null);
   // 鼠标右键拖动旋转（第三人称）
   let dragging = false;
@@ -63,6 +65,7 @@ export function createCameraRig(o: CameraRigOptions): { system: SystemDef; api: 
     query: ['CameraFollow', 'Transform'],
     update({ world, entities, dt }) {
       const fadeTargets: { from: THREE.Vector3; to: THREE.Vector3; exclude: string; opacity: number }[] = [];
+      let firstYaw: number | null = null;
       for (const e of entities) {
         const c = e.get<FollowCfg>('CameraFollow');
         const tid = resolve(world, c.target);
@@ -79,6 +82,7 @@ export function createCameraRig(o: CameraRigOptions): { system: SystemDef; api: 
           st.yaw += dy; st.pitch = THREE.MathUtils.clamp(st.pitch + dp, -20, 80);
           yaw = st.yaw; pitch = st.pitch;
         }
+        if (firstYaw === null) firstYaw = yaw;
         const focus = tp.clone().add(new THREE.Vector3(0, c.height, 0));
         if (c.mode === 'topdown' && c.lookAhead > 0) {
           const d = aim ? aim.clone() : st.vel.clone();
@@ -110,6 +114,7 @@ export function createCameraRig(o: CameraRigOptions): { system: SystemDef; api: 
       }
       orbitD = { yaw: 0, pitch: 0 };
       mouseD = { yaw: 0, pitch: 0 };
+      lastYaw = firstYaw;
       if (shake.left > 0) shake.left = Math.max(0, shake.left - dt);
       fader.update(fadeTargets, dt);
     },
@@ -119,6 +124,7 @@ export function createCameraRig(o: CameraRigOptions): { system: SystemDef; api: 
     setAim: (d) => { aim = d ? new THREE.Vector3(d[0], d[1], d[2]) : null; },
     orbit: (dy, dp) => { orbitD.yaw += dy; orbitD.pitch += dp; },
     shake: (s, sec) => { shake = { strength: Math.max(0, s), left: Math.max(0, sec), total: Math.max(1e-3, sec) }; },
+    yaw: () => lastYaw ?? 0,
   };
   return {
     system, api, fader,

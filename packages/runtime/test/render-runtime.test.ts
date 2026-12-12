@@ -118,6 +118,23 @@ describe('物理查询和角色控制器（无头）', () => {
     expect(tr()).toEqual([0, 3, 0]);
     w.dispose();
   });
+
+  it('角色控制器：jump 设置竖直速度，按重力升到 v²/2g 后落回地面', async () => {
+    const { w, ph, refs } = await setup();
+    for (let i = 0; i < 90; i++) { ph.api.move('Hero', [0, 0, 0]); w.stepFixed(1); }
+    const tr = () => w.handle(refs.hero!)!.get<{ pos: number[] }>('Transform').pos;
+    const y0 = tr()[1]!;
+    expect(ph.api.jump('Hero', Math.sqrt(2 * 20 * 1.5))).toBe(true); // 默认重力 20，期望跳 1.5 米
+    let top = y0, grounded = true, airFrames = 0;
+    for (let i = 0; i < 120; i++) { const m = ph.api.move('Hero', [0, 0, 0]); grounded = m.grounded; if (!grounded) airFrames++; top = Math.max(top, tr()[1]!); w.stepFixed(1); }
+    expect(top - y0).toBeGreaterThan(1.35);
+    expect(top - y0).toBeLessThan(1.6);
+    expect(airFrames).toBeGreaterThan(40);
+    expect(grounded).toBe(true);
+    expect(Math.abs(tr()[1]! - y0)).toBeLessThan(0.05);
+    expect(ph.api.jump('Wall', 5)).toBe(false);
+    w.dispose();
+  });
 });
 
 describe('运行时服务注入', () => {
@@ -132,5 +149,13 @@ describe('运行时服务注入', () => {
     restore();
     services.audio.play('a_test2');
     expect(calls).toEqual(['a_test']);
+  });
+
+  it('无头实现：camera.yaw 累加 orbit，physics.jump 返回 false', () => {
+    const y0 = services.camera.yaw();
+    services.camera.orbit(30, 0);
+    expect(services.camera.yaw()).toBe(y0 + 30);
+    services.camera.orbit(-30, 0);
+    expect(services.physics.jump('Hero', 5)).toBe(false);
   });
 });

@@ -293,6 +293,8 @@ export declare const physics: {
   overlapBox(center: Vec3, halfExtents: Vec3, filter?: QueryFilter): string[];
   move(entity: string, delta: Vec3, dt?: number): MoveResult;
   setPosition(entity: string, pos: Vec3): void;
+  /** 角色控制器：把竖直速度设成 speed（米/秒，向上为正），之后的 move 按重力减速；落地时调用一次就是跳跃 */
+  jump(entity: string, speed: number): boolean;
 };
 export declare const scene: {
   current(): string;
@@ -314,6 +316,8 @@ export declare const camera: {
   setAim(dir: Vec3 | null): void;
   orbit(dyaw: number, dpitch: number): void;
   shake(strength: number, seconds: number): void;
+  /** 跟随相机当前的方位角（度）。水平前方 = [-sin(yaw), 0, -cos(yaw)]，右方 = [cos(yaw), 0, -sin(yaw)]（yaw 先换成弧度） */
+  yaw(): number;
 };
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
 export declare const perf: {

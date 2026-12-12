@@ -92,6 +92,14 @@ describe('配表（Core）', () => {
     await sleep(400);
     expect((await ai.call('project.validate')).errors).toBe(0);
   });
+
+  it('刚写完表结构文件就 table_write：不等文件监听，直接从磁盘加载', async () => {
+    await fs.writeFile(path.join(dir, 'tables/params.schema.json'), JSON.stringify({ format: 'aige.table-schema/1', properties: { id: { type: 'string' }, speed: { type: 'number', minimum: 0 } }, required: ['speed'] }));
+    const r = await ai.call('table.write', { table: 'params', upsert: [{ id: 'default', speed: 6 }] });
+    expect(r.created).toEqual(['default']);
+    expect(await code(ai.call('table.write', { table: 'params', upsert: [{ id: 'bad', speed: -1 }] }))).toBe('VALIDATION_FAILED');
+    expect(await code(ai.call('table.write', { table: 'nothere', upsert: [{ id: 'a' }] }))).toBe('NOT_FOUND');
+  });
 });
 
 describe('工作流（Core）', () => {

@@ -65,6 +65,8 @@ export interface PhysicsApi {
   move(entity: string, delta: Vec3, dt?: number): MoveResult;
   /** 直接设置刚体位置（传送） */
   setPosition(entity: string, pos: Vec3): void;
+  /** 角色控制器：把竖直速度设成 speed（米/秒，向上为正），之后的 move 按 CharacterController.gravity 减速——跳跃就是在落地时调用一次。返回是否找到角色控制器 */
+  jump(entity: string, speed: number): boolean;
 }
 
 export interface SceneApi {
@@ -95,6 +97,8 @@ export interface CameraApi {
   orbit(dyaw: number, dpitch: number): void;
   /** 相机震动：强度（米）和时长（秒） */
   shake(strength: number, seconds: number): void;
+  /** 跟随相机当前的方位角（度，含鼠标和 orbit 的旋转）。相机在注视点的 [sin(yaw), ·, cos(yaw)] 方向，所以水平前方 = [-sin(yaw), 0, -cos(yaw)]、右方 = [cos(yaw), 0, -sin(yaw)]。没有跟随相机时返回 0 */
+  yaw(): number;
 }
 
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
@@ -121,6 +125,7 @@ export function headlessServices(): RuntimeServices {
   const bus: Record<AudioBus, number> = { master: 1, music: 1, sfx: 1, ui: 1 };
   const params = new Map<string, Map<string, AnimParamValue>>();
   let tier: Tier = 'T2';
+  let camYaw = 0;
   return {
     audio: {
       play: () => ({ id: ++soundSeq, stop: noop, setVolume: noop, playing: false }),
@@ -133,13 +138,13 @@ export function headlessServices(): RuntimeServices {
       delete: async (k) => { mem.delete(k); },
       list: async () => [...mem.keys()].sort(),
     },
-    physics: { raycast: () => null, overlapSphere: () => [], overlapBox: () => [], move: (_e, d) => ({ grounded: false, moved: d, hits: [] }), setPosition: noop },
+    physics: { raycast: () => null, overlapSphere: () => [], overlapBox: () => [], move: (_e, d) => ({ grounded: false, moved: d, hits: [] }), setPosition: noop, jump: () => false },
     scene: { current: () => '', load: async () => {}, teleport: () => false, onLoaded: () => noop },
     animation: {
       setParam: (e, n, v) => { if (!params.has(e)) params.set(e, new Map()); params.get(e)!.set(n, v); },
       getParam: (e, n) => params.get(e)?.get(n), trigger: noop, play: noop, state: () => null, onEvent: () => noop, clips: () => [],
     },
-    camera: { setAim: noop, orbit: noop, shake: noop },
+    camera: { setAim: noop, orbit: (dy) => { camYaw += dy; }, shake: noop, yaw: () => camYaw },
     perf: { tier: () => tier, setTier: (t) => { tier = t === 'auto' ? 'T2' : t; }, onTierChange: () => noop, settings: () => ({}) },
   };
 }

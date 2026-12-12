@@ -153,6 +153,18 @@ export class TableService {
     return true;
   }
 
+  /**
+   * 文件监听有 60ms 防抖：agent 刚写完 tables/<表>.schema.json 就调用 table_write 时，监听事件可能还没处理。
+   * 写入前如果这张表还有待处理的文件事件，或者内存里没有表结构，就直接从磁盘加载一次。
+   */
+  async flushPending(name: string): Promise<void> {
+    const old = this.pending.get(name);
+    const cur = this.tables.get(name);
+    if (!old && cur && cur.schemaText !== null) return;
+    if (old) { clearTimeout(old); this.pending.delete(name); }
+    await this.reload(name);
+  }
+
   private debounce(key: string, fn: () => Promise<void>): void {
     const old = this.pending.get(key);
     if (old) clearTimeout(old);
@@ -223,6 +235,7 @@ export class TableService {
   /** 批量写入：校验后写盘，一次调用 = 一个可撤销事务 */
   async write(w: TableWrite, source: TxnSource) {
     if (typeof w.table !== 'string' || !TABLE_NAME_RE.test(w.table)) throw new CoreError('VALIDATION_FAILED', '表名不合法：' + String(w.table), [{ path: 'table', reason: '小写字母开头，只能用小写字母、数字、下划线' }]);
+    await this.flushPending(w.table);
     const t = this.get(w.table);
     if (!t.schema) throw new CoreError('VALIDATION_FAILED', '表结构有错误，先修复 ' + this.schemaRel(t.name), t.schemaIssues.map((i) => ({ path: i.path, reason: i.reason })));
     if (t.parseError) throw new CoreError('VALIDATION_FAILED', '配表文件无法解析，先修复 ' + this.tableRel(t.name) + '：' + t.parseError);

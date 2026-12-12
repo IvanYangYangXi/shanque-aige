@@ -1,0 +1,19 @@
+{
+  "format": "aige.project/1",
+  "name": "third-person-demo",
+  "displayName": "第三人称小 demo",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "blank-3d",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/main.scene.json",
+  "modules": {},
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  }
+}
