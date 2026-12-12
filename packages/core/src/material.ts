@@ -4,6 +4,7 @@
 // 游戏常用效果（菲涅尔描边等）以“特性”注册：核心里只放参数 Schema（校验、面板、文档），着色器实现由 runtime 按同名注册。
 import { normalizeComponent, defaultsOf, type ComponentDef, type Field, type FieldDef, type Issue, t } from './schema';
 import { deepClone } from './json';
+import { TIER_MATERIAL_RULES } from './asset';
 
 export const MATERIAL_FORMAT = 'aige.material/1';
 
@@ -199,6 +200,7 @@ export function describeMaterials(): string {
     '| alpha | { mode, cutoff }：opaque 不透明；mask 按 cutoff 裁剪；dither 抖动半透（不排序、写深度，适合遮挡淡出和渐隐）；blend 真半透（排序、不写深度，开销大） |',
     '| doubleSided | 双面 |',
     '| features | 材质特性 { 名称: 参数 }，见下 |',
+    '| tiers | 按性能档位覆盖自动降级（少用）：{ "T1": { "textureMaxSize": 1024, "smallTextureMaxSize": 512, "drop": ["rim"], "keep": ["sheen"] } }；drop 额外去掉特性或贴图槽，keep 保留默认会去掉的。默认规则：' + (Object.entries(TIER_MATERIAL_RULES) as [string, { drop: string[]; textureMaxSize: number; smallTextureMaxSize: number }][]).map(([k, r]) => k + ' 去掉 ' + (r.drop.join('、') || '无') + '，贴图上限 ' + r.textureMaxSize + '（小物件 ' + r.smallTextureMaxSize + '）').join('；') + ' |',
     '',
     '## 材质特性',
   ];

@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "check:layers": "node tools/check-layers.mjs",
-    "check": "pnpm typecheck && pnpm check:layers && pnpm test && node tools/skills/aige-skills.mjs verify",
+    "check:skills-tools": "node tools/check-skills-tools.mjs",
+    "check": "pnpm typecheck && pnpm check:layers && pnpm test && node tools/skills/aige-skills.mjs verify && node tools/check-skills-tools.mjs",
     "aige": "node packages/cli/dist/aige.mjs",
     "e2e:m1": "node tools/e2e-m1.mjs"
   },

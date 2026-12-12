@@ -56,6 +56,15 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | e.get(C) | 组件数据本身（直接改就生效），没有时 undefined |
 | e.add(C, partial?) / e.has(C) / e.remove(C) | |
 
+## 配表（只读，docs/04 第 4 节；先用 table_query 看表结构）
+| API | 说明 |
+|---|---|
+| tables.get(table, id) / tables.require(table, id) | 一行（冻结的对象）；不存在时 undefined / 抛错 |
+| tables.rows(table) / tables.has(table, id?) / tables.names() | 全部行（按 id 排序）、是否存在、全部表名 |
+| tables.version / tables.onChange(cb) | 数据版本；配表热更新回调（返回取消函数） |
+| evalCurve(curve, t) | curve 列 [[t, 值], ...] 线性插值 |
+配表运行中改动（table_write 或外部修改）立即生效：每次用时 tables.get，不要把行缓存到组件或模块变量里。组件字段引用配表行用 t.rowRef(表名)。
+
 ## 模块级对象（只能在系统的 init / update / dispose 里用）
 | API | 说明 |
 |---|---|
@@ -63,7 +72,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | rng.next() / range(min,max) / int(min,max) / chance(p) / pick(arr) / fork(label) | 由 run_start 的 seed 决定，可复现 |
 | input.axis2(a) / axis(a) / held(a) / pressed(a) / released(a) | 动作名见 settings/input.json；不存在时抛错 |
 | events.emit(type, data?) / events.read(type) | 事件保留两个固定步，每个系统每个事件只读到一次；type 写成“模块.事件” |
-| debug.log / warn / error(...) / assert(cond, msg) | 写入运行日志，自动带“文件:行” |
+| debug.log / info / warn / error(...) / assert(cond, msg) | 写入运行日志，自动带“文件:行” |
 | debug.watch(key, value) | 监视栏、run_observe.watches、run_eval 的 watches |
 | debug.line(from, to, color?, seconds?) / debug.sphere(center, r, color?, seconds?) | 辅助线 |
 

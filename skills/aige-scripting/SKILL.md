@@ -1,41 +1,153 @@
 ---
 name: aige-scripting
-description: 山雀-AI游戏编辑器（AIGE）的 TypeScript 玩法脚本规范和热更新自测流程。在山雀项目里新增或修改组件、系统、玩法逻辑、编辑器扩展，或者修复脚本报错时使用。不适用于 Unreal/UE、Unity 或其他引擎的脚本。
+description: 山雀-AI游戏编辑器（AIGE）的 TypeScript 玩法脚本规范和热重载自测流程。在山雀项目里新增或修改组件、系统、玩法逻辑、玩法模块、编辑器扩展，读配表、用音频/UI/存档/物理/寻路/场景切换/动画/相机等运行时 API，或者修复脚本报错时使用。不适用于 Unreal/UE、Unity 或其他引擎的脚本。
 agent_created: true
 ---
 
 # 山雀 · 脚本规范
 
-如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀编辑器未安装或未启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先启动山雀（或安装后在 WorkBuddy 启用山雀插件），然后停止。**禁止**用手写项目文件来模拟编辑器操作。
+如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀的连接器没有装好或没有启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先按 aige-guide 技能第 0 节装好 shanque-aige 连接器并新开对话，然后停止。**禁止**用手写项目文件来模拟编辑器操作。
 
-## 规则（会被 lint 拦截）
+## 1. 写之前
 
-1. 只能从 `@aige/sdk` 导入引擎 API。逻辑脚本**禁止**导入 three、Rapier 或使用 DOM；渲染相关的扩展只能写在 `clientOnly` 系统里，并通过 `@aige/sdk/render` 访问。
-2. **禁止**使用 `Math.random` 和 `Date.now`，改用 `rng` 和 `time`，这样同一个种子能复现，无头模拟也能跑。
-3. 数值放进配表，脚本里只引用配表。
-4. 脚本放在 `scripts/` 下；编辑器扩展放在 `scripts/editor/` 下。**禁止**修改引擎目录。
-5. 用到不熟悉的 API 前，先调用 `sdk_docs` 查询，不要凭印象写。
+1. 先调用 `sdk_docs(topic="sdk")`：脚本 API 全文和**当前项目** `settings/input.json` 里的动作名。组件字段（含内置组件和项目脚本、模块定义的组件）用 `sdk_docs(topic="components")`。不要凭印象写 API。
+2. 玩法 = **自定义组件 + 系统**。没有“给单个实体挂脚本”的 Script 组件。游戏状态只能放在组件里（加上 rng、time、events）；模块级变量和闭包热重载后会重置。
+3. 数值放进配表（`tables.get`），脚本里不写死；组件字段引用配表行用 `t.rowRef(表名)`。
+4. 脚本放在 `scripts/**/*.ts`；`scripts/editor/**` 是编辑器扩展，不参与游戏编译。**禁止**修改引擎目录（包括引擎自带的 `modules/`）。
 
-## 写法示例
+## 2. 规则（lint 会拦，`script_check` 报告）
+
+| 规则 | 级别 | 拦截什么 | 改成 |
+|---|---|---|---|
+| aige/no-restricted-import | error | 除 `@aige/sdk`、project.json 声明的玩法模块、scripts/ 内相对路径以外的所有导入（three、`@dimforge/*`、`node:*`、`@aige/sdk/host`、`import()`、`require()`） | 引擎能力只从 `@aige/sdk` 取 |
+| aige/no-dom | error | window、document、navigator、localStorage、fetch、WebSocket、Worker、requestAnimationFrame、globalThis、process、Buffer 等全局 | 用 SDK 的 ui / save / audio；无头模拟里没有这些 |
+| aige/no-math-random | error | `Math.random` 的任何写法 | `rng.next()` / `rng.range()` |
+| aige/no-date-now | error | `Date.now`、无参数 `new Date()`、`performance.now` | `time.elapsed` |
+| aige/no-global-alias | error | 把 Math、Date、performance 赋值给变量或当参数传 | 直接写 `Math.xxx` |
+| aige/no-timers | error | setTimeout、setInterval、setImmediate、queueMicrotask、requestIdleCallback | 在组件里存倒计时，每步减 dt |
+| aige/no-eval | error | eval、`new Function`、`Function()` | — |
+| aige/define-at-top-level | error | 在函数或代码块里调用 defineComponent / defineSystem | 放到文件顶层 |
+| aige/no-console | warning | `console.*` | `debug.log`（带文件行号） |
+| aige/no-module-state | warning | 顶层 let / var，顶层用数组、对象、Map、Set 初始化的 const | 状态放组件里 |
+
+诊断处理：语法错误、lint error、清单错误（组件或系统重名、和内置组件重名、phase 不合法、query 里有未定义的组件、顶层抛异常）会**阻止发布和热重载**，`run_start` 返回 SCRIPT_ERROR；类型错误和 warning 不拦，但本技能要求 `script_check` 的 errors 为 0、warnings 尽量为 0。
+
+## 3. 写法示例
 
 ```ts
-import { defineComponent, defineSystem, t } from '@aige/sdk';
+import { defineComponent, defineSystem, t, input, events, tables, Transform } from '@aige/sdk';
 
-export const Frozen = defineComponent('Frozen', {
-  slow: t.number(0.5, { min: 0, max: 1, label: '减速比例' }),
-  remain: t.number(3, { min: 0, label: '剩余秒数' }),
+export const PlayerMove = defineComponent('PlayerMove', {
+  speed: t.number(4, { min: 0, label: '移速' }),
+});
+export const Coin = defineComponent('Coin', {
+  def: t.rowRef('coins'),                     // 数值放配表：coins 表的行 id
+  radius: t.number(0.8, { min: 0 }),
 });
 
-export const FrozenTick = defineSystem({
-  name: 'FrozenTick', phase: 'logic', query: [Frozen],
+defineSystem({
+  name: 'PlayerMove', phase: 'logic', query: [PlayerMove, Transform],
   update({ entities, dt }) {
-    for (const e of entities) { const f = e.get(Frozen); f.remain -= dt; if (f.remain <= 0) e.remove(Frozen); }
+    const [x, y] = input.axis2('move');       // x 向右，y 向上（W）为正
+    for (const e of entities) {
+      const tr = e.get(Transform)!;           // get 可能返回 undefined
+      const speed = e.get(PlayerMove)!.speed;
+      tr.pos[0] += x * speed * dt;
+      tr.pos[2] -= y * speed * dt;            // 前方是 -Z
+    }
+  },
+});
+
+defineSystem({
+  name: 'Pickup', phase: 'logic', query: [Coin], after: ['PlayerMove'],
+  update({ world, entities }) {
+    const player = world.find('Player');
+    if (!player) return;                      // find 的结果先判断再用
+    const p = player.get(Transform)!.pos;
+    for (const e of entities) {
+      const c = e.get(Coin)!, q = e.get(Transform)!.pos;
+      if (Math.hypot(p[0] - q[0], p[2] - q[2]) < c.radius) {
+        const row = tables.get('coins', c.def);   // 每次用时 get，不要缓存到组件里
+        events.emit('pickup.collected', { value: row?.value ?? 1 });
+        e.destroy();
+      }
+    }
   },
 });
 ```
 
-## 改完之后的闭环
+## 4. SDK API（全部从 `@aige/sdk` 导入；详细签名以 `sdk_docs(topic="sdk")` 为准）
 
-1. 调用 `script_check`，类型错误和 lint 错误清零。
-2. 运行中的游戏会自动热更新；如果组件结构变了，按提示重启当前场景。
-3. 按 aige-debug-loop 技能验证行为。
+**组件和系统**
+
+| API | 要点 |
+|---|---|
+| `defineComponent(name, fields, meta?)` | 大驼峰、项目内唯一、不能和内置组件重名；字段 `t.number / string / bool / vec2 / vec3 / color / enum / assetRef(kind) / assetMap(kind) / rowRef(table) / entityRef()`，修饰 `.optional() / .describe()` |
+| `defineSystem({ name, phase, query, before?, after?, init?, update, dispose? })` | phase 只能是 `logic` / `post-logic`；dt 固定 1/60；同阶段按 before / after 排序，其余按文件路径和定义顺序；init 在运行开始和每次热重载后都会调用，只做“没有才创建”的事；update 抛异常只停用这个系统 |
+| `world.query / find / findAll / spawn / destroy` | find 找不到返回 undefined；spawn 立即可查询；destroy 立刻从查询里消失 |
+| `e.id / name / tags / alive`，`e.get / add / has / remove / destroy` | get 返回组件数据本身，直接改就生效 |
+
+**模块级对象**（只能在系统的 init / update / dispose 里用，顶层调用会抛错）
+
+| API | 要点 |
+|---|---|
+| `time.dt / elapsed / frame` | 游戏时间，不提供真实时间 |
+| `rng.next / range / int / chance / pick / fork(label)` | 由 `run_start` 的 seed 决定；新增一处随机用新的 fork label，不打乱已有序列 |
+| `input.axis2 / axis / held / pressed / released` | 动作名见 `settings/input.json`，不存在时抛错；运行中改 input.json 立即生效 |
+| `events.emit(type, data?) / events.read(type)` | type 写成“模块.事件”，`aige.` 开头留给引擎（例如 `aige.region.enter` / `aige.region.exit`）；每个系统每个事件只读到一次 |
+| `debug.log / info / warn / error / assert / watch / line / sphere` | 日志自动带“文件:行”；watch 的值在 `run_observe` 的 watches 和 `run_eval` 里可读；line / sphere 在截图里可见 |
+
+**配表**（只读；拿到的行是冻结的，配表热更新后要重新 get）
+
+| API | 要点 |
+|---|---|
+| `tables.get(表, id)` / `tables.require(表, id)` | 不存在时 undefined / 抛错 |
+| `tables.rows(表) / has(表, id?) / names() / version / onChange(cb)` | onChange 返回取消函数 |
+| `evalCurve(curve, t)` | 曲线列 `[[t, 值], ...]` 线性插值 |
+
+**运行时能力**（无头模拟里也能调用：不出声、存档存内存）
+
+| 模块 | API |
+|---|---|
+| audio | `audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at? })` → handle.stop()；`stopAll / setBusVolume / getBusVolume / setMuted`；组件 AudioSource |
+| ui | `ui.bar(id, { value, max, ... }) / text / toast / remove / clear / actionBar(id, slots, onUse?)`；`await ui.cards({ options })`、`await ui.dialog({ text, buttons? })` 返回序号；组件 HudBar |
+| save | `await save.get(key) / set / delete / list`（Web 版 IndexedDB） |
+| physics | `physics.raycast / overlapSphere / overlapBox / move(entity, delta) / setPosition`；move 配合 CharacterController 组件，每个固定步只调用一次 |
+| scene | `scene.current() / await scene.load(path, { spawn?, keep? }) / teleport(entity, spawnName 或坐标) / onLoaded(cb)`；组件 SpawnPoint、Portal |
+| animation | `animation.setParam / getParam / trigger / play / state / onEvent / clips`；`defineAnimGraph({ name, initial, states, transitions })`，Animator 组件的 graph 填名字 |
+| camera | `camera.setAim / orbit / shake`；组件 CameraFollow、Highlight |
+| perf | `perf.tier() / setTier('auto' 或 'T0'～'T3') / onTierChange(cb) / settings()` |
+| navigation | 先 `navmesh_bake`；`navigation.available / findPath / closestPoint / randomPoint / addAgent / moveTo / agent / stop / removeAgent / addObstacle / removeObstacle`；`regions.onEnter / onExit`（RegionVolume） |
+
+**指标和 Bot**（无头模拟 `sim_run` 用；sim 分支合并后才有，`sdk_docs(topic="sdk")` 里没有“指标和 Bot”一节时不要用）
+
+| API | 要点 |
+|---|---|
+| `metrics.count / sum(name, value, by?) / set / observe / finish(outcome)` | finish('win' / 'lose') 结束一局；by 是细分键，汇总给出占比 |
+| `defineBot({ name, think(bot), choose?(bot, req), params? })` | 文件顶层注册；只能通过 input.json 的动作操作游戏；`aige.` 前缀留给内置 Bot |
+
+## 5. 玩法模块（project.json 的 `modules`）
+
+- 引擎自带的玩法模块（`@aige/mod-character`、`mod-combat`、`mod-ability`、`mod-status`、`mod-ai`、`mod-roomgraph`、`mod-encounter`、`mod-reward`、`mod-meta`、`mod-bot`）在 project.json 里声明后才能用：`"modules": { "@aige/mod-combat": "0.1.0" }`；依赖的模块自动带上。roguelike-hades 模板已经声明好。
+- 脚本里用包名导入：`import { Health } from '@aige/mod-combat'`。没声明的模块导入会被 aige/no-restricted-import 拦截；引擎还不支持 modules 时也会这样报，这时告诉用户“玩法模块还没有合并到引擎”，不要把模块源码复制进 scripts/。
+- 模块的组件和系统和项目脚本一样进 `sdk_docs(topic="components")`、scene_edit 校验和报错定位（报错文件显示为 `@aige/mod-xxx/src/…`）。
+- 要改模块行为：优先在项目脚本里加系统或改配表；必须改模块代码时，把模块复制到项目里（例如 `modules/ability/`），project.json 改成 `"./modules/ability": "local"`，**禁止**改引擎目录里的模块。
+
+## 6. 编辑器扩展（`scripts/editor/**/*.ts`）
+
+- 从 `@aige/editor-sdk` 导入：`registerInspector`、`registerPanel`、`registerGizmo`、`registerTool`、`registerCommand` / `registerMenu`。可以用 DOM，不做脚本 lint；保存后编辑器热加载。
+- 命令可以通过 `editor_command`（未合并时没有，按 aige-guide 第 4 节处理）列出和执行；命令里 `ctx.edit(label, ops)` 的场景修改是可撤销事务。
+
+## 7. 改完之后的闭环
+
+1. 调用 `script_check`：errors 为 0 才继续，按 diagnostics 的“文件:行”和规则名修改；`typecheck: false` 可以先快速看构建和 lint。
+2. 新组件要加到实体上：`script_check` 的 hints 会列出场景里还没用上的组件，用 `scene_edit` 的 update（`"components": { "Coin": {} }`）加上。
+3. `run_start`，然后按 aige-debug-loop 技能验证（`run_observe` 的 scriptErrors → `run_input` → `run_eval`）。
+
+## 8. 热重载
+
+- 运行中保存脚本会自动构建并在两帧之间热重载（约 0.5 秒内），**不要为了生效而 run_stop**。日志出现“脚本已热重载：build N …”即生效；构建失败时游戏继续跑旧版本，错误进日志。
+- 保留：实体和组件数据、物理状态、rng 状态、time、未读事件、watch 的值。重置：模块级变量和闭包；init 会再执行一次。
+- 组件结构变了：新增字段填默认值；删除字段直接删；字段类型变了或 enum 当前值不在选项里重置为默认值（warn）；删除的组件数据留在实体上不再被处理。新增组件不会自动加到已有实体上（用 scene_edit 加，或脚本里 `e.add`）。
+- 因为报错被停用的系统在下一次热重载成功后恢复；需要从干净状态开始时才 `run_stop` 再 `run_start`。
+- 配表（`table_write` 或外部修改）运行中立即替换数据，保留游戏状态；脚本要每次 `tables.get` 才能拿到新值。

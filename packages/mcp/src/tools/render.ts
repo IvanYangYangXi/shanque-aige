@@ -11,7 +11,7 @@ type Wrap = <A>(fn: (a: A) => Promise<any>) => (a: A) => Promise<any>;
 export function registerRenderTools(server: McpServer, d: { core: () => Promise<CoreClient>; ok: Ok; wrap: Wrap }): void {
   server.registerTool('run_control', {
     title: '运行调试控制',
-    description: '控制视口内正在运行的游戏：暂停/继续、单步（固定步 1/60 秒）、时间倍速、显示碰撞体和触发区、切换性能档位（T0～T3 或 auto）。只影响这次运行，不改项目数据。需要先 run_start。',
+    description: '控制正在运行的游戏（视口内或 run_start 的独立运行时）：暂停/继续、单步（固定步 1/60 秒）、时间倍速、显示碰撞体和触发区、切换性能档位（T0～T3 或 auto）。只影响这次运行，不改项目数据。需要先 run_start。',
     inputSchema: {
       pause: z.boolean().optional().describe('true 暂停，false 继续'),
       step: z.number().int().min(1).max(600).optional().describe('暂停并单步推进 N 个固定步'),

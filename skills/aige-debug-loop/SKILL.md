@@ -1,34 +1,73 @@
 ---
 name: aige-debug-loop
-description: 山雀-AI游戏编辑器（AIGE）的“运行、观察、修复”调试闭环，以及无头模拟验证数值。在山雀项目里需要试玩验证、排查运行时报错或行为异常、自动测试关卡，或者用 Bot 跑数值平衡时使用。不适用于 Unreal/UE 或其他引擎的调试。
+description: 山雀-AI游戏编辑器（AIGE）的“运行、观察、修复”调试闭环，以及无头模拟验证数值。在山雀项目里需要试玩验证、排查运行时报错或行为异常、暂停单步查看、自动测试关卡，或者用 Bot 跑数值平衡时使用。不适用于 Unreal/UE 或其他引擎的调试。
 agent_created: true
 ---
 
 # 山雀 · 调试闭环
 
-如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀编辑器未安装或未启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先启动山雀（或安装后在 WorkBuddy 启用山雀插件），然后停止。**禁止**用手写项目文件来模拟编辑器操作。
+如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀的连接器没有装好或没有启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先按 aige-guide 技能第 0 节装好 shanque-aige 连接器并新开对话，然后停止。**禁止**用手写项目文件来模拟编辑器操作。
 
-## 行为验证
+## 1. 行为验证闭环
 
-1. `run_start`：指定场景和种子；需要可复现的结果时固定种子。
-2. `run_input`：注入要验证的操作序列，例如移动到某个点、释放技能、冲刺。
-3. `run_observe`：截图，增量读取日志和报错，查询相关实体的状态。
-4. 判断：拿观察结果和预期比较，并把截图或日志里的证据告诉用户。
-5. 修复：改脚本、配表或场景，然后回到第 1 步。
-6. `run_stop`。
+1. **运行**：`script_check` 的 errors 为 0 后调用 `run_start`。
+   - `seed`：需要可复现时固定种子（同一种子 + `realtime=false` 的同一段输入，结果完全相同）。
+   - `mode`：`viewport`（默认，编辑器视口内运行，需要编辑器页面打开）/ `window`（独立窗口，干净的运行时，更接近发布后）/ `browser`（返回播放器 url，打开后开始运行）。三种方式后面的工具用法相同。
+   - 返回 `build`（脚本版本、系统数、组件数）和 `actions`（input.json 里的动作名）。返回 SCRIPT_ERROR 时按 details 修改后重试。
+2. **先看报错**：`run_observe`。先看 `scriptErrors`（每条有 file、line、col、system、message、count、systemDisabled），有就按“文件:行”修改脚本；保存后自动热重载，**不要 run_stop**；再 `run_observe` 确认 scriptErrors 为空。
+   - 日志增量读取：记下返回的 `logCursor`，下次传 `logsSince`。
+   - 状态快照：`state: { names: ["Player"], components: ["Transform"] }`。
+   - `watches` 是脚本 `debug.watch` 的最新值；运行中还会返回 `frameTime`（最近约 10 秒的帧时间）。
+3. **注入操作**：`run_input` 的 steps（1～100 步，总时长 ≤ 120 秒游戏时间）：
+   - `{ "do": "moveTo", "entity": "Player", "to": "Coin_1" }`（闭环走到目标，tolerance 默认 0.3，timeout 默认 10 秒）
+   - `{ "do": "hold", "action": "move", "value": [1, 0], "seconds": 1 }`、`{ "do": "press", "action": "attack" }`、`{ "do": "wait", "seconds": 0.5 }`、`{ "do": "key", "code": "KeyE", "seconds": 0.2 }`
+   - 需要可复现或页面可能在后台时用 `realtime: false`。返回 `stalled` 时改用 realtime=false 重试；某步 `timeout` 时用 `run_eval` 看位置或加大 timeout；`newErrors > 0` 时用 `run_observe(logsSince=…)` 看新报错。
+4. **读结果**：`run_eval` 求值单个只读表达式，例如 `get('Player','Score').value`、`count('Coin')`、`query('Coin').map(e => e.Transform.pos)`、`events('pickup.collected').length`、`input.move`、`watches`、`time.frame`。
+   - 可用名字：find、get、query、count、time、input、events、watches（sim 分支合并后还有 metrics）、Math（random 除外）、JSON.stringify 等；可以用箭头函数和 map / filter / reduce 等只读方法。
+   - 不能赋值、new、定义 function：EVAL_REJECTED 时按 details 改写；EVAL_FAILED 时检查实体名和组件名。
+5. **留证据**：`run_observe(screenshot=true)` 截图。
+6. **修复**：改脚本（热重载）、`table_write` 改配表（运行中立即生效）、`scene_edit` 改场景（下次 `run_start` 生效），然后回到第 2 步。
+7. 验证完 `run_stop`（运行的是场景副本，停止后编辑数据不变）。
 
-同一个问题最多修 3 轮。3 轮后还没解决，就停下来，向用户汇报：现象、证据、已经尝试过的办法、怀疑的原因。
+**同一个问题最多修 3 轮。** 3 轮后还没解决，就停下来，向用户汇报：现象、证据（run_observe 的报错原文和“文件:行”、run_eval 结果、截图）、已经尝试过的办法、怀疑的原因。
 
-## 数值验证（无头模拟）
+汇报修复结果时写清：改了哪些文件、报错原文（文件:行）、怎么修的、验证证据（run_eval 的结果和截图）。
 
-- `sim_run`：指定场景、种子数量（默认 100）、Bot 策略和指标，返回 job_id，然后用 `job_status` 等结果。
-- 汇报时说明关键指标和目标区间的对比，比如死亡率、通关时间、各技能的伤害占比，再给出调参建议；调整后再跑一轮，对比前后变化。
+## 2. 暂停、单步和可视化
 
-## 常见情况
+`run_control`（需要先 `run_start`，只影响这次运行，不改项目数据）：
+
+| 参数 | 用途 |
+|---|---|
+| `pause: true / false` | 暂停 / 继续 |
+| `step: N` | 暂停并推进 N 个固定步（1/60 秒），配合 `run_eval` 逐帧看状态 |
+| `timeScale` | 0.05～10 倍速：慢放看动作，快进等结果 |
+| `colliders: true`、`triggers: true` | 显示碰撞体和触发区，再截图检查“打不中”“进不去” |
+| `tier: "T0"～"T3" / "auto"` | 切性能档位（性能问题交给 aige-render-perf） |
+
+脚本里的调试手段：`debug.watch(key, value)`（run_observe.watches、编辑器监视栏）、`debug.log`（带文件行号）、`debug.line / sphere`（截图里可见）。
+
+## 3. 数值验证（无头模拟）
+
+`sim_run` 在 sim 分支实现，当前会话里没有时按 aige-guide 第 4 节处理（用第 1 节的闭环手动跑 1～3 局，告诉用户无法做统计验证）。
+
+1. 先 `sim_run(action="bots")` 看有哪些 Bot（内置 aige.idle、aige.wander、aige.seek、aige.fight，加上项目用 defineBot 注册的）和参数。
+2. `sim_run`：`runs`（默认 10，平衡验证用 100）、`seed` 或 `seeds`、`duration`（每局最长游戏秒数，默认 120）、`bot: { name, params }`、可选 `metrics`（从事件派生指标，不用改脚本）、`end`（额外结束条件）、`watches`。
+3. 返回 job：`job_status(job_id, wait_ms=30000)` 取结果，或 `sim_run` 直接带 `wait_ms`。
+4. 读 summary：`outcomes`（各结局次数、比例、用时分布）、totals / values 的分位数、`shares`（细分占比）、`scriptErrors`（有就先修脚本再看指标）、`speed`。完整结果在返回的 report 文件里。
+5. 汇报关键指标和目标区间的对比（例如死亡率、通关时间、各能力的伤害占比），给出调参建议；用 `table_write` 调整后**用同样的种子**再跑一轮，对比前后变化。
+6. 超过一半是 timeout：检查脚本是否调用 `metrics.finish`、`end` 参数或 Bot 策略。
+
+`job_status` 不传 job_id 列出最近的任务；`cancel: true` 取消。同类任务正在跑时再发起会返回 BUSY。
+
+## 4. 常见情况
 
 | 现象 | 先查什么 |
 |---|---|
-| 角色不动 | 输入映射、CharacterController、导航网格有没有烘焙 |
-| 敌人卡住 | 导航覆盖范围、刷怪点是否在导航网格上 |
-| 打不中 | 受击框和伤害框所在的层、碰撞层矩阵 |
-| 改了没生效 | `script_check` 是否报错、热更新时组件结构是否变了 |
+| 角色不动 | `run_eval` 看 `input` 里动作值；实体是否有系统 query 的全部组件；`scriptErrors` 里系统是否被停用；动作名是否和 `run_start` 返回的 actions 一致 |
+| 改了没生效 | `script_check` 是否有 error（构建失败时运行的是旧版本）；日志里有没有“脚本已热重载”；改的是场景数据时要重新 `run_start` |
+| 敌人或代理卡住 | 是否 `navmesh_bake` 过、是否过期（`project_validate` 报“导航网格已过期”）；刷怪点是否在导航网格上（`navigation.closestPoint`） |
+| 打不中 / 进不去触发区 | `run_control(colliders=true, triggers=true)` 截图；碰撞体 sensor、尺寸和偏移 |
+| 掉出地面 | 地面有没有 Collider；大场景地形高度场是否已加载（看位置所在区块） |
+| 同种子结果不一样 | `run_input` 是否用了 realtime=false；脚本有没有绕过 rng / time（lint 会报） |
+| 数值改了没效果 | 脚本是否把配表行缓存到了组件或模块变量里（应每次 `tables.get`） |

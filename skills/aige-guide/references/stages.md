@@ -1,43 +1,98 @@
 # 七个阶段的执行细则
 
-每个阶段开始时都先调用 `project_status` 读取检查清单。下文说的“自动检查”由山雀执行，结果会出现在 `project_status` 里。
+每个阶段开始时都先调用 `project_status`，读 `workflow.stage` 和 `workflow.checks`（每项有 id、label、manual、status、detail）。检查项定义在引擎的 `packages/editor-core/src/workflow-stages.json`，下文“完成标准”按检查项 id 列出。
 
-标了“M2 提供”“M4 提供”的工具在当前版本里还没有，按 SKILL.md 第 4 节处理：告诉用户，跳过这一步，不要模拟。
+- status = pass / fail：由山雀自动判断，fail 时按 detail 处理。
+- manual = true（status 为 pending）或 status = unavailable：先问用户，用户同意后 `workflow_update(action="confirm", check="<id>")`。unavailable 的项要先按“替代验证”做过，再请用户确认，并在对话里说明是人工确认。
+- 全部 pass 或已确认后 `workflow_update(action="advance")`。
+
+标了“未合并”的工具在当前会话里可能没有，按 SKILL.md 第 4 节处理：告诉用户，用替代办法或跳过，不要模拟。
 
 ## 1 立项 concept
 - 目标：确定游戏类型、视角、核心循环、目标体验、范围（首个版本做哪些内容）。
-- 步骤：向用户问清楚上面 5 项（每次最多问 3 个问题）→ 写入 `design/concept.md`，章节为：一句话概念、类型与视角、核心循环、目标体验、首版范围、参考作品 → 请用户确认。
-- 完成标准：文档 5 个必要章节齐全，并且用户明确确认。
+- 步骤：向用户问清楚这 5 项（每次最多问 3 个问题）→ 写入 `design/concept.md`，二级标题必须包含：类型、视角、核心循环、目标体验、范围（另外建议写一句话概念、参考作品，以及打磨阶段要用的目标死亡率区间）→ `project_status` 确认 concept-doc 为 pass → 请用户确认。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| concept-doc | `design/concept.md` 含 类型、视角、核心循环、目标体验、范围 5 个章节 | 自动 |
+| concept-confirmed | 用户明确确认概念 | 人工 |
+
 - 常见错误：范围过大。首版内容应当能在 1～2 周内做成可以玩的版本。
 
 ## 2 核心玩法 core-gameplay
-- 目标：用白盒验证操作手感和战斗循环。
-- 步骤：优先复用模板模块；新增或调整行为时按 aige-scripting 技能执行 → `run_start` → `run_input`（M2 提供）模拟操作 → `run_observe` 截图并读日志 → 修正。
-- 完成标准：运行时 0 报错；Bot 能在 120 秒内清完一个房间（`sim_run`，M2 提供）；用户试玩并确认。
+- 目标：用白盒验证操作手感和战斗循环（操控、1 种对手、2 个主动能力）。
+- 步骤：优先复用模板和玩法模块（project.json 的 `modules`）；新增或调整行为按 aige-scripting 技能执行（`script_check` errors 为 0）→ `scene_edit` 摆白盒、给实体加组件 → 按 aige-debug-loop 技能：`run_start` → `run_observe`（看 `scriptErrors`）→ `run_input` 模拟操作 → `run_eval` 读结果 → 修正 → 有 `sim_run`（未合并）时用 Bot 跑一个关卡单元 → 请用户试玩。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| scripts-ok | 脚本构建 0 错误（语法、lint、清单） | 自动 |
+| run-no-errors | 最近一次运行 0 报错 | 自动（要先运行过） |
+| bot-clear | Bot 能在 120 秒内通过一个关卡单元 | 检查器未接入（unavailable）。替代验证：`sim_run` 的 `outcomes` 里 win 比例和用时；没有 `sim_run` 时用 `run_input` 走一遍并 `run_eval` 证明通过。然后人工确认 |
+| playtest-confirmed | 用户试玩确认 | 人工 |
+
 - 常见错误：这个阶段就去换美术资源。应保持白盒。
 
 ## 3 配表 data
-- 目标：把角色、敌人、技能、奖励等数值整理成配表。
-- 步骤：确认表结构（`table_query` 会返回 Schema 摘要）→ 用 `table_write` 批量写入 → `project_validate`。这三个工具和配表系统都是 M2 提供。
-- 完成标准：0 错误，没有悬空引用。
-- 常见错误：在脚本里写死数值。数值都要放进配表。
+- 目标：把角色、对手、能力、奖励等数值整理成配表，脚本只引用配表。
+- 步骤：写 `tables/<表名>.schema.json`（格式见 `table_query` 的说明）→ `project_validate` → `table_write` 批量写入（upsert；删除和整行替换先 dry_run）→ `table_query` 抽查 → 组件字段用 `t.rowRef(表名)` 引用行，脚本用 `tables.get` 读取 → `project_validate`。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| tables-exist | 至少 1 张配表 | 自动 |
+| validate-zero | `project_validate` 0 错误 | 自动 |
+| no-dangling | 没有悬空引用（rowRef、assetRef） | 自动 |
+
+- 常见错误：在脚本里写死数值；手改 `*.table.json`（要用 `table_write`，它会校验并进撤销历史）。
 
 ## 4 关卡白盒 level
-- 目标：用白盒做出房间预制体和野外区域，打通关卡流程。
-- 步骤：`scene_manage`（M2 提供）新建场景 → `scene_edit` 摆放白盒；野外场景用 `terrain_edit` 和 `foliage_scatter`（M2 提供）→ `navmesh_bake`（M2 提供）→ 用 `run_start` 走一遍。
-- 完成标准：导航覆盖率 ≥ 95%；从出生点能走到出口；房间链能按种子生成。
-- 常见错误：房间缺少 RoomDoor 或 PlayerSpawn。
+- 目标：做出关卡白盒（房间预制体或野外区域）、导航网格，打通关卡流程。
+- 步骤：
+  - 普通关卡：`scene_manage(action="create")` 新建场景 → `scene_edit` 摆白盒（地面要有 Collider）；重复的结构做成预制体再 `instantiate`。
+  - 野外：`scene_manage(action="create", large=true)` 或 `world_manage(action="create")` → `terrain_edit` 雕刻和绘制 → `foliage_scatter` 布植被 → `scene_edit` 摆物体（RegionVolume 划地点和刷怪区、Spline 画路径）。
+  - `navmesh_bake` → `job_status` 等结果，看 coverage、islands → 用 `run_start` 走一遍（`run_input` 的 moveTo）。
+  - 用了 roguelike-hades 模板时：有 `editor_command`（未合并）可以 `editor_command(id="roomgraph.generate", args={ seed })` 预览房间图，同一种子应得到相同结果。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| nav-coverage | 导航覆盖率 ≥ 95%，且没有过期 | 自动（大场景按地形面积计算；普通场景没有覆盖率统计时为 unavailable，看 `navmesh_bake` 结果后人工确认） |
+| spawn-to-exit | 出生点能走到出口 | 检查器未接入（unavailable）。替代验证：`run_input` 的 moveTo 从出生点走到出口（status 为 done），或脚本里 `navigation.findPath` 不为 null。然后人工确认 |
+| level-chain | 关卡链能按种子生成 | 人工：同一种子运行两次结果相同 |
+
+- 常见错误：房间缺少门或出生点；改了地形或碰撞体后没有重新 `navmesh_bake`（`project_validate` 会报“导航网格已过期”）。
 
 ## 5 美术资源 art
 - 目标：替换占位资源。
-- 步骤：按 aige-assets 技能生成或导入资源 → 在场景和配表里替换引用 → 按 aige-render-perf 技能调整材质。
-- 完成标准：占位资源替换率 ≥ 80%；没有检查结果为 fail 的资产。
+- 步骤：按 aige-assets 技能生成或导入资源（带 preset 和 source）→ `asset_info` 看检查结果，fail 先修 → `scene_edit` 把白盒换成 Model（或改配表里的 assetRef）→ 按 aige-render-perf 技能调材质和天光 → `editor_view(screenshot=true)` 确认。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| placeholder-ratio | 占位资源替换率 ≥ 80%（模型实体 / 可见实体） | 自动 |
+| assets-no-fail | 资产检查没有 fail（`asset_manage(action="validate")` 可汇总） | 自动 |
 
 ## 6 打磨 polish
 - 目标：加上特效、音效、UI，调好数值平衡，做好性能分档。
-- 步骤：`sim_run`（M2 提供）跑 100 局看死亡率分布 → 用 `table_write`（M2 提供）调数值 → 再跑一轮；按 aige-render-perf 技能对 T0～T3 四个档位跑 `perf_profile`（M2 提供）。
-- 完成标准：死亡率落在 `design/concept.md` 里写的目标区间；所有档位都达到性能预算。
+- 步骤：音效、UI、相机等用 SDK 的 audio / ui / camera（aige-scripting）→ `sim_run`（未合并）跑 100 局看结局比例和关键指标 → 用 `table_write` 调数值 → 同样的种子再跑一轮对比 → 按 aige-render-perf 技能对 T0、T1、T3 跑 `perf_profile`（未合并）并处理超标项 → 请用户确认。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| sim-balance | `sim_run` 跑 100 局，死亡率落在 `design/concept.md` 写的目标区间 | 检查器未接入（unavailable）。用 `sim_run` 的 summary 对比目标区间后人工确认；没有 `sim_run` 时告诉用户无法做统计验证 |
+| perf-budget | T0～T3 都达到 `aige-render-perf/references/tiers.md` 的预算 | 检查器未接入（unavailable）。用 `perf_profile` 的 table（pass 字段）对比后人工确认；没有 `perf_profile` 时告诉用户无法验证，**不要估算** |
+| polish-confirmed | 用户确认打磨完成 | 人工 |
 
 ## 7 发布 ship
-- 步骤：`project_validate`（M2 提供）→ 构建 Web 版本（M4 提供）→ 用户同意后，用 WorkBuddy 的“发布为应用”发布。
-- 完成标准：构建报 0 错误，包体不超过预算，链接能直接打开游玩。
+- 步骤：`project_validate`（0 错误）→ `project_build`（输出 `build/web/`，同步执行）→ 看返回的文件数、大小、警告 → `project_status` 确认 build-ok、bundle-size → 用户同意后，用 WorkBuddy 的“发布为应用”把 `build/web` 发布成链接 → 请用户打开链接确认能玩。
+- 完成标准：
+
+| 检查项 id | 标准 | 方式 |
+|---|---|---|
+| build-ok | 最近一次构建成功 | 自动 |
+| bundle-size | 包体 ≤ 预算（`settings/build.json` 的 maxSizeMB，默认 64MB） | 自动 |
+| published | 发布成功，用户确认链接可以打开 | 人工 |
+
+- 常见错误：资产检查有 fail 时直接构建（先回到美术阶段修）；没征得用户同意就发布。
