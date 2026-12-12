@@ -42,7 +42,7 @@ MCP 工具总数 19 → 21（本分支）。Core 新 RPC：`player.boot`、`proj
 | 项 | 数值 |
 |---|---|
 | Electron / electron-builder | 45.7.0 / 26.18.0（npmmirror 镜像） |
-| 安装包 | `packages/desktop/release/r7/AIGE-Setup-0.1.0.exe`，124,639,738 字节（118.9 MiB），NSIS 一键安装，x64，未签名 |
+| 安装包 | `packages/desktop/release/r7/AIGE-Setup-0.1.0.exe`，124,639,738 字节（118.9 MiB），NSIS 一键安装，x64，未签名（**已被第 3.3 节的最终安装包取代**） |
 | 安装后大小 | 370 MB（其中引擎文件：aige.mjs、编辑器界面、播放器、模板） |
 | 静默安装 | `AIGE-Setup-0.1.0.exe /S /NOPATH /D=<目录>` 10～12 秒；已在本机装到临时目录测试并用卸载程序卸载干净（注册表卸载项、桌面快捷方式都已移除，用户 PATH 未改动） |
 | 能否启动 | 能。起始页、编辑器、运行、独立运行窗口都已截图（见上） |
@@ -52,6 +52,46 @@ MCP 工具总数 19 → 21（本分支）。Core 新 RPC：`player.boot`、`proj
 1. 双击 `AIGE-Setup-0.1.0.exe`（一键安装，约 10 秒，装完自动打开山雀，同时把 aige 命令行加入 PATH）。
 2. 起始页点“空白 3D 项目”卡片（自动在 `~/AIGE/projects/my-game` 建项目并打开编辑器，约 3 秒）。
 3. 点工具栏“▶ 运行”。
+
+### 3.3 最终安装包（2026-12-13，main 上重新打包）
+
+3.1 的 r7 是 product 车道基于 M1 打的，打包脚本只带了 aige.mjs、编辑器界面和 templates/。合并全部车道后在 main 上补齐打包内容并重新打包，旧的 r7 不再使用。
+
+| 项 | 数值 |
+|---|---|
+| 安装包 | `shanque-aige/packages/desktop/release/AIGE-Setup-0.1.0.exe`（绝对路径 `C:/Users/Administrator/WorkBuddy/spaces/2026_12_12_20-48-47/shanque-aige/packages/desktop/release/AIGE-Setup-0.1.0.exe`，不进 git），142,137,687 字节（135.6 MiB），NSIS 一键安装，x64，未签名；SHA-256 `1340a47e…431b67d` |
+| 安装后大小 | 434.6 MiB（455,722,713 字节）；其中 `resources/engine` 79 MB（运行时 npm 依赖 48 MB） |
+| 静默安装 / 卸载 | `/S /NOPATH /D=<目录>` 全新安装 13 秒、覆盖安装 33 秒；`Uninstall AIGE.exe /currentuser /S` 12 秒，卸载后安装目录、注册表卸载项、桌面和开始菜单快捷方式都已移除，用户 PATH 未改动 |
+
+**安装版引擎目录**（`resources/engine`，结构和仓库一致，Core 按 aige.mjs 往上三级找引擎根目录）：
+
+| 内容 | 用途 |
+|---|---|
+| `packages/cli/dist/` aige.mjs、nav-worker.mjs、sim-worker.mjs | 命令行 / Core / MCP；navmesh_bake、sim_run 的 Worker（缺了会退回主线程运行） |
+| `packages/editor-ui/dist/`（含 player/、basis/） | 编辑器界面、独立运行时播放器、KTX2 转码器 |
+| `packages/sdk/dist/types/index.d.ts` | 项目 `.aige/tsconfig.base.json` 的 @aige/sdk 类型声明 |
+| `templates/` blank-3d、roguelike-hades、tower-defense | 3 个模板（*.gen.mjs 生成脚本不带） |
+| `modules/` 13 个玩法模块 | project.json 的 modules 引用（类哈迪斯 10 个、塔防 10 个） |
+| `examples/third-person-demo` | 第三人称示例 |
+| `node_modules/` esbuild 0.28.2 + @esbuild/win32-x64、oxc-parser 0.162.0 + @oxc-parser/binding-win32-x64-msvc + @oxc-project/types、typescript 7.0.2 + @typescript/typescript-win32-x64 | tools/build.mjs 里设为 external 的原生依赖（脚本构建、lint）和类型检查用的 TS7；pack.mjs 按 pnpm 的真实目录解析，连同依赖平铺复制，只带本机平台的二进制包 |
+
+**本次修的打包问题**
+
+| 问题 | 处理 |
+|---|---|
+| pack.mjs 没带 Worker、modules/、examples/、SDK 类型声明、external 依赖 | 按上表整理到 stage/engine，并逐项检查关键文件存在，缺了直接报错退出；`--stage-only` 只整理不打包 |
+| electron-builder 默认不复制 extraResources 里的 node_modules | 运行时依赖单独列一项 extraResources 并显式给 filter |
+| electron-builder 会丢掉 .gitkeep：blank-3d 的空 scripts/ 在安装版里没有 | createProject 复制模板后补建 scripts/（packages/editor-core/src/create.ts） |
+| `packages/desktop/build/installer.nsh`（PATH 注册脚本）被 .gitignore 的 `build/` 忽略，main 上没有 | 从 product 车道补进仓库，.gitignore 加例外 |
+
+**测试结果**（安装到 `wt/projects-package/_install`，测完已卸载）
+
+| 测试 | 结果 |
+|---|---|
+| `node tools/e2e-product-desktop.mjs --exe <安装目录>/AIGE.exe` | **12/12 通过**：aige version、起始页 368ms（模板：类哈迪斯肉鸽、空白 3D 项目、塔防）、欢迎提示、点模板 2.2 秒进编辑器（WebGPU）、▶ 运行、桌面版独立运行窗口截图和自动关闭、最近项目、关闭 Core |
+| `node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe`（新增；经安装版 `resources/bin/aige.cmd mcp` 的真实 MCP stdio） | **28/28 通过，13 秒**：MCP 38 个工具；roguelike-hades：script_check 0 错误（26 个组件、21 个系统，TS7 类型检查跑过）、@aige/sdk 类型声明和 10 个模块都解析到安装目录、navmesh_bake 地牢 33 Tile / 141 多边形（103ms）和野外 277 Tile / 2,929 多边形（524ms）都在 nav-worker 里、sim_run 5 局全胜 1.2 秒（5 个 sim-worker）、0 脚本报错；tower-defense：script_check 0 错误（26 个组件、25 个系统）、sim_run 5 局 3 胜 2 负 3.7 秒、0 脚本报错；塔防场景没有导航用的可行走表面（建造网格寻路），navmesh_bake 按预期返回 VALIDATION_FAILED |
+
+仍未做：干净机器实测、代码签名和图标、PATH 注册实测（测试都带 /NOPATH）、安装版的 MCP 配置（mcp-install 指向 AIGE.exe），见第 4 节。
 
 ## 4. 未完成
 
@@ -100,8 +140,8 @@ MCP 工具总数 19 → 21（本分支）。Core 新 RPC：`player.boot`、`proj
 
 ## 8. 给用户的验收步骤
 
-1. 安装：双击 `packages/desktop/release/r7/AIGE-Setup-0.1.0.exe` → 自动打开起始页 → 点“空白 3D 项目” → 编辑器里点“▶ 运行”。
+1. 安装：双击 `shanque-aige/packages/desktop/release/AIGE-Setup-0.1.0.exe`（第 3.3 节） → 自动打开起始页 → 点“空白 3D 项目” → 编辑器里点“▶ 运行”。
 2. 编辑器左下角的 3 步引导；“帮助 → 导出问题报告”，到项目的 `build/reports/` 看 zip（没有资产文件）。
 3. 在 WorkBuddy 里说“用独立窗口运行”（run_start mode=window）：弹出一个只有游戏画面的窗口，再说“停止运行”窗口自动关闭。
 4. 在 WorkBuddy 里说“把游戏构建成网页版”（project_build）→ 命令行 `aige serve <项目>/build/web` 打开地址能直接玩；或者用“发布为应用”发布 build/web。
-5. 自测命令：`node tools/e2e-product.mjs`（39 项）、`node tools/e2e-product-desktop.mjs --exe <安装目录>/AIGE.exe`（12 项）。
+5. 自测命令：`node tools/e2e-product.mjs`（39 项）、`node tools/e2e-product-desktop.mjs --exe <安装目录>/AIGE.exe`（12 项）、`node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe`（28 项）。

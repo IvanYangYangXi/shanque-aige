@@ -46,7 +46,8 @@ cp -r examples/third-person-demo ../projects/ && aige open ../projects/third-per
 # 桌面版安装包（Electron + NSIS，输出到 packages/desktop/release/）
 # pnpm 12 不会自动下载 electron 二进制，先手动下载一次
 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node packages/desktop/node_modules/electron/install.js
-cd packages/desktop && node scripts/pack.mjs && cd ../..   # 生成 release/AIGE-Setup-0.1.0.exe（--dir 只生成免安装目录）
+cd packages/desktop && node scripts/pack.mjs && cd ../..   # 先 pnpm build；生成 release/AIGE-Setup-0.1.0.exe（--dir 只生成免安装目录）
+node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe   # 安装版冒烟：经 aige.cmd 的 MCP 新建两个玩法模板、script_check、navmesh_bake、sim_run
 
 # 安装 aige MCP 连接器到 WorkBuddy（必做，否则对话里没有山雀的工具）
 # 以 shanque-aige 为名写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再新开对话
@@ -99,4 +100,4 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
   - M4：独立运行窗口、`aige build web`、Electron 桌面版和 NSIS 安装包（开发机上安装到运行 3 步）、新手引导、`aige report` 问题报告
   - M5：tower-defense 模板（鼠标或键盘建造，Bot 胜率 72%），8 个复用模块公开 API 零修改
   - MCP 38 个工具，Skills 0.7.0；最终回归：pnpm check 212 个单测、15 个 e2e 脚本共 717 项一轮全部通过（docs/开发报告/final.md）
-- 未完成：PoC-3（集显和手机真机）；WorkBuddy 对话验收；桌面安装包需要在 main 上重新打包（现有的只含 M1 + 产品化功能，打包脚本还没带 modules/ 和 Worker 文件）。完整的已知限制见 docs/10 第 4.8 节
+- 未完成：PoC-3（集显和手机真机）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）。完整的已知限制见 docs/10 第 4.8 节

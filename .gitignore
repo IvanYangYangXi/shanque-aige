@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+!packages/desktop/build/
 .aige/
 *.log
 *.tmp-*
@@ -8,6 +9,6 @@ poc/**/results/
 poc/**/test-assets/
 .DS_Store
 Thumbs.db
-packages/desktop/release/
+packages/desktop/release*/
 packages/desktop/stage/
 .tmp-*.log

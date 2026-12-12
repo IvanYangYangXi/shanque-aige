@@ -27,6 +27,8 @@ export async function createProject(o: CreateProjectOptions): Promise<string> {
   await fs.cp(o.templateDir, dest, { recursive: true });
   // 模板里的 .gitignore 用 gitignore.txt 保存（打包工具会丢弃点文件）
   await fs.rename(path.join(dest, 'gitignore.txt'), path.join(dest, '.gitignore')).catch(() => {});
+  // 空的 scripts/ 在模板里靠 .gitkeep 占位，安装包里会被丢掉：这里补上目录
+  await fs.mkdir(path.join(dest, 'scripts'), { recursive: true });
 
   const pjPath = path.join(dest, 'project.json');
   const pj = parseProject(await fs.readFile(pjPath, 'utf8'));
