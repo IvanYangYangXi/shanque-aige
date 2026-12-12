@@ -74,10 +74,10 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | ui.bar(id, { value, max, color?, label?, follow? }) / ui.text(id, text, o?) / ui.toast(text, s?) / ui.remove(id) / ui.clear() | 数值条、文字、提示 |
 | ui.actionBar(id, slots, onUse?) / await ui.cards({ options }) / await ui.dialog({ text, buttons? }) | 动作栏、选择卡片、对话框（返回序号） |
 | await save.get(key) / save.set(key, value) / save.delete(key) / save.list() | 存档（Web 版 IndexedDB） |
-| physics.raycast(origin, dir, max?, filter?) / overlapSphere / overlapBox / move(entity, delta) / setPosition(entity, pos) | 物理查询；move 配合 CharacterController 组件（每个固定步只调用一次） |
+| physics.raycast(origin, dir, max?, filter?) / overlapSphere / overlapBox / move(entity, delta) / jump(entity, speed) / setPosition(entity, pos) | 物理查询；move 配合 CharacterController 组件（每个固定步只调用一次，重力由控制器处理）；jump 在落地时把竖直速度设成 speed（米/秒），跳跃高度 h 对应 speed = √(2·gravity·h） |
 | scene.current() / await scene.load(path, { spawn?, keep? }) / scene.teleport(entity, spawnName 或坐标) / scene.onLoaded(cb) | 场景切换、传送（SpawnPoint、Portal 组件） |
 | animation.setParam / trigger / play(entity, state) / state / onEvent / clips；defineAnimGraph({ name, initial, states, transitions }) | 动画图（Animator 组件的 graph 填名字） |
-| camera.setAim(dir) / orbit(dyaw, dpitch) / shake(strength, seconds) | CameraFollow 组件的相机 |
+| camera.setAim(dir) / orbit(dyaw, dpitch) / shake(strength, seconds) / yaw() | CameraFollow 组件的相机；yaw() 是当前方位角（度），第三人称移动按相机朝向：前方 [-sin, 0, -cos]、右方 [cos, 0, -sin] |
 | perf.tier() / setTier('auto' 或 'T0'～'T3') / onTierChange(cb) / settings() | 性能档位 |
 内置组件：CameraFollow、Highlight、AudioSource、Animator、CharacterController、SpawnPoint、Portal、HudBar、Spline、RegionVolume。
 

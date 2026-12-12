@@ -127,11 +127,11 @@ export type TableRow = Record<string, unknown> & { id: string };
 /** 配表只读 API（docs/04 第 4 节 tables）。拿到的行是冻结的；配表热更新后要重新 get 才能拿到新数值，不要缓存到组件里 */
 export declare const tables: {
   /** 按 id 取一行；表或行不存在时返回 undefined */
-  get<T extends TableRow = TableRow>(table: string, id: string): T | undefined;
+  get<T extends object = TableRow>(table: string, id: string): T | undefined;
   /** 按 id 取一行；不存在时抛错 */
-  require<T extends TableRow = TableRow>(table: string, id: string): T;
+  require<T extends object = TableRow>(table: string, id: string): T;
   /** 一张表的全部行（按 id 排序）；表不存在时返回空数组 */
-  rows<T extends TableRow = TableRow>(table: string): readonly T[];
+  rows<T extends object = TableRow>(table: string): readonly T[];
   has(table: string, id?: string): boolean;
   names(): string[];
   /** 数据版本：每次配表热更新加 1 */
@@ -226,6 +226,8 @@ export declare const physics: {
   overlapBox(center: Vec3, halfExtents: Vec3, filter?: QueryFilter): string[];
   move(entity: string, delta: Vec3, dt?: number): MoveResult;
   setPosition(entity: string, pos: Vec3): void;
+  /** 角色控制器：把竖直速度设成 speed（米/秒，向上为正），之后的 move 按重力减速；落地时调用一次就是跳跃 */
+  jump(entity: string, speed: number): boolean;
 };
 export declare const scene: {
   current(): string;
@@ -247,6 +249,8 @@ export declare const camera: {
   setAim(dir: Vec3 | null): void;
   orbit(dyaw: number, dpitch: number): void;
   shake(strength: number, seconds: number): void;
+  /** 跟随相机当前的方位角（度）。水平前方 = [-sin(yaw), 0, -cos(yaw)]，右方 = [cos(yaw), 0, -sin(yaw)]（yaw 先换成弧度） */
+  yaw(): number;
 };
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
 export declare const perf: {

@@ -1,0 +1,506 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_01M9NSH8FY9WZC47BE1D7QKCSM",
+  "settings": {
+    "camera": "topdown",
+    "background": "#1f232a"
+  },
+  "entities": [
+    {
+      "id": "e_01M9NSH8FY9WZC47BE1D7QKCSG",
+      "name": "Ground",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, -0.05, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [30, 0.1, 30],
+          "color": "#7d8478",
+          "roughness": 0.95,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 0,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSH8FY9WZC47BE1D7QKCSH",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 10, 0],
+          "rot": [35, 0, 25],
+          "scale": [1, 1, 1]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff4e5",
+          "intensity": 2.5,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSH8FY9WZC47BE1D7QKCSJ",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 6, 0],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#b8cdf0",
+          "down": "#4a4540",
+          "east": "#8f9bb0",
+          "west": "#8f9bb0",
+          "south": "#8f9bb0",
+          "north": "#8f9bb0",
+          "texture": null,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSH8FY9WZC47BE1D7QKCSK",
+      "name": "MainCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 14, 12],
+          "rot": [-50, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Camera": {
+          "fov": 60,
+          "near": 0.1,
+          "far": 500,
+          "main": true
+        },
+        "CameraFollow": {
+          "target": "Player",
+          "mode": "thirdPerson",
+          "distance": 7,
+          "pitch": 22,
+          "yaw": 0,
+          "height": 1.2,
+          "lookAhead": 2,
+          "smoothing": 12,
+          "mouseOrbit": true,
+          "collide": true,
+          "fadeOccluders": true,
+          "fadeOpacity": 0.25
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2DJ6D0FDB6QHN70R1M",
+      "name": "Player",
+      "parent": null,
+      "tags": ["player"],
+      "components": {
+        "Transform": {
+          "pos": [0, 1, 4],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "capsule",
+          "size": [0.8, 1.8, 0.8],
+          "color": "#4a90e2",
+          "roughness": 0.8,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "Collider": {
+          "shape": "capsule",
+          "size": [0.8, 1.8, 0.8],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        },
+        "CharacterController": {
+          "maxSlope": 45,
+          "stepHeight": 0.3,
+          "snapToGround": 0.3,
+          "gravity": 20,
+          "skin": 0.02
+        },
+        "ThirdPersonPlayer": {
+          "params": "default",
+          "spawn": [0, 1, 4]
+        },
+        "PlayerState": {
+          "vx": 0,
+          "vz": 0,
+          "grounded": false,
+          "jumps": 0,
+          "falls": 0,
+          "jumpBuffer": 0,
+          "coyote": 0,
+          "takeoffY": 0,
+          "jumpRise": 0
+        },
+        "RunStats": {
+          "collected": 0,
+          "total": 0,
+          "started": false,
+          "time": 0,
+          "finished": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVM",
+      "name": "Visor",
+      "parent": "e_01M9NSHA2DJ6D0FDB6QHN70R1M",
+      "components": {
+        "Transform": {
+          "pos": [0, 0.45, 0.32],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [0.5, 0.18, 0.2],
+          "color": "#1d2733",
+          "roughness": 0.8,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVN",
+      "name": "Platform_1",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, 0.4, -3.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [3, 0.8, 4],
+          "color": "#8fa3b8",
+          "roughness": 0.85,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 1,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVP",
+      "name": "Platform_2",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, 1.2, -9.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [3, 0.8, 4],
+          "color": "#8fa3b8",
+          "roughness": 0.85,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 1,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVQ",
+      "name": "Platform_3",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, 2, -15.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [3, 0.8, 4],
+          "color": "#8fa3b8",
+          "roughness": 0.85,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 1,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVR",
+      "name": "Platform_Goal",
+      "parent": null,
+      "tags": ["static"],
+      "components": {
+        "Transform": {
+          "pos": [0, 2.8, -21.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [5, 0.8, 5],
+          "color": "#6fae7a",
+          "roughness": 0.85,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "RigidBody": {
+          "type": "fixed",
+          "mass": 1,
+          "linearDamping": 0,
+          "angularDamping": 0.05,
+          "gravityScale": 1,
+          "lockRotation": false
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVS",
+      "name": "Gem_1",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 1, 1],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [0.6, 0.12, 0.6],
+          "color": "#ffd400",
+          "roughness": 0.4,
+          "metallic": 0.3,
+          "castShadow": true,
+          "material": null
+        },
+        "Collectible": {
+          "radius": 0.9,
+          "spin": 120
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVT",
+      "name": "Gem_2",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 1.9, -3.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [0.6, 0.12, 0.6],
+          "color": "#ffd400",
+          "roughness": 0.4,
+          "metallic": 0.3,
+          "castShadow": true,
+          "material": null
+        },
+        "Collectible": {
+          "radius": 0.9,
+          "spin": 120
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVV",
+      "name": "Gem_3",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 2.7, -9.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [0.6, 0.12, 0.6],
+          "color": "#ffd400",
+          "roughness": 0.4,
+          "metallic": 0.3,
+          "castShadow": true,
+          "material": null
+        },
+        "Collectible": {
+          "radius": 0.9,
+          "spin": 120
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVW",
+      "name": "Gem_4",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 3.5, -15.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [0.6, 0.12, 0.6],
+          "color": "#ffd400",
+          "roughness": 0.4,
+          "metallic": 0.3,
+          "castShadow": true,
+          "material": null
+        },
+        "Collectible": {
+          "radius": 0.9,
+          "spin": 120
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVX",
+      "name": "Gem_5",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 4.3, -20.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [0.6, 0.12, 0.6],
+          "color": "#ffd400",
+          "roughness": 0.4,
+          "metallic": 0.3,
+          "castShadow": true,
+          "material": null
+        },
+        "Collectible": {
+          "radius": 0.9,
+          "spin": 120
+        }
+      }
+    },
+    {
+      "id": "e_01M9NSHA2EPY1948Z665WR3CVY",
+      "name": "Goal",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [0, 3.25, -22.5],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "cylinder",
+          "size": [2.4, 0.1, 2.4],
+          "color": "#3ddc84",
+          "roughness": 0.8,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "Goal": {
+          "radius": 1.2
+        }
+      }
+    }
+  ]
+}

@@ -111,6 +111,13 @@ export function createPhysicsSystem(R: typeof RAPIER, opts: PhysicsOptions = {})
       if (tr) tr.pos = [np.x, np.y, np.z];
       return { grounded, moved: [m.x, m.y, m.z], hits: [...hits] };
     },
+    jump(entity, speed) {
+      const id = resolve(entity);
+      const cc = id ? controllers.get(id) : undefined;
+      if (!cc) { opts.onWarn?.('physics.jump：实体 ' + entity + ' 没有 CharacterController + Collider'); return false; }
+      cc.vy = Number.isFinite(speed) ? speed : 0;
+      return true;
+    },
     setPosition(entity, pos) {
       const id = resolve(entity);
       if (!id) return;

@@ -1,0 +1,60 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "角色参数",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "moveSpeed": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 30,
+      "title": "移速（米/秒）",
+      "default": 6
+    },
+    "jumpHeight": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "title": "跳跃高度（米）",
+      "default": 1.6
+    },
+    "turnSpeed": {
+      "type": "number",
+      "minimum": 0,
+      "title": "键盘转视角速度（度/秒）",
+      "default": 120
+    },
+    "groundAccel": {
+      "type": "number",
+      "minimum": 1,
+      "title": "地面加速度（米/秒²）",
+      "default": 40
+    },
+    "airAccel": {
+      "type": "number",
+      "minimum": 0,
+      "title": "空中加速度（米/秒²）",
+      "default": 12
+    },
+    "jumpBuffer": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "title": "跳跃缓冲（秒）",
+      "default": 0.15
+    },
+    "coyoteTime": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "title": "土狼时间（秒）",
+      "default": 0.1
+    }
+  },
+  "required": [
+    "id",
+    "moveSpeed",
+    "jumpHeight"
+  ]
+}

@@ -3,6 +3,7 @@
 //   import { tables } from '@aige/sdk';
 //   const row = tables.get('monsters', 'slime_small');   // 找不到返回 undefined
 //   for (const r of tables.rows('monsters')) { ... }      // 按 id 排序
+// 行类型可以用 interface 声明（T 只要求是对象）：tables.get<MonsterRow>('monsters', id)。
 // 拿到的行是冻结的只读对象，不要缓存到组件里：配表热更新后要重新 get 才能拿到新数值。
 import { evalCurve, tableStore, type TableRow } from '@aige/tables';
 
@@ -11,18 +12,18 @@ export { evalCurve };
 
 export const tables = {
   /** 按 id 取一行；表或行不存在时返回 undefined */
-  get<T extends TableRow = TableRow>(table: string, id: string): T | undefined {
-    return tableStore().get<T>(table, id);
+  get<T extends object = TableRow>(table: string, id: string): T | undefined {
+    return tableStore().get(table, id) as T | undefined;
   },
   /** 按 id 取一行；不存在时抛错（错误信息带表名和 id，方便定位） */
-  require<T extends TableRow = TableRow>(table: string, id: string): T {
-    const r = tableStore().get<T>(table, id);
+  require<T extends object = TableRow>(table: string, id: string): T {
+    const r = tableStore().get(table, id) as T | undefined;
     if (!r) throw new Error('配表 ' + table + ' 里没有 id 为 ' + id + ' 的行');
     return r;
   },
   /** 一张表的全部行（按 id 排序）；表不存在时返回空数组 */
-  rows<T extends TableRow = TableRow>(table: string): readonly T[] {
-    return tableStore().rows<T>(table);
+  rows<T extends object = TableRow>(table: string): readonly T[] {
+    return tableStore().rows(table) as readonly T[];
   },
   /** 表（或表里的某一行）是否存在 */
   has(table: string, id?: string): boolean {
