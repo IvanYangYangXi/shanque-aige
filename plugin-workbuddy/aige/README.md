@@ -1,11 +1,13 @@
-# 山雀-AI游戏编辑器 WorkBuddy 插件（v0.2.4）
+# 山雀-AI游戏编辑器 WorkBuddy 插件（v0.3.0）
+
+> **现阶段请不要靠这个插件接入 MCP。** WorkBuddy 5.12.3 实测：本地插件能安装和启用，但 stdio 连接器不会进入对话（日志：`skipped plugin mcpServers … because strictMcpConfig is enabled`）。请在引擎目录执行 `node tools/mcp-install.mjs install`，再在连接器管理页对 aige 点“信任”，详见引擎文档 docs/08 第 1.1 节。
 
 让 WorkBuddy 通过 MCP 驱动本机的山雀编辑器（AIGE）：新建项目、摆放和编辑 3D 场景、撤销 AI 的操作、在编辑器视口里运行并截图。
 
 ## 前提
 
 - 本机已安装 AIGE，并且命令行 `aige` 可用（终端里执行 `aige version` 能输出版本号）。
-  - 开发期：在 engine 目录执行 `pnpm install && pnpm build && node tools/dev-link.mjs`，会在 `~/.local/bin` 写入 `aige` 启动脚本。
+  - 开发期：在 engine 目录执行 `pnpm install && pnpm build && node tools/dev-link.mjs`，会在 `~/.local/bin` 写入 `aige` 启动脚本（这个目录不在 PATH 里时用 `--bin` 指到已在 PATH 的目录）。
   - 正式版：由 M4 的安装器注册。
 - Node.js ≥ 22。
 

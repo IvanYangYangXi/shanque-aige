@@ -14,7 +14,7 @@
 | `packages/` | 引擎和编辑器源码（core、sdk、runtime、editor-core、editor-ui、mcp、cli） |
 | `templates/` | 预置模板（M1 只有 blank-3d） |
 | `plugin-workbuddy/` | WorkBuddy 插件源码 |
-| `tools/` | 构建、分层检查、自测（e2e-m1、e2e-assets、ui-smoke）、MCP 调试（mcp-call）、插件同步、开发期命令行注册 |
+| `tools/` | 构建、分层检查、自测（e2e-m1、e2e-assets、ui-smoke）、MCP 调试（mcp-call）、MCP 连接器安装（mcp-install）、插件同步、开发期命令行注册 |
 | `poc/` | 概念验证代码（不进入产品） |
 
 游戏项目**不放在**这个仓库里（见 docs/03 和决策 D10）。
@@ -34,7 +34,13 @@ node tools/dev-link.mjs
 aige new my-game --dir ../projects
 aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开
 
-# 同步并注册 WorkBuddy 插件（之后在插件市场的本地插件里启用）
+# 安装 aige MCP 连接器到 WorkBuddy（必做，否则对话里没有山雀的工具）
+# 写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 aige 点“信任”，再新开对话
+# 本地插件市场里的 aige 插件目前不会把连接器带进对话，所以不能代替这一步（见 docs/08 第 1.1 节）
+node tools/mcp-install.mjs install --projects-root ../projects
+node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 19 个工具
+
+# （可选）同步并注册 WorkBuddy 插件，等宿主支持本地插件的 stdio 连接器后再用
 # 注册用 WorkBuddy 内置 plugin-creator 技能的 scripts/validate_plugin.py 和 register_plugin.py，参数是同步后的插件目录
 node tools/plugin-sync.mjs
 
@@ -69,6 +75,7 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 - Skills v0.1.0 已安装到 WorkBuddy
 - M1 骨架：Core、最小编辑器、运行时（ECS + three + Rapier）、MCP 12 个工具、WorkBuddy 插件初版，验收自测 18 项通过（见 docs/10 第 1.1 节）
 - M1 追加：UE 式视口操作、选中描边、资产管理与拖放导入、材质系统（菲涅尔描边/闪烁、dither 半透、贴图槽）、天光（6 方向颜色或 HDR）
-- 验收反馈修改（文档 v0.5～v0.8）：G 游戏视图、天光 6 方向独立控制、模型材质槽、贴图查看器、模型缩略图、大纲（文件夹/打组/显示隐藏）、资源目录与右键菜单、阴影自适应；MCP 19 个工具，Skills 0.2.4，插件 0.2.4
+- 验收反馈修改（文档 v0.5～v0.8）：G 游戏视图、天光 6 方向独立控制、模型材质槽、贴图查看器、模型缩略图、大纲（文件夹/打组/显示隐藏）、资源目录与右键菜单、阴影自适应；MCP 19 个工具，Skills 0.3.0，插件 0.3.0
 - 2026-12-12 在新机器上复现环境并重跑全部自测：pnpm check（38 个测试）、e2e-m1 18 项、e2e-assets、ui-smoke（WebGPU 79 项 / WebGL2 80 项）全部通过（见 docs/10 第 1.4 节）
+- 2026-12-12 发现本地插件的连接器不会进入对话，新增 `tools/mcp-install.mjs` 改用自定义 MCP 配置安装（docs/08 第 1.1 节），aige-guide 技能在缺少工具时按此引导
 - 下一步：在 WorkBuddy 对话里走一遍 M1 验收（顺带复测 PoC-1 的待复测项）；PoC-2 野外压测；M2 能力补全（脚本闭环优先）；PoC-3 等设备

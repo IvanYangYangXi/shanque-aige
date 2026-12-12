@@ -17,10 +17,28 @@ plugin-workbuddy/aige/
 - `command` 依赖 AIGE 安装时注册到 PATH 的 `aige` 命令行；**没有安装 AIGE 时**，连接器启动会失败，`aige-guide` 技能需要引导用户安装。
 - 插件用 WorkBuddy 的 plugin-creator 校验脚本检查通过后，再注册和分发。
 
+### 1.1 安装 aige MCP 连接器（开发期和内网试用，当前唯一可用的方式）
+
+2026-12-12 在 WorkBuddy 5.12.3 上实测：本地插件市场里的 aige 插件能注册、安装、启用，但**连接器不会进入对话**。新对话的日志是 `skipped plugin mcpServers (plugin:aige:aige, …) because strictMcpConfig is enabled`；会话里的 MCP 由宿主统一下发，只包含内置插件和在连接器管理里启用过的连接器，aige 不在其中，`list_installed_plugins` 也查不到它。所以现阶段改用**自定义 MCP 配置**：
+
+| 步骤 | 操作 | 结果 |
+|---|---|---|
+| 1 | 引擎目录执行 `pnpm install && pnpm build` | 生成 `packages/cli/dist/aige.mjs` |
+| 2 | `node tools/mcp-install.mjs install [--projects-root <项目父目录>]` | 把 aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`） |
+| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，应列出 19 个工具 |
+| 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 aige 点“信任” | 写入的配置不会自动生效，必须由用户确认 |
+| 5 | 新开一个对话 | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
+
+- 配置写的是 `node <引擎目录>/packages/cli/bin/aige.mjs mcp`，**不依赖 aige 是否在 PATH 里**，也避开了 Windows 上 stdio 连接器不一定能解析 `aige.cmd` 的问题。引擎目录移动后要重新执行第 2 步。
+- 不传 `--projects-root` 时，项目默认放在 `~/AIGE/projects`（也可以用环境变量 `AIGE_PROJECTS_ROOT`）。
+- 卸载：`node tools/mcp-install.mjs uninstall`。
+- 会话里缺少山雀工具时，aige-guide 技能会按上面的步骤引导（技能 0.3.0 起）。
+- 插件方式保留，等宿主支持本地插件的 stdio 连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
+
 ## 2. 端到端链路
 
 ```
-用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 WorkBuddy 插件
+用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 aige MCP 连接器并在 WorkBuddy 里点“信任”（现阶段见 1.1 节；以后改为安装 WorkBuddy 插件）
 → 用户说“我想做一个类似哈迪斯的游戏”
 → aige-guide 技能 → project_create(template=roguelike-hades) → project_open 返回编辑器 URL
 → agent 把 URL 打开到预览面板（左边对话，右边编辑器）

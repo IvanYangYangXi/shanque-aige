@@ -10,7 +10,14 @@ agent_created: true
 
 ## 0. 每次使用前
 
-1. 如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀编辑器未安装或未启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先启动山雀（或安装后在 WorkBuddy 启用山雀插件），然后停止。**禁止**用手写项目文件来模拟编辑器操作。
+1. 如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明 aige 连接器没装好。**禁止**用手写项目文件来模拟编辑器操作，按下面的步骤处理，处理完就停止，等用户新开对话：
+   1. 找引擎目录：读本技能目录下 `.aige-install.json` 的 `engineDir`。读不到就告诉用户“没有找到山雀引擎目录，请先按引擎仓库 README 的‘快速开始’安装”，然后停止。
+   2. 在引擎目录执行 `node tools/mcp-install.mjs status`：
+      - 输出“没有 aige”：执行 `node tools/mcp-install.mjs install`（会把 aige 写进 `~/.workbuddy/mcp.json`，原文件自动备份）。
+      - 输出“启动失败”或“还没有构建”：在引擎目录执行 `pnpm install && pnpm build`，再执行 install。
+      - 输出“启动成功”：配置没问题，只差下面第 3 步。
+   3. 告诉用户：“山雀的 MCP 连接器已经配置好，还需要你做两步：① 打开 WorkBuddy 的连接器管理页，点右上角的自定义连接器入口，找到 aige 点‘信任’；② 新开一个对话再继续。”
+   4. 不要把“启用 WorkBuddy 插件市场里的山雀插件”当作解决办法：本地插件里的 stdio 连接器目前不会被加入会话（见引擎文档 08 第 1.1 节）。
 2. 调用 `project_status`，拿到项目路径、当前阶段、检查清单和 `hints.next`。
 3. 如果还没有项目：先问用户想做什么游戏，再用 `project_create` 新建（类哈迪斯动作肉鸽用模板 `roguelike-hades`，其他类型用 `blank-3d`），接着调用 `project_open`，把返回的编辑器地址打开到预览面板。
 
