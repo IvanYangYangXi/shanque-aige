@@ -168,8 +168,8 @@ export class OcclusionFader {
           const m = o as THREE.Mesh;
           if (!m.isMesh || o.userData.editorOnly || (o !== node && o.userData.entityId)) return;
           const orig = m.material;
-          // 用抖动透明（alpha hash）而不是混合透明：仍写深度和法线，GTAO、阴影接收和排序都不出错
-          const list = (Array.isArray(orig) ? orig : [orig]).map((x) => { const c = x.clone(); c.alphaHash = true; c.transparent = false; c.depthWrite = true; return c; });
+          // 混合透明（不写深度）；抖动透明（alphaHash）没有 TAA 时颗粒感太重，实测不如混合透明
+          const list = (Array.isArray(orig) ? orig : [orig]).map((x) => { const c = x.clone(); c.transparent = true; c.depthWrite = false; return c; });
           m.material = Array.isArray(orig) ? list : list[0]!;
           f!.meshes.push({ mesh: m, orig, clone: list });
         });

@@ -42,7 +42,7 @@ export function registerPlayDebugHandlers(rpc: Rpc): void {
   });
   // 调试和自动化测试用（只读状态 + 调试控制；脚本服务用来验证 SDK 在运行时可用）
   Object.assign(window as unknown as Record<string, unknown>, {
-    __aigePlay: { state: () => A.viewport()?.playRt?.debugState() ?? null, report: () => A.viewport()?.playRt?.report() ?? null, profile: (top?: number) => A.viewport()?.playRt?.profile(top) ?? null, control: applyRunControl, services },
+    __aigePlay: { state: () => A.viewport()?.playRt?.debugState() ?? null, report: () => A.viewport()?.playRt?.report() ?? null, profile: (top?: number) => A.viewport()?.playRt?.profile(top) ?? null, control: applyRunControl, services, runtime: () => A.viewport()?.playRt ?? null },
   });
 }
 

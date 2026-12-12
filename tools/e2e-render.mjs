@@ -112,7 +112,8 @@ const modelGuid = guidOf('.glb'), wavGuid = guidOf('.wav');
 check(!!modelGuid && !!wavGuid, '拿到资产 GUID');
 
 const ops = [
-  { op: 'create', name: 'Ground', components: { Transform: { pos: [0, -0.25, 0] }, Primitive: { shape: 'box', size: [60, 0.5, 60], color: '#8a9a7a' }, RigidBody: { type: 'fixed' }, Collider: {} } },
+  // 空白模板自带 30×30 的 Ground（顶面 y=0）；大地面顶面放在 y=-0.02，避免两个顶面重合闪烁
+  { op: 'create', name: 'BigGround', components: { Transform: { pos: [0, -0.27, 0] }, Primitive: { shape: 'box', size: [60, 0.5, 60], color: '#8a9a7a' }, RigidBody: { type: 'fixed' }, Collider: {} } },
   { op: 'create', name: 'Sun', components: { Transform: { pos: [0, 10, 0], rot: [-50, 30, 0] }, Light: { type: 'directional', intensity: 2.5, castShadow: true } } },
   { op: 'create', name: 'Sky', components: { Transform: { pos: [0, 5, 0] }, SkyLight: {} } },
   { op: 'create', name: 'Player', tags: ['player'], components: { Transform: { pos: [0, 1, 0] }, Primitive: { shape: 'capsule', size: [0.8, 1.8, 0.8], color: '#e76f51' }, Collider: { shape: 'capsule', size: [0.8, 1.8, 0.8] }, CharacterController: {}, HudBar: { value: 70, max: 100, label: '70/100' }, Highlight: { color: '#ffd166' } } },
@@ -132,6 +133,19 @@ const edit = await call('scene_edit', { label: '渲染自测场景', ops });
 check(edit.ok, 'scene_edit 新组件（CameraFollow / Highlight / AudioSource / Animator / CharacterController / HudBar / SpawnPoint / Portal）通过校验' + (edit.ok ? '' : '：' + JSON.stringify(edit.error)));
 const docs = await call('sdk_docs', { topic: 'components' });
 check(['CameraFollow', 'Highlight', 'AudioSource', 'Animator', 'CharacterController', 'HudBar', 'Portal', 'SpawnPoint'].every((c) => docs.data.markdown.includes('## ' + c)), 'sdk_docs 列出新组件');
+// 第二个场景（第三人称相机 + 传送回主场景的传送点），直接写文件（Core 读盘）
+const T = (pos, rot = [0, 0, 0]) => ({ pos, rot, scale: [1, 1, 1] });
+const prim = (shape, size, color) => ({ shape, size, color, roughness: 0.8, metallic: 0, castShadow: true, material: null });
+const ent = (id, name, components, tags = []) => ({ id: 'e_3RDSCENE' + id, name, parent: null, tags, components });
+await fs.writeFile(path.join(dir, 'scenes/third.scene.json'), JSON.stringify({ format: 'aige.scene/1', id: 's_3RDSCENE0000000000000000', settings: { background: '#202833' }, entities: [
+  ent('01', 'Floor', { Transform: T([0, -0.25, 0]), Primitive: prim('box', [40, 0.5, 40], '#7a8a99'), Collider: { shape: 'auto', size: [1, 1, 1], offset: [0, 0, 0], friction: 0.5, restitution: 0, sensor: false } }),
+  ent('02', 'Lamp', { Transform: T([0, 8, 0], [-60, 20, 0]), Light: { type: 'directional', color: '#ffffff', intensity: 2, range: 10, angle: 45, castShadow: true } }),
+  ent('03', 'Hero', { Transform: T([0, 1, 0]), Primitive: prim('capsule', [0.8, 1.8, 0.8], '#2a9d8f'), Collider: { shape: 'capsule', size: [0.8, 1.8, 0.8], offset: [0, 0, 0], friction: 0, restitution: 0, sensor: false }, CharacterController: { maxSlope: 45, stepHeight: 0.3, snapToGround: 0.3, gravity: 20, skin: 0.02 } }, ['player']),
+  ent('04', 'Cam3', { Transform: T([0, 3, 8]), Camera: { fov: 55, near: 0.1, far: 300, main: true }, CameraFollow: { target: 'Hero', mode: 'thirdPerson', distance: 6, pitch: 15, yaw: 0, height: 1.2, lookAhead: 0, smoothing: 0, mouseOrbit: true, collide: true, fadeOccluders: false, fadeOpacity: 0.25 } }),
+  ent('07', 'Sky', { Transform: T([0, 5, 0]), SkyLight: {} }),
+  ent('05', 'Start', { Transform: T([2, 1, 2]), SpawnPoint: { name: 'start' } }),
+  ent('06', 'Back', { Transform: T([-6, 0, -6]), Portal: { targetScene: 'scenes/main.scene.json', spawn: 'east', radius: 1.5, triggerTag: 'player' } }),
+] }, null, 2));
 const open = await call('project_open', { path: dir });
 const url = open.data.url;
 
@@ -265,7 +279,7 @@ for (const backend of values.backends.split(',')) {
   check(sdk.used === 0 && sdk.card === 2 && sdk.dialog === 1, 'ui：动作栏点击、选择卡片、对话框按钮回调正确');
   check(sdk.ui.items.some((x) => x.id === 'hp') && sdk.ui.items.some((x) => x.id === 'tip'), 'ui：数值条、跟随文字');
   check(sdk.save?.lv === 3 && sdk.saveKeys.includes('slot1'), 'save：IndexedDB 读写');
-  check(sdk.ray && sdk.ray.distance > 9 && sdk.ray.distance < 11, 'physics.raycast 命中地面（' + sdk.ray?.distance?.toFixed(2) + ' m，实体 ' + sdk.ray?.entity + '）');
+  check(sdk.ray && sdk.ray.distance > 9.9 && sdk.ray.distance < 10.1, 'physics.raycast 命中地面（' + sdk.ray?.distance?.toFixed(2) + ' m，实体 ' + sdk.ray?.entity + '）');
   check(sdk.move && typeof sdk.move.grounded === 'boolean' && sdk.overlap === 1, 'physics.move（角色控制器）和 overlapSphere（触发区）');
   check(sdk.animState === 'play' && sdk.clips.includes('Idle'), 'animation：state / clips');
   check(sdk.music === 0.5 && sdk.teleport === true && sdk.tier, 'audio 总线音量、scene.teleport 到出生点、perf.tier');
@@ -278,6 +292,29 @@ for (const backend of values.backends.split(',')) {
   check(camE && camE.components.Transform.pos[0] > 7 && camE.components.Transform.pos[2] < 5, '相机跟随到传送后的玩家（相机 ' + camE?.components.Transform.pos.map((x) => x.toFixed(1)).join(', ') + '）');
   const errs = obs2.data.logs.filter((l) => l.level === 'error');
   check(obs2.data.errors === 0, '运行日志 0 报错' + (errs.length ? '：' + errs.map((l) => l.msg).join(' | ').slice(0, 400) : ''));
+  console.log('7. 场景切换、第三人称相机、传送点');
+  await page.evaluate(() => window.__aigePlay.services.scene.load('scenes/third.scene.json', { spawn: 'start' }));
+  await sleep(600);
+  st = await page.evaluate(() => window.__aigePlay.state());
+  let o3 = await call('run_observe', { screenshot: true, state: { components: ['Transform'] } });
+  await saveShot(o3, backend + '-third');
+  const hero = o3.data.state.entities.find((x) => x.name === 'Hero');
+  const hp = hero?.components.Transform.pos ?? [0, 0, 0];
+  check(st.scene === 'scenes/third.scene.json' && Math.abs(hp[0] - 2) < 0.3 && Math.abs(hp[2] - 2) < 0.3, 'scene.load 切到第二个场景，带 player 标签的实体放到出生点（' + hp.map((x) => x.toFixed(1)).join(', ') + '）');
+  const c1 = st.camera;
+  check(c1 && Math.abs(c1[0] - hp[0]) < 0.6 && c1[2] - hp[2] > 4.5 && c1[1] > hp[1] + 1.5, '第三人称相机在目标身后上方（相机 ' + c1 + '）');
+  await page.evaluate(() => window.__aigePlay.services.camera.orbit(90, 0));
+  await sleep(300);
+  const c2 = (await page.evaluate(() => window.__aigePlay.state())).camera;
+  check(c2 && c2[0] - hp[0] > 4.5 && Math.abs(c2[2] - hp[2]) < 0.8, 'camera.orbit(90°) 绕到目标侧面（相机 ' + c2 + '）');
+  await page.evaluate(() => window.__aigePlay.services.scene.teleport('Hero', [-6, 1, -6]));
+  await sleep(800);
+  st = await page.evaluate(() => window.__aigePlay.state());
+  o3 = await call('run_observe', { screenshot: false, state: { components: ['Transform'] } });
+  const hero2 = o3.data.state.entities.find((x) => x.name === 'Hero');
+  check(st.scene === 'scenes/main.scene.json' && hero2 && Math.abs(hero2.components.Transform.pos[0] - 8) < 0.5, '走进传送点回到主场景，Hero 被带过去并放到出生点 east（' + hero2?.components.Transform.pos.map((x) => x.toFixed(1)).join(', ') + '）');
+  const o4 = await call('run_observe', { screenshot: false, logsSince: cursor });
+  check(o4.data.errors === 0, '场景切换后运行日志 0 报错' + (o4.data.errors ? '：' + o4.data.logs.filter((l) => l.level === 'error').map((l) => l.msg).join(' | ').slice(0, 300) : ''));
   const prof = await page.evaluate(() => window.__aigePlay.profile(5));
   check(prof.byEntity.length > 0 && prof.byMaterial.length > 0 && prof.textures.count >= 1, '性能归因：按实体 ' + prof.byEntity.length + ' 行、按材质 ' + prof.byMaterial.length + ' 行、贴图 ' + prof.textures.count + ' 张 ≈ ' + prof.textures.estimatedMB + 'MB');
   console.log('    贴图前几名：' + JSON.stringify(prof.byTexture.slice(0, 3)));

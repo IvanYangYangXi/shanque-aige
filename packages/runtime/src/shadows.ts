@@ -65,12 +65,13 @@ export class ShadowController {
     p.name = 'aige-csm-light';
     p.castShadow = true;
     p.shadow.mapSize.set(s.shadow.mapSize, s.shadow.mapSize);
+    // 偏移：CSM 每一级按 (级数 + 1) 倍放大 bias；normalBias 是世界单位，地面斜照时主要靠它消除条纹
     p.shadow.bias = -0.0005;
-    p.shadow.normalBias = 0.08;
+    p.shadow.normalBias = 0.05;
     p.shadow.camera.near = 1;
-    p.shadow.camera.far = 400;
+    p.shadow.camera.far = 250;
     const csm = new CSMShadowNode(p, { cascades: s.shadow.cascades, maxFar: s.shadow.maxFar, mode: 'practical', lightMargin: 60 });
-    csm.fade = true;
+    csm.fade = true; // 级联之间渐变过渡，避免分界线
     p.shadow.shadowNode = csm;
     this.scene.add(p, p.target);
     src.userData.aigeIntensity = src.intensity;
