@@ -355,9 +355,12 @@ export class PlayRuntime {
     const benchMs = s[Math.floor(s.length / 2)] ?? 16;
     const dev = { backend: this.o.renderer.backend, gpu: this.o.renderer.gpu, memoryGB: (navigator as { deviceMemory?: number }).deviceMemory, touch: (navigator.maxTouchPoints ?? 0) > 0 && matchMedia?.('(pointer: coarse)').matches, benchMs };
     const d = detectTier(dev);
-    this.tierInfo = { tier: d.tier, auto: d.tier, override: false, reasons: d.reasons, benchMs: Math.round(benchMs * 100) / 100, detecting: false };
+    // 检测期间已经手动设置了档位（run_control / perf_profile / 设置菜单）：只记下自动检测结果，不覆盖手动档位
+    const manual = this.tierInfo.override ? this.settings.tier : null;
+    this.tierInfo = { tier: manual ?? d.tier, auto: d.tier, override: !!manual, reasons: d.reasons, benchMs: Math.round(benchMs * 100) / 100, detecting: false };
     this.persistTier();
-    if (d.tier !== this.settings.tier) this.applyTier(d.tier, '首次运行自动检测：' + d.reasons.join('；'), false);
+    if (manual) this.o.log?.('info', '性能档位自动检测：' + d.tier + '（保持手动设置的 ' + manual + '）');
+    else if (d.tier !== this.settings.tier) this.applyTier(d.tier, '首次运行自动检测：' + d.reasons.join('；'), false);
     else this.o.log?.('info', '性能档位自动检测：' + d.tier + '（' + d.reasons.join('；') + '）');
   }
 

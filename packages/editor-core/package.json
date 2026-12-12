@@ -15,6 +15,7 @@
     "ws": "8.23.2",
     "@aige/scripting": "workspace:*",
     "@aige/sdk": "workspace:*",
-    "@aige/tables": "workspace:*"
+    "@aige/tables": "workspace:*",
+    "@aige/sim": "workspace:*"
   }
 }

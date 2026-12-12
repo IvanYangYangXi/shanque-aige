@@ -14,6 +14,7 @@ import { registerJobTools } from './tools/jobs';
 import { registerWorldTools } from './tools/world';
 import { registerRenderTools } from './tools/render';
 import { registerProductTools } from './tools/product';
+import { registerPerfTools, registerSimTools } from './tools/sim';
 
 export interface McpOptions {
   engineHome: string;
@@ -302,6 +303,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerWorldTools(server, { core, wrap, ok });
   registerRenderTools(server, { core, ok, wrap });
   registerProductTools(server, { core, ok, wrap });
+  registerSimTools(server, { core, wrap, ok });
+  registerPerfTools(server, { core, wrap, ok });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。

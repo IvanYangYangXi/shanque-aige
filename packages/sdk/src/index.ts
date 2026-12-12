@@ -9,5 +9,8 @@ export { World, EntityHandle, Rng, type ComponentDef, type ComponentValue, type 
 export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider, SkyLight } from '@aige/core';
 export { tables, evalCurve, type TableRow } from './tables';
 export { navigation, regions } from './navigation';
+export { metrics } from './metrics';
+export { defineBot } from './bot';
+export type { BotDef, BotContext, BotFilter, BotChoice, BotTarget, MetricsSnapshot } from '@aige/core';
 export { Spline, RegionVolume } from '@aige/core';
 export * from './runtime';

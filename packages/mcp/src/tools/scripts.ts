@@ -67,7 +67,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | debug.watch(key, value) | 监视栏、run_observe.watches、run_eval 的 watches |
 | debug.line(from, to, color?, seconds?) / debug.sphere(center, r, color?, seconds?) | 辅助线 |
 
-## 运行时能力（docs/04 第 9.1 节；无头模拟里也能调用：不出声、不显示、存档存内存、物理查询返回空）
+## 运行时能力（docs/04 第 9.1 节；无头模拟里也能调用：不出声、存档存内存，物理查询用真实 Rapier，ui.cards / ui.dialog 的选择交给 Bot）
 | API | 说明 |
 |---|---|
 | audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at?: Vec3 或实体名 }) → handle.stop() | 音效、音乐；setBusVolume / getBusVolume / stopAll / setMuted |
@@ -90,6 +90,14 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | navigation.addObstacle(pos, r, h?) / removeObstacle(id) | 动态障碍 |
 | events.read('aige.region.enter') / events.read('aige.region.exit') | RegionVolume 的进入 / 离开事件，数据 { region: { id, name, kind, label }, entity: { id, name }, frame } |
 | regions.onEnter(cb) / regions.onExit(cb) | 同上的回调形式（在 init 里注册，dispose 里取消） |
+
+## 指标和 Bot（docs/04 第 11.2、11.3 节；sim_run 无头模拟用）
+| API | 说明 |
+|---|---|
+| metrics.count(name, n = 1, by?) / metrics.sum(name, value, by?) | 累计；by 是细分键，汇总给出各键占比（例如能力使用次数、伤害来源占比） |
+| metrics.set(name, value) / metrics.observe(name, value) | 最后值 / 样本（汇总给分位数和分布） |
+| metrics.finish(outcome, data?) | 本局结束（例如 'win' / 'lose'）；sim_run 收到后结束这一局；通关时间、死亡率由它统计 |
+| defineBot({ name, think(bot), choose?(bot, req), init?, params?, description? }) | 文件顶层注册 Bot；bot.moveTo / attackNearest / keepDistance / moveAway / wander / hold / press / nearest / all / choose；只能通过 input.json 的动作操作游戏 |
 
 ## 禁止（lint 会拦，script_check 报告）
 导入 @aige/sdk 以外的模块（three、node:*、DOM）；window / document / fetch 等全局；Math.random（用 rng）；Date.now / new Date() / performance.now（用 time）；setTimeout 等定时器（在组件里存倒计时）；eval / new Function；在函数里调用 defineComponent / defineSystem。console.* 和顶层 let / 可变对象给警告。

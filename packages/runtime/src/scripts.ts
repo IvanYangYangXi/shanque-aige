@@ -2,7 +2,7 @@
 // new Function + 全局遮蔽 + 行号偏移探针；热重载与数据迁移；系统级 try/catch 和停用。
 import * as sdk from '@aige/sdk';
 import { beginCollect, bindWorld, endCollect, type DebugLevel, type DebugShape } from '@aige/sdk/host';
-import { migrateEntities, planMigration, setProjectComponents, type ComponentDef, type SystemDef, type World } from '@aige/core';
+import { migrateEntities, planMigration, setProjectComponents, type BotDef, type ComponentDef, type SystemDef, type World } from '@aige/core';
 
 /** Core 发布的一个脚本版本 */
 export interface ScriptBundle { id: number; code: string; components: ComponentDef[] }
@@ -64,14 +64,15 @@ function safeDate(): DateConstructor {
 }
 
 /** 执行 bundle，收集组件和系统定义 */
-export function executeBundle(b: ScriptBundle, consoleShim: Partial<Console>): { components: ComponentDef[]; systems: SystemDef[] } {
+export function executeBundle(b: ScriptBundle, consoleShim: Partial<Console>): { components: ComponentDef[]; systems: SystemDef[]; bots: BotDef[] } {
   const components: ComponentDef[] = [];
   const systems: SystemDef[] = [];
+  const bots: BotDef[] = [];
   const fn = new Function(...PARAMS, b.code + '\n//# sourceURL=aige-scripts/build-' + b.id + '.js');
   const args: unknown[] = [sdk, safeMath(), safeDate(), ...SHADOWED.slice(2).map((n) => (n === 'console' ? consoleShim : undefined))];
-  beginCollect({ component: (d) => components.push(d), system: (d) => systems.push(d) });
+  beginCollect({ component: (d) => components.push(d), system: (d) => systems.push(d), bot: (d) => bots.push(d) });
   try { fn(...args); } finally { endCollect(); }
-  return { components, systems };
+  return { components, systems, bots };
 }
 
 const fmt = (args: unknown[]) => args.map((a) => (typeof a === 'string' ? a : (() => { try { return JSON.stringify(a); } catch { return String(a); } })())).join(' ');
@@ -81,6 +82,8 @@ export class ScriptHost {
   buildId: number | null = null;
   readonly disabled = new Set<string>();
   private systems: SystemDef[] = [];
+  /** defineBot 注册的 Bot 策略（无头模拟用；编辑器里运行时不启用） */
+  bots: BotDef[] = [];
   private defs: ComponentDef[] = [];
   private rate = new Map<string, { windowStart: number; n: number; suppressed: number }>();
 
@@ -138,6 +141,7 @@ export class ScriptHost {
     setProjectComponents(b.components);
     this.buildId = b.id;
     this.defs = b.components;
+    this.bots = r.bots;
     this.systems = r.systems.map((d) => this.wrap(d, b.id));
     this.world.addSystems(this.systems);
   }

@@ -290,6 +290,9 @@ importers:
       '@aige/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@aige/sim':
+        specifier: workspace:*
+        version: link:../sim
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables
@@ -314,6 +317,9 @@ importers:
       '@aige/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@aige/sim':
+        specifier: workspace:*
+        version: link:../sim
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables
@@ -357,6 +363,9 @@ importers:
       '@aige/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@aige/sim':
+        specifier: workspace:*
+        version: link:../sim
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables
@@ -413,6 +422,21 @@ importers:
       '@aige/core':
         specifier: workspace:*
         version: link:../core
+      '@aige/tables':
+        specifier: workspace:*
+        version: link:../tables
+
+  packages/sim:
+    dependencies:
+      '@aige/core':
+        specifier: workspace:*
+        version: link:../core
+      '@aige/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@aige/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables

@@ -20,6 +20,8 @@ import { tablesHandlers, tablesStatus } from './handlers/tables';
 import { attachCrossChecks, crossMethods } from './handlers/cross';
 import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
+import { simHandlers } from './handlers/sim';
+import { perfHandlers } from './handlers/perf';
 import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
 import { withProductMethods } from './handlers/product';
@@ -294,6 +296,13 @@ export class CoreServer {
     });
   }
 
+  /** 在 Core 内部按名字调用一个 RPC 方法（组合流程用，例如 perf_profile 依次调用 run.start / run.control / run.perf） */
+  invoke(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const fn = this.methods[method];
+    if (!fn) return Promise.reject(new CoreError('NOT_FOUND', '未知方法：' + method));
+    return fn(params, { role: 'core', pending: new Map() } as unknown as Client);
+  }
+
   /** 独立运行时（run_start mode=window / browser）接管运行时由产品化模块设置：返回播放器连接，还没连上时返回 null */
   externalRunTarget: (() => Client | null) | null = null;
 
@@ -526,6 +535,8 @@ export class CoreServer {
       ...jobHandlers(this),
       ...worldHandlers(this),
       ...renderHandlers({ editor: () => this.runTarget(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
+      ...simHandlers(this),
+      ...perfHandlers(this),
     };
   }
 }
