@@ -2,6 +2,8 @@
 
 每个阶段开始时都先调用 `project_status` 读取检查清单。下文说的“自动检查”由山雀执行，结果会出现在 `project_status` 里。
 
+标了“M2 提供”“M4 提供”的工具在当前版本里还没有，按 SKILL.md 第 4 节处理：告诉用户，跳过这一步，不要模拟。
+
 ## 1 立项 concept
 - 目标：确定游戏类型、视角、核心循环、目标体验、范围（首个版本做哪些内容）。
 - 步骤：向用户问清楚上面 5 项（每次最多问 3 个问题）→ 写入 `design/concept.md`，章节为：一句话概念、类型与视角、核心循环、目标体验、首版范围、参考作品 → 请用户确认。
@@ -10,19 +12,19 @@
 
 ## 2 核心玩法 core-gameplay
 - 目标：用白盒验证操作手感和战斗循环。
-- 步骤：优先复用模板模块；新增或调整行为时按 aige-scripting 技能执行 → `run_start` → `run_input` 模拟操作 → `run_observe` 截图并读日志 → 修正。
-- 完成标准：运行时 0 报错；Bot 能在 120 秒内清完一个房间（`sim_run`）；用户试玩并确认。
+- 步骤：优先复用模板模块；新增或调整行为时按 aige-scripting 技能执行 → `run_start` → `run_input`（M2 提供）模拟操作 → `run_observe` 截图并读日志 → 修正。
+- 完成标准：运行时 0 报错；Bot 能在 120 秒内清完一个房间（`sim_run`，M2 提供）；用户试玩并确认。
 - 常见错误：这个阶段就去换美术资源。应保持白盒。
 
 ## 3 配表 data
 - 目标：把角色、敌人、技能、奖励等数值整理成配表。
-- 步骤：确认表结构（`table_query` 会返回 Schema 摘要）→ 用 `table_write` 批量写入 → `project_validate`。
+- 步骤：确认表结构（`table_query` 会返回 Schema 摘要）→ 用 `table_write` 批量写入 → `project_validate`。这三个工具和配表系统都是 M2 提供。
 - 完成标准：0 错误，没有悬空引用。
 - 常见错误：在脚本里写死数值。数值都要放进配表。
 
 ## 4 关卡白盒 level
 - 目标：用白盒做出房间预制体和野外区域，打通关卡流程。
-- 步骤：`scene_manage` 新建场景 → `scene_edit` 摆放白盒；野外场景用 `terrain_edit` 和 `foliage_scatter` → `navmesh_bake` → 用 `run_start` 走一遍。
+- 步骤：`scene_manage`（M2 提供）新建场景 → `scene_edit` 摆放白盒；野外场景用 `terrain_edit` 和 `foliage_scatter`（M2 提供）→ `navmesh_bake`（M2 提供）→ 用 `run_start` 走一遍。
 - 完成标准：导航覆盖率 ≥ 95%；从出生点能走到出口；房间链能按种子生成。
 - 常见错误：房间缺少 RoomDoor 或 PlayerSpawn。
 
@@ -33,9 +35,9 @@
 
 ## 6 打磨 polish
 - 目标：加上特效、音效、UI，调好数值平衡，做好性能分档。
-- 步骤：`sim_run` 跑 100 局看死亡率分布 → 用 `table_write` 调数值 → 再跑一轮；按 aige-render-perf 技能对 T0～T3 四个档位跑 `perf_profile`。
+- 步骤：`sim_run`（M2 提供）跑 100 局看死亡率分布 → 用 `table_write`（M2 提供）调数值 → 再跑一轮；按 aige-render-perf 技能对 T0～T3 四个档位跑 `perf_profile`（M2 提供）。
 - 完成标准：死亡率落在 `design/concept.md` 里写的目标区间；所有档位都达到性能预算。
 
 ## 7 发布 ship
-- 步骤：`project_validate` → 构建 Web 版本 → 用户同意后，用 WorkBuddy 的“发布为应用”发布。
+- 步骤：`project_validate`（M2 提供）→ 构建 Web 版本（M4 提供）→ 用户同意后，用 WorkBuddy 的“发布为应用”发布。
 - 完成标准：构建报 0 错误，包体不超过预算，链接能直接打开游玩。

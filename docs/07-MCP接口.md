@@ -29,6 +29,10 @@
 | BUSY | 正在烘焙、构建，或游戏正在运行时不允许这个操作 | 等任务结束，或者先调用 run_stop |
 | EDITOR_UNAVAILABLE | Core 没有启动，并且自动拉起失败 | 告诉用户启动 AIGE |
 | CONFIRM_REQUIRED | 破坏性操作缺少 `confirm: true` | 先向用户确认 |
+| SCRIPT_ERROR | run_start 时脚本有阻止运行的错误（语法、lint error、清单错误） | 按 details 修改，script_check 的 errors 为 0 后再 run_start（M2-1） |
+| NOT_RUNNING | run_input、run_eval 需要游戏正在运行 | 先 run_start（M2-1） |
+| EVAL_REJECTED | run_eval 的表达式用了不允许的写法 | 按 details 里的 reason 改写（M2-1） |
+| EVAL_FAILED | run_eval 求值时抛出异常 | 检查实体名和字段名，或者用 run_observe 的 state 查看（M2-1） |
 
 - 路径都相对于项目根目录；ID 遵循 03 第 5 节的规则。
 - 长任务（烘焙、构建、批量导入、无头模拟）返回 `job_id`，通过 `job_status` 查询，带进度百分比。
@@ -59,13 +63,13 @@
 | | asset_manage | 资源目录：folders 列出文件夹、mkdir、move、rename、delete（先 dry_run 再 confirm，可撤销）。改预设、重新导入、导出资源包在 M2 | 是 |
 | 配表 | table_query | 带条件查询配表行，返回 Schema 摘要 | 否 |
 | | table_write | 批量 upsert 或删除行（校验后写入） | 是 |
-| 脚本 | script_check | 类型检查和 lint，返回诊断信息 | 否 |
-| | sdk_docs | 查询 SDK、组件、系统的文档和示例 | 否 |
-| 运行 | run_start | 启动运行：视口内 / 独立窗口 / 浏览器；可以设置场景、种子、倍速 | 否 |
+| 脚本 | script_check | 构建、lint、类型检查，返回带文件和行列的诊断（M2-1，第 8.1 节） | 否 |
+| | sdk_docs | 查询 SDK、组件、系统的文档和示例（M2-1 增加 topic=sdk，components 包含项目组件，第 8.6 节） | 否 |
+| 运行 | run_start | 启动运行：视口内 / 独立窗口 / 浏览器；可以设置场景、种子、倍速（M2-1 变更见第 8.4 节） | 否 |
 | | run_stop | 停止运行 | 否 |
-| | run_observe | 截图、查询游戏状态、增量读取日志和报错、读取帧时间 | 否 |
-| | run_input | 注入动作序列（例如移动到某点、按下技能），可以设置时长 | 否 |
-| | run_eval | 在游戏沙箱中求值一个只读表达式 | 否 |
+| | run_observe | 截图、查询游戏状态、增量读取日志和报错（脚本报错带文件和行号，第 8.5 节）、读取帧时间 | 否 |
+| | run_input | 注入动作序列（例如移动到某点、按下技能），可以设置时长（M2-1，第 8.2 节） | 否 |
+| | run_eval | 在游戏沙箱中求值一个只读表达式（M2-1，第 8.3 节） | 否 |
 | | sim_run | 无头模拟：场景、种子、时长、Bot 策略、指标（job） | 否 |
 | 性能 | perf_profile | 在指定档位（可以强制 T0～T3）下按相机路径或 Bot 运行，返回帧时间（平均和 P99）、Draw Call、三角形数、贴图内存、超预算项和造成超标的实体或材质（job） | 否 |
 | 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图 | 否 |
@@ -73,6 +77,8 @@
 | 通用 | job_status | 查询长任务的进度和结果 | 否 |
 
 M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 19 个。
+
+M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修改 run_start、run_observe、sdk_docs、project_status，见第 8 节。
 
 ## 4. 示例：scene_edit
 
@@ -96,7 +102,7 @@ M1 已实现：project_create、project_open、project_status、project_resolve_
 | 写或修改策划文档 | 直接编辑 `design/*.md` |
 | 新增或修改表结构 | 编辑 `tables/*.schema.json`，然后调用 project_validate |
 | 批量改配表数值 | table_write（推荐，有校验）或直接编辑 `*.table.json` |
-| 写玩法逻辑 | 编辑 `scripts/*.ts`，然后调用 script_check，再用 run_start 验证 |
+| 写玩法逻辑 | 编辑 `scripts/**/*.ts` → script_check（errors 为 0）→ scene_edit 把组件加到实体上 → run_start → run_input → run_observe / run_eval；运行中改脚本会自动热重载，不需要重启 |
 | 摆放场景、改场景 | scene_edit（**禁止**手写大段场景 JSON，以免 ID 和引用出错） |
 | 导入资源 | 放进 `assets/_inbox/`，或者调用 asset_import |
 | 验证能不能玩 | run_start → run_input → run_observe；数值平衡用 sim_run |
@@ -109,5 +115,175 @@ M1 已实现：project_create、project_open、project_status、project_resolve_
 ## 7. 安全
 
 - Core 只监听 127.0.0.1，所有请求都要带 token。
-- `run_eval` 只能在游戏沙箱中执行只读表达式，不能访问 Node 或文件系统。
+- `run_eval` 只能在游戏沙箱中执行只读表达式，不能访问 Node 或文件系统：只接受单个表达式，静态检查拒绝赋值、自增、delete、new、带花括号的函数体、this 和没有列出的名字；能调用的函数只有白名单里的；拿到的都是数据副本，所以不会改变游戏状态，也不会消耗随机数（第 8.3 节）。
 - MCP **不提供**任意执行命令或读写项目目录以外文件的能力。
+
+## 8. M2-1 新增和变更的工具（设计稿 2026-12-12，待确认）
+
+引擎侧的设计见 04 第 13 节。所有返回值都套在第 2 节的通用格式里（`ok / data / warnings / hints / txn`），下面只写 `data`。行号和列号都从 1 开始，文件路径相对于项目根目录。
+
+### 8.1 script_check（只读）
+
+| 参数 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| files | string[] | 全部 | 只返回这些文件的诊断（构建总是针对整个 scripts/） |
+| typecheck | boolean | true | 是否等类型检查的结果；false 时 300ms 内返回 |
+
+行为：先比对磁盘文件的内容哈希，有还没构建的改动就立即构建，等构建（和类型检查）结束后返回。不写项目文件，只写 `.aige/` 缓存。
+
+```json
+{
+  "build": { "id": 12, "status": "failed", "durationMs": 86, "appliedToRun": 11 },
+  "errors": 1,
+  "warnings": 0,
+  "diagnostics": [
+    {
+      "file": "scripts/pickup.ts", "line": 1, "col": 1, "endLine": 1, "endCol": 32,
+      "severity": "error", "source": "lint", "code": "aige/no-restricted-import",
+      "message": "脚本只能从 @aige/sdk 导入，不能导入 three",
+      "hint": "距离直接用数学计算：Math.hypot(dx, dz)",
+      "snippet": "import * as THREE from 'three';"
+    }
+  ],
+  "components": ["PlayerMove", "Score", "Coin"],
+  "systems": [{ "name": "PlayerMove", "phase": "logic", "file": "scripts/player.ts", "line": 12 }],
+  "stale": true,
+  "truncated": false
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| build.status | ok：已发布；failed：有阻止发布的错误，游戏和校验仍用上一个成功的版本 |
+| build.appliedToRun | 运行中的游戏正在用的 build id；没有运行时为 null |
+| diagnostics | severity：error / warning；source：build（语法）、lint、manifest（清单：重名、phase 不合法等）、ts（类型）。error 排在前面，再按文件和行排序；最多 50 条，超出时 truncated = true |
+| components / systems | 当前有效版本里的项目组件和系统；status = failed 时是上一个成功版本，同时 stale = true。组件的完整字段用 `sdk_docs(topic=components)` 查 |
+
+hints.next：
+
+| 情况 | 提示 |
+|---|---|
+| errors > 0 | 按 diagnostics 修改 <文件>:<行>，再调用 script_check |
+| errors = 0，没有运行 | 当前场景里还没有实体使用的组件：<列表>，用 scene_edit 加上后再 run_start |
+| errors = 0，正在运行 | 已热重载到运行中的游戏（build N），用 run_input / run_eval 验证 |
+
+### 8.2 run_input
+
+| 参数 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| steps | Step[] | 必填 | 1～100 步，按顺序执行 |
+| realtime | boolean | true | true：按真实时间推进，画面同步；false：不等真实时间，连续执行固定步（编辑器页面在后台也能跑），结束时刷新一帧画面 |
+| wait | boolean | true | 等整段序列执行完再返回；false 时立即返回 |
+
+| do | 字段 | 含义 |
+|---|---|---|
+| hold | action、value?、seconds | 按住按钮类动作（不写 value），或者让轴保持某个值（axis2 写 [x, y]，axis 写数字） |
+| press | action | 按下一个固定步后松开 |
+| wait | seconds | 什么都不按 |
+| moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10 | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作（x = dx，y = −dz，归一化），距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置） |
+| key | code、seconds | 按住原始按键（KeyboardEvent.code），经过 input.json 映射，用来验证按键绑定 |
+
+- seconds 是游戏时间，按 1/60 秒换算成固定步数（四舍五入）；整段总时长 ≤ 120 秒。
+- 执行期间屏蔽真实的键盘和鼠标，结束后恢复。
+- 新的 run_input 会中止上一段还没执行完的序列（被中止的步骤状态为 aborted）。
+- VALIDATION_FAILED：动作不存在（details 列出 input.json 里的动作）、value 和动作类型不匹配、实体不存在。没有运行时返回 NOT_RUNNING。
+
+```json
+{
+  "completed": true,
+  "frames": 312,
+  "gameSeconds": 5.2,
+  "steps": [
+    { "i": 0, "do": "moveTo", "status": "done", "frames": 47, "finalDistance": 0.21 },
+    { "i": 1, "do": "hold", "status": "done", "frames": 60 }
+  ],
+  "newErrors": 0,
+  "logCursor": 88
+}
+```
+
+- 步骤状态：done / timeout / aborted。
+- realtime = true 时，如果真实时间连续 2 秒没有推进固定步（编辑器页面在后台被浏览器暂停），返回 completed = false、stalled = true 和原因，hints 提示用 realtime = false 重试。
+- newErrors：执行期间新增的 error 日志条数；大于 0 时 hints 提示用 run_observe(logsSince = 上一次的 logCursor) 查看。
+
+### 8.3 run_eval（只读）
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| expr | string（≤ 2000 字符） | 单个 JavaScript 表达式 |
+
+表达式里能用的名字：
+
+| 名字 | 返回 |
+|---|---|
+| `find(nameOrId)` | 实体副本 `{ id, name, tags, alive, <组件名>: {…} }`；找不到返回 null |
+| `get(nameOrId, component)` | 组件数据副本；找不到返回 null |
+| `query(...components)` | 实体副本数组（最多 500 个） |
+| `count(...components)` | 实体数量 |
+| `time` | `{ elapsed, frame }` |
+| `input` | 当前各动作的值，例如 `{ move: [0, 1], jump: false }` |
+| `events(type?)` | 最近 120 个固定步内的事件 `[{ type, data, frame }]`，最多 100 条 |
+| `watches` | debug.watch 的当前值 |
+| Math（random 除外）、Object.keys / values / entries、JSON.stringify、Number、String、Array.isArray | 标准行为 |
+
+静态检查（在 Core 里做，不通过时返回 EVAL_REJECTED，details 为 `[{ col, reason }]`）：
+
+- 只接受单个表达式，不能有语句。
+- 拒绝：赋值、`++` / `--`、delete、new、this、`import()`、function 表达式、带花括号函数体的箭头函数、上表以外的名字。可以用简写箭头函数，例如 `query('Coin').map(e => e.Transform.pos)`。
+- 方法调用只允许只读的数组、字符串、数字方法：map、filter、find、findIndex、some、every、reduce、slice、includes、indexOf、join、at、flat、toFixed、toString、keys、values、entries。
+
+```json
+{ "value": 3, "type": "number", "truncated": false, "frame": 1520, "time": 25.33 }
+```
+
+- value 按 JSON 序列化：深度 ≤ 6、长度 ≤ 20000 字符（超出时 truncated = true），循环引用写成 "[Circular]"；结果是 undefined 时 type = "undefined"，value = null。
+- 在两帧之间执行；不改变游戏状态，不推进时间，不消耗随机数。
+- 求值时抛异常返回 EVAL_FAILED，message 是异常信息；没有运行时返回 NOT_RUNNING。
+- 不设超时参数：页面里的同步代码无法中途打断，所以靠上面的静态检查保证表达式一定会结束（没有循环语句；递归会以栈溢出结束）。
+
+### 8.4 run_start（变更）
+
+- 启动前：有还没构建的脚本改动就先构建（最多等 5 秒）。
+- 当前版本有阻止运行的错误（语法、lint error、清单错误）时返回 SCRIPT_ERROR，details 是这些诊断（格式同 8.1）。类型错误不拦。
+- 返回值增加 `build: { id, systems, components }`（数量）和 `actions`（input.json 里的动作名）。
+- hints.next：“用 run_observe 查看 scriptErrors；用 run_input 模拟操作”。
+
+### 8.5 run_observe（变更）
+
+参数：`state` 增加 `names?: string[]`（按实体名筛选）。
+
+```json
+{
+  "build": { "id": 12, "status": "ok", "appliedToRun": 12 },
+  "scriptErrors": [
+    {
+      "file": "scripts/pickup.ts", "line": 14, "col": 22, "system": "Pickup",
+      "message": "TypeError: Cannot read properties of undefined (reading 'get')",
+      "count": 1, "firstFrame": 0, "lastFrame": 0, "systemDisabled": true, "buildId": 12
+    }
+  ],
+  "watches": { "score": 0 },
+  "logs": [
+    {
+      "seq": 41, "level": "error", "source": "script", "at": "2026-12-13T10:02:11.120Z",
+      "msg": "系统 Pickup 出错已停用：TypeError: Cannot read properties of undefined (reading 'get')",
+      "file": "scripts/pickup.ts", "line": 14, "col": 22, "system": "Pickup", "buildId": 12, "count": 1,
+      "stack": ["scripts/pickup.ts:14:22 Pickup.update", "(引擎)"]
+    }
+  ],
+  "logCursor": 41,
+  "errors": 1
+}
+```
+
+- 日志的 source：core、runtime（引擎）、script（脚本运行时，包括 debug.*）、build（构建、lint、清单）。
+- **source 为 script 或 build 的 error 和 warn 日志必须带 file、line、col**；e2e 会检查这一点。
+- scriptErrors：只包含当前生效版本的脚本运行时错误，同一个（文件、行、消息）合并计数；热重载成功后清空。
+- 运行中把脚本改坏了（构建失败）：日志里有 source = build 的错误（带位置），build.status = failed，游戏继续用旧版本运行（appliedToRun 不变）。
+- hints.next：scriptErrors 不为空时提示“修改 <文件>:<行>（系统 <名字> 已停用），保存后会自动热重载，再用 run_observe 确认 scriptErrors 为空”。
+
+### 8.6 sdk_docs、project_status（变更）
+
+- sdk_docs 增加 topic = sdk：04 第 13.2 节的 API 清单和示例，以及当前项目 input.json 里的动作。
+- topic = components 的结果包含项目组件，每个都带 `source: "scripts/xxx.ts"`。
+- project_status 增加 `scripts: { build, errors, warnings }`；脚本有 error 时，问题列表和 hints.next 里都会出现。
