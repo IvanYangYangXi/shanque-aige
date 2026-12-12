@@ -69,6 +69,22 @@
           "metallic": 0,
           "castShadow": false,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       }
     },
@@ -106,6 +122,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -146,6 +178,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -186,6 +234,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -226,6 +290,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -266,6 +346,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -306,6 +402,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -469,6 +581,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [
@@ -509,6 +637,22 @@
           "metallic": 0,
           "castShadow": true,
           "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "friction": 0.8,
+          "restitution": 0,
+          "sensor": false
         }
       },
       "tags": [

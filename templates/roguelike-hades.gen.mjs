@@ -75,13 +75,13 @@ tables.abilities = [schema('技能', {
   ab({ id: 'nova', name: '炎爆', text: '以自身为中心爆炸并点燃（奖励解锁）', type: 'special', damage: 26, shape: 'circle', range: 4, cooldown: 2.4, windup: 0.25, recovery: 0.3, knockback: 2.5, status: 'burn', color: '#ff7a59', anim: 'special', vfx: 'nova' }),
   ab({ id: 'volley', name: '扇形魂弹', text: '一次发射 3 枚魂弹（奖励解锁）', type: 'cast', damage: 14, shape: 'projectile', range: 14, projectileSpeed: 17, count: 3, spread: 36, cooldown: 2.2, charges: 2, status: 'weak', color: '#a0e7ff', anim: 'cast', vfx: 'bolt' }),
   // 敌人技能
-  ab({ id: 'e_bite', name: '撕咬', type: 'attack', damage: 8, shape: 'arc', range: 1.7, angle: 90, cooldown: 1.1, windup: 0.4, recovery: 0.35 }),
-  ab({ id: 'e_shot', name: '骨箭', type: 'attack', damage: 9, shape: 'projectile', range: 15, projectileSpeed: 11, cooldown: 1.8, windup: 0.45, recovery: 0.3, color: '#ff7a59' }),
+  ab({ id: 'e_bite', name: '撕咬', type: 'attack', damage: 10, shape: 'arc', range: 1.7, angle: 90, cooldown: 1.1, windup: 0.4, recovery: 0.35 }),
+  ab({ id: 'e_shot', name: '骨箭', type: 'attack', damage: 11, shape: 'projectile', range: 15, projectileSpeed: 11, cooldown: 1.8, windup: 0.45, recovery: 0.3, color: '#ff7a59' }),
   ab({ id: 'e_charge', name: '冲撞', type: 'special', damage: 14, shape: 'line', range: 1.6, width: 1.6, lunge: 6, cooldown: 3.2, windup: 0.65, active: 0.35, recovery: 0.5, knockback: 3 }),
   ab({ id: 'e_summon', name: '唤尸', type: 'cast', damage: 0, shape: 'self', summon: 'husk', summonCount: 2, cooldown: 7, windup: 0.9, recovery: 0.4 }),
   ab({ id: 'e_slam', name: '震地', type: 'special', damage: 18, shape: 'circle', range: 3, cooldown: 3.5, windup: 0.75, recovery: 0.5, knockback: 3, status: 'chill' }),
   ab({ id: 'b_sweep', name: '横扫', type: 'attack', damage: 16, shape: 'arc', range: 3.6, angle: 200, cooldown: 1.4, windup: 0.5, recovery: 0.45, knockback: 3 }),
-  ab({ id: 'b_volley', name: '骨雨', type: 'special', damage: 10, shape: 'projectile', range: 16, projectileSpeed: 10, count: 7, spread: 120, cooldown: 3.2, windup: 0.6, recovery: 0.4, color: '#ff4d6d' }),
+  ab({ id: 'b_volley', name: '骨雨', type: 'special', damage: 8, shape: 'projectile', range: 16, projectileSpeed: 10, count: 7, spread: 120, cooldown: 3.2, windup: 0.6, recovery: 0.4, color: '#ff4d6d' }),
   ab({ id: 'b_summon', name: '亡者召集', type: 'cast', damage: 0, shape: 'self', summon: 'husk', summonCount: 3, cooldown: 8, windup: 1, recovery: 0.5, selfStatus: 'rage' }),
 ]];
 tables.status_effects = [schema('状态', {
@@ -189,16 +189,18 @@ for (const [name, [sch, rows]] of Object.entries(tables)) {
 
 // ---------------- 房间预制体（白盒） ----------------
 const ROOM = 24;
+// 地面、墙、柱子带静态 Collider：参与导航网格烘焙（navmesh_bake，docs/09 第 6 节）；角色移动仍用 solid 标签的圆-盒推出
+const COL = { Collider: { shape: 'auto', size: [1, 1, 1], offset: [0, 0, 0], friction: 0.8, restitution: 0, sensor: false } };
 const prefabIds = {};
 function roomPrefab(rid, type, name, layout) {
   const ents = [];
   const add = (nm, comps, tags) => { const e = { id: 'l' + (ents.length + 1), name: nm, parent: ents.length ? 'l1' : null, components: comps }; if (tags) e.tags = tags; ents.push(e); return e; };
   const floorColor = { combat: '#3d3a4b', reward: '#2f4858', shop: '#4a3f2a', boss: '#4a1f24' }[type];
   add(name, { Transform: T(), RoomBounds: { room: rid, size: [ROOM - 1, 4, ROOM - 1] } });
-  add('Floor', { Transform: T([0, -0.05, 0]), Primitive: box([ROOM, 0.1, ROOM], floorColor, { castShadow: false }) });
+  add('Floor', { Transform: T([0, -0.05, 0]), Primitive: box([ROOM, 0.1, ROOM], floorColor, { castShadow: false }), ...COL });
   const H = ROOM / 2;
   // 墙：北墙留两个门洞（x = ±4），南墙留进门口
-  const wall = (nm, pos, size) => add(nm, { Transform: T(pos), Primitive: box(size, '#24232b') }, ['solid']);
+  const wall = (nm, pos, size) => add(nm, { Transform: T(pos), Primitive: box(size, '#24232b'), ...COL }, ['solid']);
   wall('Wall_W', [-H, 1, 0], [0.6, 2, ROOM]); wall('Wall_E', [H, 1, 0], [0.6, 2, ROOM]);
   wall('Wall_S', [0, 1, H], [ROOM, 2, 0.6]);
   wall('Wall_N1', [-8.5, 1, -H], [7, 2, 0.6]); wall('Wall_N2', [0, 1, -H], [5, 2, 0.6]); wall('Wall_N3', [8.5, 1, -H], [7, 2, 0.6]);
@@ -206,9 +208,9 @@ function roomPrefab(rid, type, name, layout) {
   const exits = type === 'boss' ? [0] : [-4, 4];
   if (type === 'boss') { /* boss 房：北墙中间开一个出口 */ ents.find((e) => e.name === 'Wall_N2').components.Primitive.size = [1, 2, 0.6]; ents.find((e) => e.name === 'Wall_N2').components.Transform.pos = [-3, 1, -H]; }
   exits.forEach((x, i) => add('Door_' + (i + 1), { Transform: T([x, 0.15, -H + 0.6]), Primitive: box([2.6, 0.3, 1.2], '#5c5f66', { castShadow: false }), RoomDoor: { dir: 'north', kind: 'exit', radius: 1.5 }, Highlight: { enabled: false, color: '#ffd166', thickness: 2, pulse: 1.5 } }));
-  for (const [k, p] of (layout.pillars ?? []).entries()) add('Pillar_' + (k + 1), { Transform: T([p[0], 1, p[1]]), Primitive: box([p[2] ?? 1.6, 2, p[3] ?? 1.6], '#56536a') }, ['solid']);
+  for (const [k, p] of (layout.pillars ?? []).entries()) add('Pillar_' + (k + 1), { Transform: T([p[0], 1, p[1]]), Primitive: box([p[2] ?? 1.6, 2, p[3] ?? 1.6], '#56536a'), ...COL }, ['solid']);
   for (const [k, p] of (layout.spawns ?? []).entries()) add('EnemySpawn_' + (k + 1), { Transform: T([p[0], 0, p[1]]), EnemySpawn: { radius: 1.2, only: p[2] ?? '' } });
-  for (const [k, p] of (layout.props ?? []).entries()) add(p.name ?? 'Prop_' + (k + 1), { Transform: T(p.pos), Primitive: box(p.size, p.color, { shape: p.shape ?? 'box' }) }, p.solid ? ['solid'] : undefined);
+  for (const [k, p] of (layout.props ?? []).entries()) add(p.name ?? 'Prop_' + (k + 1), { Transform: T(p.pos), Primitive: box(p.size, p.color, { shape: p.shape ?? 'box' }), ...(p.solid ? COL : {}) }, p.solid ? ['solid'] : undefined);
   const pid = id('a');
   prefabIds[rid] = pid;
   write('prefabs/rooms/' + rid + '.prefab.json', { format: 'aige.prefab/1', id: pid, name, entities: ents });
