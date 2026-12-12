@@ -16,6 +16,8 @@ const ALLOW = {
   'editor-ui': ['core', 'runtime'],
   mcp: ['editor-core'],
   cli: ['core', 'editor-core', 'mcp'],
+  player: ['core', 'runtime'],
+  desktop: [],
 };
 const NODE_ONLY_FORBIDDEN = { core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/] };
 const GAMEPLAY_WORDS = new Set(['tower', 'towers', 'wave', 'waves', 'room', 'rooms', 'boon', 'boons', 'enemy', 'enemies', 'loot', 'skill', 'skills']);

@@ -13,6 +13,7 @@ import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
 import type { TxnSource } from './history';
+import { withProductMethods } from './handlers/product';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -74,7 +75,7 @@ export class CoreServer {
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
-    this.methods = this.buildMethods();
+    this.methods = withProductMethods(this.buildMethods(), { server: this, clients: () => [...this.clients], request: (c, m, p, t) => this.request(c, m, p, t), pushLog: (l, m, s) => this.pushLog(l, m, s), saveScreenshot: (d) => this.saveScreenshot(d), recentLogs: () => this.logs });
     project.on((e) => this.broadcast(e));
   }
 

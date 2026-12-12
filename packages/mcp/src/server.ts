@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CoreError, createProject } from '@aige/editor-core';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
+import { registerProductTools } from './tools/product';
 
 export interface McpOptions {
   engineHome: string;
@@ -205,13 +206,14 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 运行 ----------------
   server.registerTool('run_start', {
     title: '开始运行',
-    description: '在编辑器视口里运行当前场景（M1 只支持视口内运行，带物理）。运行的是场景副本，停止后编辑数据不变。需要编辑器页面已打开。',
+    description: '运行当前场景（带物理）。运行的是场景副本，停止后编辑数据不变。mode=viewport（默认）在编辑器视口里运行，需要编辑器页面已打开；mode=window 打开独立窗口运行（干净的运行时，更接近发布后的环境，不需要编辑器页面）；mode=browser 返回播放器地址 url，打开后开始运行。三种方式都可以用 run_observe 截图、读状态和日志。',
     inputSchema: {
       scene: z.string().optional(),
+      mode: z.enum(['viewport', 'window', 'browser']).optional().describe('运行方式，默认 viewport'),
       seed: z.number().int().optional().describe('随机种子，默认 1'),
       timeScale: z.number().min(0.1).max(10).optional(),
     },
-  }, wrap(async (a) => ok(await (await core()).call('run.start', a), ['等 1～2 秒后用 run_observe(screenshot=true) 截图并读取日志'])));
+  }, wrap(async (a) => { const r = await (await core()).call('run.start', a, 60000); return ok(r, r.waiting ? r.hints : ['等 1～2 秒后用 run_observe(screenshot=true) 截图并读取日志']); }));
 
   server.registerTool('run_stop', {
     title: '停止运行',
@@ -351,6 +353,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     if (a.topic === 'materials') return ok(await (await core()).call('docs.materials'));
     return ok(await (await core()).call('docs.components'));
   }));
+
+  registerProductTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。
