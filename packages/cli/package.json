@@ -12,6 +12,7 @@
   "dependencies": {
     "@aige/core": "workspace:*",
     "@aige/editor-core": "workspace:*",
-    "@aige/mcp": "workspace:*"
+    "@aige/mcp": "workspace:*",
+    "ktx2-encoder": "0.6.0"
   }
 }

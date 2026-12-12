@@ -1,0 +1,24 @@
+{
+  "name": "@aige/asset-convert",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "资产格式解析与转换（只在 Node 里运行）：模型检查数据、FBX/OBJ → glTF、优化 glb + LOD、图片和音频解析",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "jpeg-js": "0.4.4",
+    "meshoptimizer": "1.3.0",
+    "pngjs": "7.0.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/pngjs": "6.0.5",
+    "@types/three": "0.187.0"
+  }
+}

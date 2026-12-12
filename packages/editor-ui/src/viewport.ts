@@ -54,6 +54,8 @@ export class Viewport {
     this.assets = new AssetLibrary({
       get: (g) => { if (cache.list !== get().assets) cache = { list: get().assets, map: byGuid() }; return cache.map.get(g) as AssetInfo | undefined; },
       url: assetUrl,
+      // 产物（优化 glb、KTX2）由 Core 的 /cache/ 提供；带资产版本参数，产物更新后自动换新
+      cacheUrl: (rel, a) => '/cache/' + rel.split('/').map(encodeURIComponent).join('/') + '?v=' + encodeURIComponent(a.version),
     });
     this.assets.onMaterialReplaced = (g) => this.view.refreshAssets([g]);
     this.view = new SceneView({ editor: true, assets: this.assets, onError: (m) => addLocalLog('error', m, 'editor') });
@@ -65,6 +67,11 @@ export class Viewport {
     const { renderer, backend, gpu } = await createRenderer(this.canvas, { forceWebGL });
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
+    await this.assets.useRenderer(renderer);
+    // ?tier=T0～T3 强制档位（验证材质降级和贴图尺寸）；默认 T2
+    const tier = new URLSearchParams(location.search).get('tier');
+    if (tier === 'T0' || tier === 'T1' || tier === 'T2' || tier === 'T3') this.assets.setTier(tier);
+    (window as unknown as { __aigeAssets?: AssetLibrary }).__aigeAssets = this.assets;
     set({ stats: { backend, gpu, fps: 0 } });
     addLocalLog('info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : ''));
 

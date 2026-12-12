@@ -12,6 +12,8 @@ import { CoreError } from './errors';
 import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
+import { assetPipelineMethods } from './handlers/assets';
+import { CACHE_DIR } from './pipeline/key';
 import type { TxnSource } from './history';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
@@ -74,7 +76,8 @@ export class CoreServer {
 
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
-    this.methods = this.buildMethods();
+    this.methods = { ...this.buildMethods(), ...assetPipelineMethods(project) };
+    project.assets.pipeline.log = (level, msg) => this.pushLog(level, msg, 'assets');
     project.on((e) => this.broadcast(e));
   }
 
@@ -159,6 +162,8 @@ export class CoreServer {
         if (rel.startsWith('.aige/')) { this.json(res, 403, { ok: false }, headers); return; }
         return this.serveFile(res, resolveInside(this.project.root, rel), headers);
       }
+      // 资产产物（优化 glb、KTX2）：.aige/cache/assets/<guid>/<文件>
+      if (u.pathname.startsWith('/cache/')) return this.serveFile(res, resolveInside(path.join(this.project.root, CACHE_DIR), decodeURIComponent(u.pathname.slice('/cache/'.length))), headers);
       this.json(res, 404, { ok: false, error: 'not found' }, headers);
     } catch (e) {
       this.json(res, 400, { ok: false, error: (e as Error).message }, headers);

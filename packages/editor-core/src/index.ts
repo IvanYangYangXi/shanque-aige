@@ -14,6 +14,10 @@ export * from './create';
 export * from './fsutil';
 export * from './binding';
 export * from './assets';
+export { validateAssets, checkAsset, type AssetValidationReport } from './pipeline/pipeline';
+export { DEFAULT_PRESETS, DEFAULT_RULES, inferPreset, mergeConfig, type PresetConfig, type PresetDef, type RuleDef } from './pipeline/presets';
+export { searchAssets, unusedAssets } from './handlers/assets';
+export { exportPack, importPack, PACK_FORMAT } from './pipeline/pack';
 
 export interface StartCoreOptions extends CoreServerOptions {
   projectDir: string;
