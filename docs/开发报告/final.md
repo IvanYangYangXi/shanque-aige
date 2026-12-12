@@ -67,7 +67,7 @@ packages/core/src/{pointer.ts（新）, input.ts, ecs.ts, schema.ts, scene.ts, o
 | 项 | 说明 |
 |---|---|
 | 指针只支持透视相机 | 射线按 Camera.fov 和视口宽高比算；项目里没有主相机实体（只有编辑器相机）时 pointerRay / pointerGround 为 null |
-| 鼠标和游戏 UI | 鼠标位置和按键都只在画布上记录：鼠标停在游戏 UI 的按钮（建造栏等）上时指针保持在离开画布前的位置，点按钮不会触发 Mouse0。鼠标移出画布后 pointer 为 null |
+| 鼠标和游戏 UI | 鼠标位置和按键都只在画布上记录：鼠标移到游戏 UI 的按钮（建造栏等）上算离开画布，pointer 为 null，建造光标停在原处；点按钮不会触发 Mouse0 |
 | run_eval 没有暴露指针 | 验证鼠标逻辑时读游戏状态（例如 Builder.cell），或在脚本里 debug.watch |
 | 补默认值只补顶层字段 | 嵌套对象里缺的键不补（Schema 的字段本来都是顶层）；补齐只在内存里，场景文件下次写盘时才带上完整字段 |
 | 塔防 Boss | 巨像几乎每局都漏过去（Bot 胜负取决于漏 Boss 前剩的生命），血量从 12000 调到 14000 胜率不变；以后要让 Boss 可被击杀需要调塔的后期数值，需要人工试玩确认 |
