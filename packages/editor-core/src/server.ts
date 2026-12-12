@@ -17,7 +17,7 @@ import { CACHE_DIR } from './pipeline/key';
 import type { TxnSource } from './history';
 import { scriptHandlers, ScriptService } from './handlers/scripts';
 import { tablesHandlers, tablesStatus } from './handlers/tables';
-import { attachCrossChecks } from './handlers/cross';
+import { attachCrossChecks, crossMethods } from './handlers/cross';
 import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
 import { worldHandlers } from './handlers/world';
@@ -97,6 +97,7 @@ export class CoreServer {
     this.token = opts.token ?? randomBytes(16).toString('hex');
     this.scripts = new ScriptService(this, opts.engineHome ?? path.resolve(opts.uiDir, '..', '..', '..'));
     this.methods = { ...this.buildMethods(), ...assetPipelineMethods(project) };
+    Object.assign(this.methods, crossMethods(this, this.methods));
     project.assets.pipeline.log = (level, msg) => { this.pushLog(level, msg, 'assets'); };
     project.on((e) => this.broadcast(e));
     attachCrossChecks(this);

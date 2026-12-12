@@ -106,7 +106,7 @@ export function registerTablesTools(server: McpServer, ctx: TablesToolsCtx): voi
     title: '管理场景',
     description: '场景文件管理（除 switch 外都可撤销）：\n' +
       '- list：列出场景、当前场景、启动场景\n' +
-      '- create：新建场景 path（名字或 scenes/ 下的路径，自动补 .scene.json），默认带地面、太阳、天光，empty=true 建空场景；默认切换过去。large=true 新建大场景骨架 scenes/<名字>/scene.json（地形和区块由大场景工具填充）\n' +
+      '- create：新建场景 path（名字或 scenes/ 下的路径，自动补 .scene.json），默认带地面、太阳、天光，empty=true 建空场景；默认切换过去。large=true 新建大场景 scenes/<名字>/scene.json（同 world_manage create：默认 4×4 个 64m 区块、平地、太阳和天光；之后用 terrain_edit / foliage_scatter 编辑）\n' +
       '- duplicate：复制 from（默认当前场景）到 to（新场景 id 和实体 id）\n' +
       '- rename：把 from（默认当前场景）改名为 to（场景 id 不变；是启动场景时同时更新 project.json）\n' +
       '- delete：删除 path（先 dry_run=true，用户同意后 confirm=true；移到 .aige/trash，可撤销；不能删除启动场景）\n' +

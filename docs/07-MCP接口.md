@@ -371,7 +371,7 @@ hints.next：
 | action | 参数 | 说明 |
 |---|---|---|
 | list | | 场景列表、当前场景、启动场景 |
-| create | path、empty?、large?、activate? | 新建 `scenes/<名字>.scene.json`（默认带地面、太阳、天光，并切换过去）；large=true 只建大场景骨架 `scenes/<名字>/scene.json`（settings.large = { chunkSize: 64, chunks: [] }，其余由大场景模块负责） |
+| create | path、empty?、large?、activate? | 新建 `scenes/<名字>.scene.json`（默认带地面、太阳、天光，并切换过去）；large=true 新建大场景 `scenes/<名字>/scene.json`：调用大场景模块的 world.create（同 world_manage create，默认 4×4 个 64m 区块、平地、太阳、天光；可额外传 chunks、chunkSize、noise），撤销时整个 `scenes/<名字>/` 目录移到 .aige/trash（合并时接入，2026-12-13，handlers/cross.ts） |
 | duplicate | from?、to、activate? | 复制（新场景 id、新实体 id） |
 | rename | from?、to | 场景 id 不变；是启动场景时同时改 project.json；撤销历史里的场景路径跟着改 |
 | delete | path、confirm、dry_run | 移到 `.aige/trash`，可撤销；不能删除启动场景 |
