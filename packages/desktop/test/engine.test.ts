@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { addRecent, cliShimCmd, listTemplates, nextProjectName, parseEditorUrl, readRecent } from '../src/engine';
+import { addRecent, argvValue, cliShimCmd, listTemplates, nextProjectName, parseEditorUrl, readRecent } from '../src/engine';
 
 describe('桌面版主进程逻辑', () => {
   it('模板列表来自引擎的 templates/', () => {
@@ -31,6 +31,13 @@ describe('桌面版主进程逻辑', () => {
     const s = cliShimCmd();
     expect(s).toContain('ELECTRON_RUN_AS_NODE=1');
     expect(s).toContain('engine\\packages\\cli\\dist\\aige.mjs');
+  });
+  it('命令行参数：--player=<url> 和被 Chromium 插入开关后的两段写法', () => {
+    const url = 'http://127.0.0.1:5000/editor/player/index.html?token=t&run=r';
+    const isUrl = (v: string) => v.startsWith('http://127.0.0.1');
+    expect(argvValue(['AIGE.exe', '--player=' + url], '--player', isUrl)).toBe(url);
+    expect(argvValue(['AIGE.exe', '--player', '--allow-file-access-from-files', url], '--player', isUrl)).toBe(url);
+    expect(argvValue(['AIGE.exe'], '--player', isUrl)).toBeNull();
   });
   it('解析 aige open 的编辑器地址', () => {
     expect(parseEditorUrl('编辑器地址：http://127.0.0.1:5123/editor/?token=x\n')).toBe('http://127.0.0.1:5123/editor/?token=x');

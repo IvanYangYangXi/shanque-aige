@@ -74,6 +74,8 @@
 | 性能 | perf_profile | 在指定档位（可以强制 T0～T3）下按相机路径或 Bot 运行，返回帧时间（平均和 P99）、Draw Call、三角形数、贴图内存、超预算项和造成超标的实体或材质（job） | 否 |
 | 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图 | 否 |
 | | editor_undo | 按 txn 撤销或重做 | 是 |
+| 发布 | project_build | 构建 Web 版静态站点到 build/web/（M4，第 9.2 节） | 否 |
+| | report_export | 导出问题报告 zip：日志、环境、项目摘要，不含资产（M4，第 9.3 节） | 否 |
 | 通用 | job_status | 查询长任务的进度和结果 | 否 |
 
 M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 19 个。
@@ -287,3 +289,36 @@ hints.next：
 - sdk_docs 增加 topic = sdk：04 第 13.2 节的 API 清单和示例，以及当前项目 input.json 里的动作。
 - topic = components 的结果包含项目组件，每个都带 `source: "scripts/xxx.ts"`。
 - project_status 增加 `scripts: { build, errors, warnings }`；脚本有 error 时，问题列表和 hints.next 里都会出现。
+
+## 9. M4 产品化新增和变更的工具（2026-12-13 实现）
+
+### 9.1 run_start（变更：mode）
+
+参数增加 `mode?: "viewport" | "window" | "browser"`（默认 viewport），window 还可以传 `width`、`height`、`timeoutMs`。做法见 05 第 9.1 节。
+
+| mode | 返回 data |
+|---|---|
+| viewport | 原来的结果加 `mode: "viewport"` |
+| window | `{ running: true, mode, scene, url, run, window: "msedge.exe" / "desktop" / "default-browser", runtime }`；窗口 30 秒内没连上 Core 返回 EDITOR_UNAVAILABLE |
+| browser | `{ running: false, waiting: true, mode, scene, url, run }`，hints.next 提示把 url 打开到预览面板或浏览器 |
+
+run_observe 在独立运行时返回 `mode`、`url`，截图和 state 来自播放器；播放器还没连上时要截图或 state 返回 EDITOR_UNAVAILABLE。run_stop 返回 `mode`。
+
+### 9.2 project_build
+
+参数：`target: "web"`（默认）、`scenes?: string[]`、`outDir?: string`（相对项目根目录，必须在 build/ 下）。同步执行（目前几十毫秒到几秒，任务系统 job_status 合并后再改成 job）。
+
+```json
+{
+  "outDir": "D:/projects/my-game/build/web", "entry": ".../build/web/index.html",
+  "scenes": ["scenes/main.scene.json"],
+  "assets": { "included": 2, "excluded": 1, "processed": 0, "missing": [] },
+  "scripts": null, "files": 6, "bytes": 5400000, "durationMs": 40
+}
+```
+
+warnings：引用了不存在的资产、有脚本但没有 bundle、模型外部文件可能没带上。hints.next：用“发布为应用”发布 outDir；本机试玩 `aige serve <outDir>`。
+
+### 9.3 report_export（只读）
+
+参数：`note?: string`（问题描述）、`upload?: boolean`（默认 false，配置了上报地址才会上传）。返回 `{ path, bytes, files, uploaded }`。内容见 05 第 11 节。

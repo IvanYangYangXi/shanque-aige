@@ -184,6 +184,7 @@ function registerBridgeHandlers(b: Bridge): void {
     if (p.action === 'stop') {
       stopScene();
       setStatus('已停止运行，可以关闭这个窗口');
+      if (q.windowed) setTimeout(() => window.close(), 300);
       return { running: false };
     }
     await bootFromCore(p.scene ?? stats.scene, p.seed ?? q.seed, p.timeScale ?? q.timeScale);

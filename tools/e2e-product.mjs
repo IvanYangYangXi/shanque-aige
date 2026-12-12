@@ -25,8 +25,8 @@ let failures = 0, passed = 0;
 const check = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✕ ') + msg); if (cond) passed++; else failures++; };
 
 // 测试用的用户目录和日志目录（不写真实的 ~/.aige）
-const home = path.join(root, '_e2e-home');
-await fs.rm(home, { recursive: true, force: true });
+// 每次一个新目录（里面有 Edge 的独立窗口用户数据，文件很多，不在测试里删除）
+const home = path.join(root, '_e2e-home-' + Date.now().toString(36));
 await fs.mkdir(shots, { recursive: true });
 const env = { ...process.env, AIGE_USER_DIR: home, AIGE_LOG_DIR: path.join(home, 'logs') };
 

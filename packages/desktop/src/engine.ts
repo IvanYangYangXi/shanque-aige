@@ -90,6 +90,14 @@ export function appendLog(level: string, source: string, msg: string): void {
   } catch { /* 写日志失败不再抛 */ }
 }
 
+/** 取命令行参数值：--name=value，或 --name 后第一个满足 ok 的参数 */
+export function argvValue(argv: string[], name: string, ok: (v: string) => boolean): string | null {
+  for (const a of argv) if (a.startsWith(name + '=')) return a.slice(name.length + 1);
+  const i = argv.indexOf(name);
+  if (i < 0) return null;
+  return argv.slice(i + 1).find(ok) ?? null;
+}
+
 /** 从 aige open 的输出里取编辑器地址 */
 export function parseEditorUrl(stdout: string): string | null {
   return /编辑器地址：(\S+)/.exec(stdout)?.[1] ?? null;

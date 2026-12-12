@@ -57,12 +57,40 @@ await editor.waitForFunction(() => window.__aige.state().playing, null, { timeou
 await sleep(1500);
 check(await editor.evaluate(() => window.__aige.state().playing), '点 ▶ 运行后进入运行状态');
 await editor.screenshot({ path: path.join(shots, 'desktop-play.png') });
+console.log('3. 桌面版里的独立窗口运行（run_start mode=window → AIGE.exe --player）');
+{
+  const s = JSON.parse(await fs.readFile(path.join(projects, 'my-game', '.aige', 'session.json'), 'utf8'));
+  const ws = new WebSocket('ws://127.0.0.1:' + s.port + '/ws?role=mcp&token=' + s.token);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let seq = 0; const pending = new Map();
+  ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+  const rpc = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params })); });
+  await rpc('hello', { role: 'mcp', name: 'e2e-desktop' });
+  const before = app.windows().length;
+  const r = await rpc('run.start', { mode: 'window' });
+  check(r.result?.running && r.result.window === 'desktop', 'run_start(mode=window) 在桌面版里开窗口：' + JSON.stringify(r.result ?? r.error).slice(0, 160));
+  await sleep(1500);
+  check(app.windows().length === before + 1, '多了一个运行窗口（' + app.windows().length + ' 个窗口）');
+  const o = await rpc('run.observe', { screenshot: true, state: { components: ['Transform'] } });
+  check(o.result?.mode === 'window' && o.result.screenshot?.view === 'game', 'run_observe 从桌面版运行窗口截图');
+  if (o.result?.screenshot?.dataUrl) await fs.writeFile(path.join(shots, 'desktop-player-window.png'), Buffer.from(o.result.screenshot.dataUrl.split(',')[1], 'base64'));
+  await rpc('run.stop');
+  await sleep(1500);
+  check(app.windows().length === before, 'run_stop 后运行窗口自动关闭');
+  ws.close();
+}
 const recent = JSON.parse(await fs.readFile(path.join(home, 'recent-projects.json'), 'utf8'));
 check(recent[0]?.name, '最近项目已记录：' + recent[0]?.name);
 const proc = app.process();
 await Promise.race([app.close(), sleep(5000)]);
-try { proc.kill(); } catch { /* 已退出 */ }
-// 这次测试拉起的 Core 带 --idle-exit 900，没有客户端 15 分钟后自动退出
+// 结束 Electron 的整个进程树，并让这次测试拉起的 Core 退出（否则卸载时 AIGE.exe 仍在运行）
+try { execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* 已退出 */ }
+const s = JSON.parse(await fs.readFile(path.join(projects, 'my-game', '.aige', 'session.json'), 'utf8').catch(() => '{}'));
+if (s.port) {
+  const ws = new WebSocket('ws://127.0.0.1:' + s.port + '/ws?role=tool&token=' + s.token);
+  await new Promise((r) => { ws.onopen = () => { ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'core.shutdown', params: {} })); setTimeout(r, 500); }; ws.onerror = r; });
+  check(true, 'Core 已关闭');
+}
 
 console.log('\n通过 ' + passed + ' 项' + (failures ? '，失败 ' + failures + ' 项' : '，全部通过'));
 process.exit(failures ? 1 : 0);

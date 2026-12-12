@@ -39,7 +39,7 @@ export function openAppWindow(url: string, o: { width?: number; height?: number 
     // Core 本身可能是 ELECTRON_RUN_AS_NODE 方式跑的，打开窗口时要去掉，否则 AIGE.exe 会当成 Node 运行
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    child = spawn(exe, ['--player', url], { detached: true, stdio: 'ignore', env });
+    child = spawn(exe, ['--player=' + url], { detached: true, stdio: 'ignore', env });
     via = 'desktop';
   } else if (exe) {
     const profile = path.join(userDir(), 'player-profile');

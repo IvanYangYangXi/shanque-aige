@@ -7,7 +7,7 @@ import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
-import { addRecent, appendLog, cliEntry, defaultProjectsDir, engineHome, listTemplates, nextProjectName, parseEditorUrl, readRecent, userDir } from './engine';
+import { addRecent, appendLog, argvValue, cliEntry, defaultProjectsDir, engineHome, listTemplates, nextProjectName, parseEditorUrl, readRecent, userDir } from './engine';
 
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
 const home = engineHome({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, distDir: __dirname });
@@ -117,10 +117,11 @@ function buildMenu(): void {
 }
 
 function handleArgv(argv: string[]): boolean {
-  const i = argv.indexOf('--player');
-  if (i >= 0 && argv[i + 1]) { openPlayerWindow(argv[i + 1]!); return true; }
-  const j = argv.indexOf('--project');
-  if (j >= 0 && argv[j + 1]) { void openProject(argv[j + 1]!).catch((e) => dialog.showErrorBox('打开失败', (e as Error).message)); return true; }
+  // second-instance 收到的 argv 里 Chromium 会插入自己的开关，"--player <url>" 两段可能被拆开，所以用 --player=<url>（也兼容两段写法）
+  const player = argvValue(argv, '--player', (v) => /^http:\/\/127\.0\.0\.1:\d+\//.test(v));
+  if (player) { openPlayerWindow(player); return true; }
+  const project = argvValue(argv, '--project', (v) => !v.startsWith('--'));
+  if (project) { void openProject(project).catch((e) => dialog.showErrorBox('打开失败', (e as Error).message)); return true; }
   return false;
 }
 

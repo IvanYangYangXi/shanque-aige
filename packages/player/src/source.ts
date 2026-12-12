@@ -12,6 +12,8 @@ export interface PlayerQuery {
   seed: number;
   timeScale: number;
   forceWebGL: boolean;
+  /** run_start mode=window 打开的窗口：停止运行时自己关掉 */
+  windowed: boolean;
 }
 
 /** 解析播放器地址参数：带 token 就是 Core 模式，否则是静态模式（Web 构建） */
@@ -27,6 +29,7 @@ export function parsePlayerQuery(search: string): PlayerQuery {
     seed: num('seed', 1),
     timeScale: num('timeScale', 1),
     forceWebGL: q.get('backend') === 'webgl2',
+    windowed: q.get('mode') === 'window',
   };
 }
 
