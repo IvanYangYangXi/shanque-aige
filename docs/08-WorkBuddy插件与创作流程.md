@@ -73,11 +73,11 @@ plugin-workbuddy/aige/
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（v0.5.0，2026-12-13，源码在 `engine/skills/`）
+## 4. 技能清单（v0.6.0，2026-12-13 polish 车道更新，源码在 `engine/skills/`）
 
 | 技能 | 用途 | 主要工具 |
 |---|---|---|
-| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、“还没有提供的工具”表；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
+| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、模板表（blank-3d、roguelike-hades、tower-defense 合并后提供）、无人值守时的确认例外（用户明确说不用确认时自己补全立项、替代验证后 confirm，最终回复列出替用户确认的项；破坏性操作和发布仍要确认）、验证类工具（sim_run、perf_profile、editor_command）、“还没有提供”表（只剩 tower-defense 模板）；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
 | aige-assets | 生成和入库、导入预设和前缀、规范检查 code 表、KTX2 / 优化 glb 产物、asset_manage 全部动作（含 .aigepack） | asset_*、editor_view |
 | aige-scripting | lint 规则表、SDK 全部 API（含 tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
 | aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input → run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status | run_*、sim_run、job_status |
@@ -105,7 +105,7 @@ plugin-workbuddy/aige/
 
 ## 7. MCP 工具一览（2026-12-13）
 
-main 上真实 listTools 为 35 个；sim、hades 车道合并后再加 3 个（在 aige-guide 第 4 节“还没有提供的工具”表里登记，合并后从表里删掉）。
+main 上真实 listTools 为 38 个（sim、hades 合并后，sim_run、perf_profile、editor_command 已从 aige-guide 的“还没有提供”表里删掉，按正式工具写）。
 
 | 领域 | 工具 | 技能 |
 |---|---|---|
@@ -116,7 +116,7 @@ main 上真实 listTools 为 35 个；sim、hades 车道合并后再加 3 个（
 | 资产、材质 | asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit | aige-assets、aige-render-perf |
 | 脚本 | sdk_docs、script_check | aige-scripting |
 | 运行 | run_start、run_stop、run_observe、run_input、run_eval、run_control | aige-debug-loop |
-| 待合并 | sim_run、perf_profile（wp-sim）、editor_command（wp-hades） | aige-debug-loop、aige-render-perf、aige-scripting |
+| 模拟、性能、编辑器命令 | sim_run、perf_profile、editor_command | aige-debug-loop、aige-render-perf、aige-scripting |
 
 错误码（docs/07 第 2 节）：NOT_FOUND、VALIDATION_FAILED、CONFLICT、BUSY、EDITOR_UNAVAILABLE、CONFIRM_REQUIRED、SCRIPT_ERROR、NOT_RUNNING、EVAL_REJECTED、EVAL_FAILED、INTERNAL。各车道没有新增错误码（sim_run 并发返回 BUSY，editor_command 页面没打开返回 EDITOR_UNAVAILABLE、命令不存在 NOT_FOUND、命令抛错 VALIDATION_FAILED）；aige-guide 第 2 节的错误码表覆盖全部 11 个。
 

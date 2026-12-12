@@ -20,7 +20,15 @@ agent_created: true
    3. 告诉用户：“山雀的 MCP 连接器已经配置好，还需要你做两步：① 打开 WorkBuddy 的连接器管理页，点右上角的自定义连接器入口，找到 shanque-aige 点‘信任’；② 新开一个对话再继续。注意不要去点插件‘山雀-AI游戏编辑器’里的‘山雀编辑器’连接器，那条会报‘尚未同步到本机’。”
    4. 不要把“启用 WorkBuddy 插件市场里的山雀插件”当作解决办法：本地插件的连接器走插件市场同步，本地创建的插件同步不到，连接时报“连接器 aige 尚未同步到本机”（见引擎文档 08 第 1.1 节）。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
-3. 还没有项目时：先问用户想做什么游戏，再用 `project_create` 新建。模板看 `project_create` 的 `template` 参数里有哪些：做俯视角动作肉鸽且有 `roguelike-hades` 时用它（Hub、关卡链、野外区域、9 张配表、玩法模块都已带好）；其他情况用 `blank-3d`。接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
+3. 还没有项目时：先问用户想做什么游戏，再用 `project_create` 新建。模板（以 `project_create` 的 `template` 参数里实际有的为准）：
+
+   | 模板 | 适合 | 带了什么 |
+   |---|---|---|
+   | `blank-3d` | 其他所有类型（第三人称、平台跳跃、收集等） | 地面、天光、主相机、默认 input.json |
+   | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |
+   | tower-defense | 塔防 | 放置网格、建造 / 升级 / 出售、经济、炮塔、波次配表、塔防 Bot（见第 5 节：合并后提供） |
+
+   接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
 4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板。
 
 ## 1. 硬规则
@@ -45,6 +53,7 @@ agent_created: true
 | 用户遇到崩溃或报错要反馈 | `report_export`（不含资产文件） |
 
 - 每完成一步都调用 `project_status`，再按 `hints.next` 继续。
+- 需要用户确认的地方（立项内容、阶段检查项里的人工项和 unavailable 项、试玩确认）默认要停下来问。**例外：用户明确说了“不用确认”“不用问我”“直接做完”这类话（无人值守、自动验收）时**，立项按用户给出的描述自己补全 5 个必要章节，人工项按替代验证做完后直接 `workflow_update(action="confirm", check=…)`，并在最终回复里逐条列出“替用户确认了哪些项、依据是什么”。破坏性操作（delete / replace / overwrite）和发布上线不属于这个例外，仍然要用户确认。
 - 删除或覆盖这类破坏性操作（`asset_manage` 的 delete / preset、`scene_manage` 的 delete、`table_write` 的 delete / replace、资源包 overwrite）：先用 `dry_run: true` 列出影响范围，用户确认后再带上 `confirm: true` 执行。
 - 只改项目目录（以 `project_status` 返回的为准）；**禁止**修改山雀的引擎目录（包括引擎自带的 `modules/`；要改玩法模块就 fork 到项目里，见 aige-scripting）。
 - 向用户汇报时，说清楚改了哪些文件或实体，以及怎么撤销（`editor_undo` 加上 txn 编号；`editor_undo(action="list")` 查看历史）。
@@ -81,19 +90,24 @@ agent_created: true
 | 7 发布 ship | Web 构建和链接 | 构建 0 错误、包体 ≤ 预算、链接能打开（人工） |
 
 - 进入某个阶段时，先读 `references/stages.md` 里对应的章节，按其中的步骤和完成标准执行。
-- 检查项（`workflow.checks`，每项有 id、label、manual、status、detail）的 status：pass / fail / unavailable（检查器没有接入或条件不具备）/ pending（manual=true 的人工项还没确认）。人工项和 unavailable 项：先问用户，用户同意后 `workflow_update(action="confirm", check=<检查项 id>)`。
+- 检查项（`workflow.checks`，每项有 id、label、manual、status、detail）的 status：pass / fail / unavailable（检查器没有接入或条件不具备）/ pending（manual=true 的人工项还没确认）。人工项和 unavailable 项：先问用户，用户同意后 `workflow_update(action="confirm", check=<检查项 id>)`（用户明确说过不用确认时按第 1 节的例外处理）。
 - 推进：当前阶段检查全部 pass 后 `workflow_update(action="advance")`；确实要带着未通过项推进时加 `force: true` 和 `reason`。跳过、回退、跳转用 `skip` / `back` / `goto`，都必须写 `reason`。
 - 阶段状态保存在 `design/workflow.json`，换对话不会丢；每次 `workflow_update` 都可撤销。
 
-## 4. 还没有提供的工具和能力
+## 4. 验证类工具
 
-当前会话里没有某个工具时，**禁止**用手写项目文件或别的工具模拟它。告诉用户这一步暂时做不了，然后跳过这一步，继续做能做的部分。下表的工具在引擎开发分支里已经实现，合并后会出现在工具列表里；**以当前会话的工具列表为准**，有就直接用。
+| 工具 | 用途 | 技能 |
+|---|---|---|
+| `sim_run` + `job_status` | 无头模拟：多个种子并行跑 Bot，统计结局比例和指标 | aige-debug-loop 第 3 节 |
+| `perf_profile` | 按档位采集帧时间、Draw Call、三角形、贴图内存，对照预算给出 pass | aige-render-perf |
+| `editor_command` | 列出和执行玩法模块、`scripts/editor/` 注册的编辑器命令（例如 roguelike-hades 的房间图生成预览 `roomgraph.generate`） | aige-scripting 第 6 节 |
+
+还没有检查器的工作流检查项（状态为 unavailable）：Bot 通过关卡（bot-clear）、出生点能走到出口（spawn-to-exit）、死亡率（sim-balance）、性能预算（perf-budget）。先用上表的工具验证（`sim_run` 的 outcomes、`run_input` 的 moveTo、`perf_profile` 的 pass），再由用户确认后 `workflow_update(action="confirm")`。
+
+## 5. 还没有提供的工具和能力
+
+当前会话里没有某个工具或模板时，**禁止**用手写项目文件或别的工具模拟它。告诉用户这一步暂时做不了，然后跳过这一步，继续做能做的部分。**以当前会话的工具列表和 `project_create` 的 template 参数为准**，有就直接用。
 
 | 名称 | 用途 | 没有时怎么做 |
 |---|---|---|
-| `sim_run` | 无头模拟：多个种子并行跑 Bot，统计指标（aige-debug-loop） | 用 `run_start` + `run_input` + `run_eval` 手动验证 1～3 局；“Bot 通过关卡”“死亡率”检查项问用户后人工确认，并说明是人工验证 |
-| `perf_profile` | 按档位采集帧时间、Draw Call、三角形、贴图内存（aige-render-perf） | 用 `run_control(tier=…)` 切档位 + `run_observe` 的 `frameTime` 看个大概；**禁止**自行估算性能数值，告诉用户暂时无法做分档性能验证 |
-| `editor_command` | 执行玩法模块和 `scripts/editor/` 注册的编辑器命令（例如房间图生成预览） | 跳过；需要的结果改用 `run_start` 实际运行验证 |
-| 模板 `roguelike-hades` | 类哈迪斯肉鸽模板 | `project_create` 的 template 里没有它时用 `blank-3d`，并告诉用户类哈迪斯模板还没有合并 |
-
-还没有检查器的工作流检查项（状态为 unavailable）：Bot 通过关卡（sim-clear）、出生点能走到出口（nav-reachable）、死亡率（sim-balance）、性能预算（perf-budget）。这些项按上表的替代办法验证后，由用户确认再 `workflow_update(action="confirm")`。
+| 模板 tower-defense | 塔防模板（放置网格、建造 / 升级 / 出售、炮塔、波次配表、塔防 Bot），在引擎的 wp-td 分支开发，合并后提供 | `project_create` 的 template 里没有它时用 `blank-3d` 从头搭，并告诉用户塔防模板还没有合并 |

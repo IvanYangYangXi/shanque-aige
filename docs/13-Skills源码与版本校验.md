@@ -124,11 +124,11 @@ hook 配置（安装脚本会自动写入）：
 |---|---|
 | 取工具清单 | 真实启动 `aige mcp`（stdio，临时项目目录）调用 listTools，得到工具名和 inputSchema；没有构建（`packages/cli/dist/aige.mjs` 不存在）时跳过并提示，`--strict` 时算失败 |
 | 扫描 | `skills/**/*.md` 里反引号包住、以 snake_case 工具名开头的片段（前缀和真实工具一致，例如 project_、run_、asset_；真实参数名 job_id、dry_run 等除外）；代码块不扫 |
-| 工具名 | 技能引用了但 MCP 没有 → **错误**；只有登记在标题含“还没有提供”的章节、表格第一列里的名字才允许（算“待提供”，例如 aige-guide 第 4 节的 sim_run、perf_profile、editor_command） |
+| 工具名 | 技能引用了但 MCP 没有 → **错误**；只有登记在标题含“还没有提供”的章节、表格第一列里的名字才允许（算“待提供”；0.6.0 起 aige-guide 第 5 节只登记了还没合并的 tower-defense 模板，模板名不是工具名，不参与检查） |
 | 待提供表过期 | 登记了但 MCP 已经提供 → 警告，提示从表里删掉 |
 | 参数 | `tool(key=value, …)` 写法：参数名必须在 inputSchema 里，带引号的字符串值必须在枚举里（例如 `asset_manage(action="…")`、`run_control(tier="…")`、`sdk_docs(topic="…")`） |
 | 输出 | 工具总数、引用次数、覆盖了多少个工具、待提供列表、技能里没提到的工具、错误和警告；有错误时退出码 1 |
 
 2026-12-13 在 wp-skills 上的结果：MCP 35 个工具；7 个技能文件、213 处工具引用、覆盖全部 35 个工具；待提供 3 个（sim_run、perf_profile、editor_command）；0 错误、0 警告。故意写错的自测（不存在的工具、错误的 action 枚举值、不存在的参数）3 项都报错、退出码 1。
 
-sim、hades 车道合并后：重新 `pnpm build` 再跑，会对 3 个待提供工具给出“已经提供”的警告，按提示把 aige-guide 第 4 节表里对应行删掉、把“未合并”的说法改成正式用法，然后 bump minor。
+sim、hades 车道合并后的收尾已在 0.6.0（polish 车道）完成：3 个工具从“还没有提供”表删掉并按正式工具写，check-skills-tools 0 错误 0 警告。以后再有工具从分支合并进来时同样处理：重新 `pnpm build` 再跑，按“已经提供”的警告改技能，然后 bump minor。

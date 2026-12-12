@@ -201,13 +201,23 @@ hints.next：
 
 | do | 字段 | 含义 |
 |---|---|---|
-| hold | action、value?、seconds | 按住按钮类动作（不写 value），或者让轴保持某个值（axis2 写 [x, y]，axis 写数字） |
+| hold | action、value?、seconds、also? | 按住按钮类动作（不写 value），或者让轴保持某个值（axis2 写 [x, y]，axis 写数字）。also 见下表 |
 | press | action | 按下一个固定步后松开 |
 | wait | seconds | 什么都不按 |
-| moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10 | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作（x = dx，y = −dz，归一化），距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置）。方向按俯视映射推算（x → 世界 +X，y → 世界 −Z），所以按相机朝向移动的第三人称角色只在相机方位角为 0 时能用 moveTo；其他角度用 hold，并按相机方位角 yaw 换算 value：朝世界水平方向 [dx, dz]（归一化）走时 value = [dx·cos(yaw) − dz·sin(yaw), −dx·sin(yaw) − dz·cos(yaw)]（前方 / 右方公式见 04 第 9 节） |
+| moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10、space = "world"、also? | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作，距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置）。实体和目标都按**世界坐标**算（预制体实例的子实体按父子层级换算）。space = "world"：俯视映射（x = dx，y = −dz，归一化；x → 世界 +X，y → 世界 −Z）；space = "camera"：按运行时 camera.yaw() 换算，value = [dx·cos(yaw) − dz·sin(yaw), −dx·sin(yaw) − dz·cos(yaw)]，是第三人称移动公式（前方 [−sin, 0, −cos]、右方 [cos, 0, −sin]，04 第 9 节）的逆运算，按相机朝向移动的角色用它；yaw = 0 时两者相同 |
 | key | code、seconds | 按住原始按键（KeyboardEvent.code），经过 input.json 映射，用来验证按键绑定 |
 
-- seconds 是游戏时间，按 1/60 秒换算成固定步数（四舍五入）；整段总时长 ≤ 120 秒。
+also（hold、moveTo 可用）：同时注入的其他动作，`{ 动作名: 值 }`。解决“串行步骤不能按住移动的同时按跳跃”。
+
+| 动作类型 | 值 | 含义 |
+|---|---|---|
+| button | true | 本步的**第一个固定步**按下，之后松开（游戏里 pressed 恰好一次），例如 `{ "do": "hold", "action": "move", "value": [0, 1], "seconds": 0.6, "also": { "jump": true } }` 是跑动中起跳 |
+| button | "hold" | 整段按住，例如边跑边按住冲刺 |
+| axis / axis2 | 数字 / [x, y] | 整段保持 |
+
+also 里的动作不存在、值和类型不匹配、和本步的主动作重复时返回 VALIDATION_FAILED（path 为 `steps[i].also.<动作名>`）。Bot 框架（04 第 11.3 节）本来就可以在一个 think 里调用多次 hold / press，和 also 等价。
+
+- seconds 是游戏时间，按 1/60 秒换算成固定步数（四舍五入）；整段总时长 ≤ 120 秒。realtime = false 时正好推进这么多固定步（例如 wait 0.5 秒推进 30 步，不会为了“发现序列结束”多跑一步）。
 - 执行期间屏蔽真实的键盘和鼠标，结束后恢复。
 - 新的 run_input 会中止上一段还没执行完的序列（被中止的步骤状态为 aborted）。
 - VALIDATION_FAILED：动作不存在（details 列出 input.json 里的动作）、value 和动作类型不匹配、实体不存在。没有运行时返回 NOT_RUNNING。
@@ -228,6 +238,7 @@ hints.next：
 
 - 步骤状态：done / timeout / aborted。
 - realtime = true 时，如果真实时间连续 2 秒没有推进固定步（编辑器页面在后台被浏览器暂停），返回 completed = false、stalled = true 和原因，hints 提示用 realtime = false 重试。
+- 运行处于暂停状态（run_start paused = true，或 run_control pause）时：realtime = true 先校验步骤，然后立即返回 completed = false、paused = true 和原因（不等 2 秒）；realtime = false 照常推进，推进完**保持暂停**。
 - newErrors：执行期间新增的 error 日志条数；大于 0 时 hints 提示用 run_observe(logsSince = 执行前的 logCursor) 查看。
 - realtime = false 时返回值多一个 `realtime: false`；moveTo 的步骤带 finalDistance（结束时到目标的 XZ 距离）。
 
@@ -250,6 +261,8 @@ hints.next：
 | `events(type?)` | 最近 120 个固定步内的事件 `[{ type, data, frame }]`，最多 100 条 |
 | `watches` | debug.watch 的当前值 |
 | `tables.get(表, id)` / `tables.rows(表)` | 运行中的配表数据副本（配表热更新后就是新值）；找不到的行返回 null |
+| `metrics` | 本局 metrics.* 上报的指标快照（04 第 11.2 节） |
+| `camera` | 运行时相机（只读）`{ entity, yaw, pitch, position, forward }`：yaw 是脚本里 camera.yaw() 的值（跟随相机的方位角，没有跟随相机时为 0）；pitch（度，向下看为正，和 CameraFollow.pitch 同号）、position、forward（视线单位向量）按主相机实体（Camera.main）的世界变换算出；场景里没有相机时 entity、position、forward 为 null。realtime = false 推进期间跟随相机只在推进结束时刷新一次，camera.yaw() 在推进中保持不变 |
 | Math（random 除外）、Object.keys / values / entries、JSON.stringify、Number、String、Array.isArray | 标准行为 |
 
 静态检查（在 Core 里做，不通过时返回 EVAL_REJECTED，details 为 `[{ col, reason }]`）：
@@ -274,6 +287,7 @@ hints.next：
 - 当前版本有阻止运行的错误（语法、lint error、清单错误）时返回 SCRIPT_ERROR，details 是这些诊断（格式同 8.1，另加通用的 `path: "文件:行:列"` 和 `reason`）。类型错误不拦。
 - 返回值增加 `build: { id, systems, components }`（数量）和 `actions`（input.json 里的动作名）。
 - hints.next：“用 run_observe 查看 scriptErrors；用 run_input 模拟操作”。
+- `paused: true`（polish 车道新增）：启动后停在第 0 个固定步，返回值带 `paused: true, frame: 0`。之后用 run_input(realtime = false) 推进（推进完保持暂停），或 run_control(pause = false) 继续实时运行。用来做确定性回放：run_start 到第一次 run_input 之间不会插进数量不定的实时帧，同种子同输入的两遍结果（含位置）逐位相同。视口内、mode = window / browser 都支持（独立运行时通过播放器地址的 `paused=1` 参数）。
 
 ### 8.5 run_observe（变更）
 

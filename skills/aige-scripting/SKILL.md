@@ -85,7 +85,7 @@ defineSystem({
 | `defineComponent(name, fields, meta?)` | 大驼峰、项目内唯一、不能和内置组件重名；字段 `t.number / string / bool / vec2 / vec3 / color / enum / assetRef(kind) / assetMap(kind) / rowRef(table) / entityRef()`，修饰 `.optional() / .describe()` |
 | `defineSystem({ name, phase, query, before?, after?, init?, update, dispose? })` | phase 只能是 `logic` / `post-logic`；dt 固定 1/60；同阶段按 before / after 排序，其余按文件路径和定义顺序；init 在运行开始和每次热重载后都会调用，只做“没有才创建”的事；update 抛异常只停用这个系统 |
 | `world.query / find / findAll / spawn / destroy` | find 找不到返回 undefined；spawn 立即可查询；destroy 立刻从查询里消失 |
-| `e.id / name / tags / alive`，`e.get / add / has / remove / destroy` | get 返回组件数据本身，直接改就生效 |
+| `e.id / name / tags / alive / parent`，`e.get / add / has / remove / destroy` | get 返回组件数据本身，直接改就生效；parent 是父实体 ID（没有时为 null），子实体的 Transform 是相对父实体的本地坐标 |
 
 **模块级对象**（只能在系统的 init / update / dispose 里用，顶层调用会抛错）
 
@@ -110,21 +110,28 @@ defineSystem({
 | 模块 | API |
 |---|---|
 | audio | `audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at? })` → handle.stop()；`stopAll / setBusVolume / getBusVolume / setMuted`；组件 AudioSource |
-| ui | `ui.bar(id, { value, max, ... }) / text / toast / remove / clear / actionBar(id, slots, onUse?)`；`await ui.cards({ options })`、`await ui.dialog({ text, buttons? })` 返回序号；组件 HudBar |
+| ui | `ui.bar(id, { value, max, ... }) / text(id, 文字, { x, y })（x、y 是百分比）/ toast / remove / clear / actionBar(id, slots, onUse?)`；`await ui.cards({ options })`、`await ui.dialog({ text, buttons? })` 返回序号；组件 HudBar。**安全区**：编辑器视口里运行时顶部有调试栏，游戏 UI 层整体从顶部 48 像素开始，百分比按剩下的区域算，所以 HUD 不会被挡住；独立运行和发布后没有这 48 像素。HUD 顶部留 2%～5% 的边距即可，不要为了避开调试栏把文字放到 y = 15% 以下 |
 | save | `await save.get(key) / set / delete / list`（Web 版 IndexedDB） |
-| physics | `physics.raycast / overlapSphere / overlapBox / move(entity, delta) / setPosition`；move 配合 CharacterController 组件，每个固定步只调用一次 |
+| physics | `physics.raycast / overlapSphere / overlapBox / move(entity, delta) / jump(entity, speed) / setPosition`；move 配合 CharacterController 组件，每个固定步只调用一次，返回 `{ grounded, moved, hits }`；`jump` 把竖直速度设成 speed（米/秒），跳跃高度 h 对应 speed = √(2·gravity·h)（gravity 取 CharacterController.gravity），着地判断用上一次 move 返回的 grounded |
 | scene | `scene.current() / await scene.load(path, { spawn?, keep? }) / teleport(entity, spawnName 或坐标) / onLoaded(cb)`；组件 SpawnPoint、Portal |
 | animation | `animation.setParam / getParam / trigger / play / state / onEvent / clips`；`defineAnimGraph({ name, initial, states, transitions })`，Animator 组件的 graph 填名字 |
-| camera | `camera.setAim / orbit / shake`；组件 CameraFollow、Highlight |
+| camera | `camera.setAim / orbit(dyaw, dpitch) / shake / yaw()`；组件 CameraFollow（mode topdown / thirdPerson）、Highlight。`yaw()` 是跟随相机当前的方位角（度，含鼠标右键拖动和 orbit），没有跟随相机时为 0 |
 | perf | `perf.tier() / setTier('auto' 或 'T0'～'T3') / onTierChange(cb) / settings()` |
 | navigation | 先 `navmesh_bake`；`navigation.available / findPath / closestPoint / randomPoint / addAgent / moveTo / agent / stop / removeAgent / addObstacle / removeObstacle`；`regions.onEnter / onExit`（RegionVolume） |
 
-**指标和 Bot**（无头模拟 `sim_run` 用；sim 分支合并后才有，`sdk_docs(topic="sdk")` 里没有“指标和 Bot”一节时不要用）
+**指标和 Bot**（无头模拟 `sim_run` 用，详见 `sdk_docs(topic="sdk")` 的“指标和 Bot”一节）
 
 | API | 要点 |
 |---|---|
 | `metrics.count / sum(name, value, by?) / set / observe / finish(outcome)` | finish('win' / 'lose') 结束一局；by 是细分键，汇总给出占比 |
-| `defineBot({ name, think(bot), choose?(bot, req), params? })` | 文件顶层注册；只能通过 input.json 的动作操作游戏；`aige.` 前缀留给内置 Bot |
+| `defineBot({ name, think(bot), choose?(bot, req), params? })` | 文件顶层注册；只能通过 input.json 的动作操作游戏；`aige.` 前缀留给内置 Bot。一个 think 里可以同时 `bot.moveTo(…)` 和 `bot.press('jump')`；按相机朝向移动的角色用 `bot.moveTo(目标, { space: 'camera' })` |
+
+**第三人称和平台跳跃的写法**（参考引擎的 examples/third-person-demo）
+
+- 按相机朝向移动：`const yaw = camera.yaw() * Math.PI / 180; const [ix, iy] = input.axis2('move');` 前方 = `[-sin(yaw), 0, -cos(yaw)]`、右方 = `[cos(yaw), 0, -sin(yaw)]`，世界速度 `vx = (cos(yaw)·ix − sin(yaw)·iy)·speed`、`vz = (−sin(yaw)·ix − cos(yaw)·iy)·speed`，再 `physics.move(e.id, [vx·dt, 0, vz·dt])`。角色朝向 `tr.rot = [0, atan2(vx, vz) 换成度, 0]`。
+- 跳跃：`input.pressed('jump')` 时不要直接判断“当前着地”，要做**跳跃缓冲**（按下后 0.1～0.15 秒内落地仍起跳）和**土狼时间**（走出平台边缘 0.1 秒内仍可起跳），否则落地前一帧按的跳跃会被吞掉，自动测试里 `moveTo` 刚到达就 `press jump` 也会失败。两者都放组件里倒计时，参数放配表。
+- 地面加减速、空中保留惯性（没有输入时不清零水平速度），手感更好，也让串行的 `run_input` 更稳。
+- 掉出关卡（y < −10）时 `physics.setPosition` 回到复活点并清零速度。
 
 ## 5. 玩法模块（project.json 的 `modules`）
 
@@ -135,8 +142,9 @@ defineSystem({
 
 ## 6. 编辑器扩展（`scripts/editor/**/*.ts`）
 
-- 从 `@aige/editor-sdk` 导入：`registerInspector`、`registerPanel`、`registerGizmo`、`registerTool`、`registerCommand` / `registerMenu`。可以用 DOM，不做脚本 lint；保存后编辑器热加载。
-- 命令可以通过 `editor_command`（未合并时没有，按 aige-guide 第 4 节处理）列出和执行；命令里 `ctx.edit(label, ops)` 的场景修改是可撤销事务。
+- 从 `@aige/editor-sdk` 导入：`registerInspector`、`registerPanel`、`registerGizmo`、`registerTool`、`registerCommand` / `registerMenu`、`registerImporter`。可以用 DOM，不做脚本 lint；保存后编辑器热加载。
+- 命令用 `editor_command(list=true)` 列出、`editor_command(id=…, args=…)` 执行；命令里 `ctx.edit(label, ops)` 的场景修改是可撤销事务。
+- `registerImporter({ id, label, extensions: ['.csv'], import(text, ctx) })`：资产流水线认不出的格式（例如关卡数据 .csv）按扩展名交给它。用户 `asset_import` 这种文件或把它放进 `assets/_inbox/` 时，import 收到文件文本和 `ctx.file`，用 `ctx.edit` 摆实体或 `ctx.call('table.write', …)` 写配表；返回值出现在 `asset_import` 结果的 `extImported` 里，原始文件移到 `assets/data/`。需要编辑器页面打开。
 
 ## 7. 改完之后的闭环
 

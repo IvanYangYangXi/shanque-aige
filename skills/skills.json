@@ -2,8 +2,8 @@
   "format": "aige.skills/1",
   "product": "山雀-AI游戏编辑器",
   "codename": "AIGE",
-  "version": "0.5.0",
-  "contentHash": "sha256:7385d448f27acdd2f1d74a2f864e55846e1553937b72887e1e836887b6fc08b1",
+  "version": "0.6.0",
+  "contentHash": "sha256:48cd02906f2604e354d8765c213849d9873246381c6eaa38e6d6298830aa9e01",
   "skills": [
     "aige-guide",
     "aige-assets",
@@ -12,10 +12,10 @@
     "aige-render-perf"
   ],
   "hashes": {
-    "aige-guide": "sha256:4ec28e547be5c46d8364d662b2ca3fc8d2f87e144e091f777bef44d4594fd0db",
+    "aige-guide": "sha256:2863820d5602759de9bb15d5e38f1f2f975a74667c9563ebd1ba0d9eaa08ad1b",
     "aige-assets": "sha256:7087c6e6d5e4c6356974fd73ea994edcd9d94090921cbb899ac0fead3e11d286",
-    "aige-scripting": "sha256:d1c3f6cedac7ec910226d367fff172b90eb855e4795e813c420557f5ece452a1",
-    "aige-debug-loop": "sha256:3ca7ef3af70c9af7d644c91d7dc2a27f106d55d265d9b67574164039a7a04ee4",
-    "aige-render-perf": "sha256:319d2848074401556b0b46f46e5821e53a4e38c5bc206db4a64b8d75525dc9c5"
+    "aige-scripting": "sha256:c75e21186ea0dac168fb60060e2c8b7af72babbbcd11bd70d016c56ce946e229",
+    "aige-debug-loop": "sha256:f5a9495fbcd1f3506539fd14b895d107a688420b7d5d09a5588130d3b32fd0b4",
+    "aige-render-perf": "sha256:d3afa13feb1e5bbe21bd48fcc3c23bb69665aca320dbeb836862a9ac5fb5a4d5"
   }
 }
