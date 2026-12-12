@@ -111,14 +111,20 @@ export class AssetPipeline {
   /** 只改 meta 里流水线负责的字段；读最新的 meta 再写，避免覆盖用户刚做的修改 */
   private async patchMeta(rec: AssetRecord, fn: (m: AssetMeta) => void): Promise<void> {
     const metaAbs = path.join(this.root, rec.path + '.meta');
-    const text = await readTextIfExists(metaAbs);
-    if (!text) return;
-    let m: AssetMeta;
-    try { m = JSON.parse(text); } catch { return; }
-    if (m.format !== META_FORMAT || m.guid !== rec.guid) return;
-    fn(m);
-    const after = toFileText(m);
-    if (after !== text) { await atomicWrite(metaAbs, after); await this.assets.refreshPaths([rec.path]); }
+    // 读和写放在同一个写锁里：中间不会插进撤销/修改 meta 的写入
+    const changed = await this.assets.writeExclusive(async () => {
+      const text = await readTextIfExists(metaAbs);
+      if (!text) return false;
+      let m: AssetMeta;
+      try { m = JSON.parse(text); } catch { return false; }
+      if (m.format !== META_FORMAT || m.guid !== rec.guid) return false;
+      fn(m);
+      const after = toFileText(m);
+      if (after === text) return false;
+      await atomicWrite(metaAbs, after);
+      return true;
+    });
+    if (changed) await this.assets.refreshPaths([rec.path]);
   }
 
   private dir(guid: string): string { return path.join(this.root, CACHE_DIR, guid); }

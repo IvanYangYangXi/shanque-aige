@@ -55,6 +55,15 @@ export class AssetService {
     this.pipeline = new AssetPipeline(root, this);
   }
 
+  private writeQueue: Promise<unknown> = Promise.resolve();
+  /** 文件写入串行：事务写入（材质、meta、撤销重做）和流水线对 meta 的“读-改-写”互斥，
+   *  避免流水线读到旧 meta、撤销写完之后又把旧值写回去 */
+  writeExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.writeQueue.then(fn, fn);
+    this.writeQueue = p.catch(() => {});
+    return p;
+  }
+
   /** 串行执行，避免入库和监听同时改同一个文件 */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.queue.then(fn, fn);
@@ -438,8 +447,10 @@ export class AssetService {
 
   readText(rel: string): Promise<string | null> { return readTextIfExists(this.abs(rel)); }
   async writeText(rel: string, text: string | null): Promise<void> {
-    if (text === null) await fs.rm(this.abs(rel), { force: true });
-    else await atomicWrite(this.abs(rel), text);
+    await this.writeExclusive(async () => {
+      if (text === null) await fs.rm(this.abs(rel), { force: true });
+      else await atomicWrite(this.abs(rel), text);
+    });
   }
 
   async uniqueMaterialPath(name: string, dir = 'materials'): Promise<string> {
