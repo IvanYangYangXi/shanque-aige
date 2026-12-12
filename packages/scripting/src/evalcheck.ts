@@ -3,12 +3,14 @@ import { parseSync } from 'oxc-parser';
 
 type Node = { type: string; start: number; end: number; [k: string]: any };
 
-export const EVAL_NAMES = new Set(['find', 'get', 'query', 'count', 'time', 'input', 'events', 'watches', 'Math', 'Object', 'JSON', 'Number', 'String', 'Array', 'undefined', 'NaN', 'Infinity']);
+export const EVAL_NAMES = new Set(['find', 'get', 'query', 'count', 'time', 'input', 'events', 'watches', 'tables', 'Math', 'Object', 'JSON', 'Number', 'String', 'Array', 'undefined', 'NaN', 'Infinity']);
 const METHODS = new Set(['map', 'filter', 'find', 'findIndex', 'some', 'every', 'reduce', 'slice', 'includes', 'indexOf', 'join', 'at', 'flat', 'toFixed', 'toString', 'keys', 'values', 'entries']);
 const STATIC_CALLS: Record<string, Set<string>> = {
   Object: new Set(['keys', 'values', 'entries']),
   JSON: new Set(['stringify']),
   Array: new Set(['isArray']),
+  // 运行中的配表数据（只读副本）：tables.get(表, id)、tables.rows(表)
+  tables: new Set(['get', 'rows']),
 };
 const FORBIDDEN_PROPS = new Set(['constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
 
@@ -35,7 +37,7 @@ export function checkEvalExpr(expr: string): EvalIssue[] {
     switch (n.type) {
       case 'Literal': case 'TemplateElement': return;
       case 'Identifier':
-        if (!locals.has(n.name) && !EVAL_NAMES.has(n.name)) bad(n, '不能使用名字 ' + n.name + '（可用：find、get、query、count、time、input、events、watches、Math 等）');
+        if (!locals.has(n.name) && !EVAL_NAMES.has(n.name)) bad(n, '不能使用名字 ' + n.name + '（可用：find、get、query、count、time、input、events、watches、tables、Math 等）');
         return;
       case 'ParenthesizedExpression': visit(n.expression, locals); return;
       case 'TemplateLiteral': for (const e of n.expressions) visit(e, locals); return;

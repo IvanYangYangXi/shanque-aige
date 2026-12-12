@@ -17,6 +17,7 @@ import { CACHE_DIR } from './pipeline/key';
 import type { TxnSource } from './history';
 import { scriptHandlers, ScriptService } from './handlers/scripts';
 import { tablesHandlers, tablesStatus } from './handlers/tables';
+import { attachCrossChecks } from './handlers/cross';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -93,6 +94,7 @@ export class CoreServer {
     this.methods = { ...this.buildMethods(), ...assetPipelineMethods(project) };
     project.assets.pipeline.log = (level, msg) => { this.pushLog(level, msg, 'assets'); };
     project.on((e) => this.broadcast(e));
+    attachCrossChecks(this);
   }
 
   get url(): string {

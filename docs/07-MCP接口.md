@@ -230,6 +230,7 @@ hints.next：
 | `input` | 当前各动作的值，例如 `{ move: [0, 1], jump: false }` |
 | `events(type?)` | 最近 120 个固定步内的事件 `[{ type, data, frame }]`，最多 100 条 |
 | `watches` | debug.watch 的当前值 |
+| `tables.get(表, id)` / `tables.rows(表)` | 运行中的配表数据副本（配表热更新后就是新值）；找不到的行返回 null |
 | Math（random 除外）、Object.keys / values / entries、JSON.stringify、Number、String、Array.isArray | 标准行为 |
 
 静态检查（在 Core 里做，不通过时返回 EVAL_REJECTED，details 为 `[{ col, reason }]`）：
@@ -334,8 +335,10 @@ hints.next：
 | tables | 表结构、表数据、rowRef 悬空引用、assetRef |
 | component-rows | 场景组件里 t.rowRef 字段引用的配表行 |
 | prefabs | 预制体文件格式、组件 Schema、资产和配表引用 |
+| scripts | 脚本构建和 lint 错误、类型检查（同 script_check：同一行已有构建或 lint 错误时不重复报类型错误）、本次运行的运行时报错；file 是脚本文件，path 是“行:列” |
+| assets | 资产规范检查结果（validateAssets，docs/06 第 4 节）：fail 记为 error，warn 记为 warning；path 是检查项编号（faces、pot、naming 等），reason 带自动修复建议 |
 
-注册接口（Core 内部，`packages/editor-core/src/validate.ts`）：`registerValidator({ id, label, run(project) => Promise<ValidationIssue[]> })`，同名替换；单个校验器抛错只记一条错误，不影响其他校验器。脚本类型检查、资产规范检查做好后用它接入。
+注册接口（Core 内部，`packages/editor-core/src/validate.ts`）：`registerValidator({ id, label, run(project) => Promise<ValidationIssue[]> })`，同名替换；单个校验器抛错只记一条错误，不影响其他校验器。脚本和资产两个校验器在 `packages/editor-core/src/handlers/cross.ts` 注册（合并时接入，2026-12-13），同一文件还注册了工作流检查 `scripts-no-errors`（核心玩法阶段的“脚本构建 0 错误”，只看构建、lint 错误）。
 
 ### 9.4 workflow_update
 
