@@ -1,6 +1,6 @@
 # 山雀-AI游戏编辑器（AIGE）
 
-> 品牌名“山雀”，项目代号 AIGE（AI Game Editor）。目前在内网试用阶段。
+> 品牌名“山雀”，项目代号 AIGE（AI Game Editor）。目前在内网试用阶段；M2～M5 已开发完成，待用户验收（[docs/验收清单.md](docs/验收清单.md)）。
 
 山雀是一个**不内置 AI 对话**的 3D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron）。对话、模型和计费都留在外部 agent（首期是 WorkBuddy）里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
 
@@ -11,10 +11,12 @@
 | `docs/` | 开发文档，入口是 [docs/README.md](docs/README.md) |
 | `skills/` | Skills 源码（唯一来源），带版本清单 `skills.json` |
 | `tools/skills/` | Skills 的校验、版本号、安装和会话启动校验脚本 |
-| `packages/` | 引擎和编辑器源码（core、sdk、runtime、editor-core、editor-ui、mcp、cli） |
-| `templates/` | 预置模板（M1 只有 blank-3d） |
+| `packages/` | 引擎和编辑器源码（core、sdk、runtime、scripting、tables、asset-convert、sim、editor-core、editor-ui、editor-sdk、mcp、cli、player、desktop） |
+| `modules/` | 玩法模块（mod-combat、mod-ai 等 13 个；docs 里叫 engine/modules），只能调用公开 API |
+| `templates/` | 预置模板：blank-3d、roguelike-hades（类哈迪斯肉鸽）、tower-defense（塔防） |
+| `examples/` | 示例项目：third-person-demo（从空白项目只写脚本做出的第三人称平台跳跃） |
 | `plugin-workbuddy/` | WorkBuddy 插件源码 |
-| `tools/` | 构建、分层检查、自测（e2e-m1、e2e-assets、ui-smoke）、MCP 调试（mcp-call）、MCP 连接器安装（mcp-install）、插件同步、开发期命令行注册 |
+| `tools/` | 构建、分层检查、自测（e2e-*.mjs、ui-smoke）、模板回归（sim-regress）、复用模块 API 检查（check-module-api）、Skills 与 MCP 一致性检查（check-skills-tools）、MCP 调试（mcp-call）、MCP 连接器安装（mcp-install）、插件同步、开发期命令行注册 |
 | `poc/` | 概念验证代码（不进入产品） |
 
 游戏项目**不放在**这个仓库里（见 docs/03 和决策 D10）。
@@ -33,16 +35,36 @@ pnpm check            # 类型检查 + 分层检查 + 测试 + Skills 校验
 node tools/dev-link.mjs
 aige new my-game --dir ../projects
 aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开
+aige new my-hades --dir ../projects --template roguelike-hades   # 类哈迪斯模板（新建后先让 agent navmesh_bake 地牢和野外两个场景）
+aige new my-td --dir ../projects --template tower-defense        # 塔防模板
+aige build web ../projects/my-game [--serve]   # Web 构建，输出到 <项目>/build/web；--serve 或 aige serve <目录> 本机试玩
+aige report ../projects/my-game                # 导出问题报告 zip（日志 + 项目摘要，不含资产），在 <项目>/build/reports/
+
+# 第三人称示例：把 examples/third-person-demo 复制到项目目录后打开（不要在仓库里直接打开）
+cp -r examples/third-person-demo ../projects/ && aige open ../projects/third-person-demo
+
+# 桌面版安装包（Electron + NSIS，输出到 packages/desktop/release/）
+# pnpm 12 不会自动下载 electron 二进制，先手动下载一次
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node packages/desktop/node_modules/electron/install.js
+cd packages/desktop && node scripts/pack.mjs && cd ../..   # 生成 release/AIGE-Setup-0.1.0.exe（--dir 只生成免安装目录）
 
 # 安装 aige MCP 连接器到 WorkBuddy（必做，否则对话里没有山雀的工具）
 # 以 shanque-aige 为名写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再新开对话
 # 本地插件的连接器连不上（报“连接器 aige 尚未同步到本机”），不能代替这一步，也不要安装本地插件（见 docs/08 第 1.1 节）
 node tools/mcp-install.mjs install --projects-root ../projects
-node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 19 个工具，并显示是否已信任
+node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 38 个工具，并显示是否已信任
 
 # （暂不要执行）同步并注册 WorkBuddy 插件，等宿主支持本地插件的连接器后再用
 # 注册用 WorkBuddy 内置 plugin-creator 技能的 scripts/validate_plugin.py 和 register_plugin.py，参数是同步后的插件目录
 node tools/plugin-sync.mjs
+
+# 各车道的自动化自测（真实 MCP stdio + Playwright 本机 Edge），例如：
+node tools/e2e-scripts.mjs --root ../projects-test     # 脚本闭环 58 项
+node tools/e2e-hades.mjs --root ../projects-test       # 类哈迪斯模板 86 项（含 sim_run 100 局）
+node tools/e2e-td.mjs                                  # 塔防模板 50 项
+node tools/sim-regress.mjs --templates                 # 模板回归
+node tools/check-module-api.mjs                        # 复用模块公开 API 零修改
+# 完整列表和数字见 docs/10 第 4 节、docs/开发报告/
 
 # M1 验收自测（第 2 段需要先打开第 1 段输出的编辑器地址）
 node tools/e2e-m1.mjs setup --root ../projects --name m1-demo
@@ -70,13 +92,11 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 
 ## 当前进度
 
-- 方案和开发文档 v0.2
-- PoC-1：预览面板承载编辑器，自动测试项已通过，还有已知问题（见 docs/11）
-- Skills v0.1.0 已安装到 WorkBuddy
-- M1 骨架：Core、最小编辑器、运行时（ECS + three + Rapier）、MCP 12 个工具、WorkBuddy 插件初版，验收自测 18 项通过（见 docs/10 第 1.1 节）
-- M1 追加：UE 式视口操作、选中描边、资产管理与拖放导入、材质系统（菲涅尔描边/闪烁、dither 半透、贴图槽）、天光（6 方向颜色或 HDR）
-- 验收反馈修改（文档 v0.5～v0.8）：G 游戏视图、天光 6 方向独立控制、模型材质槽、贴图查看器、模型缩略图、大纲（文件夹/打组/显示隐藏）、资源目录与右键菜单、阴影自适应；MCP 19 个工具，Skills 0.3.1，插件 0.3.0
-- 2026-12-12 在新机器上复现环境并重跑全部自测：pnpm check（38 个测试）、e2e-m1 18 项、e2e-assets、ui-smoke（WebGPU 79 项 / WebGL2 80 项）全部通过（见 docs/10 第 1.4 节）
-- 2026-12-12 发现本地插件的连接器不会进入对话，新增 `tools/mcp-install.mjs` 改用自定义 MCP 配置安装，连接器名用 shanque-aige 避开和插件同名被顶掉（docs/08 第 1.1 节），aige-guide 技能在缺少工具时按此引导
-- 2026-12-12 M1 在 WorkBuddy 对话里验收通过（自定义连接器 shanque-aige）
-- 下一步：M2 能力补全（脚本闭环优先）；PoC-2 野外压测；PoC-3 等设备
+- 2026-12-11～12：方案和开发文档；PoC-1 预览面板；M1 骨架（Core、最小编辑器、运行时、MCP、WorkBuddy 插件初版），2026-12-12 在 WorkBuddy 对话里验收通过（自定义连接器 shanque-aige）
+- **2026-12-13：M2～M5 一晚开发完成，待用户验收**（docs/10 第 4 节、[docs/验收清单.md](docs/验收清单.md)）
+  - M2：脚本闭环（保存到热重载 285ms、lint、script_check / run_input / run_eval）、配表和全量校验、七阶段工作流、预制体、资产管线（glb 入库约 1.8 秒、规范检查、优化 glb 和 KTX2）、大场景 / 地形 / 植被 / 导航、渲染管线和 T0～T3 档位、无头模拟 sim_run（≥ 159 倍实时）和 perf_profile
+  - M3：编辑器扩展 API、十个玩法模块、roguelike-hades 模板（Bot 100 局 15～18 秒、通过率 71%）、第三人称示例 examples/third-person-demo
+  - M4：独立运行窗口、`aige build web`、Electron 桌面版和 NSIS 安装包（开发机上安装到运行 3 步）、新手引导、`aige report` 问题报告
+  - M5：tower-defense 模板，8 个复用模块公开 API 零修改
+  - MCP 38 个工具，Skills 0.6.0
+- 未完成：PoC-3（集显和手机真机）；WorkBuddy 对话验收；桌面安装包需要在 main 上重新打包（现有的只含 M1 + 产品化功能，打包脚本还没带 modules/ 和 Worker 文件）。完整的已知限制见 docs/10 第 4.8 节
