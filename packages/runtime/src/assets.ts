@@ -197,6 +197,7 @@ export class AssetLibrary {
     const url = this.resolver.url(a);
     let obj: THREE.Object3D;
     switch (ext(a.path)) {
+      // 动画片段挂在 obj.animations 上，instantiate 复制时一起带走（动画模块从这里取，docs/04 第 9 节）
       case '.glb': case '.gltf': { const g = await this.gltf.loadAsync(url); obj = g.scene; obj.animations = g.animations; break; }
       case '.fbx': obj = await this.fbx.loadAsync(url); break;
       case '.obj': obj = await this.obj.loadAsync(url); break;

@@ -1,6 +1,6 @@
 // 一局无头模拟（docs/04 第 11 节）：core 的 World + Rapier 物理 + 寻路 + 项目脚本 + Bot，不加载渲染。
 // 一个线程同一时间只能跑一局（@aige/sdk 的模块级对象绑定在当前世界上）；并行用 Worker 池（pool.ts）。
-import { clearRegionListeners, defineSystem, metricsOf, setNavigationBackend, World, type BotDef, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
+import { clearRegionListeners, defineSystem, headlessServices, metricsOf, provideServices, setNavigationBackend, World, type BotDef, type InputConfig, type SceneApi, type SceneDoc, type UiApi, type Vec3 } from '@aige/core';
 import { createPhysicsSystem, createRegionSystem, initPhysics, NavRuntime, ScriptHost, type ScriptBundle } from '@aige/runtime/logic';
 import { tableStore } from '@aige/tables';
 import { BotRunner } from './bot';
@@ -34,6 +34,8 @@ export interface EndRule {
   outcome?: string;
   outcomeField?: string;
 }
+
+type BotChoiceOptions = Array<{ title?: string; text?: string; tag?: string } | string>;
 
 export interface BotSpec { name: string; params?: Record<string, unknown> }
 
@@ -183,6 +185,35 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
     bot = new BotRunner(world, def, { params: spec.bot.params, onError: (m) => log('error', m) });
   }
 
+  // 运行时服务（docs/04 第 9 节）：物理查询和角色控制器用真实的 Rapier；游戏 UI 的选择交给 Bot（没有 Bot 时选第一个）；
+  // 场景内传送可用，切换场景不支持（记警告）；音频、存档、动画、相机用无头默认实现
+  let pendingUi = 0;
+  const hl = headlessServices();
+  const choice = (kind: string, title: string | undefined, options: BotChoiceOptions) => {
+    pendingUi++;
+    const i = bot ? bot.decide({ kind, title, options }) : 0;
+    return Promise.resolve(i).finally(() => { pendingUi--; });
+  };
+  const ui: UiApi = { ...hl.ui, cards: (o) => choice('cards', o.title, o.options), dialog: (o) => choice('dialog', o.title ?? o.speaker, (o.buttons?.length ? o.buttons : ['继续'])) };
+  let warnedLoad = false;
+  const sceneApi: SceneApi = {
+    current: () => spec.sceneName ?? '',
+    load: async (s) => { if (!warnedLoad) { warnedLoad = true; log('warn', '无头模拟不支持切换场景（scene.load ' + s + ' 被忽略）'); } },
+    teleport: (e, to) => {
+      const h = world.find(e);
+      const tr = h?.get<{ pos: number[] } | undefined>('Transform');
+      if (!h || !tr) return false;
+      let p: number[] | null = Array.isArray(to) ? [to[0], to[1], to[2]] : null;
+      if (!p) { const sp = world.find(to as string)?.get<{ pos: number[] } | undefined>('Transform'); p = sp ? [...sp.pos] : null; }
+      if (!p) return false;
+      tr.pos = [p[0]!, p[1]!, p[2]!];
+      physics.api.setPosition(h.id, tr.pos as Vec3);
+      return true;
+    },
+    onLoaded: () => () => {},
+  };
+  const restoreServices = provideServices({ ...hl, physics: physics.api, ui, scene: sceneApi });
+
   const maxFrames = Math.max(1, Math.round(spec.duration * 60));
   const tLoop = performance.now();
   let frames = 0;
@@ -200,9 +231,10 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
           const ahead = (frames / 60) * 1000 / speedCap - (performance.now() - tLoop);
           if (ahead > 1) await new Promise((r) => setTimeout(r, ahead));
         }
-        // 让出事件循环：脚本里 await 的 Promise（例如 ui.cards 的选择结果）在这里得到处理
         await new Promise((r) => setImmediate(r));
       }
+      // 脚本在等游戏 UI 的选择结果（ui.cards 等）：先让 Promise 回调执行完再走下一步，选择在同一步生效（结果仍然确定）
+      if (pendingUi > 0) await new Promise((r) => setImmediate(r));
     }
   } catch (e) {
     error = (e as Error)?.stack ?? String(e);
@@ -214,6 +246,7 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
   const watches: Record<string, unknown> = {};
   for (const k of spec.watches ?? Object.keys(world.watches)) if (k in world.watches) watches[k] = world.watches[k];
   bot?.detach();
+  restoreServices();
   try { world.dispose(); } catch { /* 释放出错不影响结果 */ }
   host?.dispose();
   if (nav) { setNavigationBackend(null); nav.dispose(); }

@@ -12,3 +12,5 @@ export { navigation, regions } from './navigation';
 export { metrics } from './metrics';
 export { defineBot } from './bot';
 export type { BotDef, BotContext, BotFilter, BotChoice, BotTarget, MetricsSnapshot } from '@aige/core';
+export { Spline, RegionVolume } from '@aige/core';
+export * from './runtime';

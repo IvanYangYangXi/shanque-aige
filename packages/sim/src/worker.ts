@@ -12,6 +12,8 @@ let cancelled = false;
 let warm: Promise<unknown> = Promise.resolve();
 const port = parentPort;
 if (!port) throw new Error('sim-worker 只能在 Worker 里运行');
+// 脚本 Promise 回调里的异常（例如 ui.cards 之后）不能让整个 Worker 退出
+process.on('unhandledRejection', (e) => { port.postMessage({ type: 'log', level: 'error', msg: '脚本异步回调出错：' + ((e as Error)?.message ?? String(e)) }); });
 port.on('message', (m: Msg) => {
   if (m.type === 'spec') { spec = m.spec; cancelled = false; warm = runOnce({ ...m.spec, duration: Math.min(m.spec.duration, 2) }, 0x5eed).catch(() => null); return; }
   if (m.type === 'cancel') { cancelled = true; return; }

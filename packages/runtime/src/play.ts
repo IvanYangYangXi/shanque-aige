@@ -5,7 +5,7 @@ import { DebugDraw } from './debug-draw';
 import { evaluateExpr, type EvalResult } from './evaluate';
 import { InputDriver, validateSteps, type InputIssue, type InputStep } from './inject';
 import { ScriptHost, type ScriptBundle, type ScriptHostCallbacks } from './scripts';
-import { createPhysicsSystem, initPhysics } from './physics';
+import { createPhysicsSystem, initPhysics, type PhysicsSystem } from './physics';
 import { SceneView } from './scene-view';
 import type { AssetLibrary } from './assets';
 import { attachWorldRuntime, type WorldRuntime } from './world/attach';
@@ -29,8 +29,12 @@ const recordToData = (r: EntityRecord) => ({ id: r.id, name: r.name, parent: r.p
 export class PlaySession {
   readonly view: SceneView;
   world: World | null = null;
+  /** 物理系统（查询和角色控制器由 play-runtime 注入到 services.physics） */
+  physics: PhysicsSystem | null = null;
   timeScale: number;
   scripts: ScriptHost | null = null;
+  /** 最近一次加载（含热重载）的脚本 bundle；运行中切换场景时新会话用它 */
+  latestBundle: ScriptBundle | null = null;
   readonly debugDraw = new DebugDraw();
   /** 无头推进（run_input realtime=false）期间暂停实时循环 */
   paused = false;
@@ -52,9 +56,9 @@ export class PlaySession {
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
     if (opts.input) world.input.setConfig(opts.input);
-    const physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
-    world.addSystem(physics);
-    s.worldRuntime = await attachWorldRuntime(s.view, world, R, physics.rapier, opts.log);
+    s.physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
+    world.addSystem(s.physics);
+    s.worldRuntime = await attachWorldRuntime(s.view, world, R, s.physics.rapier, opts.log);
     // 运行中 spawn / destroy：画面在本帧 render-sync 出现 / 消失；spawn 出来的实体本步不生成刚体（只给警告）
     const spawned: EntityRecord[] = [];
     world.onSpawn.push((r) => spawned.push(r));
@@ -84,6 +88,7 @@ export class PlaySession {
         onDraw: (shape) => s.debugDraw.add(shape, world.time.elapsed, world.fixedDt),
       });
       s.scripts.load(opts.scripts);
+      s.latestBundle = opts.scripts;
     }
     s.startedAt = performance.now();
     opts.log?.('info', '运行开始：' + world.entities.size + ' 个实体');
@@ -93,6 +98,7 @@ export class PlaySession {
   /** 新的脚本版本：在下一次 frame() 之前应用（不会在一个固定步中间替换） */
   reloadScripts(b: ScriptBundle): void {
     if (!this.world) return;
+    this.latestBundle = b;
     if (this.paused) { this.pendingBundle = b; return; }
     this.applyReload(b);
   }
@@ -166,12 +172,12 @@ export class PlaySession {
   }
 
   /** 运行时阴影跟随游戏相机：焦点取相机视线和地面（y=0）的交点，没有交点时取前方 15 米 */
-  fitShadows(camera: THREE.Camera): void {
+  fitShadows(camera: THREE.Camera, maxHalf = 80): void {
     camera.updateMatrixWorld();
     const pos = camera.getWorldPosition(new THREE.Vector3());
     const fwd = camera.getWorldDirection(new THREE.Vector3());
     const t = fwd.y < -0.05 ? -pos.y / fwd.y : 15;
-    this.view.fitShadows(camera, pos.addScaledVector(fwd, Math.min(t, 80)));
+    this.view.fitShadows(camera, pos.addScaledVector(fwd, Math.min(t, 80)), maxHalf);
   }
 
   /** 运行状态快照：给 run_observe 的 state 用 */

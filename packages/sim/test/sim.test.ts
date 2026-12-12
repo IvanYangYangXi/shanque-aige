@@ -98,6 +98,31 @@ describe('无头模拟', () => {
     expect(s.speed.min).toBeGreaterThan(20);
   });
 
+  it('游戏 UI 的选择交给 Bot 的 choose；物理查询用真实 Rapier', async () => {
+    const src = [
+      "import { defineComponent, defineSystem, defineBot, t, metrics, ui, physics, time } from '@aige/sdk';",
+      "export const Asker = defineComponent('Asker', { asked: t.bool(false), picked: t.number(-1), reported: t.bool(false) });",
+      "defineSystem({ name: 'Ask', phase: 'logic', query: [Asker], update({ entities }) {",
+      "  for (const e of entities) { const a = e.get(Asker)!; if (a.asked || time.frame < 5) continue; a.asked = true;",
+      "    ui.cards({ title: '选一个', options: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] }).then((i) => { a.picked = i; });",
+      "    const hit = physics.raycast([0, 5, 0], [0, -1, 0], 20);",
+      "    metrics.set('ray.distance', hit ? hit.distance : -1);",
+      "  }",
+      "  for (const e of entities) { const a = e.get(Asker)!; if (a.picked >= 0 && !a.reported) { a.reported = true; metrics.count('choice', 1, String(a.picked)); metrics.set('choice.frame', time.frame); } }",
+      "  if (time.frame === 30) metrics.finish('done');",
+      "} });",
+      "defineBot({ name: 'PickLast', think() {}, choose(_b, req) { return req.options.length - 1; } });",
+    ].join('\n');
+    const b = await bundle(src);
+    const scene = { ...SCENE, entities: [...SCENE.entities.filter((e) => e.name === 'Ground'), { id: 'e_a', name: 'Asker', parent: null, tags: [], components: { Transform: { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }, Asker: { asked: false } } }] };
+    const r = await runOnce({ scene: scene as unknown as SceneDoc, scripts: { id: b.id, code: b.code, components: b.components }, duration: 2, bot: { name: 'PickLast' } }, 1);
+    expect(r.outcome).toBe('done');
+    expect(r.by.choice).toEqual({ '2': 1 });
+    expect(r.botActions['choice:cards']).toBe(1);
+    expect(r.values['choice.frame']).toBe(6); // 第 5 步提问，选择结果在下一步就能读到
+    expect(r.values['ray.distance']).toBeCloseTo(5, 3);
+  });
+
   it('统计函数', () => {
     expect(quantile([1, 2, 3, 4], 0.5)).toBe(2.5);
     expect(stats([1, 2, 3, 4, 5])).toMatchObject({ n: 5, mean: 3, min: 1, p50: 3, max: 5 });

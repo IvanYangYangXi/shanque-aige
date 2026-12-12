@@ -3,6 +3,7 @@ import { App } from './App';
 import * as A from './actions';
 import { Rpc } from './rpc';
 import { initTablesSync } from './tables-panel';
+import { registerPlayDebugHandlers } from './play-debug';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
 import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
@@ -65,6 +66,7 @@ const rpc = new Rpc(wsUrl, async () => {
 });
 A.bindRpc(rpc);
 installWorldSource(rpc);
+registerPlayDebugHandlers(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
 

@@ -216,3 +216,121 @@ export declare const Camera: ComponentType<{ fov: number; near: number; far: num
 export declare const RigidBody: ComponentType<{ type: 'fixed' | 'dynamic' | 'kinematic'; mass: number; linearDamping: number; angularDamping: number; gravityScale: number; lockRotation: boolean }>;
 export declare const Collider: ComponentType<{ shape: 'auto' | 'box' | 'sphere' | 'capsule' | 'cylinder'; size: Vec3; offset: Vec3; friction: number; restitution: number; sensor: boolean }>;
 export declare const SkyLight: ComponentType<Record<string, any>>;
+
+// ---------------- 寻路与区域（docs/04 第 6 节，world 车道；合并时补的声明） ----------------
+export interface NavAgentOptions { radius?: number; height?: number; /** 最大速度（米/秒） */ speed?: number; /** 最大加速度（米/秒²） */ acceleration?: number }
+export interface NavAgentState { position: Vec3; velocity: Vec3; target: Vec3 | null; /** 已到达目标（距离 < 0.3m） */ arrived: boolean }
+export interface RegionEvent {
+  type: 'enter' | 'exit';
+  region: { id: string; name: string; kind: string; label: string };
+  entity: { id: string; name: string };
+  frame: number;
+}
+type EntityLike = string | { id: string };
+/** 寻路（需要先 navmesh_bake，运行中才可用；没有导航网格时调用会抛错，先看 available） */
+export declare const navigation: {
+  readonly available: boolean;
+  findPath(from: Vec3, to: Vec3): Vec3[] | null;
+  closestPoint(p: Vec3, searchRadius?: number): Vec3 | null;
+  randomPoint(center?: Vec3, radius?: number): Vec3 | null;
+  /** 把实体变成导航代理（群体避让），之后引擎每个固定步移动它的 Transform */
+  addAgent(e: EntityLike, o?: NavAgentOptions): boolean;
+  moveTo(e: EntityLike, to: Vec3): boolean;
+  stop(e: EntityLike): void;
+  removeAgent(e: EntityLike): void;
+  agent(e: EntityLike): NavAgentState | null;
+  addObstacle(pos: Vec3, radius: number, height?: number): string | null;
+  removeObstacle(id: string): void;
+};
+/** 区域体（RegionVolume）进入/离开回调；返回取消订阅函数。同样的事件也以 events 的 aige.region.enter / aige.region.exit 发出（数据是 RegionEvent） */
+export declare const regions: {
+  onEnter(fn: (e: RegionEvent) => void): () => void;
+  onExit(fn: (e: RegionEvent) => void): () => void;
+};
+export declare const Spline: ComponentType<{ points: Vec3[]; closed: boolean; tension: number; width: number; color: string }>;
+export declare const RegionVolume: ComponentType<{ shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: 'location' | 'spawn' | 'trigger' | 'custom'; label: string; filterTag: string; color: string }>;
+
+// ---------------- 运行时能力（docs/04 第 9.1 节，render 车道；合并时补的声明） ----------------
+export type AudioBus = 'master' | 'music' | 'sfx' | 'ui';
+export interface PlayAudioOptions { bus?: 'music' | 'sfx' | 'ui'; volume?: number; pitch?: number; loop?: boolean; /** 3D 位置，或跟随实体（ID 或名称） */ at?: Vec3 | string; refDistance?: number; maxDistance?: number }
+export interface SoundHandle { readonly id: number; stop(): void; setVolume(v: number): void; readonly playing: boolean }
+export declare const audio: {
+  play(clip: string, o?: PlayAudioOptions): SoundHandle;
+  stopAll(bus?: AudioBus): void;
+  setBusVolume(bus: AudioBus, volume: number): void;
+  getBusVolume(bus: AudioBus): number;
+  setMuted(muted: boolean): void;
+};
+export interface BarOptions { value: number; max: number; color?: string; label?: string; x?: number; y?: number; follow?: string; width?: number }
+export interface ActionSlot { key?: string; label: string; icon?: string; cooldown?: number; disabled?: boolean; count?: number }
+export interface CardOption { title: string; text?: string; icon?: string; tag?: string; color?: string }
+export interface DialogOptions { title?: string; speaker?: string; text: string; portrait?: string; buttons?: string[] }
+export interface TextOptions { x?: number; y?: number; size?: number; color?: string; align?: 'left' | 'center' | 'right'; follow?: string }
+export declare const ui: {
+  bar(id: string, o: BarOptions): void;
+  actionBar(id: string, slots: ActionSlot[], onUse?: (index: number) => void): void;
+  cards(o: { title?: string; options: CardOption[] }): Promise<number>;
+  dialog(o: DialogOptions): Promise<number>;
+  text(id: string, text: string, o?: TextOptions): void;
+  toast(text: string, seconds?: number): void;
+  remove(id: string): void;
+  clear(): void;
+};
+export declare const save: {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(): Promise<string[]>;
+};
+export interface RayHit { entity: string | null; point: Vec3; normal: Vec3; distance: number }
+export interface QueryFilter { exclude?: string[]; sensors?: boolean }
+export interface MoveResult { grounded: boolean; moved: Vec3; hits: string[] }
+export declare const physics: {
+  raycast(origin: Vec3, dir: Vec3, maxDistance?: number, filter?: QueryFilter): RayHit | null;
+  overlapSphere(center: Vec3, radius: number, filter?: QueryFilter): string[];
+  overlapBox(center: Vec3, halfExtents: Vec3, filter?: QueryFilter): string[];
+  move(entity: string, delta: Vec3, dt?: number): MoveResult;
+  setPosition(entity: string, pos: Vec3): void;
+};
+export declare const scene: {
+  current(): string;
+  load(scene: string, o?: { spawn?: string; keep?: string[] }): Promise<void>;
+  teleport(entity: string, to: string | Vec3): boolean;
+  onLoaded(cb: (scene: string) => void): () => void;
+};
+export type AnimParamValue = number | boolean;
+export declare const animation: {
+  setParam(entity: string, name: string, value: AnimParamValue): void;
+  getParam(entity: string, name: string): AnimParamValue | undefined;
+  trigger(entity: string, name: string): void;
+  play(entity: string, state: string, fade?: number): void;
+  state(entity: string): string | null;
+  onEvent(cb: (entity: string, name: string) => void): () => void;
+  clips(entity: string): string[];
+};
+export declare const camera: {
+  setAim(dir: Vec3 | null): void;
+  orbit(dyaw: number, dpitch: number): void;
+  shake(strength: number, seconds: number): void;
+};
+export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
+export declare const perf: {
+  tier(): Tier;
+  setTier(t: Tier | 'auto'): void;
+  onTierChange(cb: (t: Tier, reason: string) => void): () => void;
+  settings(): Record<string, unknown>;
+};
+export interface AnimCondition { param: string; op: '>' | '<' | '>=' | '<=' | '==' | '!=' | 'true' | 'false' | 'trigger'; value?: number | boolean }
+export interface AnimStateDef { clip?: string; speed?: number; loop?: boolean; blend?: { param: string; clips: { clip: string; at: number }[] }; events?: { time: number; name: string }[] }
+export interface AnimTransitionDef { from: string; to: string; when?: AnimCondition[]; exitTime?: number; duration?: number }
+export interface AnimGraphDef { name: string; params?: Record<string, number | boolean | 'trigger'>; initial: string; states: Record<string, AnimStateDef>; transitions?: AnimTransitionDef[] }
+export declare function defineAnimGraph(def: AnimGraphDef): AnimGraphDef;
+export declare function getAnimGraph(name: string): AnimGraphDef | undefined;
+export declare const CameraFollow: ComponentType<{ target: string; mode: 'topdown' | 'thirdPerson'; distance: number; pitch: number; yaw: number; height: number; lookAhead: number; smoothing: number; mouseOrbit: boolean; collide: boolean; fadeOccluders: boolean; fadeOpacity: number }>;
+export declare const Highlight: ComponentType<{ enabled: boolean; color: string; thickness: number; pulse: number }>;
+export declare const AudioSource: ComponentType<{ clip: string | null; bus: 'sfx' | 'music' | 'ui'; volume: number; pitch: number; loop: boolean; autoplay: boolean; spatial: boolean; refDistance: number; maxDistance: number }>;
+export declare const Animator: ComponentType<{ graph: string; clip: string; speed: number; rootMotion: boolean }>;
+export declare const CharacterController: ComponentType<{ maxSlope: number; stepHeight: number; snapToGround: number; gravity: number; skin: number }>;
+export declare const SpawnPoint: ComponentType<{ name: string }>;
+export declare const Portal: ComponentType<{ targetScene: string; spawn: string; radius: number; triggerTag: string }>;
+export declare const HudBar: ComponentType<{ value: number; max: number; color: string; width: number; offset: number; label: string; hideWhenFull: boolean }>;

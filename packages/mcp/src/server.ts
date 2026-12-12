@@ -12,6 +12,7 @@ import { registerTablesTools } from './tools/tables';
 import { registerAssetTools } from './tools/assets';
 import { registerJobTools } from './tools/jobs';
 import { registerWorldTools } from './tools/world';
+import { registerRenderTools } from './tools/render';
 import { registerSimTools } from './tools/sim';
 
 export interface McpOptions {
@@ -298,6 +299,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerTablesTools(server, { core, ok, wrap });
   registerJobTools(server, { core, wrap, ok });
   registerWorldTools(server, { core, wrap, ok });
+  registerRenderTools(server, { core, ok, wrap });
   registerSimTools(server, { core, wrap, ok });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
