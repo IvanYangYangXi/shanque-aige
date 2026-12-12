@@ -8,7 +8,7 @@ import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
 import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
 import { setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
-import type { InputStep, ScriptBundle, ScriptHostCallbacks } from '@aige/runtime';
+import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
 const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'> = {
@@ -110,32 +110,7 @@ rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?
 });
 
 // run_input（docs/07 第 8.2 节）
-rpc.handle('ui.input', async (p: { steps: InputStep[]; realtime?: boolean; wait?: boolean }) => {
-  const play = A.viewport()?.play;
-  if (!play?.world) throw new Error('没有在运行');
-  const world = play.world;
-  const { issues, driver } = play.startInput(p.steps);
-  if (!driver) return { issues };
-  const f0 = world.time.fixedFrame;
-  const summary = (extra: Record<string, unknown> = {}) => ({ completed: driver.completed && driver.results.every((r) => r.status !== 'aborted'), frames: driver.frames, gameSeconds: Math.round((world.time.fixedFrame - f0) / 60 * 1000) / 1000, steps: driver.results, ...extra });
-  if (p.realtime === false) {
-    const run = play.runHeadless(driver);
-    if (p.wait === false) return { started: true, steps: driver.results.length };
-    await run;
-    await nextFrames(1);
-    return summary({ realtime: false });
-  }
-  if (p.wait === false) return { started: true, steps: driver.results.length };
-  // 实时推进：真实时间连续 2 秒没有推进固定步（页面在后台被暂停）就返回 stalled
-  let lastFrame = world.time.fixedFrame, lastAt = performance.now();
-  while (!driver.completed) {
-    await Promise.race([driver.done, new Promise((r) => setTimeout(r, 250))]);
-    if (driver.completed || !play.world) break;
-    if (world.time.fixedFrame !== lastFrame) { lastFrame = world.time.fixedFrame; lastAt = performance.now(); }
-    else if (performance.now() - lastAt > 2000) { driver.abort(); return summary({ completed: false, stalled: true, reason: '编辑器页面在后台被浏览器暂停，固定步没有推进；用 realtime=false 重试' }); }
-  }
-  return summary({ realtime: true });
-});
+rpc.handle('ui.input', async (p: InputRequest) => handleInputRequest(A.viewport()?.play, p, nextFrames));
 
 rpc.handle('ui.eval', async (p: { expr: string }) => {
   const play = A.viewport()?.play;

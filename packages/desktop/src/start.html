@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>山雀 AIGE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#16191e;color:#d8dde6;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;display:flex;height:100vh}
+aside{width:300px;background:#1c2027;padding:24px;display:flex;flex-direction:column;gap:12px;border-right:1px solid #2a2f38}
+main{flex:1;padding:28px 32px;overflow:auto}
+h1{font-size:22px;margin:0}
+h2{font-size:15px;margin:22px 0 10px;color:#aab3c2;font-weight:600}
+.sub{color:#8a93a3;font-size:12px}
+button{background:#2a303a;color:#e4e8ee;border:1px solid #3a414d;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{background:#343b47}
+button.primary{background:#2f6fde;border-color:#2f6fde;color:#fff}
+button.primary:hover{background:#3a7bea}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.card{background:#1f242c;border:1px solid #2d333d;border-radius:10px;padding:16px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-height:120px}
+.card:hover{border-color:#2f6fde;background:#222936}
+.card .t{font-size:16px;font-weight:600}
+.card .d{color:#8a93a3;font-size:12px;flex:1}
+.card .go{color:#6ea2ff;font-size:12px}
+.recent{display:flex;flex-direction:column;gap:6px}
+.recent .item{padding:8px 10px;border-radius:6px;cursor:pointer;background:#20252d}
+.recent .item:hover{background:#283040}
+.recent .p{color:#8a93a3;font-size:11px;word-break:break-all}
+.tip{margin-top:auto;color:#8a93a3;font-size:12px;border-top:1px solid #2a2f38;padding-top:12px}
+.welcome{background:#1d2a3f;border:1px solid #2f4a75;border-radius:10px;padding:14px 16px;margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center}
+input{background:#12151a;border:1px solid #3a414d;color:#e4e8ee;border-radius:6px;padding:6px 8px;font:inherit;flex:1}
+#busy{position:fixed;inset:0;background:rgba(10,12,15,.7);display:none;align-items:center;justify-content:center;font-size:16px}
+#err{color:#ff8a80;white-space:pre-wrap;font-size:12px}
+</style>
+</head>
+<body>
+<aside>
+  <div><h1>山雀 AIGE</h1><div class="sub" id="ver"></div></div>
+  <button id="openFolder">打开项目文件夹…</button>
+  <h2 style="margin:10px 0 0">最近项目</h2>
+  <div class="recent" id="recent"></div>
+  <div class="tip">在 WorkBuddy 里也可以直接说：“用山雀新建一个项目”，编辑器会打开在预览面板里。</div>
+</aside>
+<main>
+  <div class="welcome" id="welcome" style="display:none">
+    <b>欢迎使用山雀！</b> 先选一个模板，点一下就会创建项目并打开编辑器；进去后点工具栏上的 <b>▶ 运行</b> 就能玩。
+  </div>
+  <h2>新建项目：选一个模板</h2>
+  <div class="cards" id="templates"></div>
+  <h2>项目位置</h2>
+  <div class="row"><input id="dir"><button id="pickDir">选择…</button></div>
+  <div class="row" style="margin-top:8px"><input id="name" placeholder="项目目录名（可留空，自动生成，例如 my-game）"><input id="display" placeholder="显示名（可留空）"></div>
+  <div id="err"></div>
+</main>
+<div id="busy">正在打开…</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const busy = (on, text) => { $('busy').style.display = on ? 'flex' : 'none'; if (text) $('busy').textContent = text; };
+const fail = (e) => { busy(false); $('err').textContent = '出错了：' + (e && e.message ? e.message : e); };
+async function init() {
+  const info = await window.aige.info();
+  $('ver').textContent = '版本 ' + info.version;
+  $('dir').value = info.projectsDir;
+  $('welcome').style.display = info.firstRun ? 'block' : 'none';
+  const rec = $('recent');
+  rec.innerHTML = info.recent.length ? '' : '<div class="sub">还没有项目</div>';
+  for (const r of info.recent) {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = '<div></div><div class="p"></div>';
+    el.children[0].textContent = r.name; el.children[1].textContent = r.path;
+    el.onclick = () => { busy(true, '正在打开 ' + r.name + '…'); window.aige.open(r.path).catch(fail); };
+    rec.appendChild(el);
+  }
+  const box = $('templates');
+  box.innerHTML = '';
+  for (const t of info.templates) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.template = t.id;
+    el.innerHTML = '<div class="t"></div><div class="d"></div><div class="go">点击创建并打开 →</div>';
+    el.children[0].textContent = t.displayName; el.children[1].textContent = t.description || t.id;
+    el.onclick = () => {
+      busy(true, '正在创建项目…');
+      window.aige.create({ template: t.id, dir: $('dir').value.trim() || undefined, name: $('name').value.trim() || undefined, displayName: $('display').value.trim() || undefined }).catch(fail);
+    };
+    box.appendChild(el);
+  }
+}
+$('openFolder').onclick = async () => { const d = await window.aige.pickFolder(); if (d) { busy(true); window.aige.open(d).catch(fail); } };
+$('pickDir').onclick = async () => { const d = await window.aige.pickFolder(); if (d) $('dir').value = d; };
+init().catch(fail);
+</script>
+</body>
+</html>

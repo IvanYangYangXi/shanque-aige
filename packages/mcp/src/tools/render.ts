@@ -1,4 +1,4 @@
-// 运行调试工具（docs/07 第 9 节）：run_control。帧时间由 run_observe 的 frameTime 返回；perf_profile 由 sim 车道基于 run.perf 实现。
+// 运行调试工具（docs/07 第 10 节）：run_control。帧时间由 run_observe 的 frameTime 返回；perf_profile 由 sim 车道基于 run.perf 实现。
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { CoreClient } from '../core-client';

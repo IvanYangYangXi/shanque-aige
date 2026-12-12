@@ -8,3 +8,6 @@ poc/**/results/
 poc/**/test-assets/
 .DS_Store
 Thumbs.db
+packages/desktop/release/
+packages/desktop/stage/
+.tmp-*.log

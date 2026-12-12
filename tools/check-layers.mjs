@@ -20,6 +20,8 @@ const ALLOW = {
   'editor-ui': ['core', 'runtime', 'tables'],
   mcp: ['editor-core'],
   cli: ['core', 'editor-core', 'mcp'],
+  player: ['core', 'runtime', 'tables'],
+  desktop: [],
 };
 const NODE_ONLY_FORBIDDEN = { tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/], scripting: [/^three/, /^@dimforge\//, /^react/], sdk: [/^three/, /^@dimforge\//, /^react/], 'asset-convert': [/^three\/webgpu/, /^three\/tsl/, /^@dimforge\//, /^react/] };
 const GAMEPLAY_WORDS = new Set(['tower', 'towers', 'wave', 'waves', 'room', 'rooms', 'boon', 'boons', 'enemy', 'enemies', 'loot', 'skill', 'skills']);
