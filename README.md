@@ -61,7 +61,7 @@ node tools/plugin-sync.mjs
 # 各车道的自动化自测（真实 MCP stdio + Playwright 本机 Edge），例如：
 node tools/e2e-scripts.mjs --root ../projects-test     # 脚本闭环 58 项
 node tools/e2e-hades.mjs --root ../projects-test       # 类哈迪斯模板 86 项（含 sim_run 100 局）
-node tools/e2e-td.mjs                                  # 塔防模板 50 项
+node tools/e2e-td.mjs                                  # 塔防模板 57 项
 node tools/sim-regress.mjs --templates                 # 模板回归
 node tools/check-module-api.mjs                        # 复用模块公开 API 零修改
 # 完整列表和数字见 docs/10 第 4 节、docs/开发报告/
@@ -97,6 +97,6 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
   - M2：脚本闭环（保存到热重载 285ms、lint、script_check / run_input / run_eval）、配表和全量校验、七阶段工作流、预制体、资产管线（glb 入库约 1.8 秒、规范检查、优化 glb 和 KTX2）、大场景 / 地形 / 植被 / 导航、渲染管线和 T0～T3 档位、无头模拟 sim_run（≥ 159 倍实时）和 perf_profile
   - M3：编辑器扩展 API、十个玩法模块、roguelike-hades 模板（Bot 100 局 15～18 秒、通过率 71%）、第三人称示例 examples/third-person-demo
   - M4：独立运行窗口、`aige build web`、Electron 桌面版和 NSIS 安装包（开发机上安装到运行 3 步）、新手引导、`aige report` 问题报告
-  - M5：tower-defense 模板，8 个复用模块公开 API 零修改
-  - MCP 38 个工具，Skills 0.6.0
+  - M5：tower-defense 模板（鼠标或键盘建造，Bot 胜率 72%），8 个复用模块公开 API 零修改
+  - MCP 38 个工具，Skills 0.7.0；最终回归：pnpm check 212 个单测、15 个 e2e 脚本共 717 项一轮全部通过（docs/开发报告/final.md）
 - 未完成：PoC-3（集显和手机真机）；WorkBuddy 对话验收；桌面安装包需要在 main 上重新打包（现有的只含 M1 + 产品化功能，打包脚本还没带 modules/ 和 Worker 文件）。完整的已知限制见 docs/10 第 4.8 节
