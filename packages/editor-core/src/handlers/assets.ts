@@ -126,7 +126,7 @@ export function assetPipelineMethods(p: ProjectService): Record<string, Method> 
       const files = Array.isArray(params.paths) ? params.paths.map(String) : [];
       if (!files.length) throw new CoreError('VALIDATION_FAILED', 'paths 不能为空');
       const r = await p.assets.importLocal(files, (params.source as Record<string, string>) ?? undefined, str(params.dir), str(params.preset));
-      return { imported: r.imported, skipped: r.skipped, warnings: p.assets.warnings.splice(0) };
+      return { imported: r.imported, skipped: r.skipped, ...(r.extImported.length ? { extImported: r.extImported } : {}), warnings: p.assets.warnings.splice(0) };
     },
     'asset.refs': async (params) => {
       const rec = p.assets.get(String(params.guid ?? params.path ?? ''));

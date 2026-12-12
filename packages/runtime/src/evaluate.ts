@@ -2,6 +2,7 @@
 // 静态检查在 Core 里做；这里只提供能用的名字，并把结果按 JSON 序列化（深度 ≤ 6、长度 ≤ 20000）。
 import { metricsOf, type EntityRecord, type World } from '@aige/core';
 import { tables } from '@aige/sdk';
+import { cameraState } from './camera-state';
 
 const clone = (v: unknown) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
@@ -50,6 +51,8 @@ export function evaluateExpr(w: World, expr: string): EvalResult {
     // metrics.* 上报的指标（docs/04 第 11.2 节）：编辑器里运行时也能看到当前这局的累计值
     metrics: metricsOf(w).snapshot(),
     // 运行中的配表数据（配表热更新后就是新值）
+    // 运行时相机（只读）：yaw = camera.yaw()（脚本看到的值），pitch / position / forward 来自主相机实体
+    camera: Object.freeze(cameraState(w)),
     tables: Object.freeze({ get: (t: string, id: string) => clone(tables.get(String(t), String(id)) ?? null), rows: (t: string) => clone(tables.rows(String(t))), version: tables.version }),
   };
   const m: Record<string, unknown> = {};

@@ -139,7 +139,9 @@ export class PlaySession {
     this.paused = true;
     try {
       let n = 0;
-      while (!driver.completed && this.world && n < maxFrames) {
+      while (this.world && n < maxFrames) {
+        driver.settle();
+        if (driver.completed) break;
         this.world.stepFixed(1);
         n++;
         if (n % 600 === 0) await new Promise((r) => setTimeout(r, 0));

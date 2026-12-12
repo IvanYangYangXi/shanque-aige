@@ -106,19 +106,19 @@ rpc.onEvent((e) => {
 });
 
 // ---- Core → 编辑器页面的请求 ----
-rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; scripts?: ScriptBundle | null; input?: InputConfig }) => {
+rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; scripts?: ScriptBundle | null; input?: InputConfig; paused?: boolean }) => {
   const v = A.viewport();
   if (!v) throw new Error('视口还没有初始化');
   if (p.action === 'stop') { v.stopPlay(); return { running: false }; }
   if (p.scene && p.scene !== get().scene) { await rpc.call('scene.setActive', { scene: p.scene }); await A.loadScene(p.scene); }
   if (p.scripts) registerComponents(p.scripts.components);
-  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents);
+  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents, { paused: p.paused === true });
   await nextFrames(3);
-  return { running: true };
+  return { running: true, paused: !!v.playRt?.paused, frame: v.play?.world?.time.fixedFrame ?? 0 };
 });
 
 // run_input（docs/07 第 8.2 节）
-rpc.handle('ui.input', async (p: InputRequest) => handleInputRequest(A.viewport()?.play, p, nextFrames));
+rpc.handle('ui.input', async (p: InputRequest) => handleInputRequest(A.viewport()?.play, p, nextFrames, () => !!A.viewport()?.playRt?.paused));
 
 rpc.handle('ui.eval', async (p: { expr: string }) => {
   const play = A.viewport()?.play;

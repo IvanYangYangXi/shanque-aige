@@ -41,7 +41,7 @@ agent_created: true
 ## 4. 改完之后必须验证
 
 0. 先用 `editor_view(screenshot=true)` 截图确认画面效果；要看某个档位的效果时 `run_start` 后 `run_control(tier="T0")` 再 `run_observe(screenshot=true)`，看完 `run_control(tier="auto")`。
-1. 调用 `perf_profile`（sim 分支实现；当前会话里没有时告诉用户“暂时无法做分档性能验证”，**禁止**自行估算性能数值，可以用 `run_control(tier=…)` + `run_observe` 的 `frameTime` 给出实测参考）：
+1. 调用 `perf_profile`（**禁止**自行估算性能数值；快速看个大概可以用 `run_control(tier=…)` + `run_observe` 的 `frameTime`）：
    - `tiers` 默认 T0、T1、T3；`seconds` 每档采样秒数（默认 5）、`warmup` 预热（默认 1.5，不要再调小）。
    - 驱动三选一：不操作（默认）、`bot: { name: "aige.wander" }`（和 `sim_run` 同一套 Bot）、`camera: { points: [[x,y,z], ...], seconds }`。前后两次对比时用同样的驱动和种子。
    - 需要编辑器页面打开且在前台；会占用运行，结束自动 `run_stop`。返回 job，用 `job_status(job_id, wait_ms=60000)` 取结果。

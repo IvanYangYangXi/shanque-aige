@@ -1,11 +1,16 @@
 // Bot 运行器（docs/04 第 11.3 节）：每个固定步开始时（world.beforeStep）调用 Bot 的 think，
 // Bot 通过动作层注入输入（和 run_input 同一套 InputState.inject），不直接改游戏状态。纯逻辑，不依赖 Node 或 DOM。
-import type { ActionValue, BotChoice, BotContext, BotDef, BotFilter, BotTarget, EntityHandle, Rng, Vec3, World } from '@aige/core';
+import { moveInputFor, services, worldMatrixOf, type ActionValue, type BotChoice, type BotContext, type BotDef, type BotFilter, type BotTarget, type EntityHandle, type MoveSpace, type Rng, type Vec3, type World } from '@aige/core';
 
 const isVec3 = (t: unknown): t is Vec3 => Array.isArray(t) && t.length === 3 && t.every((x) => typeof x === 'number');
+/** 世界坐标（子实体按父子层级换算，和 run_input 的 moveTo 一致）；顶层实体直接取 Transform.pos */
 const posOfHandle = (e: EntityHandle | undefined): Vec3 | null => {
   const p = e?.alive ? e.get<{ pos?: number[] } | undefined>('Transform')?.pos : undefined;
-  return p ? [p[0]!, p[1]!, p[2]!] : null;
+  if (!p) return null;
+  if (!e!.parent) return [p[0]!, p[1]!, p[2]!];
+  const w = e!.world;
+  const m = worldMatrixOf((id) => { const r = w.entities.get(id); return r ? { parent: r.parent ?? null, tr: r.components.get('Transform') as never } : undefined; }, e!.id);
+  return m ? [m[12]!, m[13]!, m[14]!] : [p[0]!, p[1]!, p[2]!];
 };
 const dist2 = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
@@ -133,42 +138,42 @@ export class BotRunner implements BotContext {
 
   nearest(filter: BotFilter = {}): EntityHandle | undefined { return this.all(filter)[0]; }
 
-  private steer(dx: number, dz: number, action: string): void {
-    const len = Math.hypot(dx, dz);
-    this.hold(action, len > 1e-9 ? [dx / len, -dz / len] : [0, 0]);
+  /** 世界 XZ 方向 → 移动输入；space=camera 时按 camera.yaw() 换算（和 run_input 的 moveTo 同一个公式） */
+  private steer(dx: number, dz: number, action: string, space: MoveSpace = 'world'): void {
+    this.hold(action, moveInputFor(dx, dz, space === 'camera' ? services.camera.yaw() : 0));
   }
 
-  moveTo(target: BotTarget, o: { action?: string; tolerance?: number } = {}): boolean {
+  moveTo(target: BotTarget, o: { action?: string; tolerance?: number; space?: MoveSpace } = {}): boolean {
     const a = this.position(), b = this.positionOf(target);
     if (!a || !b) return false;
     const tol = o.tolerance ?? 0.3;
     if (dist2(a, b) <= tol) return true;
-    this.steer(b[0] - a[0], b[2] - a[2], o.action ?? 'move');
+    this.steer(b[0] - a[0], b[2] - a[2], o.action ?? 'move', o.space);
     return false;
   }
 
-  moveAway(target: BotTarget, o: { action?: string } = {}): void {
+  moveAway(target: BotTarget, o: { action?: string; space?: MoveSpace } = {}): void {
     const a = this.position(), b = this.positionOf(target);
     if (!a || !b) return;
     let dx = a[0] - b[0], dz = a[2] - b[2];
     if (Math.hypot(dx, dz) < 1e-6) { const ang = this.rng.next() * Math.PI * 2; dx = Math.cos(ang); dz = Math.sin(ang); }
-    this.steer(dx, dz, o.action ?? 'move');
+    this.steer(dx, dz, o.action ?? 'move', o.space);
   }
 
-  keepDistance(target: BotTarget, min: number, max: number, o: { action?: string } = {}): 'closer' | 'away' | 'ok' {
+  keepDistance(target: BotTarget, min: number, max: number, o: { action?: string; space?: MoveSpace } = {}): 'closer' | 'away' | 'ok' {
     const d = this.distanceTo(target);
     if (!Number.isFinite(d)) return 'ok';
     if (d < min) { this.moveAway(target, o); return 'away'; }
-    if (d > max) { this.moveTo(target, { action: o.action, tolerance: max }); return 'closer'; }
+    if (d > max) { this.moveTo(target, { action: o.action, tolerance: max, space: o.space }); return 'closer'; }
     return 'ok';
   }
 
-  attackNearest(filter: BotFilter & { range?: number; action?: string; moveAction?: string } = {}): EntityHandle | undefined {
+  attackNearest(filter: BotFilter & { range?: number; action?: string; moveAction?: string; space?: MoveSpace } = {}): EntityHandle | undefined {
     const t = this.nearest(filter);
     if (!t) return undefined;
     const range = filter.range ?? 1.5;
     if (this.distanceTo(t) <= range) this.press(filter.action ?? 'attack');
-    else this.moveTo(t, { action: filter.moveAction, tolerance: range * 0.9 });
+    else this.moveTo(t, { action: filter.moveAction, tolerance: range * 0.9, space: filter.space });
     return t;
   }
 

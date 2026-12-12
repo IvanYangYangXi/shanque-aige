@@ -4,7 +4,7 @@ import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
@@ -258,7 +258,7 @@ export class Viewport {
   }
 
   // ---------- Play ----------
-  async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>): Promise<void> {
+  async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>, opts: { paused?: boolean } = {}): Promise<void> {
     const doc = get().doc;
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
@@ -273,6 +273,9 @@ export class Viewport {
       loadScene: this.cb.loadScene ? (s) => this.cb.loadScene!(s) : undefined,
       forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
       onTierChange: (t, reason) => toast('性能档位 ' + t + '：' + reason),
+      // 游戏 UI 避开顶部的运行工具栏（暂停 / 单步 / 倍速）
+      uiSafeTop: EDITOR_UI_SAFE_TOP,
+      paused: opts.paused,
     });
     this.cam.noFly = true;
     this.canvas.focus();

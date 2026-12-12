@@ -7,6 +7,7 @@ export * from './assets';
 export * from './materials';export * from './scripts';
 export * from './inject';
 export * from './evaluate';
+export * from './camera-state';
 export * from './keyboard';
 export * from './debug-draw';
 export * from './world';

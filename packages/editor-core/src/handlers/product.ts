@@ -61,7 +61,7 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
 
   const playerUrl = (run: string, scene: string, params: Record<string, unknown>, mode: string) =>
     'http://127.0.0.1:' + s.port + '/editor/player/index.html?token=' + s.token + '&scene=' + encodeURIComponent(scene) + '&run=' + run +
-    '&seed=' + (Number(params.seed) || 1) + '&timeScale=' + (Number(params.timeScale) || 1) + '&mode=' + mode;
+    '&seed=' + (Number(params.seed) || 1) + '&timeScale=' + (Number(params.timeScale) || 1) + '&mode=' + mode + (params.paused === true ? '&paused=1' : '');
 
   const endExternal = async (reason: string) => {
     const e = ext;
@@ -145,7 +145,7 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
         await endExternal('窗口启动超时');
         throw new CoreError('EDITOR_UNAVAILABLE', '独立窗口没有在 ' + Math.round(timeoutMs / 1000) + ' 秒内连上 Core（' + cur.window.via + '）', [], ['改用 mode="browser" 拿到地址后手动打开', '或者用默认的视口内运行（mode="viewport"）']);
       }
-      return { running: true, mode, scene, url, run: id, window: cur.window.via, runtime: cur.client?.name, ...scriptInfo };
+      return { running: true, mode, scene, url, run: id, window: cur.window.via, runtime: cur.client?.name, ...scriptInfo, ...(params.paused === true ? { paused: true } : {}) };
     },
 
     'run.stop': async (params, c) => {

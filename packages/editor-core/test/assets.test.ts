@@ -48,6 +48,36 @@ describe('资产库', () => {
     expect(r.imported.find((x: any) => x.type === 'model').meta.import).toEqual({ scale: 1, pivot: 'bottom-center' });
   });
 
+  it('认不出类型的文件交给编辑器扩展导入器（registerImporter）：成功移到 assets/data/，失败或没有导入器时留在 _inbox', async () => {
+    const assets = core.project.assets;
+    const prev = assets.extImporter;
+    const seen: string[] = [];
+    assets.extImporter = async (rel) => {
+      seen.push(rel);
+      if (rel.endsWith('.csv')) return { importer: 'test.csv', result: { rows: (await fs.readFile(path.join(dir, rel), 'utf8')).trim().split('\n').length } };
+      if (rel.endsWith('.lvl')) return { importer: 'test.lvl', error: '格式不对' };
+      return null;
+    };
+    try {
+      await fs.mkdir(path.join(dir, 'assets/_inbox/.up-ext'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'assets/_inbox/.up-ext/level.csv'), 'a,b\n1,2\n3,4\n');
+      await fs.writeFile(path.join(dir, 'assets/_inbox/.up-ext/bad.lvl'), 'x');
+      await fs.writeFile(path.join(dir, 'assets/_inbox/.up-ext/notes.xyz'), 'x');
+      const r = await call('asset.processInbox', { folder: '.up-ext' });
+      expect(seen.map((s) => path.posix.basename(s)).sort()).toEqual(['bad.lvl', 'level.csv', 'notes.xyz']);
+      expect(r.extImported).toEqual([{ file: 'level.csv', importer: 'test.csv', keptAs: 'assets/data/level.csv', result: { rows: 3 } }]);
+      expect(await exists('assets/data/level.csv')).toBe(true);
+      expect(r.skipped.map((s: string) => path.posix.basename(s)).sort()).toEqual(['bad.lvl', 'notes.xyz']);
+      expect(r.warnings.some((w: string) => w.includes('test.lvl') && w.includes('格式不对'))).toBe(true);
+      expect(await exists('assets/_inbox/.up-ext/bad.lvl')).toBe(true);
+      // assets/data 下的原始文件不进资产索引
+      expect((await call('asset.list', { query: 'level' })).total).toBe(0);
+    } finally {
+      assets.extImporter = prev;
+      await fs.rm(path.join(dir, 'assets/_inbox/.up-ext'), { recursive: true, force: true });
+    }
+  });
+
   it('上传路径只能在 _inbox 下', async () => {
     const r = await fetch('http://127.0.0.1:' + core.port + '/api/upload?path=scenes/evil.json', { method: 'POST', body: 'x', headers: { 'x-aige-token': core.token } });
     expect(r.status).toBe(400);

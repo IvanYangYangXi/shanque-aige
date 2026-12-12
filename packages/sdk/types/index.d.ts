@@ -192,10 +192,11 @@ export interface BotContext {
   distanceTo(target: BotTarget): number;
   nearest(filter?: BotFilter): Entity | undefined;
   all(filter?: BotFilter): Entity[];
-  moveTo(target: BotTarget, o?: { action?: string; tolerance?: number }): boolean;
-  moveAway(target: BotTarget, o?: { action?: string }): void;
-  keepDistance(target: BotTarget, min: number, max: number, o?: { action?: string }): 'closer' | 'away' | 'ok';
-  attackNearest(filter?: BotFilter & { range?: number; action?: string; moveAction?: string }): Entity | undefined;
+  /** space：'world'（默认，俯视映射 x → +X、y → -Z）或 'camera'（按 camera.yaw() 换算，第三人称角色用） */
+  moveTo(target: BotTarget, o?: { action?: string; tolerance?: number; space?: 'world' | 'camera' }): boolean;
+  moveAway(target: BotTarget, o?: { action?: string; space?: 'world' | 'camera' }): void;
+  keepDistance(target: BotTarget, min: number, max: number, o?: { action?: string; space?: 'world' | 'camera' }): 'closer' | 'away' | 'ok';
+  attackNearest(filter?: BotFilter & { range?: number; action?: string; moveAction?: string; space?: 'world' | 'camera' }): Entity | undefined;
   wander(o?: { action?: string; interval?: number }): void;
   choose<T>(options: readonly T[], rule?: 'random' | 'first' | ((o: T, i: number) => number)): number;
 }

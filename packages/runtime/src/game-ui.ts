@@ -43,7 +43,12 @@ export interface GameUiOptions {
   positionOf: (entity: string) => Vec3 | null;
   /** 图标：资产 GUID → URL（不是 GUID 时原样当作文字或 URL） */
   urlOf?: (guid: string) => string | null;
+  /** 顶部安全区（像素，默认 0）：编辑器视口里是运行工具栏的高度。UI 层从这里往下排，x / y 百分比按剩下的区域算 */
+  safeTop?: number;
 }
+
+/** 编辑器视口里运行工具栏（暂停 / 单步 / 倍速）占用的高度（像素）：top 8 + 高 34 + 6 像素间距 */
+export const EDITOR_UI_SAFE_TOP = 48;
 
 export class GameUI implements UiApi {
   readonly root: HTMLDivElement;
@@ -62,6 +67,7 @@ export class GameUI implements UiApi {
     }
     this.root = document.createElement('div');
     this.root.className = 'aige-ui';
+    if (o.safeTop && o.safeTop > 0) this.root.style.top = Math.round(o.safeTop) + 'px';
     if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
     container.appendChild(this.root);
   }

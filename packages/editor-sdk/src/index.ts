@@ -1,7 +1,7 @@
 // @aige/editor-sdk：编辑器扩展 API（docs/05 第 8 节）。
 // 玩法模块的 editor/index.ts 和项目的 scripts/editor/**/*.ts 在编辑器页面里执行，用这些函数注册：
 //   registerInspector（自定义组件检视器）、registerPanel（底部停靠面板）、registerGizmo（按组件画视口手柄）、
-//   registerTool（视口点击工具）、registerCommand / registerMenu（菜单命令，MCP 的 editor_command 也能调用）、registerImporter（导入器登记）。
+//   registerTool（视口点击工具）、registerCommand / registerMenu（菜单命令，MCP 的 editor_command 也能调用）、registerImporter（资产 Inbox 流水线认不出的格式交给扩展导入器）。
 // 扩展代码里可以用 DOM（只在编辑器页面里运行），不能直接改项目文件：修改一律通过 ctx.edit（scene_edit 同一套操作，进撤销历史）。
 // 编辑器热加载：扩展代码变化后，编辑器先调用上一版注册返回的清理函数，再执行新版本。
 
@@ -120,7 +120,12 @@ export interface ImporterDef {
   label: string;
   /** 小写扩展名，例如 ['.csv'] */
   extensions: string[];
-  /** 读入文件文本，返回要做的场景编辑或要写的配表（Core 侧的导入流水线接入前，只能从命令里手动调用） */
+  /**
+   * 资产 Inbox 流水线（assets/_inbox 自动导入、MCP asset_import、编辑器拖放上传）遇到认不出类型的文件时，
+   * 按扩展名交给这里：text 是文件的 UTF-8 文本（≤ 8 MB），ctx.file 是文件在项目里的路径。
+   * 用 ctx.edit / ctx.call('table.write', …) 写场景或配表；返回值（可 JSON 序列化）出现在 asset_import 的 extImported 里。
+   * 处理成功后原始文件移到 assets/data/；抛错时文件留在 _inbox 并记一条警告。需要编辑器页面已打开。
+   */
   import(text: string, ctx: EditorContext & { file: string }): unknown | Promise<unknown>;
 }
 

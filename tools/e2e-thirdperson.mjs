@@ -175,6 +175,11 @@ try {
   await sleep(300);
   check(await ev("tables.get('player','default').jumpHeight") === 1.6, '撤销后运行中的 jumpHeight 回到 1.6');
   check(await ev("get('Player','PlayerState').jumps") === 2, 'PlayerState.jumps = 2');
+  // run_input 的 also：按住移动的同时起跳（串行 hold → press 时起跳那一步 move 是 0）
+  const p8 = await ev("find('Player').Transform.pos");
+  const r8 = await call('run_input', { steps: [{ do: 'hold', action: 'move', value: [0, 1], seconds: 0.6, also: { jump: true } }, { do: 'wait', seconds: 1 }], realtime: false });
+  const s8 = await ev("({ jumps: get('Player','PlayerState').jumps, rise: get('Player','PlayerState').jumpRise, pos: find('Player').Transform.pos })");
+  check(r8.ok && s8?.jumps === 3 && near(s8.rise, 1.6, 0.15) && p8[2] - s8.pos[2] > 2.5, 'also：跑动中起跳（jumps = ' + s8?.jumps + '，高度 ' + s8?.rise?.toFixed(2) + '，向 -Z 跑了 ' + (p8[2] - s8?.pos?.[2]).toFixed(2) + ' 米）');
 
   console.log('9. 转视角：Q / E（camera.orbit），移动方向跟着相机');
   const yawA = (await watches()).camYaw;
@@ -186,7 +191,15 @@ try {
   const p9b = await ev("find('Player').Transform.pos");
   const yr = (yawB * Math.PI) / 180, fx = -Math.sin(yr), fz = -Math.cos(yr);
   const mx = p9b[0] - p9[0], mz = p9b[2] - p9[2], ml = Math.hypot(mx, mz);
+  const cam9 = await ev('camera');
+  check(near(cam9?.yaw, yawB, 0.06) && near(cam9?.pitch, 22, 0.5) && cam9?.entity === 'MainCamera' && Array.isArray(cam9?.position), 'run_eval camera：yaw ' + cam9?.yaw + '（= camYaw）、pitch ' + cam9?.pitch + '（CameraFollow.pitch 22）');
   check(ml > 2 && (mx * fx + mz * fz) / ml > 0.99, '按 W：位移 (' + mx.toFixed(2) + ', ' + mz.toFixed(2) + ')，和相机前方 (' + fx.toFixed(2) + ', ' + fz.toFixed(2) + ') 的夹角余弦 ' + ((mx * fx + mz * fz) / ml).toFixed(4));
+
+  // moveTo space=camera：相机转过 60° 后仍能走到目标（按 camera.yaw() 换算方向）
+  const p9c = await ev("find('Player').Transform.pos");
+  const tgt9 = [Math.round((p9c[0] + 3) * 100) / 100, 0, Math.round((p9c[2] + 1) * 100) / 100];
+  const m9 = await call('run_input', { steps: [{ do: 'moveTo', entity: 'Player', to: tgt9, tolerance: 0.3, timeout: 3, space: 'camera' }, { do: 'wait', seconds: 0.3 }], realtime: false });
+  check(m9.ok && m9.data.steps[0].status === 'done', 'moveTo(space=camera) 在 camera.yaw = ' + yawB + ' 时到达目标（' + m9.data?.steps?.[0]?.status + '，剩余 ' + m9.data?.steps?.[0]?.finalDistance + ' 米）');
 
   console.log('10. 鼠标右键拖动转视角（真实鼠标，Playwright）');
   const box = await page.locator('canvas').first().boundingBox();
@@ -210,8 +223,9 @@ try {
   const finals = [];
   for (let k = 0; k < 2; k++) {
     await call('run_stop');
-    const rs = await call('run_start', { seed: 1 });
-    if (!check(rs.ok, '第 ' + (k + 1) + ' 遍 run_start')) break;
+    // paused=true：停在第 0 帧，之后全部用 realtime=false 推进，两遍的起点完全一样
+    const rs = await call('run_start', { seed: 1, paused: true });
+    if (!check(rs.ok && rs.data.paused === true && rs.data.frame === 0, '第 ' + (k + 1) + ' 遍 run_start(paused=true)：frame = ' + rs.data?.frame)) break;
     await call('run_input', { steps: [{ do: 'wait', seconds: 0.4 }], realtime: false });
     const ri = await call('run_input', { steps: COURSE, realtime: false });
     const st = await ev("({ stats: get('Player','RunStats'), pos: find('Player').Transform.pos, gems: count('Collectible'), falls: get('Player','PlayerState').falls, done: events('course.finished') })");
@@ -223,11 +237,12 @@ try {
   check(f0?.stats?.finished === true && f0?.stats?.time > 3 && f0?.stats?.time < 20, '到达终点，计时停止：' + f0?.stats?.time?.toFixed(3) + ' 秒');
   check(f0?.pos?.[1] > 3.9, '角色站在终点平台上（y = ' + f0?.pos?.[1]?.toFixed(2) + '）');
   check(f0?.falls === 0, '一次都没掉下去');
-  // 统计（收集数、用时）逐位相同；位置允许 1 毫米误差：run_start 到第一次 run_input 之间跑了几个实时帧不确定，角色落地贴地的结果有 1e-4 米级差别
+  // run_start(paused=true) 之后没有实时帧插进来：统计和终点位置都逐位相同
   const dpos = finals.length === 2 ? Math.max(...finals[0].pos.map((v, i) => Math.abs(v - finals[1].pos[i]))) : Infinity;
-  check(finals.length === 2 && JSON.stringify(finals[0].stats) === JSON.stringify(finals[1].stats) && dpos < 1e-3, '两遍统计逐位相同（用时 ' + finals.map((f) => f?.stats?.time).join(' / ') + '），终点位置差 ' + dpos.toExponential(1) + ' 米');
+  check(finals.length === 2 && JSON.stringify(finals[0].stats) === JSON.stringify(finals[1].stats) && dpos === 0, '两遍统计逐位相同（用时 ' + finals.map((f) => f?.stats?.time).join(' / ') + '），终点位置差 ' + dpos + ' 米');
 
   console.log('13. HUD 和截图');
+  await call('run_control', { pause: false });
   await sleep(300);
   const hud = await page.evaluate(() => [...document.querySelectorAll('.aige-ui .txt')].map((e) => e.textContent));
   check(hud.some((t) => /完成 \d+\.\d 秒/.test(t)) && hud.some((t) => t === '收集 5 / 5'), 'HUD：' + hud.join(' | '));

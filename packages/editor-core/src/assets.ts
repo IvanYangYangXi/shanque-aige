@@ -36,6 +36,12 @@ export interface FolderInfo { path: string; /** 直接包含的资源数 */ asse
 
 export const ASSET_ROOTS = ['assets', 'materials'];
 export const INBOX = 'assets/_inbox';
+/** 扩展导入器处理过的原始数据文件放这里（不是资源，不进资产索引） */
+export const EXT_DATA_DIR = 'assets/data';
+
+/** 扩展导入器的处理结果：importer 是导入器 id；error 表示处理失败（文件留在 _inbox） */
+export interface ExtImportOutcome { importer: string; result?: unknown; error?: string }
+export interface ExtImported { file: string; importer: string; keptAs: string; result: unknown }
 const INBOX_DELAY_MS = 1500;
 
 const isMeta = (p: string) => p.endsWith('.meta');
@@ -45,6 +51,11 @@ export class AssetService {
   private byPath = new Map<string, string>();
   private queue: Promise<unknown> = Promise.resolve();
   private inboxTimer: NodeJS.Timeout | null = null;
+  /**
+   * 编辑器扩展导入器（docs/05 第 8 节 registerImporter）：processInbox 认不出类型的文件交给它。
+   * 返回 null 表示没有导入器认领这个扩展名（或编辑器页面没打开）。由 handlers/editor-ext.ts 设置。
+   */
+  extImporter: ((rel: string) => Promise<ExtImportOutcome | null>) | null = null;
   private pending: AssetsChanged = { added: [], changed: [], removed: [] };
   private flushTimer: NodeJS.Timeout | null = null;
   warnings: string[] = [];
@@ -289,7 +300,28 @@ export class AssetService {
    *           没有模型 → 里面的文件按散文件处理。
    * 认不出类型的文件留在 _inbox 并给出警告。
    */
-  processInbox(folder?: string, source?: Partial<AssetMeta['source']>, targetDir?: string, preset?: string): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
+  async processInbox(folder?: string, source?: Partial<AssetMeta['source']>, targetDir?: string, preset?: string): Promise<{ imported: AssetRecord[]; skipped: string[]; extImported: ExtImported[] }> {
+    const r = await this.processInboxFiles(folder, source, targetDir, preset);
+    const extImported: ExtImported[] = [];
+    // 认不出类型的文件交给编辑器扩展的导入器（registerImporter）：在串行队列之外调用，导入器里的 ctx.edit / table.write 不会和本队列互等
+    if (r.skipped.length && this.extImporter) {
+      for (const rel of [...r.skipped]) {
+        let res: ExtImportOutcome | null = null;
+        try { res = await this.extImporter(rel); } catch (e) { res = { importer: '?', error: (e as Error).message ?? String(e) }; }
+        if (!res) continue;
+        if (res.error) { this.warnings.push('扩展导入器 ' + res.importer + ' 处理 ' + rel + ' 失败（文件留在 _inbox）：' + res.error); continue; }
+        // 原始数据文件移到 assets/data/（不是资源，不进资产索引），之后可以手动再导入
+        const kept = await this.serial(async () => { const to = await this.uniquePath(EXT_DATA_DIR + '/' + path.posix.basename(rel)); await this.move(rel, to); return to; });
+        r.skipped.splice(r.skipped.indexOf(rel), 1);
+        extImported.push({ file: path.posix.basename(rel), importer: res.importer, keptAs: kept, result: res.result ?? null });
+      }
+      if (folder && !r.skipped.length) await fs.rm(this.abs(INBOX + '/' + folder), { recursive: true, force: true });
+    }
+    if (r.skipped.length) this.warnings.push('无法识别类型，留在 _inbox：' + r.skipped.join('、') + (this.extImporter ? '' : '（扩展导入器要在编辑器页面打开时才能处理）'));
+    return { ...r, extImported };
+  }
+
+  private processInboxFiles(folder?: string, source?: Partial<AssetMeta['source']>, targetDir?: string, preset?: string): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
     if (targetDir) targetDir = this.checkPath(targetDir, '导入目录');
     return this.serial(async () => {
       const cfg = await this.pipeline.config();
@@ -373,7 +405,6 @@ export class AssetService {
       };
       for (const entry of entries) await handle(entry);
       if (folder && !skipped.length) await fs.rm(this.abs(base), { recursive: true, force: true });
-      if (skipped.length) this.warnings.push('无法识别类型，留在 _inbox：' + skipped.join('、'));
       return { imported, skipped };
     });
   }
@@ -395,7 +426,7 @@ export class AssetService {
   }
 
   /** 把本机文件复制进 _inbox 的临时目录再入库（MCP asset_import 用） */
-  async importLocal(files: string[], source?: Partial<AssetMeta['source']>, targetDir?: string, preset?: string): Promise<{ imported: AssetRecord[]; skipped: string[] }> {
+  async importLocal(files: string[], source?: Partial<AssetMeta['source']>, targetDir?: string, preset?: string): Promise<{ imported: AssetRecord[]; skipped: string[]; extImported: ExtImported[] }> {
     const folder = '.import-' + Date.now().toString(36);
     for (const f of files) {
       const abs = path.resolve(f);

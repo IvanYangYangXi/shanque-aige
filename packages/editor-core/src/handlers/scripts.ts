@@ -237,7 +237,9 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
       await p.getScene(scene);
       const { bundle, input } = await prepareScriptsForRun(server);
       server.running = { scene, since: new Date().toISOString() };
-      try { await server.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, scripts: bundle, input }, 30000); }
+      const paused = params.paused === true;
+      let started: { frame?: number } = {};
+      try { started = ((await server.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, scripts: bundle, input, paused }, 30000)) ?? {}) as { frame?: number }; }
       catch (e) { server.running = null; throw e; }
       server.pushLog('info', '运行开始：' + scene + (bundle ? '（脚本 build ' + bundle.id + '）' : ''), 'core');
       const m = S.builder.current?.manifest;
@@ -245,6 +247,7 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
         running: true, scene, editor: ed.name, seed: params.seed ?? 1,
         build: { id: bundle?.id ?? null, systems: m?.systems.length ?? 0, components: m?.components.length ?? 0 },
         actions: Object.keys(input.actions),
+        ...(paused ? { paused: true, frame: started.frame ?? 0 } : {}),
       };
     },
     'run.observe': async (params, c) => {
@@ -278,7 +281,7 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
     'run.eval': async (params) => {
       const expr = String(params.expr ?? '');
       const issues = checkEvalExpr(expr);
-      if (issues.length) throw new CoreError('EVAL_REJECTED', '表达式用了不允许的写法', issues.map((i) => ({ path: 'expr:' + i.col, reason: i.reason, col: i.col } as ErrorDetail)), ['按 details 改写；可用名字：find、get、query、count、time、input、events、watches']);
+      if (issues.length) throw new CoreError('EVAL_REJECTED', '表达式用了不允许的写法', issues.map((i) => ({ path: 'expr:' + i.col, reason: i.reason, col: i.col } as ErrorDetail)), ['按 details 改写；可用名字：find、get、query、count、time、input、events、watches、metrics、tables、camera']);
       const ed = requireRunning();
       try { return await server.request(ed, 'ui.eval', { expr }); } catch (e) {
         const msg = (e as Error).message;
