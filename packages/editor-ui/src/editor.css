@@ -236,3 +236,8 @@ button.danger { background: #6a2424; border-color: var(--err); }
 .eye.all { color: var(--warn); }
 .eye.some { color: var(--warn); opacity: .7; }
 .eye.inherited { opacity: .35; }
+/* 大场景工具（world-tools.tsx） */
+.world-menu { min-width: 260px; }
+.world-menu .item button { margin-right: 4px; }
+.world-menu .item.slider { display: flex; align-items: center; gap: 6px; }
+.world-menu .item.slider input[type=range] { flex: 1; }

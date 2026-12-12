@@ -1,7 +1,8 @@
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
-import { defaultsOf, getComponentDef, SKY_LOBES, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
+import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
+import { getDefaultWorldSource, makeRegionGizmo, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
 interface ModelData { asset: string | null; material?: string | null; slots?: Record<string, string>; castShadow: boolean }
@@ -64,6 +65,8 @@ export interface SceneViewOptions {
   editor?: boolean;
   assets?: AssetLibrary;
   onError?: (msg: string) => void;
+  /** 大场景的地形/植被/导航数据来源；不传时用 setDefaultWorldSource 注册的 */
+  worldSource?: WorldDataSource;
 }
 
 /**
@@ -114,6 +117,8 @@ export class SceneView {
   private pending = new Set<Promise<unknown>>();
   /** 编辑器图标（灯光、相机、天光）是否可见 */
   private editorOnlyVisible = true;
+  /** 大场景的流式加载器（普通场景为 null） */
+  world: WorldStreamer | null = null;
 
   constructor(readonly opts: SceneViewOptions = {}) {
     this.root.name = 'aige-root';
@@ -123,15 +128,30 @@ export class SceneView {
 
   load(doc: SceneDoc): void {
     for (const id of [...this.nodes.keys()]) this.remove(id);
+    this.world?.dispose();
+    this.world = worldSettingsOf(doc) ? new WorldStreamer({ scene: this.scene, upsertNode: (e) => this.upsertNode(e), removeNode: (id) => this.removeNode(id), assets: this.opts.assets, onError: this.opts.onError }, doc, this.opts.worldSource ?? getDefaultWorldSource()) : null;
     const bg = doc.settings?.background;
     if (typeof bg === 'string') this.bgColor.set(bg);
     this.skyKey = '-';
     for (const e of doc.entities) this.upsert(e);
+    if (this.world) {
+      // 初始焦点：主相机实体的位置，没有就取原点
+      const cam = doc.entities.find((e) => (e.components.Camera as { main?: boolean } | undefined)?.main);
+      const p = (cam?.components.Transform as { pos?: Vec3 } | undefined)?.pos ?? [0, 0, 0];
+      this.world.prime(new THREE.Vector3(p[0], p[1], p[2]));
+    }
     this.updateEnvironment();
   }
 
+  /** 大场景：每帧按相机（或玩家）位置更新流式加载和 LOD */
+  updateStreaming(pos: THREE.Vector3): void { this.world?.update(pos); }
+
+  /** 大场景：场景设置变化（地形图层、植被类型、流式半径） */
+  updateWorldSettings(doc: SceneDoc): void { this.world?.updateSettings(doc); }
+
   /** 等待所有异步加载（模型、天光贴图）结束 */
   async ready(): Promise<void> {
+    await this.world?.ready();
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
@@ -143,6 +163,12 @@ export class SceneView {
 
   /** 新建或更新一个实体；父实体不存在时先挂在根节点下。 */
   upsert(e: EntityData): void {
+    // 大场景：所在区块没加载时不建节点（区块加载时由流式加载器补上）
+    if (this.world && !this.world.admit(e)) { this.removeNode(e.id); return; }
+    this.upsertNode(e);
+  }
+
+  private upsertNode(e: EntityData): void {
     const { Transform, ...rest } = e.components as Record<string, unknown>;
     const key = JSON.stringify(rest);
     let n = this.nodes.get(e.id);
@@ -165,6 +191,11 @@ export class SceneView {
   }
 
   remove(id: string): void {
+    this.world?.forget(id);
+    this.removeNode(id);
+  }
+
+  private removeNode(id: string): void {
     const n = this.nodes.get(id);
     if (!n) return;
     for (const child of [...n.node.children]) if (child.userData.entityId && child.userData.entityId !== id) { this.root.add(child); child.userData.wantParent = id; }
@@ -210,6 +241,8 @@ export class SceneView {
     const light = comps.Light as LightData | undefined;
     if (light) for (const o of this.makeLight(light, id)) n.node.add(o);
     if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
+    if (comps.Spline && this.opts.editor) { const g = makeSplineGizmo({ ...(defaultsOf(getComponentDef('Spline')!) as object), ...(comps.Spline as object) } as SplineData, id); g.userData.editorOnly = true; g.visible = this.editorOnlyVisible; n.node.add(g); }
+    if (comps.RegionVolume && this.opts.editor) { const g = makeRegionGizmo({ ...(defaultsOf(getComponentDef('RegionVolume')!) as object), ...(comps.RegionVolume as object) } as RegionData, id); g.userData.editorOnly = true; g.visible = this.editorOnlyVisible; n.node.add(g); }
     const cam = comps.Camera as CameraData | undefined;
     if (cam) {
       const c = new THREE.PerspectiveCamera(cam.fov, 1, cam.near, cam.far);
@@ -486,6 +519,8 @@ export class SceneView {
   }
 
   dispose(): void {
+    this.world?.dispose();
+    this.world = null;
     for (const g of this.geoCache.values()) g.dispose();
     for (const m of this.matCache.values()) m.dispose();
     this.geoCache.clear();

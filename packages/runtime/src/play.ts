@@ -4,6 +4,7 @@ import { defineSystem, World, type SceneDoc, type Vec3 } from '@aige/core';
 import { createPhysicsSystem, initPhysics } from './physics';
 import { SceneView } from './scene-view';
 import type { AssetLibrary } from './assets';
+import { attachWorldRuntime, type WorldRuntime } from './world/attach';
 
 export interface PlayOptions {
   seed?: number;
@@ -18,6 +19,8 @@ export class PlaySession {
   world: World | null = null;
   timeScale: number;
   private startedAt = 0;
+  /** 大场景：地形碰撞、导航、区域检测 */
+  worldRuntime: WorldRuntime | null = null;
 
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
     this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m) });
@@ -30,7 +33,9 @@ export class PlaySession {
     await s.view.ready(); // 模型加载完才能按包围盒生成碰撞体
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
-    world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) }));
+    const physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
+    world.addSystem(physics);
+    s.worldRuntime = await attachWorldRuntime(s.view, world, R, physics.rapier, opts.log);
     world.addSystem(defineSystem({
       name: 'aige.render-sync',
       phase: 'render-sync',
@@ -84,6 +89,7 @@ export class PlaySession {
   }
 
   stop(): void {
+    this.worldRuntime?.dispose();
     this.world?.dispose();
     this.world = null;
     this.view.dispose();

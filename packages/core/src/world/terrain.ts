@@ -195,7 +195,8 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
   const bounds = opBounds(op);
   const keys = chunksInRect(s, bounds);
   if (!keys.length) return [];
-  const pts: [number, number][] = op.region ? [[0, 0]] : op.points?.length ? op.points : [op.center ?? [0, 0]];
+  // 一笔的点之间按半径的一半插值，稀疏的点（例如 agent 给的路线）也能连成连续的笔画
+  const pts: [number, number][] = op.region ? [[0, 0]] : op.points?.length ? densify(op.points, Math.max(0.25, (op.radius ?? 5) * 0.5)) : [op.center ?? [0, 0]];
   const strength = Math.max(0, Math.min(1, op.strength ?? 0.5));
   if (op.op === 'paint') {
     const layer = Math.max(0, Math.min(7, Math.floor(op.layer ?? 0)));
@@ -256,6 +257,16 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
   }
   for (const wr of writes) wr.c.heights[wr.idx] = wr.v;
   return keys;
+}
+
+function densify(points: [number, number][], spacing: number): [number, number][] {
+  const out: [number, number][] = [points[0]!];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const n = Math.min(512, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / spacing));
+    for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  return out;
 }
 
 /** 把一个权重像素的目标图层提高 t（0～1），其余图层按比例缩小，8 层总和保持 255 */

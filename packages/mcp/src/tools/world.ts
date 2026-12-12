@@ -75,7 +75,7 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
       action: z.enum(['add', 'replace', 'erase']).default('add'),
       types: z.array(z.record(z.string(), z.unknown())).optional(),
       rules: z.array(z.record(z.string(), z.unknown())).optional(),
-      erase: z.object({ region: rect.optional(), polygon: z.array(xz).optional(), types: z.array(z.string()).optional() }).optional(),
+      erase: z.object({ region: rect.optional(), polygon: z.array(xz).optional(), polygons: z.array(z.array(xz)).optional(), types: z.array(z.string()).optional() }).optional(),
     },
     annotations: { destructiveHint: true },
   }, wrap(async (a: any) => {

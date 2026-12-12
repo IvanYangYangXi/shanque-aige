@@ -4,6 +4,7 @@ import * as A from './actions';
 import { Rpc } from './rpc';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
+import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
 
 const params = new URLSearchParams(location.search);
 const urlToken = params.get('token');
@@ -43,6 +44,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.refreshStatus();
 });
 A.bindRpc(rpc);
+installWorldSource(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
 
@@ -63,6 +65,7 @@ rpc.onEvent((e) => {
     case 'project.changed': void A.loadProject(); break;
     case 'problem':
     case 'problem.resolved': void A.refreshStatus(); break;
+    default: onWorldEvent(e as { type: string });
   }
 });
 
@@ -132,6 +135,7 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 // 调试和自动化测试用：读取状态、把实体换算成屏幕坐标（不提供修改能力）
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
+  world: worldDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
   materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
   nodeShown: (id: string) => { let o = (A.viewport()?.view.nodes.get(id)?.node ?? null) as { visible: boolean; parent: any } | null; if (!o) return null; for (; o; o = o.parent) if (!o.visible) return false; return true; },

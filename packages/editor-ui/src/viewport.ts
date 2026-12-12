@@ -7,6 +7,7 @@ import type { EntityData, SceneDoc } from '@aige/core';
 import { AssetLibrary, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo } from '@aige/runtime';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
+import { attachWorldTools } from './world-tools';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -104,12 +105,14 @@ export class Viewport {
     }));
     this.syncGizmo();
     this.applyViewSettings();
+    attachWorldTools(this);
     this.raf = requestAnimationFrame(this.loop);
   }
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    attachWorldTools(null);
     for (const u of this.unsub) u();
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
@@ -131,6 +134,7 @@ export class Viewport {
       for (const [id, e] of next) if (this.prevEntities.get(id) !== e) this.view.upsert(e);
       for (const id of this.prevEntities.keys()) if (!next.has(id)) this.view.remove(id);
       this.prevEntities = next;
+      this.view.updateWorldSettings(doc);
     }
   }
 
@@ -288,6 +292,9 @@ export class Viewport {
     this.resize();
     this.cam.update();
     this.view.alignSkyIcons();
+    // 大场景流式加载：按当前使用的相机位置
+    if (this.play) this.play.view.updateStreaming(this.play.camera(this.camera).getWorldPosition(new THREE.Vector3()));
+    else this.view.updateStreaming(this.camera.position);
     if (this.play) {
       try { this.play.frame(dt); } catch { this.stopPlay(); }
     }

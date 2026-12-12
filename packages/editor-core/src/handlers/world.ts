@@ -287,10 +287,12 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       const r = await worldTxn(store, label, src(c), (_t, fmut) => {
         const get = (k: string) => store.foliage.get(k);
         if (action === 'erase') {
-          const e = params.erase as { region?: unknown; polygon?: [number, number][]; types?: string[] } | undefined;
-          const reg = rectOf(e?.region);
-          const rect = ruleRect(s, { region: reg, polygon: e?.polygon }, b);
-          removed += eraseFoliage(s, rect, e?.polygon, e?.types, get, fmut).removed;
+          const e = params.erase as { region?: unknown; polygon?: [number, number][]; polygons?: [number, number][][]; types?: string[] } | undefined;
+          const polys = e?.polygons?.length ? e.polygons : [e?.polygon];
+          for (const poly of polys) {
+            const rect = ruleRect(s, { region: rectOf(e?.region), polygon: poly }, b);
+            removed += eraseFoliage(s, rect, poly, e?.types, get, fmut).removed;
+          }
           return;
         }
         for (const rule of rules) {
