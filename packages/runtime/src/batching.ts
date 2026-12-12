@@ -65,9 +65,18 @@ export class Batcher {
   /** 每帧：被脚本移动的实体更新实例矩阵（只比较 Transform 数值） */
   sync(world: World): void {
     for (const [id, m] of this.members) {
-      const tr = world.entities.get(id)?.components.get('Transform') as { pos: number[]; rot: number[]; scale: number[] } | undefined;
+      const rec = world.entities.get(id);
+      // 运行中被 destroy（或去掉了 Primitive）的实体：隐藏它的实例（脚本车道的 world.destroy，合并时补）
+      if (!rec || !rec.components.has('Primitive')) {
+        m.batch.mesh.setMatrixAt(m.index, ZERO);
+        m.batch.dirty = true;
+        this.members.delete(id);
+        continue;
+      }
+      const tr = rec.components.get('Transform') as { pos?: number[]; rot?: number[]; scale?: number[] } | undefined;
       if (!tr) continue;
-      const key = tr.pos.join(',') + '|' + tr.rot.join(',') + '|' + tr.scale.join(',');
+      // 预制体实例展开出来的子实体可能只写了 pos（rot、scale 用默认值）
+      const key = String(tr.pos ?? '') + '|' + String(tr.rot ?? '') + '|' + String(tr.scale ?? '');
       if (key === m.key) continue;
       const first = m.key === '';
       m.key = key;

@@ -75,6 +75,8 @@
 | 性能 | perf_profile | 在指定档位（可以强制 T0～T3）下按相机路径或 Bot 运行，返回帧时间（平均和 P99）、Draw Call、三角形数、贴图内存、超预算项和造成超标的实体或材质（job） | 否 |
 | 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图 | 否 |
 | | editor_undo | 按 txn 撤销或重做 | 是 |
+| 发布 | project_build | 构建 Web 版静态站点到 build/web/（M4，第 9.2 节） | 否 |
+| | report_export | 导出问题报告 zip：日志、环境、项目摘要，不含资产（M4，第 9.3 节） | 否 |
 | 通用 | job_status | 查询长任务的进度和结果 | 否 |
 
 M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 19 个。
@@ -353,8 +355,9 @@ hints.next：
 | prefabs | 预制体文件格式、组件 Schema、资产和配表引用 |
 | scripts | 脚本构建和 lint 错误、类型检查（同 script_check：同一行已有构建或 lint 错误时不重复报类型错误）、本次运行的运行时报错；file 是脚本文件，path 是“行:列” |
 | assets | 资产规范检查结果（validateAssets，docs/06 第 4 节）：fail 记为 error，warn 记为 warning；path 是检查项编号（faces、pot、naming 等），reason 带自动修复建议 |
+| world | 多边形区域少于 3 个顶点（error）、样条少于 2 个控制点（warning）、导航网格烘焙后输入变了（过期，warning）、大场景没有区块（error）、脚本用到 navigation 但启动场景没有烘焙导航网格（warning） |
 
-注册接口（Core 内部，`packages/editor-core/src/validate.ts`）：`registerValidator({ id, label, run(project) => Promise<ValidationIssue[]> })`，同名替换；单个校验器抛错只记一条错误，不影响其他校验器。脚本和资产两个校验器在 `packages/editor-core/src/handlers/cross.ts` 注册（合并时接入，2026-12-13），同一文件还注册了工作流检查 `scripts-no-errors`（核心玩法阶段的“脚本构建 0 错误”，只看构建、lint 错误）。
+注册接口（Core 内部，`packages/editor-core/src/validate.ts`）：`registerValidator({ id, label, run(project) => Promise<ValidationIssue[]> })`，同名替换；单个校验器抛错只记一条错误，不影响其他校验器。脚本和资产两个校验器在 `packages/editor-core/src/handlers/cross.ts` 注册（合并时接入，2026-12-13），同一文件还注册了工作流检查 `scripts-no-errors`（核心玩法阶段的“脚本构建 0 错误”，只看构建、lint 错误）。第二轮合并（2026-12-13）又在 cross.ts 注册了校验器 `world` 和工作流检查 `navmesh-coverage`（已烘焙场景的覆盖率 ≥ min 且没过期；普通场景没有覆盖率统计时为 unavailable，需人工确认）、`build-ok`（最近一次 project_build 成功，记录在 `.aige/last-build.json`）、`bundle-size`（最近一次构建的大小 ≤ `settings/build.json` 的 maxSizeMB，默认 64MB）。`nav-reachable`、`sim-clear`、`sim-balance`、`perf-budget` 等还没有检查器（unavailable）。
 
 ### 9.4 workflow_update
 
@@ -424,3 +427,50 @@ project_create 的 template 增加 `roguelike-hades`（docs/09）。
 ```
 
 完整采集（按实体 / 材质 / 贴图归因）用 Core RPC `run.perf`，字段见 04 第 9.2 节；perf_profile 基于它实现。
+
+## 11. M4 产品化新增和变更的工具（2026-12-13 实现）
+
+### 11.1 run_start（变更：mode）
+
+参数增加 `mode?: "viewport" | "window" | "browser"`（默认 viewport），window 还可以传 `width`、`height`、`timeoutMs`。做法见 05 第 9.1 节。
+
+| mode | 返回 data |
+|---|---|
+| viewport | 原来的结果加 `mode: "viewport"` |
+| window | `{ running: true, mode, scene, url, run, window: "msedge.exe" / "desktop" / "default-browser", runtime }`；窗口 30 秒内没连上 Core 返回 EDITOR_UNAVAILABLE |
+| browser | `{ running: false, waiting: true, mode, scene, url, run }`，hints.next 提示把 url 打开到预览面板或浏览器 |
+
+run_observe 在独立运行时返回 `mode`、`url`，截图和 state 来自播放器；播放器还没连上时要截图或 state 返回 EDITOR_UNAVAILABLE。run_stop 返回 `mode`。
+
+独立运行时和视口内运行的能力对齐（合并时接入，2026-12-13）：
+
+| 能力 | 独立运行时（window / browser） | 说明 |
+|---|---|---|
+| 脚本 | ✅ | run_start 先构建脚本（有阻止运行的错误同样返回 SCRIPT_ERROR），返回 build、actions；播放器从 player.boot 拿到 Core 内存里的当前 bundle（含组件 Schema） |
+| 脚本热重载 | ✅ | 播放器订阅 Core 广播的 scripts.built，取 script.bundle 后在下一次 frame() 前应用，发 scripts.applied |
+| scriptErrors / 脚本日志 | ✅ | 播放器发 runtime.scriptError / runtime.scriptLog，Core 用 source map 映射成“文件:行” |
+| run_input / run_eval / watches | ✅ | Core 发给播放器的 ui.input / ui.eval / ui.watches，处理代码和编辑器共用（runtime/src/remote-play.ts） |
+| run_observe.frameTime、run_control | ✅ | 播放器同样用 PlayRuntime（渲染管线、档位、相机跟随、动画音频 UI、场景切换） |
+| 配表 / input.json 热更新 | ✅ | 播放器订阅 tables.changed、input.changed |
+| 播放器还没连上（browser 模式没打开 url） | ❌ | run_input、run_eval、截图、state 返回 EDITOR_UNAVAILABLE（“独立运行时的播放器页面还没有连上 Core”）；没有在运行返回 NOT_RUNNING |
+
+实现：Core 的 `server.runTarget()` 在独立运行时返回播放器连接，否则返回编辑器页面；run.input、run.eval、run.observe 的 state / watches / frameTime、run.control 都发给它。Web 构建（静态模式）没有 Core，不支持这些调试工具；game.json 带上脚本 bundle（含组件 Schema）和配表数据，脚本照常运行。
+
+### 11.2 project_build
+
+参数：`target: "web"`（默认）、`scenes?: string[]`、`outDir?: string`（相对项目根目录，必须在 build/ 下）。同步执行（目前几十毫秒到几秒，任务系统 job_status 合并后再改成 job）。
+
+```json
+{
+  "outDir": "D:/projects/my-game/build/web", "entry": ".../build/web/index.html",
+  "scenes": ["scenes/main.scene.json"],
+  "assets": { "included": 2, "excluded": 1, "processed": 0, "missing": [] },
+  "scripts": null, "files": 6, "bytes": 5400000, "durationMs": 40
+}
+```
+
+warnings：引用了不存在的资产、有脚本但没有 bundle、模型外部文件可能没带上。hints.next：用“发布为应用”发布 outDir；本机试玩 `aige serve <outDir>`。
+
+### 11.3 report_export（只读）
+
+参数：`note?: string`（问题描述）、`upload?: boolean`（默认 false，配置了上报地址才会上传）。返回 `{ path, bytes, files, uploaded }`。内容见 05 第 11 节。

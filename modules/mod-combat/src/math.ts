@@ -72,3 +72,27 @@ export function weightedPick<T>(items: readonly T[], weight: (t: T) => number, r
   for (let i = 0; i < items.length; i++) { x -= ws[i]!; if (x < 0) return items[i]; }
   return items[items.length - 1];
 }
+
+/** 圆和带 solid 标签的盒子之间的推出（XZ 平面），返回修正后的位置 */
+export function resolveSolids(world: World, pos: Vec3, radius: number): Vec3 {
+  let p: Vec3 = [pos[0], pos[1], pos[2]];
+  for (const s of world.findAll({ tag: 'solid' })) {
+    const sp = worldPos(world, s);
+    const st = s.get<{ scale: Vec3; rot: Vec3 }>('Transform');
+    const size = s.get<{ size: Vec3 }>('Primitive')?.size ?? [1, 1, 1];
+    const hx = (size[0] * (st?.scale?.[0] ?? 1)) / 2, hz = (size[2] * (st?.scale?.[2] ?? 1)) / 2;
+    const cx = Math.max(sp[0] - hx, Math.min(p[0], sp[0] + hx));
+    const cz = Math.max(sp[2] - hz, Math.min(p[2], sp[2] + hz));
+    const dx = p[0] - cx, dz = p[2] - cz;
+    const d = Math.hypot(dx, dz);
+    if (d >= radius) continue;
+    if (d > 1e-5) p = [cx + (dx / d) * radius, p[1], cz + (dz / d) * radius];
+    else {
+      // 圆心在盒子里：从最近的边推出去
+      const pen = [p[0] - (sp[0] - hx), sp[0] + hx - p[0], p[2] - (sp[2] - hz), sp[2] + hz - p[2]];
+      const i = pen.indexOf(Math.min(...pen));
+      p = i === 0 ? [sp[0] - hx - radius, p[1], p[2]] : i === 1 ? [sp[0] + hx + radius, p[1], p[2]] : i === 2 ? [p[0], p[1], sp[2] - hz - radius] : [p[0], p[1], sp[2] + hz + radius];
+    }
+  }
+  return p;
+}

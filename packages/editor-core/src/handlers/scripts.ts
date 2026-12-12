@@ -170,13 +170,31 @@ export class ScriptService {
   }
 }
 
+/**
+ * 运行开始前的脚本准备（视口内运行和独立运行时共用）：有未构建的改动先构建（最多等 5 秒），
+ * 有阻止运行的错误抛 SCRIPT_ERROR；清掉上一次运行的脚本报错，记下这次运行用的 build。
+ */
+export async function prepareScriptsForRun(server: CoreServer): Promise<{ bundle: ReturnType<ScriptService['bundle']>; input: Awaited<ReturnType<ScriptService['inputConfig']>>; build: { id: number | null; systems: number; components: number }; actions: string[] }> {
+  const S = server.scripts;
+  const r = await Promise.race([S.rebuild(), sleep(5000).then(() => null)]);
+  const errs = blocking(r ?? S.builder.last);
+  if (errs.length) throw new CoreError('SCRIPT_ERROR', '脚本有阻止运行的错误（' + errs.length + ' 个）', errs.slice(0, 50).map(toDetail), ['按 details 修改 ' + errs[0]!.file + ':' + errs[0]!.line + '，script_check 的 errors 为 0 后再 run_start']);
+  const bundle = S.bundle();
+  const input = await S.inputConfig();
+  // 先清掉上一次运行的错误：页面在回复之前就可能报告新运行里的脚本错误
+  S.scriptErrors.clear();
+  S.appliedToRun = bundle?.id ?? null;
+  const m = S.builder.current?.manifest;
+  return { bundle, input, build: { id: bundle?.id ?? null, systems: m?.systems.length ?? 0, components: m?.components.length ?? 0 }, actions: Object.keys(input.actions) };
+}
+
 /** 脚本相关的 RPC 方法；base 是 Core 原有的方法（用来包装 project.status） */
 export function scriptHandlers(server: CoreServer, base: Record<string, Method>): Record<string, Method> {
   const S = server.scripts;
   const p = server.project;
   const requireRunning = () => {
     if (!server.running) throw new CoreError('NOT_RUNNING', '游戏没有在运行', [], ['先调用 run_start']);
-    return server.requireEditor();
+    return server.runTarget();
   };
   return {
     'script.check': async (params) => {
@@ -217,14 +235,7 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
       const ed = server.requireEditor();
       const scene = (typeof params.scene === 'string' && params.scene) || p.activeScene;
       await p.getScene(scene);
-      const r = await Promise.race([S.rebuild(), sleep(5000).then(() => null)]);
-      const errs = blocking(r ?? S.builder.last);
-      if (errs.length) throw new CoreError('SCRIPT_ERROR', '脚本有阻止运行的错误（' + errs.length + ' 个）', errs.slice(0, 50).map(toDetail), ['按 details 修改 ' + errs[0]!.file + ':' + errs[0]!.line + '，script_check 的 errors 为 0 后再 run_start']);
-      const bundle = S.bundle();
-      const input = await S.inputConfig();
-      // 先清掉上一次运行的错误：页面在回复之前就可能报告新运行里的脚本错误
-      S.scriptErrors.clear();
-      S.appliedToRun = bundle?.id ?? null;
+      const { bundle, input } = await prepareScriptsForRun(server);
       server.running = { scene, since: new Date().toISOString() };
       try { await server.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, scripts: bundle, input }, 30000); }
       catch (e) { server.running = null; throw e; }
@@ -239,11 +250,11 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
     'run.observe': async (params, c) => {
       const state = params.state as Record<string, unknown> | undefined;
       const out = (await base['run.observe']!({ ...params, state: undefined }, c)) as Record<string, unknown>;
-      if (state) out.state = await server.request(server.requireEditor(), 'ui.state', state);
+      if (state) out.state = await server.request(server.runTarget(), 'ui.state', state);
       out.build = S.buildInfo();
       out.scriptErrors = server.running ? S.scriptErrorList() : [];
       if (server.running) {
-        const ed = server.editors()[0];
+        const ed = server.runTargetOrNull();
         out.watches = ed ? await server.request(ed, 'ui.watches', {}, 2000).catch(() => ({})) : {};
       }
       return out;

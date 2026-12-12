@@ -25,6 +25,11 @@ export { DEFAULT_PRESETS, DEFAULT_RULES, inferPreset, mergeConfig, type PresetCo
 export { searchAssets, unusedAssets } from './handlers/assets';
 export { exportPack, importPack, PACK_FORMAT } from './pipeline/pack';
 export * from './jobs';
+export * from './product/logs';
+export * from './product/report';
+export * from './product/web-build';
+export * from './product/static-server';
+export * from './product/zip';
 
 export interface StartCoreOptions extends CoreServerOptions {
   projectDir: string;

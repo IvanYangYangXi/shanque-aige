@@ -34,7 +34,7 @@ export const navigation = {
   removeObstacle(id: string): void { nav().removeObstacle(id); },
 };
 
-/** 区域体（RegionVolume）的进入/离开回调；返回取消订阅的函数。脚本事件系统接入后也会以事件 aige.region.enter / exit 发出 */
+/** 区域体（RegionVolume）的进入/离开回调；返回取消订阅的函数。同样的事件也以 events 的 aige.region.enter / aige.region.exit 发出（推荐：热重载后不会重复注册） */
 export const regions = {
   onEnter(fn: (e: RegionEvent) => void): () => void { return onRegionEvent((e) => { if (e.type === 'enter') fn(e); }); },
   onExit(fn: (e: RegionEvent) => void): () => void { return onRegionEvent((e) => { if (e.type === 'exit') fn(e); }); },

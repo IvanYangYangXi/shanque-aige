@@ -4,7 +4,7 @@
 // 受击反馈：顿帧（双方 Hitstop.t，期间移动和技能暂停）、击退（Knockback 速度衰减）、受击闪白（Primitive.color 短暂变白）。
 // 事件：combat.hit { target, source, amount, crit, ability, pos }、combat.death { id, name, team, source, pos, tags }。
 import { defineComponent, defineSystem, events, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
-import { clamp, norm2, worldPos } from './math';
+import { clamp, norm2, resolveSolids, worldPos } from './math';
 
 export * from './math';
 
@@ -222,7 +222,8 @@ defineSystem({
       const k = e.get(Knockback)!;
       if (k.vel[0] === 0 && k.vel[1] === 0) continue;
       const tr = e.get<{ pos: Vec3 }>('Transform');
-      if (tr) tr.pos = [tr.pos[0] + k.vel[0] * dt, tr.pos[1], tr.pos[2] + k.vel[1] * dt];
+      // 击退也不能把角色推进墙和柱子里
+      if (tr) tr.pos = resolveSolids(world, [tr.pos[0] + k.vel[0] * dt, tr.pos[1], tr.pos[2] + k.vel[1] * dt], e.get(Hurtbox)?.radius ?? 0.4);
       const decay = Math.max(0, 1 - 10 * dt);
       k.vel = [k.vel[0] * decay, k.vel[1] * decay];
       if (Math.hypot(k.vel[0], k.vel[1]) < 0.05) k.vel = [0, 0];

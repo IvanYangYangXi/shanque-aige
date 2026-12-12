@@ -23,6 +23,7 @@ import { jobHandlers } from './handlers/jobs';
 import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
 import { editorExtHandlers } from './handlers/editor-ext';
+import { withProductMethods } from './handlers/product';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -98,8 +99,10 @@ export class CoreServer {
   constructor(readonly project: ProjectService, readonly opts: CoreServerOptions) {
     this.token = opts.token ?? randomBytes(16).toString('hex');
     this.scripts = new ScriptService(this, opts.engineHome ?? path.resolve(opts.uiDir, '..', '..', '..'));
-    this.methods = { ...this.buildMethods(), ...assetPipelineMethods(project) };
-    Object.assign(this.methods, crossMethods(this, this.methods));
+    const methods = { ...this.buildMethods(), ...assetPipelineMethods(project) };
+    Object.assign(methods, crossMethods(this, methods));
+    // 产品化包装在最外层：独立运行时（window / browser 模式）的 run.* 转给播放器
+    this.methods = withProductMethods(methods, { server: this, clients: () => [...this.clients], request: (c, m, p, t) => this.request(c, m, p, t), pushLog: (l, m, s) => this.pushLog(l, m, s), saveScreenshot: (d) => this.saveScreenshot(d), recentLogs: () => this.logs });
     project.assets.pipeline.log = (level, msg) => { this.pushLog(level, msg, 'assets'); };
     project.on((e) => this.broadcast(e));
     attachCrossChecks(this);
@@ -292,6 +295,24 @@ export class CoreServer {
     });
   }
 
+  /** 独立运行时（run_start mode=window / browser）接管运行时由产品化模块设置：返回播放器连接，还没连上时返回 null */
+  externalRunTarget: (() => Client | null) | null = null;
+
+  /** 运行中的游戏所在的页面：独立运行时是播放器，否则是编辑器页面（run_input / run_eval / 状态快照 / 帧时间 / run_control 都发给它） */
+  runTarget(): Client {
+    if (this.externalRunTarget) {
+      const c = this.externalRunTarget();
+      if (!c) throw new CoreError('EDITOR_UNAVAILABLE', '独立运行时的播放器页面还没有连上 Core', [], ['mode=browser 时先打开 run_start 返回的 url', 'mode=window 的窗口可能被关掉了，重新 run_start']);
+      return c;
+    }
+    return this.requireEditor();
+  }
+
+  /** 同 runTarget，取不到时返回 undefined（不抛错） */
+  runTargetOrNull(): Client | undefined {
+    try { return this.runTarget(); } catch { return undefined; }
+  }
+
   requireEditor(): Client {
     const ed = this.editors()[0];
     if (!ed) throw new CoreError('EDITOR_UNAVAILABLE', '没有打开的编辑器页面，运行和截图需要编辑器', [], ['调用 project_open 拿到编辑器地址，并在预览面板中打开', '打开后再重试']);
@@ -477,7 +498,7 @@ export class CoreServer {
         out.logCursor = this.logSeq;
         out.errors = logs.filter((l) => l.level === 'error').length;
         // 运行时帧时间（docs/05 第 9 节）：编辑器页面在运行时才有；取不到时不返回这个字段
-        const fed = this.running ? this.editors()[0] : undefined;
+        const fed = this.running ? this.runTargetOrNull() : undefined;
         if (fed) out.frameTime = await this.request(fed, 'ui.perf', { brief: true }, 3000).catch(() => undefined);
         return out;
       },
@@ -505,7 +526,7 @@ export class CoreServer {
       ...tablesHandlers(this),
       ...jobHandlers(this),
       ...worldHandlers(this),
-      ...renderHandlers({ editor: () => this.requireEditor(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
+      ...renderHandlers({ editor: () => this.runTarget(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
       ...editorExtHandlers(this),
     };
   }

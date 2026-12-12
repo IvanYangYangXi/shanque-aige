@@ -53,10 +53,20 @@ const uiOpts = {
   plugins: [threeWebgpu, { name: 'copy-static', setup(b) { b.onEnd(copyStatic); } }],
 };
 
+// 独立运行时播放器（packages/player）：放在编辑器界面目录的 player/ 下，Core 以 /editor/player/ 提供，Web 构建从这里复制
+const playerDist = path.join(uiDist, 'player');
+const playerOpts = {
+  ...uiOpts,
+  entryPoints: [r('packages/player/src/main.ts')],
+  outfile: path.join(playerDist, 'player.js'),
+  sourcemap: watch ? 'linked' : false,
+  plugins: [threeWebgpu, { name: 'copy-player', setup(b) { b.onEnd(() => { mkdirSync(playerDist, { recursive: true }); cpSync(r('packages/player/index.html'), path.join(playerDist, 'index.html')); }); } }],
+};
+
 if (watch) {
-  const [a, b, c] = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts)]);
-  await Promise.all([a.watch(), b.watch(), c.watch()]);
+  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts)]);
+  await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts)]);
 }

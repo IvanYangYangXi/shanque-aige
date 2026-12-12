@@ -159,7 +159,11 @@ async function clearRoom(label, maxRounds = 40) {
     if ((!ids || !ids.length) && ph !== 'fight') return true;
     if (!ids || !ids.length) { await input([{ do: 'wait', seconds: 0.4 }]); continue; }
     // 走过去砍；远程敌人会拉开距离，每隔几轮补一发魂弹（施法会自动瞄准前方最近的敌人）
-    await input([{ do: 'moveTo', entity: 'Player', to: ids[0], tolerance: 1.4, timeout: 3 }, { do: 'hold', action: 'attack', seconds: 0.9 }, ...(i % 3 === 2 ? [{ do: 'press', action: 'cast' }, { do: 'wait', seconds: 0.3 }] : [])]);
+    const mv = await input([{ do: 'moveTo', entity: 'Player', to: ids[0], tolerance: 1.4, timeout: 3 }]);
+    const far = (mv.data?.steps?.[0]?.finalDistance ?? 0) > 2;
+    // 追不上（远程敌人拉开距离）就补一发魂弹（施法自动瞄准前方最近的敌人），贴身就砍，隔几轮用一次范围技能
+    await input(far ? [{ do: 'press', action: 'cast' }, { do: 'wait', seconds: 0.35 }] : [{ do: 'hold', action: 'attack', seconds: 0.9 }, ...(i % 4 === 3 ? [{ do: 'hold', action: 'special', seconds: 0.5 }] : [])]);
+    if (i === maxRounds - 1) console.log('    剩余敌人：' + JSON.stringify(await ev("query('EnemyTag').map(e => [e.EnemyTag.enemy, e.Transform.pos.map(v => Math.round(v * 10) / 10), e.Health.current, e.AiBrain.state])")) + ' 玩家：' + JSON.stringify(await ev("get('Player','Transform').pos")));
   }
   console.log('    ' + label + '：' + maxRounds + ' 轮后还没清场');
   return false;
@@ -251,8 +255,39 @@ check(back, '回到 Hub');
 const cur1 = await until("get('Player','MetaProgress').currency", 3000);
 check((cur1 ?? 0) > (cur0 ?? 1) - 1, '局外货币增加：' + ((cur0 ?? 1) - 1) + ' → ' + cur1);
 check(await ev("get('Player','MetaProgress').wins === 1 && get('Player','MetaProgress').runs === 1"), '局外记录：通关 1 次（runs 1、wins 1）');
-const obs3 = await call('run_observe', { logLimit: 200, screenshot: true });
+const obs3 = await call('run_observe', { logLimit: 200 });
 check(obs3.ok && obs3.data.scriptErrors.length === 0, '闭环中没有脚本报错');
+
+console.log('8. 野外区域 ↔ 房间链');
+await input([{ do: 'moveTo', entity: 'Player', to: 'WildsPortal', tolerance: 0.5, timeout: 10 }]);
+const inWild = await until("count('SpawnArea') === 4 && count('PlayerCharacter') === 1", 8000);
+check(inWild, 'Hub 的传送点 → 野外场景（4 个刷怪区）');
+check(await ev("count('RunGate') === 2"), '野外有 2 个地牢入口');
+await input([{ do: 'moveTo', entity: 'Player', to: [-30, 0, 32], tolerance: 1, timeout: 30 }], false);
+const act = await until("query('SpawnArea').filter(e => e.SpawnArea.active).map(e => e.name)", 3000);
+const wildEnemies = await until("count('EnemyTag')", 3000);
+check(Array.isArray(act) && act.includes('Area_Ruins') && wildEnemies > 0, '靠近刷怪区 → 激活并刷怪：' + JSON.stringify(act) + '，' + wildEnemies + ' 个敌人');
+await input([{ do: 'moveTo', entity: 'Player', to: [40, 0, 95], tolerance: 1, timeout: 30 }], false);
+check(await until("!query('SpawnArea').some(e => e.SpawnArea.active) && count('EnemyTag') === 0", 3000), '走远 → 刷怪区回收');
+await input([{ do: 'moveTo', entity: 'Player', to: 'CryptEntrance_A', tolerance: 0.6, timeout: 40 }], false);
+const wildRun = await until("get('Player','RunState') && get('Player','RunState').active && get('Player','RunState').phase === 'fight' && get('Player','RunState').returnSpawn", 10000);
+check(wildRun === 'gate_A_exit', '野外入口 A → 地牢（结束后回到 gate_A_exit）');
+check(await clearRoom('野外进入的第 1 个房间'), '清场');
+await until("get('Player','RewardState').open", 3000);
+await input([{ do: 'press', action: 'choose3' }, { do: 'wait', seconds: 0.2 }]);
+const wd = await until("get('Player','RunState').phase === 'doors' && get('Player','RunState').doors", 3000);
+await input([{ do: 'moveTo', entity: 'Player', to: wd[0].pos, tolerance: 0.5, timeout: 10 }]);
+await until("count('EnemyTag') > 0", 3000);
+check(await clearRoom('Boss 房（第二次）', 60), '打败 Boss');
+const wx = await until("get('Player','RunState').phase === 'doors' && get('Player','RunState').doors", 4000);
+await input([{ do: 'moveTo', entity: 'Player', to: wx[0].pos, tolerance: 0.5, timeout: 10 }]);
+const backWild = await until("count('SpawnArea') === 4 && !get('Player','RunState').active && get('Player','Transform').pos", 8000);
+check(Array.isArray(backWild) && Math.hypot(backWild[0] + 80, backWild[2] + 55) < 2, '通关后回到野外入口 A 外面：' + JSON.stringify(backWild?.map((v) => Math.round(v * 10) / 10)));
+check(await ev("get('Player','MetaProgress').wins === 2"), '局外记录：通关 2 次');
+const obs4 = await call('run_observe', { logLimit: 200, screenshot: true });
+check(obs4.ok && obs4.data.scriptErrors.length === 0 && !obs4.data.logs.some((l) => l.level === 'error'), '野外流程 0 报错' + (obs4.data?.logs?.filter((l) => l.level === 'error').slice(0, 2).map((l) => l.msg).join('；') ?? ''));
+const shot = obs4.data?.screenshot ?? null;
+void shot;
 await call('run_stop', {});
 check(pageErrors.length === 0, '页面 0 报错' + (pageErrors.length ? '：' + pageErrors.slice(0, 2).join('；') : ''));
 

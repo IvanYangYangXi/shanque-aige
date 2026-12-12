@@ -4,7 +4,7 @@
 // 输入动作（settings/input.json）：move（axis2）、attack、special、cast、dash、interact、choose1～3（按钮）；缺少的动作视为没按。
 // 碰撞：带 solid 标签的盒子（Primitive box × Transform.scale）做圆-矩形推出；场地边界由 mod-roomgraph 的 RoomBounds 限制。
 import { defineComponent, defineSystem, input, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
-import { Health, Hitstop, Hurtbox, norm2, worldPos, yawOf } from '@aige/mod-combat';
+import { Health, Hitstop, Hurtbox, norm2, resolveSolids, worldPos, yawOf } from '@aige/mod-combat';
 
 export const ControlIntent = defineComponent('ControlIntent', {
   move: t.vec2([0, 0], { label: '移动（x 向右，y 向前 -Z）' }),
@@ -42,29 +42,7 @@ const has = (a: string) => { try { input.held(a); return true; } catch { return 
 const held = (a: string) => { try { return input.held(a); } catch { return false; } };
 const pressed = (a: string) => { try { return input.pressed(a); } catch { return false; } };
 
-/** 圆和带 solid 标签的盒子之间的推出（XZ 平面），返回修正后的位置 */
-export function resolveSolids(world: World, pos: Vec3, radius: number): Vec3 {
-  let p: Vec3 = [pos[0], pos[1], pos[2]];
-  for (const s of world.findAll({ tag: 'solid' })) {
-    const sp = worldPos(world, s);
-    const st = s.get<{ scale: Vec3; rot: Vec3 }>('Transform');
-    const size = s.get<{ size: Vec3 }>('Primitive')?.size ?? [1, 1, 1];
-    const hx = (size[0] * (st?.scale?.[0] ?? 1)) / 2, hz = (size[2] * (st?.scale?.[2] ?? 1)) / 2;
-    const cx = Math.max(sp[0] - hx, Math.min(p[0], sp[0] + hx));
-    const cz = Math.max(sp[2] - hz, Math.min(p[2], sp[2] + hz));
-    const dx = p[0] - cx, dz = p[2] - cz;
-    const d = Math.hypot(dx, dz);
-    if (d >= radius) continue;
-    if (d > 1e-5) p = [cx + (dx / d) * radius, p[1], cz + (dz / d) * radius];
-    else {
-      // 圆心在盒子里：从最近的边推出去
-      const pen = [p[0] - (sp[0] - hx), sp[0] + hx - p[0], p[2] - (sp[2] - hz), sp[2] + hz - p[2]];
-      const i = pen.indexOf(Math.min(...pen));
-      p = i === 0 ? [sp[0] - hx - radius, p[1], p[2]] : i === 1 ? [sp[0] + hx + radius, p[1], p[2]] : i === 2 ? [p[0], p[1], sp[2] - hz - radius] : [p[0], p[1], sp[2] + hz + radius];
-    }
-  }
-  return p;
-}
+export { resolveSolids } from '@aige/mod-combat';
 
 /** 按 characters 表生成玩家实体（场景里没有带 player 标签的实体时，由 Character.EnsurePlayer 调用） */
 export function spawnPlayer(world: World, characterId: string, at: Vec3, yaw = 0): Entity | null {
