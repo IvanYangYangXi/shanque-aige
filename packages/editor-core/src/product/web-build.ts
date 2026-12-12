@@ -5,7 +5,7 @@
 // - 生成 index.html 和 game.json。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, parseScene, type GameAsset, type GameManifest } from '@aige/core';
+import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, parseScene, serializeScene, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
@@ -14,7 +14,7 @@ import { tablesExt } from '../tables-ext';
 const GUID_RE = /\ba_[0-9A-HJKMNP-TV-Z]{26}\b/g;
 
 /** 项目脚本 bundle（scripts 车道发布到 .aige/scripts/build-<id>.js，见 docs/04 第 13.4 节） */
-export interface ScriptBundle { buildId: number; file: string; code: string; /** 清单里的组件 Schema（没有清单时为空） */ components?: unknown[] }
+export interface ScriptBundle { buildId: number; file: string; code: string; /** 清单里的组件 Schema（没有清单时为空） */ components?: unknown[]; /** 清单里的系统数（没有清单时为 undefined） */ systems?: number }
 
 /** 处理过的资产（assets 车道写入 .aige/cache，例如 KTX2 贴图、压缩过的 glb） */
 export interface ProcessedAsset { /** 相对项目根目录 */ file: string }
@@ -74,7 +74,8 @@ export async function getScriptBundle(root: string): Promise<ScriptBundle | null
   if (code === null) return null;
   // 组件 Schema：清单的 buildId 和这次取的 bundle 一致时才用（否则播放器里项目组件没有 Schema，场景数据无法补默认值）
   const components = m && Number(m.buildId ?? m.id) === id && Array.isArray(m.components) ? m.components : [];
-  return { buildId: id, file, code, components };
+  const systems = m && Number(m.buildId ?? m.id) === id && Array.isArray(m.systems) ? m.systems.length : undefined;
+  return { buildId: id, file, code, components, systems };
 }
 
 /**
@@ -120,9 +121,13 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
 
   // 2. 收集引用的资产 GUID
   const texts: { from: string; text: string }[] = [];
+  /** 大场景（scenes/<名字>/scene.json + chunks/）：发布合并后的整份场景（播放器和 Core 模式一样拿到完整实体列表），地形和植被文件另外复制 */
+  const largeText = new Map<string, string>();
   for (const s of scenes) {
-    const text = await fs.readFile(path.join(root, s), 'utf8');
+    let text = await fs.readFile(path.join(root, s), 'utf8');
     parseScene(text); // 场景文件坏了直接报错，不发布坏包
+    const st = await p.getScene(s).catch(() => null);
+    if (st?.large) { text = serializeScene(st.doc); largeText.set(s, text); }
     texts.push({ from: s, text });
   }
   for (const rel of [...(await walk(root, 'tables', (r) => r.endsWith('.json'))), ...(await walk(root, 'prefabs', (r) => r.endsWith('.json')))]) {
@@ -162,7 +167,20 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     bytes += Buffer.byteLength(data);
   };
 
-  for (const s of scenes) await copy(path.join(root, s), 'project/' + s);
+  for (const s of scenes) {
+    const lt = largeText.get(s);
+    if (lt === undefined) { await copy(path.join(root, s), 'project/' + s); continue; }
+    await write('project/' + s, lt);
+    const dir = path.posix.dirname(s);
+    for (const f of [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))]) await copy(path.join(root, f), 'project/' + f);
+  }
+  // 烘焙好的导航网格（.aige/cache/nav/<场景>.tilecache → project/nav/），播放器的 navigation 用它；game.json 的 navmeshes 列出有导航网格的场景
+  const navmeshes: string[] = [];
+  for (const s of scenes) {
+    const name = s.replace(/[\/.]/g, '_') + '.tilecache';
+    const src = path.join(root, '.aige', 'cache', 'nav', name);
+    if (await exists(src)) { await copy(src, 'project/nav/' + name); navmeshes.push(s); }
+  }
   const resolveProcessed = o.resolveProcessed ?? findProcessedAsset;
   const assets: GameAsset[] = [];
   const copiedDirs = new Set<string>();
@@ -189,7 +207,9 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   const getBundle = o.getScriptBundle ?? getScriptBundle;
   const bundle = await getBundle(root);
   let scripts: GameManifest['scripts'] = null;
-  if (bundle) {
+  // 没有任何组件和系统的空 bundle（项目没写脚本时 Core 也会构建出 build 1）不打包
+  if (bundle && bundle.components?.length === 0 && bundle.systems === 0) { /* 空脚本 */ }
+  else if (bundle) {
     const rel = 'scripts/game-' + bundle.buildId + '.js';
     await write(rel, bundle.code);
     scripts = { buildId: bundle.buildId, url: rel, components: bundle.components ?? [] };
@@ -208,6 +228,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     format: GAME_MANIFEST_FORMAT, name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name,
     engineVersion: ENGINE_VERSION, startScene: p.manifest.startScene, scenes, assets, settings, scripts,
     tables: await allTableRows(p),
+    navmeshes,
     errorReport: o.errorReportUrl ? { url: o.errorReportUrl } : null, builtAt,
   };
   await write('game.json', JSON.stringify(manifest, null, 2));
@@ -219,7 +240,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   return {
     outDir, entry: path.join(outDir, 'index.html'), scenes,
     assets: { included: used.size, excluded, processed, missing: [...missing] },
-    scripts: bundle ? { buildId: bundle.buildId } : null,
+    scripts: scripts ? { buildId: scripts.buildId } : null,
     files, bytes, warnings, durationMs: Date.now() - t0,
   };
 }

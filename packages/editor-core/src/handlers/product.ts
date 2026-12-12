@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { WebSocket } from 'ws';
 import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest } from '@aige/core';
 import { CoreError } from '../errors';
+import { atomicWrite } from '../fsutil';
 import type { CoreServer, LogEntry } from '../server';
 import { ErrorLog } from '../product/logs';
 import { exportReport } from '../product/report';
@@ -18,6 +19,9 @@ import { openAppWindow, type AppWindow } from '../product/window';
 import { prepareScriptsForRun } from './scripts';
 
 export type RunMode = 'viewport' | 'window' | 'browser';
+
+/** 最近一次 project_build 的结果（相对项目根目录） */
+export const LAST_BUILD_FILE = '.aige/last-build.json';
 
 /** CoreServer 里客户端的最小结构（避免依赖 server.ts 的私有类型） */
 export interface ClientLike { id: number; ws: WebSocket; role: string; name: string }
@@ -167,6 +171,12 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
       return out;
     },
 
+    // 独立运行时的播放器还没连上（browser 模式还没打开 url）：run_input / run_eval / run_control 明确返回 EDITOR_UNAVAILABLE
+    ...Object.fromEntries((['run.input', 'run.eval', 'run.control', 'run.perf'] as const).filter((k) => base[k]).map((k) => [k, async (params: Record<string, unknown>, c: C) => {
+      if (ext && !ext.client) throw new CoreError('EDITOR_UNAVAILABLE', '独立运行时的播放器页面还没有连上 Core', [], [ext.mode === 'browser' ? '先打开 run_start 返回的 url' : '独立窗口可能被关闭了，重新 run_start']);
+      return base[k]!(params, c);
+    }])),
+
     'player.boot': async (params) => {
       const scene = str(params.scene) ?? (ext?.scene ?? p.activeScene);
       const st = await p.getScene(scene);
@@ -185,8 +195,11 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
         errorReportUrl: str(params.errorReportUrl) ?? null,
       });
       building = job;
+      const record = (v: Record<string, unknown>) => atomicWrite(path.join(p.root, LAST_BUILD_FILE), JSON.stringify({ at: new Date().toISOString(), target, ...v }, null, 2) + '\n').catch(() => {});
       try {
-        const r = await job;
+        const r = await job.catch(async (e) => { await record({ ok: false, error: (e as Error).message }); throw e; });
+        // 最近一次构建的结果：工作流检查 build-ok、bundle-size 读它（handlers/cross.ts）
+        await record({ ok: true, files: r.files, bytes: r.bytes, warnings: r.warnings.length, outDir: r.outDir, durationMs: r.durationMs });
         ctx.pushLog(r.warnings.length ? 'warn' : 'info', 'Web 构建完成：' + r.files + ' 个文件，' + (r.bytes / 1048576).toFixed(1) + ' MB，' + r.durationMs + 'ms' + (r.warnings.length ? '；' + r.warnings.length + ' 条警告' : ''), 'build');
         return r;
       } finally { building = null; }

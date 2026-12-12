@@ -36,6 +36,8 @@ export interface GameManifest {
   scripts: GameScripts | null;
   /** 配表数据（表名 → 行），SDK 的 tables 读取；Core 模式下播放器另外用 table.all 取并跟随 tables.changed 更新 */
   tables?: Record<string, Record<string, unknown>[]> | null;
+  /** 有烘焙导航网格的场景（文件在 project/nav/<场景路径的 / 和 . 换成 _>.tilecache） */
+  navmeshes?: string[];
   /** 运行时错误上报地址；不填就只打印到控制台（默认关闭） */
   errorReport?: { url: string } | null;
   builtAt?: string;
