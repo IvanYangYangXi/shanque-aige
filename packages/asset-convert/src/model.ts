@@ -261,7 +261,8 @@ export async function optimizeModel(abs: string, lods: number[]): Promise<Optimi
   const io = await getIO();
   const doc = ext === '.glb' || ext === '.gltf' ? await io.read(abs) : await threeToDocument(abs, ext, notes);
   const staticOnly = notes.some((n) => n.startsWith('模型带骨骼'));
-  await doc.transform(dedup(), prune());
+  // keepAttributes：材质没用到的 UV 也要保留（之后可能换成带贴图的材质）
+  await doc.transform(dedup(), prune({ keepAttributes: true }));
   const ratios = [...new Set([1, ...lods.filter((r) => r > 0 && r < 1)])].sort((a, b) => b - a);
   const levels: OptimizedModel['levels'] = [];
   for (const ratio of ratios) {

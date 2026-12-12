@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type { AssetMeta } from '@aige/core';
 
-export const PIPELINE_VERSION = 'p1';
+export const PIPELINE_VERSION = 'p2';
 export const CACHE_DIR = '.aige/cache/assets';
 
 export function artifactKey(st: { size: number; mtimeMs: number }, meta: AssetMeta): string {

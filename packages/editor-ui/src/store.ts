@@ -13,6 +13,8 @@ export interface AssetRecord {
   guid: string; type: AssetType; path: string; name: string; size: number; version: string; meta: AssetMeta;
   preview?: { baseColor: string; metallic: number; roughness: number };
   problems?: string[];
+  /** 处理后的产物（优化 glb、LOD、KTX2） */
+  artifacts?: import('@aige/core').AssetArtifacts;
 }
 
 export interface ViewSettings { outline: boolean; grid: boolean; icons: boolean }

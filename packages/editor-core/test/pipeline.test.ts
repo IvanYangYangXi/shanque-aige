@@ -63,6 +63,8 @@ describe('资产流水线', () => {
     expect(ball.meta.validation.items.map((i: any) => i.code)).toContain('faces');
     expect(ball.artifacts.lods.length).toBeGreaterThanOrEqual(2);
     expect(ball.artifacts.lods[1].triangles).toBeLessThan(ball.artifacts.lods[0].triangles);
+    const lod0 = await fs.readFile(path.join(dir, '.aige/cache/assets', ball.artifacts.lods[0].url));
+    expect(lod0.subarray(20, 20 + lod0.readUInt32LE(12)).toString()).toContain('TEXCOORD_0'); // 没有贴图的材质也保留 UV
     const hero = await info('ch_hero');
     expect(hero.meta.animations.map((a: any) => a.name)).toEqual(['walk_cycle', 'idle']);
     const odd = await info('odd.png');

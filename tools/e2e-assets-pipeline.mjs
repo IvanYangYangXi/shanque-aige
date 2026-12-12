@@ -151,6 +151,34 @@ check(pd.ok && pr.ok && dense2.meta.preset === 'building' && dense2.meta.validat
 const ex = await call('asset_manage', { action: 'export', items: [dense.guid, wall.guid] });
 check(ex.ok && ex.data.files.some((f) => f.endsWith('.glb')) && ex.data.files.some((f) => f.endsWith('.ktx2')), '导出单个资产：' + ex.data.files.map((f) => path.basename(f)).join('、'));
 
+console.log('8. 资源浏览器：检查状态筛选、角标、列表视图、3D 预览');
+await page.selectOption('select[title="规范检查状态"]', 'fail');
+await page.waitForTimeout(300);
+const failTiles = await page.$$eval('.asset-grid .tile', (els) => els.map((e) => e.querySelector('.tile-name')?.textContent));
+const failBadges = await page.$$eval('.asset-grid .vbadge.fail', (els) => els.length);
+check(failTiles.length === 1 && failTiles[0] === 'spr_icon.png' && failBadges === 1, '按“不合格”筛选：' + failTiles.join('、') + '（角标 ' + failBadges + ' 个；prop_dense 改成 building 后已通过）');
+await page.selectOption('select[title="规范检查状态"]', '');
+await page.fill('.asset-tools input[placeholder^="搜索"]', 'prop_dense');
+await page.waitForTimeout(300);
+await page.click('.asset-grid .tile');
+await page.click('button:has-text("3D 预览")');
+await page.waitForSelector('.preview-canvas', { timeout: 10000 });
+await page.waitForTimeout(1500);
+await page.click('.preview3d label:has-text("线框") input');
+await page.click('.preview3d label:has-text("UV") input');
+await page.waitForTimeout(800);
+const prevErr = await page.$eval('.preview3d', (el) => el.querySelector('.problems')?.textContent ?? '');
+await page.screenshot({ path: path.join(dir, '.aige', 'e2e-preview3d.png') });
+check(!prevErr, '3D 预览（线框 + UV）打开无报错：.aige/e2e-preview3d.png');
+await page.click('.preview3d button:has-text("关闭")');
+await page.click('button:has-text("☰ 列表")');
+await page.fill('.asset-tools input[placeholder^="搜索"]', '');
+await page.selectOption('select[title="来源"]', 'generated');
+await page.waitForTimeout(300);
+const rows = await page.$$eval('.asset-table tbody tr', (els) => els.length);
+check(rows === 5, '列表视图 + 按来源“生成”筛选：' + rows + ' 行');
+await page.click('button:has-text("▦ 网格")');
+
 const obs = await call('run_observe', { screenshot: false, logLimit: 300 });
 const errs = (obs.data?.logs ?? []).filter((l) => l.level === 'error');
 check(errs.length === 0 && pageErrors.length === 0, '编辑器日志 0 报错' + (errs.length || pageErrors.length ? '：' + [...errs.map((l) => l.msg), ...pageErrors].join(' | ').slice(0, 600) : ''));
