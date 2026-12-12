@@ -1,7 +1,7 @@
 // Play 会话：从场景数据复制出运行用的 World，编辑数据不受影响（docs/05 第 9 节）。
 import * as THREE from 'three/webgpu';
 import { defineSystem, World, type SceneDoc, type Vec3 } from '@aige/core';
-import { createPhysicsSystem, initPhysics } from './physics';
+import { createPhysicsSystem, initPhysics, type PhysicsSystem } from './physics';
 import { SceneView } from './scene-view';
 import type { AssetLibrary } from './assets';
 
@@ -16,6 +16,8 @@ export interface PlayOptions {
 export class PlaySession {
   readonly view: SceneView;
   world: World | null = null;
+  /** 物理系统（查询和角色控制器由 play-runtime 注入到 services.physics） */
+  physics: PhysicsSystem | null = null;
   timeScale: number;
   private startedAt = 0;
 
@@ -30,7 +32,8 @@ export class PlaySession {
     await s.view.ready(); // 模型加载完才能按包围盒生成碰撞体
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
-    world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) }));
+    s.physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
+    world.addSystem(s.physics);
     world.addSystem(defineSystem({
       name: 'aige.render-sync',
       phase: 'render-sync',
@@ -60,12 +63,12 @@ export class PlaySession {
   }
 
   /** 运行时阴影跟随游戏相机：焦点取相机视线和地面（y=0）的交点，没有交点时取前方 15 米 */
-  fitShadows(camera: THREE.Camera): void {
+  fitShadows(camera: THREE.Camera, maxHalf = 80): void {
     camera.updateMatrixWorld();
     const pos = camera.getWorldPosition(new THREE.Vector3());
     const fwd = camera.getWorldDirection(new THREE.Vector3());
     const t = fwd.y < -0.05 ? -pos.y / fwd.y : 15;
-    this.view.fitShadows(camera, pos.addScaledVector(fwd, Math.min(t, 80)));
+    this.view.fitShadows(camera, pos.addScaledVector(fwd, Math.min(t, 80)), maxHalf);
   }
 
   /** 运行状态快照：给 run_observe 的 state 用 */

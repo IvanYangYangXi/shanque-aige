@@ -5,3 +5,6 @@ export * from './play';
 export * from './math';
 export * from './assets';
 export * from './materials';
+export * from './play-runtime';
+export * from './perf';
+export * from './profiler';

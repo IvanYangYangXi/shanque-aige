@@ -13,6 +13,7 @@ import { atomicWrite, resolveInside } from './fsutil';
 import { ProjectService, toCoreError, type CoreEvent } from './project';
 import { removeSession, writeSession, SESSION_FORMAT, type SessionInfo } from './session';
 import type { TxnSource } from './history';
+import { renderHandlers } from './handlers/render';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -426,6 +427,9 @@ export class CoreServer {
         out.logs = logs.slice(-(Number(params.logLimit) || 100));
         out.logCursor = this.logSeq;
         out.errors = logs.filter((l) => l.level === 'error').length;
+        // 运行时帧时间（docs/05 第 9 节）：编辑器页面在运行时才有；取不到时不返回这个字段
+        const fed = this.running ? this.editors()[0] : undefined;
+        if (fed) out.frameTime = await this.request(fed, 'ui.perf', { brief: true }, 3000).catch(() => undefined);
         return out;
       },
       'editor.view': async (params) => {
@@ -449,6 +453,7 @@ export class CoreServer {
         return null;
       },
       'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
+      ...renderHandlers({ editor: () => this.requireEditor(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
     };
   }
 }

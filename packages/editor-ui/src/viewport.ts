@@ -4,13 +4,15 @@ import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc } from '@aige/core';
-import { AssetLibrary, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo } from '@aige/runtime';
+import { AssetLibrary, createRenderer, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type Tier } from '@aige/runtime';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
   onTransformCommit(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string): void;
+  /** 运行中切换场景时读取场景数据 */
+  loadScene?(scene: string): Promise<SceneDoc>;
 }
 
 const DEG = Math.PI / 180;
@@ -33,7 +35,10 @@ export class Viewport {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.05, 4000);
   cam!: EditorCamera;
   gizmo!: TransformControls;
-  play: PlaySession | null = null;
+  /** 运行时外壳（渲染管线、档位、音频、UI、调试，docs/04 第 7、9 节） */
+  playRt: PlayRuntime | null = null;
+  get play(): PlaySession | null { return this.playRt?.session ?? null; }
+  private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
   private outlined: THREE.Object3D[] = [];
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
@@ -62,9 +67,11 @@ export class Viewport {
   async init(): Promise<void> {
     // ?backend=webgl2 强制 WebGL2（验证 T0/T1 档位的渲染路径）
     const forceWebGL = new URLSearchParams(location.search).get('backend') === 'webgl2';
-    const { renderer, backend, gpu } = await createRenderer(this.canvas, { forceWebGL });
+    const rinfo = await createRenderer(this.canvas, { forceWebGL });
+    const { renderer, backend, gpu } = rinfo;
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
+    this.rinfo = rinfo;
     set({ stats: { backend, gpu, fps: 0 } });
     addLocalLog('info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : ''));
 
@@ -115,7 +122,7 @@ export class Viewport {
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.cam?.dispose();
     this.gizmo?.dispose();
-    this.play?.stop();
+    this.playRt?.stop();
     this.pipeline?.dispose();
     this.renderer?.dispose();
   }
@@ -236,14 +243,23 @@ export class Viewport {
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
     this.gizmo.detach();
-    this.play = await PlaySession.start(doc, { seed, timeScale, assets: this.assets, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
+    const tierParam = new URLSearchParams(location.search).get('tier');
+    this.playRt = await PlayRuntime.start(doc, {
+      seed, timeScale, assets: this.assets, log: (level, msg) => addLocalLog(level, msg, 'runtime'),
+      renderer: this.rinfo, container: this.container, canvas: this.canvas,
+      assetUrl: (g) => { const a = get().assets.find((x) => x.guid === g); return a ? assetUrl(a) : null; },
+      project: get().project?.name ?? 'project', scene: get().scene ?? 'scenes/main.scene.json',
+      loadScene: this.cb.loadScene ? (s) => this.cb.loadScene!(s) : undefined,
+      forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
+      onTierChange: (t, reason) => toast('性能档位 ' + t + '：' + reason),
+    });
     set({ playing: true });
   }
 
   stopPlay(): void {
-    if (!this.play) return;
-    this.play.stop();
-    this.play = null;
+    if (!this.playRt) return;
+    this.playRt.stop();
+    this.playRt = null;
     set({ playing: false });
     this.syncGizmo();
   }
@@ -265,14 +281,13 @@ export class Viewport {
   }
 
   private renderOnce(): void {
-    if (this.play) {
-      const camera = this.play.camera(this.camera);
+    if (this.playRt) {
+      const camera = this.playRt.activeCamera(this.camera);
       if (camera instanceof THREE.PerspectiveCamera && camera !== this.camera) {
         camera.aspect = this.size.w / this.size.h;
         camera.updateProjectionMatrix();
       }
-      this.play.fitShadows(camera);
-      this.renderer.render(this.play.view.scene, camera);
+      this.playRt.render(this.camera);
       return;
     }
     this.view.fitShadows(this.camera, this.cam.target);
@@ -288,8 +303,8 @@ export class Viewport {
     this.resize();
     this.cam.update();
     this.view.alignSkyIcons();
-    if (this.play) {
-      try { this.play.frame(dt); } catch { this.stopPlay(); }
+    if (this.playRt) {
+      try { this.playRt.frame(dt); } catch { this.stopPlay(); }
     }
     this.renderOnce();
     this.frames++;

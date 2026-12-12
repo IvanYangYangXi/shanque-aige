@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as A from './actions';
 import { Rpc } from './rpc';
+import { registerPlayDebugHandlers } from './play-debug';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, applySceneChanged, get, set, setLogSink, toast, type SceneChangedEvent } from './store';
 
@@ -43,6 +44,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.refreshStatus();
 });
 A.bindRpc(rpc);
+registerPlayDebugHandlers(rpc);
 rpc.onState((s) => set(s === 'open' ? { conn: s, disconnectedAt: null } : { conn: s, disconnectedAt: get().disconnectedAt ?? Date.now() }));
 setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, source }));
 
