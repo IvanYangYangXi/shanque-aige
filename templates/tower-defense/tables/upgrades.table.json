@@ -1,0 +1,10 @@
+[
+{"id":"arrow_2","turret":"arrow","level":2,"cost":40,"text":"伤害 +50%","damage":12,"fireRate":1.8,"color":"#a9d6e5"},
+{"id":"arrow_3","turret":"arrow","level":3,"cost":70,"text":"伤害翻倍、射程 +1","damage":18,"range":7,"fireRate":2,"color":"#caf0f8"},
+{"id":"ballista_2","turret":"ballista","level":2,"cost":80,"text":"伤害 +50%、穿透 +1","damage":34,"pierce":4,"color":"#c8a97e"},
+{"id":"ballista_3","turret":"ballista","level":3,"cost":130,"text":"射程 +2、射速 +40%","damage":46,"range":10,"fireRate":0.7,"color":"#e6ccb2"},
+{"id":"cannon_2","turret":"cannon","level":2,"cost":70,"text":"伤害 +60%、溅射 +0.4","damage":22,"splash":2.2,"color":"#f4a261"},
+{"id":"cannon_3","turret":"cannon","level":3,"cost":110,"text":"燃烧弹：命中附加灼烧","damage":30,"splash":2.5,"status":"burn","color":"#ffb703"},
+{"id":"frost_2","turret":"frost","level":2,"cost":50,"text":"射程 +1、射速 +30%","range":6,"fireRate":1.6,"damage":4,"color":"#90e0ef"},
+{"id":"frost_3","turret":"frost","level":3,"cost":90,"text":"深度冻结：移速 -65%","status":"freeze","damage":6,"color":"#caf0f8"}
+]

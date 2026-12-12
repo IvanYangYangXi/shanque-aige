@@ -1,0 +1,5 @@
+[
+{"id":"burn","name":"灼烧","text":"每秒 6 点火焰伤害，可叠 3 层","duration":3,"maxStacks":3,"stackRule":"add","tags":["debuff","fire"],"excludeTags":[],"tickDamage":6,"color":"#ff7a59"},
+{"id":"freeze","name":"冻结","text":"移速 -65%","duration":1.5,"maxStacks":1,"stackRule":"refresh","tags":["debuff","ice"],"excludeTags":["ice"],"modifiers":{"speedMul":-0.65},"color":"#caf0f8"},
+{"id":"slow","name":"减速","text":"移速 -45%","duration":1.5,"maxStacks":1,"stackRule":"refresh","tags":["debuff","ice"],"excludeTags":[],"modifiers":{"speedMul":-0.45},"color":"#4cc9f0"}
+]

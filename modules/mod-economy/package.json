@@ -1,0 +1,13 @@
+{
+  "name": "@aige/mod-economy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "经济：资源（金币）、被动收入、花费、奖励（docs/09 第 11 节，塔防模板）",
+  "aige": {
+    "entry": "src/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*"
+  }
+}

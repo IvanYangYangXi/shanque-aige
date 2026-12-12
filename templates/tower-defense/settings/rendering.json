@@ -1,0 +1,6 @@
+{
+  "format": "aige.settings.rendering/1",
+  "tier": "auto",
+  "toneMapping": "aces",
+  "exposure": 1
+}

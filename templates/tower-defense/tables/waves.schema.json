@@ -1,0 +1,56 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "波次",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "enemy": {
+            "type": "rowRef",
+            "table": "enemies"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "interval": {
+            "type": "number",
+            "minimum": 0,
+            "title": "间隔（秒）"
+          },
+          "delay": {
+            "type": "number",
+            "minimum": 0,
+            "title": "这一组开始的时间（秒）"
+          }
+        },
+        "required": [
+          "enemy",
+          "count"
+        ]
+      }
+    },
+    "bonus": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "清完这波的奖励"
+    },
+    "prep": {
+      "type": "number",
+      "minimum": 0,
+      "title": "这波之前的准备时间（秒，空 = economy.wavePrep）"
+    }
+  },
+  "required": [
+    "groups"
+  ]
+}
