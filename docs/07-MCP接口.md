@@ -505,7 +505,7 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 - 完整结果（每局的 totals、by、values、samples、botActions、watches、日志）写进 `report` 文件；perRun 最多 100 条。
 - 错误：SCRIPT_ERROR（脚本有阻止运行的错误，同 run_start）；VALIDATION_FAILED（Bot 不存在时 details 列出可用 Bot；sum/observe/set 指标缺 field 等）；BUSY（已有 sim_run 在跑）。
 - hints.next：有脚本运行时错误时先提示“文件:行”；超过一半 timeout 时提示检查结束条件或 Bot；否则提示报告文件和“改数值后用同样的种子再跑一次比较”。
-- 无头里没有渲染、音频、UI（选择交给 Bot.choose）、大场景地形碰撞、场景切换（scene.load 记警告后忽略）。
+- 无头里没有渲染、音频、UI（选择交给 Bot.choose）、场景切换（scene.load 记警告后忽略）；大场景的地形高度场碰撞和导航网格会加载。
 
 ### 12.2 perf_profile（只读）
 
@@ -525,4 +525,3 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 - 超预算判断来自渲染车道的 `run.perf`（04 第 9.2 节）：Draw Call、三角形、P99 帧时间（采样 ≥ 60 帧时）、贴图内存，预算按档位取 tiers.md。
 - warnings：T0/T1 不是在 WebGL2 上测的（规范以 WebGL2 为准，编辑器地址加 `&backend=webgl2` 重测）；采样不足 30 帧（页面在后台被暂停）；实际档位和要求的不同（运行中自动降档）。
 - 需要编辑器页面在前台；首次运行的档位自动检测不会覆盖 perf_profile 强制的档位（2026-12-13 修复）。
-

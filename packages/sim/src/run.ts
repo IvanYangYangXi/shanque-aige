@@ -1,7 +1,8 @@
 // 一局无头模拟（docs/04 第 11 节）：core 的 World + Rapier 物理 + 寻路 + 项目脚本 + Bot，不加载渲染。
 // 一个线程同一时间只能跑一局（@aige/sdk 的模块级对象绑定在当前世界上）；并行用 Worker 池（pool.ts）。
-import { clearRegionListeners, defineSystem, headlessServices, metricsOf, provideServices, setNavigationBackend, World, type BotDef, type InputConfig, type SceneApi, type SceneDoc, type UiApi, type Vec3 } from '@aige/core';
-import { createPhysicsSystem, createRegionSystem, initPhysics, NavRuntime, ScriptHost, type ScriptBundle } from '@aige/runtime/logic';
+import { clearRegionListeners, defineSystem, headlessServices, metricsOf, provideServices, setNavigationBackend, World, type BotDef, type InputConfig, type SceneApi, type SceneDoc, type UiApi, type Vec3, type WorldSettings } from '@aige/core';
+import { TerrainChunk } from '@aige/core';
+import { createPhysicsSystem, createRegionSystem, heightfieldDesc, initPhysics, NavRuntime, ScriptHost, type ScriptBundle } from '@aige/runtime/logic';
 import { tableStore } from '@aige/tables';
 import { BotRunner } from './bot';
 import { resolveBot } from './strategies';
@@ -47,6 +48,8 @@ export interface SimBatchSpec {
   input?: InputConfig;
   /** 配表数据：表名 → 行 */
   tables?: Record<string, readonly Record<string, unknown>[]>;
+  /** 大场景地形（全部区块的高度，生成高度场碰撞体；无头里不做流式，整张加载） */
+  terrain?: { settings: WorldSettings; chunks: Array<{ key: string; heights: Uint16Array }> } | null;
   /** 导航网格（navmesh_bake 的 TileCache） */
   navmesh?: Uint8Array | null;
   /** 每局最长游戏秒数 */
@@ -117,6 +120,11 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
   if (spec.input) world.input.setConfig(spec.input);
   const physics = createPhysicsSystem(R, { gravity: spec.gravity, onWarn: (m) => log('warn', m) });
   world.addSystem(physics);
+  const rw = physics.rapier();
+  if (spec.terrain && rw) {
+    const s = spec.terrain.settings;
+    for (const c of spec.terrain.chunks) rw.createCollider(heightfieldDesc(R, s, new TerrainChunk(c.key, c.heights, [new Uint8Array(0), new Uint8Array(0)])));
+  }
   let nav: NavRuntime | null = null;
   if (spec.navmesh && spec.navmesh.byteLength) {
     try { nav = await NavRuntime.load(spec.navmesh); setNavigationBackend(nav); world.addSystem(nav.system()); }

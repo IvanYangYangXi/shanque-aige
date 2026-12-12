@@ -7,6 +7,7 @@ import { BUILTIN_BOTS, runBatch, summarize, type EndRule, type EventMetric, type
 import { CoreError, type ErrorDetail } from '../errors';
 import { atomicWrite } from '../fsutil';
 import { tablesExt } from '../tables-ext';
+import { worldStore } from './world';
 import type { CoreServer, Method } from '../server';
 
 const workerFile = (() => { try { return path.join(path.dirname(fileURLToPath(import.meta.url)), 'sim-worker.mjs'); } catch { return ''; } })();
@@ -83,7 +84,12 @@ export function simHandlers(server: CoreServer): Record<string, Method> {
       await ext.ready;
       const navmesh = await fs.readFile(path.join(p.root, navCachePath(st.rel) + '.tilecache')).catch(() => null);
       const warnings: string[] = [];
-      if (st.large) warnings.push('大场景的地形碰撞在无头模拟里没有加载（只有实体碰撞体和导航网格）');
+      let terrain: SimBatchSpec['terrain'] = null;
+      if (st.large) {
+        const store = await worldStore(p, st.rel).catch(() => null);
+        if (store) terrain = { settings: store.settings, chunks: store.settings.chunks.map((k) => ({ key: k, heights: store.terrain.get(k)?.heights })).filter((c): c is { key: string; heights: Uint16Array } => !!c.heights) };
+        else warnings.push('大场景的地形数据读取失败，无头模拟里没有地形碰撞');
+      }
       const doc = p.docView ? p.docView(st.rel, st.doc) : st.doc;
       const spec: SimBatchSpec = {
         scene: JSON.parse(JSON.stringify(doc)), sceneName: st.rel,
@@ -91,6 +97,7 @@ export function simHandlers(server: CoreServer): Record<string, Method> {
         input: await S.inputConfig(),
         tables: ext.tables.allRows() as SimBatchSpec['tables'],
         navmesh: navmesh ? new Uint8Array(navmesh) : null,
+        terrain,
         duration: Number(params.duration ?? 120),
         bot: isObj(params.bot) ? { name: String(params.bot.name), params: isObj(params.bot.params) ? params.bot.params : {} } : null,
         end: Array.isArray(params.end) ? (params.end as EndRule[]) : [],

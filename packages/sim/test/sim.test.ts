@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { metricsOf, World, type SceneDoc } from '@aige/core';
+import { metricsOf, normalizeWorldSettings, TerrainChunk, World, type SceneDoc } from '@aige/core';
 import { evaluateExpr } from '@aige/runtime/logic';
 import { checkEvalExpr } from '../../scripting/src/evalcheck';
 import { ScriptBuilder } from '../../scripting/src/builder';
@@ -123,6 +123,22 @@ describe('无头模拟', () => {
     expect(r.botActions['choice:cards']).toBe(1);
     expect(r.values['choice.frame']).toBe(6); // 第 5 步提问，选择结果在下一步就能读到
     expect(r.values['ray.distance']).toBeCloseTo(5, 3);
+  });
+
+  it('大场景地形：高度场碰撞体在无头里生效', async () => {
+    const b = await bundle([
+      "import { defineComponent, defineSystem, Transform, metrics } from '@aige/sdk';",
+      "export const Probe = defineComponent('Probe', {});",
+      "defineSystem({ name: 'Probe', phase: 'post-logic', query: [Probe, Transform], update({ entities }) { for (const e of entities) metrics.set('y', e.get(Transform)!.pos[1]); } });",
+    ].join('\n'));
+    const settings = normalizeWorldSettings({ chunkSize: 16, chunks: ['0_0'] } as never);
+    const chunk = TerrainChunk.flat('0_0', settings, 2);
+    const scene = { format: 'aige.scene/1', id: 's_t', settings: {}, entities: [{ id: 'e_box', name: 'Box', parent: null, tags: [], components: { Transform: { pos: [8, 6, 8], rot: [0, 0, 0], scale: [1, 1, 1] }, RigidBody: { type: 'dynamic', mass: 1, linearDamping: 0, angularDamping: 0, gravityScale: 1, lockRotation: true }, Collider: { shape: 'box', size: [1, 1, 1], offset: [0, 0, 0], friction: 0.5, restitution: 0, sensor: false }, Probe: {} } }] };
+    const base = { scene: scene as unknown as SceneDoc, scripts: { id: b.id, code: b.code, components: b.components }, duration: 3 };
+    const without = await runOnce(base, 1);
+    const withTerrain = await runOnce({ ...base, terrain: { settings, chunks: [{ key: '0_0', heights: chunk.heights }] } }, 1);
+    expect(without.values.y).toBeLessThan(-10);
+    expect(withTerrain.values.y).toBeCloseTo(2.5, 1);
   });
 
   it('run_eval 能读 metrics', () => {

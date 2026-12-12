@@ -6,3 +6,4 @@ export * from './scripts';
 export * from './evaluate';
 export { NavRuntime, initNavigation } from './world/nav';
 export { createRegionSystem } from './world/regions';
+export { heightfieldDesc } from './world/heightfield';

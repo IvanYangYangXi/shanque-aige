@@ -7,7 +7,7 @@
 
 | 项 | 对应文档 | 状态 | 说明 |
 |---|---|---|---|
-| 无头运行一局 | 04 第 11.1 节 | ✅ | `packages/sim`（只在 Node 跑）：core World + Rapier 物理 + recast 导航（有缓存时）+ 区域系统 + 项目脚本（runtime 的 ScriptHost，和编辑器里运行同一套）+ Bot；不加载 three。从新入口 `@aige/runtime/logic` 导入，分层检查禁止 sim 导入 `@aige/runtime` 根入口 |
+| 无头运行一局 | 04 第 11.1 节 | ✅ | `packages/sim`（只在 Node 跑）：core World + Rapier 物理 + 大场景地形高度场 + recast 导航（有缓存时）+ 区域系统 + 项目脚本（runtime 的 ScriptHost，和编辑器里运行同一套）+ Bot；不加载 three。从新入口 `@aige/runtime/logic` 导入，分层检查禁止 sim 导入 `@aige/runtime` 根入口 |
 | 运行时服务 | 04 第 11.1 节 | ✅ | render 车道的 services：物理查询和角色控制器用真实 Rapier；ui.cards / ui.dialog 的选择交给 Bot.choose；scene.teleport 可用；其余用无头默认实现 |
 | Worker 池 | 04 第 11.1 节 | ✅ | worker_threads，默认 min(局数, CPU−1, 8)，每个 Worker 领种子；收到参数先预热 10 秒游戏时间；取消；构建产物 `packages/cli/dist/sim-worker.mjs`，找不到时在当前线程运行（单测） |
 | 确定性 | 04 第 11.1 节 | ✅ | 同种子在任意 Worker / 任意次运行结果逐字节相同（除耗时）；Bot 随机数用 `rng.fork('aige.bot')`，不扰动游戏随机序列 |
@@ -51,8 +51,8 @@ SDK 新增：`metrics`、`defineBot`、类型 BotDef / BotContext / BotFilter / 
 
 | 测试 | 结果 |
 |---|---|
-| `pnpm check` | ✅ 类型检查、分层检查（13 个包）、全部 vitest（新增 packages/sim/test/sim.test.ts 10 个：清单收集 defineBot、seek Bot 拿完全部收集物并 finish、确定性、项目 Bot 与动作计数、结束条件与超时、脚本报错合并和映射、多局汇总、UI 选择交给 Bot + Rapier 射线、run_eval 读 metrics、统计函数）、Skills 校验 |
-| `node tools/e2e-sim.mjs` | ✅ **54 项全部通过**（真实 MCP stdio + Playwright 本机 Edge 无头） |
+| `pnpm check` | ✅ 类型检查、分层检查（13 个包）、全部 vitest（新增 packages/sim/test/sim.test.ts 11 个：大场景地形高度场、清单收集 defineBot、seek Bot 拿完全部收集物并 finish、确定性、项目 Bot 与动作计数、结束条件与超时、脚本报错合并和映射、多局汇总、UI 选择交给 Bot + Rapier 射线、run_eval 读 metrics、统计函数）、Skills 校验 |
+| `node tools/e2e-sim.mjs` | ✅ **58 项全部通过**（真实 MCP stdio + Playwright 本机 Edge 无头） |
 | `node tools/sim-regress.mjs --selftest` | ✅ 建基线 → 原样重跑 2 个用例通过 → 移动速度乘 0.8 后 2 个用例都报警（seek：通关时间 6.68→8.34 秒、拾取时间均值 3.10→3.86；greedy：通关时间 8.47→10.58 秒） |
 | `node tools/sim-bench.mjs` | 60 单位 + 40 动态刚体，100 局，8 个 Worker：2.3 秒，整体吞吐 526 倍实时，单局倍速 P10 82 / P50 151 / 最低 55 |
 
@@ -64,6 +64,7 @@ e2e-sim 关键数字（参考机，8 个 Worker）：
 | 倍速 | 单局最低 159、中位 421 倍实时（目标 ≥ 20）；整体吞吐 636 倍实时；每局准备 P50 0.8ms |
 | 确定性 | 同批两个种子 7 完全相同；另一次 sim_run（单 Worker）种子 7 仍完全相同；种子 8 不同 |
 | Bot 走动作层 | Greedy 按 dash 88 次 = 游戏脚本统计到的 dash 次数 |
+| 大场景 | world_manage 新建 2×2 区块（地面 3m）→ 放带刚体的箱子 → sim_run：箱子落在地形上 y = 3.501 |
 | 错误路径 | idle → 3 局 timeout + hints；Bot 不存在 / 指标缺 field → VALIDATION_FAILED；脚本运行时错误 → scripts/game.ts:34（Pickup，4 局）；lint 错误 → SCRIPT_ERROR；并发 → BUSY；取消 → cancelled |
 | perf_profile WebGPU（Greedy 驱动） | T0 56.7 fps / P99 18.6ms / DC 7 / 198 三角形；T1 56.8 fps / 18.4ms / DC 21 / 302；T3 56.7 fps / 18.5ms / DC 29 / 698；全部在预算内；三档共 12.8 秒；归因第一名 Player；提示“T0/T1 以 WebGL2 为准” |
 | perf_profile WebGL2（aige.wander 驱动） | T0 57.2 fps / P99 18.6ms / DC 6；T1 56.6 fps / 18.5ms / DC 21 |
@@ -76,7 +77,6 @@ M3 的“Bot 跑 100 局 ≤ 5 分钟”：按压力测试的吞吐，100 局 ×
 
 | 项 | 原因 / 缺什么 |
 |---|---|
-| 大场景地形碰撞（无头） | 地形高度场碰撞挂在 runtime 的 WorldStreamer（依赖 three 的 SceneView）上，无头里没有；需要把高度场生成从 streamer 拆成纯逻辑函数，Core 把地形数据发给 Worker。现在 sim_run 对大场景给警告（只有实体碰撞体和导航网格） |
 | 无头里切换场景（scene.load） | 需要 Core 把多个场景都发给 Worker 并在 Worker 里重建世界；现在记警告后忽略 |
 | perf_profile 的 window 模式 | 代码路径和 browser 相同（run_start mode=window 由 product 车道实现），只测了 browser；window 需要桌面版环境 |
 | T0/T1 真机测量 | 只在参考机上跑（强制档位 + WebGL2），属于 PoC-3 |
@@ -102,6 +102,7 @@ M3 的“Bot 跑 100 局 ≤ 5 分钟”：按压力测试的吞吐，100 局 ×
 | packages/runtime/src/scripts.ts | executeBundle 收集 bots，ScriptHost.bots |
 | packages/runtime/src/logic.ts（新）、runtime/package.json | 新导出入口 `@aige/runtime/logic` |
 | packages/runtime/src/play-runtime.ts | runBench：已手动设置档位时不覆盖 |
+| packages/runtime/src/world/streamer.ts | heightfieldDesc 移到新文件 `world/heightfield.ts`（纯逻辑），streamer 里 re-export，行为不变 |
 | packages/editor-core/src/server.ts | import 2 行；`invoke()` 方法；buildMethods 末尾 `...simHandlers(this), ...perfHandlers(this)` |
 | packages/editor-core、editor-ui、player 的 package.json，pnpm-lock.yaml | 依赖 @aige/sim |
 | packages/editor-ui/src/main.tsx | 注册 ui.perfDrive / ui.perfReset（2 行） |
@@ -116,7 +117,7 @@ M3 的“Bot 跑 100 局 ≤ 5 分钟”：按压力测试的吞吐，100 局 ×
 ## 8. 验收步骤
 
 1. `pnpm install && pnpm build && pnpm check`。
-2. `node tools/e2e-sim.mjs`（默认项目目录 `wt/projects-sim/`；加 `--no-perf` 只测无头部分；`--runs 100` 默认），应输出“全部通过，通过 54 项”。
+2. `node tools/e2e-sim.mjs`（默认项目目录 `wt/projects-sim/`；加 `--no-perf` 只测无头部分；`--runs 100` 默认），应输出“全部通过，通过 58 项”。
 3. `node tools/sim-regress.mjs --selftest`，应输出“✓ 自测 … 改数值后报警 2 个用例”。
 4. `node tools/sim-bench.mjs`，看吞吐（参考机约 500 倍实时）。
 5. 对话验收：在一个有收集玩法的项目里说“用 sim_run 跑 100 局，告诉我平均通关时间和每种物品的占比”，agent 应调用 sim_run（bot=aige.seek）→ job_status → 回答 outcomes.win.duration 和 shares；再说“对 T0、T1、T3 做一次性能分析”，agent 应打开编辑器后调用 perf_profile 并报告超预算项。

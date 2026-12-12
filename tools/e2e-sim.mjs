@@ -196,6 +196,18 @@ try {
     check(players.every((x) => x.errors.length === 0), '播放器页面 0 报错');
     for (const x of players) await x.close().catch(() => {});
   }
+
+  console.log('10. 大场景：无头里有地形高度场碰撞');
+  await fs.writeFile(path.join(dir, 'scripts/probe.ts'), "import { defineComponent, defineSystem, Transform, metrics } from '@aige/sdk';\nexport const Probe = defineComponent('Probe', {});\ndefineSystem({ name: 'Probe', phase: 'post-logic', query: [Probe, Transform], update({ entities }) { for (const e of entities) metrics.set('probe.y', e.get(Transform)!.pos[1]); } });\n");
+  check((await call('script_check', {})).data?.errors === 0, 'script_check：Probe 脚本 0 错误');
+  const wc = await call('world_manage', { action: 'create', name: 'wild', chunks: [2, 2], baseHeight: 3 });
+  check(wc.ok, 'world_manage create 大场景 wild（地面高 3m）' + (wc.ok ? '' : JSON.stringify(wc.error)));
+  const ws = wc.data?.scene ?? 'scenes/wild/scene.json';
+  const pe = await call('scene_edit', { scene: ws, label: '探针', ops: [{ op: 'create', name: 'Box', components: { Transform: { pos: [10, 8, 10] }, RigidBody: { type: 'dynamic', lockRotation: true }, Collider: { shape: 'box', size: [1, 1, 1] }, Probe: {} } }] });
+  check(pe.ok, 'scene_edit：大场景里放一个带刚体的箱子' + (pe.ok ? '' : JSON.stringify(pe.error)));
+  const lr = await call('sim_run', { scene: ws, runs: 2, duration: 3, wait_ms: 60000 });
+  const py = lr.data?.job?.result?.summary?.values?.['probe.y'];
+  check(lr.ok && lr.data.job.status === 'done' && Math.abs((py?.mean ?? 0) - 3.5) < 0.1, '箱子落在地形上：y = ' + py?.mean + '（地面 3 + 半高 0.5）' + (lr.ok ? '' : JSON.stringify(lr.error)));
 } catch (e) {
   if (e.message !== 'stop') { console.error(e); failures++; }
 } finally {
