@@ -1,0 +1,1184 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_0000000000000000000000000X",
+  "settings": {
+    "camera": "topdown",
+    "background": "#1b2a24"
+  },
+  "entities": [
+    {
+      "id": "e_00000000000000000000000001",
+      "name": "Ground",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            -0.1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            46,
+            0.2,
+            30
+          ],
+          "color": "#2d4a3e",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000002",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            20,
+            0
+          ],
+          "rot": [
+            55,
+            35,
+            20
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff1dc",
+          "intensity": 2.6,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000003",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            8,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#9fb3d9",
+          "down": "#3b3532",
+          "east": "#9aa59a",
+          "west": "#8f8a9e",
+          "south": "#b09a8a",
+          "north": "#8a8fb0",
+          "texture": null,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000004",
+      "name": "GameCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            34,
+            25
+          ],
+          "rot": [
+            -54,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 400,
+          "main": true
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000005",
+      "name": "Map",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "BuildGrid": {
+          "cols": 20,
+          "rows": 12,
+          "cellSize": 2,
+          "layout": "..................../........x.........../S#####............../.....#....######..../.....#....#....#..../.....#....#....#.xx./..xx.#....#....#..../..x..#....#....#..../.....######....#..../...............####G/............xx....../...................."
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000006",
+      "name": "Game",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Wallet": {
+          "gold": 220,
+          "income": 0,
+          "incomeInterval": 1,
+          "rewardScale": 1,
+          "earned": 0,
+          "spent": 0
+        },
+        "TdGame": {
+          "economy": "default",
+          "phase": "setup",
+          "wave": 0,
+          "waves": 0,
+          "timer": 0,
+          "pending": 0,
+          "alive": 0,
+          "kills": 0,
+          "leaked": 0
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000007",
+      "name": "Spawn",
+      "parent": null,
+      "tags": [
+        "spawn"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -19,
+            0.15,
+            -7
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.8,
+            0.3,
+            1.8
+          ],
+          "color": "#ff4d6d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000008",
+      "name": "Base",
+      "parent": null,
+      "tags": [
+        "base"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            19,
+            1.2,
+            7
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.8,
+            2.4,
+            1.8
+          ],
+          "color": "#ffd166",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "Health": {
+          "max": 20,
+          "current": 20,
+          "armor": 0,
+          "shield": 0,
+          "team": "player",
+          "invuln": 0,
+          "dead": false,
+          "destroyOnDeath": false
+        },
+        "HudBar": {
+          "value": 20,
+          "max": 20,
+          "color": "#3ddc97",
+          "width": 90,
+          "offset": 3.4,
+          "label": "生命",
+          "hideWhenFull": false
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000009",
+      "name": "Builder",
+      "parent": null,
+      "tags": [
+        "player"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            1,
+            0.3,
+            1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "cone",
+          "size": [
+            0.5,
+            0.7,
+            0.5
+          ],
+          "color": "#ffffff",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "CharacterMotor": {
+          "speed": 14,
+          "dashSpeed": 0,
+          "dashTime": 0.1,
+          "dashCooldown": 1,
+          "dashInvuln": 0,
+          "dashCharges": 1,
+          "radius": 0.1,
+          "turnRate": 0,
+          "autoAim": 0
+        },
+        "ControlIntent": {
+          "move": [
+            0,
+            0
+          ],
+          "aim": [
+            0,
+            -1
+          ],
+          "attack": false,
+          "special": false,
+          "cast": false,
+          "dash": false,
+          "interact": false,
+          "choose": 0,
+          "driver": "input"
+        },
+        "Builder": {
+          "grid": null,
+          "table": "turrets",
+          "slots": "arrow,cannon,frost,ballista",
+          "upgradeTable": "upgrades",
+          "upgradeKey": "turret",
+          "component": "Turret",
+          "refund": 0.7,
+          "clamp": true,
+          "cell": [
+            0,
+            0
+          ],
+          "status": "",
+          "last": ""
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000A",
+      "name": "Path_0_2",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            -14,
+            0.02,
+            -7
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            12,
+            0.04,
+            2
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000B",
+      "name": "Path_5_2",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            -9,
+            0.02,
+            -1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2,
+            0.04,
+            14
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000C",
+      "name": "Path_5_8",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            -4,
+            0.02,
+            5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            12,
+            0.04,
+            2
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000D",
+      "name": "Path_10_8",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            1,
+            0.02,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2,
+            0.04,
+            12
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000E",
+      "name": "Path_10_3",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            6,
+            0.02,
+            -5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            12,
+            0.04,
+            2
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000F",
+      "name": "Path_15_3",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            11,
+            0.02,
+            1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            2,
+            0.04,
+            14
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000G",
+      "name": "Path_15_9",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "路径",
+      "components": {
+        "Transform": {
+          "pos": [
+            15,
+            0.02,
+            7
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            10,
+            0.04,
+            2
+          ],
+          "color": "#c9a66b",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000H",
+      "name": "Rock_2_6",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            -15,
+            0.6,
+            1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000J",
+      "name": "Rock_3_6",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            -13,
+            0.6,
+            1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000K",
+      "name": "Rock_2_7",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            -15,
+            0.6,
+            3
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000M",
+      "name": "Rock_8_1",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            -3,
+            0.6,
+            -9
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000N",
+      "name": "Rock_12_10",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            5,
+            0.6,
+            9
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000P",
+      "name": "Rock_13_10",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            7,
+            0.6,
+            9
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000Q",
+      "name": "Rock_17_5",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            15,
+            0.6,
+            -1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000R",
+      "name": "Rock_18_5",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "障碍",
+      "components": {
+        "Transform": {
+          "pos": [
+            17,
+            0.6,
+            -1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1.6,
+            1.2,
+            1.6
+          ],
+          "color": "#6c757d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000S",
+      "name": "Edge_N",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "边框",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.03,
+            -12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            40,
+            0.06,
+            0.1
+          ],
+          "color": "#95d5b2",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000T",
+      "name": "Edge_S",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "边框",
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.03,
+            12
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            40,
+            0.06,
+            0.1
+          ],
+          "color": "#95d5b2",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000V",
+      "name": "Edge_W",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "边框",
+      "components": {
+        "Transform": {
+          "pos": [
+            -20,
+            0.03,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            0.1,
+            0.06,
+            24
+          ],
+          "color": "#95d5b2",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_0000000000000000000000000W",
+      "name": "Edge_E",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "folder": "边框",
+      "components": {
+        "Transform": {
+          "pos": [
+            20,
+            0.03,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            0.1,
+            0.06,
+            24
+          ],
+          "color": "#95d5b2",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    }
+  ]
+}

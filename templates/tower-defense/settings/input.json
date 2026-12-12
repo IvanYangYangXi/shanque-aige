@@ -1,0 +1,66 @@
+{
+  "format": "aige.input/1",
+  "actions": {
+    "move": {
+      "type": "axis2",
+      "keys": [
+        {
+          "up": "KeyW",
+          "down": "KeyS",
+          "left": "KeyA",
+          "right": "KeyD"
+        },
+        {
+          "up": "ArrowUp",
+          "down": "ArrowDown",
+          "left": "ArrowLeft",
+          "right": "ArrowRight"
+        }
+      ]
+    },
+    "build1": {
+      "type": "button",
+      "keys": [
+        "Digit1"
+      ]
+    },
+    "build2": {
+      "type": "button",
+      "keys": [
+        "Digit2"
+      ]
+    },
+    "build3": {
+      "type": "button",
+      "keys": [
+        "Digit3"
+      ]
+    },
+    "build4": {
+      "type": "button",
+      "keys": [
+        "Digit4"
+      ]
+    },
+    "upgrade": {
+      "type": "button",
+      "keys": [
+        "KeyU",
+        "KeyE"
+      ]
+    },
+    "sell": {
+      "type": "button",
+      "keys": [
+        "KeyX"
+      ]
+    },
+    "nextWave": {
+      "type": "button",
+      "keys": [
+        "KeyN",
+        "Space"
+      ]
+    }
+  }
+}

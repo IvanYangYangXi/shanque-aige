@@ -403,6 +403,8 @@ hints.next：
 
 project_create 的 template 增加 `roguelike-hades`（docs/09）。
 
+2026-12-13（td 车道）：template 的可选值改成**引擎 templates/ 下带 project.json 的目录**（MCP 启动时扫描，blank-3d 排第一），工具说明里的模板介绍取各模板 README 标题后的第一段；新增模板只要放进 templates/，不用改 MCP 代码（也避免引擎代码里出现玩法词）。当前：blank-3d、roguelike-hades、tower-defense（docs/09 第 11 节）。
+
 ## 10. 运行调试和帧时间（2026-12-13 实现，渲染车道）
 
 ### 10.1 run_control

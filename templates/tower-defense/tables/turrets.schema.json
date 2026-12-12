@@ -1,0 +1,100 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "炮塔",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "title": "名字"
+    },
+    "text": {
+      "type": "string"
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "建造价格"
+    },
+    "damage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "range": {
+      "type": "number",
+      "minimum": 0.5,
+      "title": "射程（米）"
+    },
+    "fireRate": {
+      "type": "number",
+      "minimum": 0.05,
+      "title": "射速（发/秒）"
+    },
+    "mode": {
+      "type": "enum",
+      "enum": [
+        "projectile",
+        "hitscan"
+      ],
+      "title": "弹道 / 即时命中"
+    },
+    "projectileSpeed": {
+      "type": "number",
+      "minimum": 1
+    },
+    "splash": {
+      "type": "number",
+      "minimum": 0,
+      "title": "溅射半径"
+    },
+    "pierce": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "穿透个数"
+    },
+    "status": {
+      "type": "rowRef",
+      "table": "status_effects",
+      "nullable": true,
+      "title": "命中附加状态"
+    },
+    "strategy": {
+      "type": "enum",
+      "enum": [
+        "nearest",
+        "first",
+        "strongest",
+        "weakest"
+      ],
+      "title": "默认索敌"
+    },
+    "color": {
+      "type": "color"
+    },
+    "projectileColor": {
+      "type": "color"
+    },
+    "shape": {
+      "type": "enum",
+      "enum": [
+        "box",
+        "cylinder",
+        "cone",
+        "sphere",
+        "capsule"
+      ]
+    },
+    "size": {
+      "type": "vec3",
+      "title": "白盒尺寸"
+    }
+  },
+  "required": [
+    "name",
+    "cost",
+    "damage",
+    "range",
+    "fireRate"
+  ]
+}

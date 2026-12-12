@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {
+      "name": "td-bot",
+      "scene": "scenes/main.scene.json",
+      "seed": 1,
+      "runs": 8,
+      "duration": 900,
+      "bot": {
+        "name": "td"
+      },
+      "check": {
+        "outcomes.win.rate": {
+          "abs": 0.25
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "经济",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "startGold": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "初始金币"
+    },
+    "lives": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "生命"
+    },
+    "sellRefund": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "title": "出售退款比例"
+    },
+    "firstPrep": {
+      "type": "number",
+      "minimum": 0,
+      "title": "第一波之前的准备时间（秒）"
+    },
+    "wavePrep": {
+      "type": "number",
+      "minimum": 0,
+      "title": "波次之间的准备时间（秒）"
+    },
+    "earlyBonus": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "提前开波奖励（每剩 1 秒）"
+    },
+    "income": {
+      "type": "number",
+      "minimum": 0,
+      "title": "被动收入（每秒）"
+    },
+    "bountyScale": {
+      "type": "number",
+      "minimum": 0,
+      "title": "击杀奖励倍率"
+    }
+  },
+  "required": [
+    "startGold",
+    "lives"
+  ]
+}

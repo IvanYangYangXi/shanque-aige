@@ -1,0 +1,61 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "升级",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "turret": {
+      "type": "rowRef",
+      "table": "turrets"
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "text": {
+      "type": "string"
+    },
+    "damage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "range": {
+      "type": "number",
+      "minimum": 0.5
+    },
+    "fireRate": {
+      "type": "number",
+      "minimum": 0.05
+    },
+    "splash": {
+      "type": "number",
+      "minimum": 0
+    },
+    "pierce": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "type": "rowRef",
+      "table": "status_effects",
+      "nullable": true
+    },
+    "projectileSpeed": {
+      "type": "number",
+      "minimum": 1
+    },
+    "color": {
+      "type": "color"
+    }
+  },
+  "required": [
+    "turret",
+    "level",
+    "cost"
+  ]
+}

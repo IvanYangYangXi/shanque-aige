@@ -1,0 +1,12 @@
+[
+{"id":"w01","name":"第 1 波","groups":[{"enemy":"grunt","count":8,"interval":1.2,"delay":0}],"bonus":20},
+{"id":"w02","name":"第 2 波","groups":[{"enemy":"grunt","count":10,"interval":1,"delay":0},{"enemy":"runner","count":4,"interval":0.8,"delay":5}],"bonus":25},
+{"id":"w03","name":"第 3 波","groups":[{"enemy":"swarm","count":16,"interval":0.4,"delay":0},{"enemy":"grunt","count":6,"interval":1,"delay":3}],"bonus":30},
+{"id":"w04","name":"第 4 波","groups":[{"enemy":"brute","count":4,"interval":2,"delay":0},{"enemy":"grunt","count":8,"interval":1,"delay":1}],"bonus":35},
+{"id":"w05","name":"第 5 波","groups":[{"enemy":"runner","count":12,"interval":0.6,"delay":0},{"enemy":"brute","count":3,"interval":2,"delay":4}],"bonus":40},
+{"id":"w06","name":"第 6 波","groups":[{"enemy":"knight","count":2,"interval":3,"delay":0},{"enemy":"grunt","count":12,"interval":0.8,"delay":1},{"enemy":"swarm","count":12,"interval":0.4,"delay":6}],"bonus":45},
+{"id":"w07","name":"第 7 波","groups":[{"enemy":"brute","count":6,"interval":1.5,"delay":0},{"enemy":"runner","count":10,"interval":0.6,"delay":3}],"bonus":50},
+{"id":"w08","name":"第 8 波","groups":[{"enemy":"knight","count":4,"interval":2.5,"delay":0},{"enemy":"swarm","count":20,"interval":0.3,"delay":2}],"bonus":55},
+{"id":"w09","name":"第 9 波","groups":[{"enemy":"knight","count":5,"interval":2,"delay":0},{"enemy":"brute","count":6,"interval":1.5,"delay":2},{"enemy":"runner","count":12,"interval":0.5,"delay":6}],"bonus":60},
+{"id":"w10","name":"第 10 波（Boss）","groups":[{"enemy":"colossus","count":1,"interval":1,"delay":0},{"enemy":"knight","count":3,"interval":3,"delay":4},{"enemy":"grunt","count":10,"interval":0.8,"delay":8}],"bonus":0}
+]

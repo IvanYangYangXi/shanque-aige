@@ -1,0 +1,15 @@
+{
+  "name": "@aige/mod-build",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "建造：放置网格、可建造区域、建造/升级/出售、预览与占用、网格寻路（阻挡检查和敌人沿路径前进）（docs/09 第 11 节，塔防模板）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-economy": "0.1.0"
+  }
+}

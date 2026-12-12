@@ -1,5 +1,5 @@
 // AIGE 的 MCP 适配进程（stdio）。只做转发，不保存业务状态；“当前项目”只是会话里的指针。
-import { existsSync, promises as fs } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -81,13 +81,15 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   };
 
   // ---------------- 项目 ----------------
+  // 可用模板 = 引擎 templates/ 下带 project.json 的目录；说明取 README 标题后的第一段（模板内容不写在引擎代码里）
+  const TEMPLATES = listTemplates(o.engineHome);
   server.registerTool('project_create', {
     title: '新建项目',
-    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。模板：blank-3d（空白 3D）、roguelike-hades（类哈迪斯俯视角动作肉鸽模板：Hub、关卡链、野外区域、9 张配表，玩法来自引擎自带的 @aige/mod-* 模块，docs/09）。',
+    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
     inputSchema: {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
-      template: z.enum(['blank-3d', 'roguelike-hades']).default('blank-3d'),
+      template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]).default('blank-3d'),
       dir: z.string().optional().describe('放项目的父目录（绝对路径）；不传则用默认项目目录 ' + o.projectsRoot),
     },
     annotations: { destructiveHint: false, idempotentHint: false },
@@ -332,4 +334,24 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stderr.write('[aige-mcp] 已启动，默认项目目录：' + o.projectsRoot + '\n');
+}
+/** 引擎自带的模板：templates/<id>/project.json；blank-3d 排第一 */
+function listTemplates(engineHome: string): { id: string; text: string }[] {
+  const dir = path.join(engineHome, 'templates');
+  const out: { id: string; text: string }[] = [];
+  let names: string[] = [];
+  try { names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { /* 没有模板目录 */ }
+  for (const id of names) {
+    if (!existsSync(path.join(dir, id, 'project.json'))) continue;
+    let text = id;
+    try {
+      const pj = JSON.parse(readFileSync(path.join(dir, id, 'project.json'), 'utf8')) as { displayName?: string };
+      const readme = existsSync(path.join(dir, id, 'README.md')) ? readFileSync(path.join(dir, id, 'README.md'), 'utf8') : '';
+      const para = readme.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#') && !l.startsWith('|'));
+      text = (pj.displayName ?? id) + (para && id !== 'blank-3d' ? '：' + para.replace(/[。.]$/, '') : '');
+    } catch { /* 忽略坏掉的模板说明 */ }
+    out.push({ id, text });
+  }
+  if (!out.some((t) => t.id === 'blank-3d')) out.push({ id: 'blank-3d', text: '空白 3D' });
+  return out.sort((a, b) => (a.id === 'blank-3d' ? -1 : b.id === 'blank-3d' ? 1 : a.id < b.id ? -1 : 1));
 }

@@ -1,0 +1,6 @@
+[
+{"id":"arrow","name":"箭塔","text":"单体，射速快，优先打最前面的敌人","cost":50,"damage":8,"range":6,"fireRate":1.6,"mode":"projectile","projectileSpeed":24,"splash":0,"pierce":0,"status":null,"strategy":"first","color":"#8ecae6","projectileColor":"#caf0f8","shape":"cylinder","size":[1.2,2.2,1.2]},
+{"id":"ballista","name":"弩车","text":"穿透：弩箭穿过一条线上的 3 个敌人，射程远，优先打生命最高的","cost":110,"damage":22,"range":8,"fireRate":0.5,"mode":"projectile","projectileSpeed":28,"splash":0,"pierce":3,"status":null,"strategy":"strongest","color":"#b08968","projectileColor":"#ddb892","shape":"box","size":[1.7,1.2,1.1]},
+{"id":"cannon","name":"炮塔","text":"范围伤害（溅射），射速慢","cost":90,"damage":14,"range":5.5,"fireRate":0.6,"mode":"hitscan","projectileSpeed":18,"splash":1.8,"pierce":0,"status":null,"strategy":"first","color":"#e76f51","projectileColor":"#ffb703","shape":"box","size":[1.5,1.6,1.5]},
+{"id":"frost","name":"冰塔","text":"减速：命中后移速 -45%，伤害低","cost":70,"damage":3,"range":5,"fireRate":1.2,"mode":"hitscan","projectileSpeed":18,"splash":0,"pierce":0,"status":"slow","strategy":"first","color":"#4cc9f0","projectileColor":"#90e0ef","shape":"cone","size":[1.3,2.4,1.3]}
+]

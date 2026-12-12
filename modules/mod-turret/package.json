@@ -1,0 +1,15 @@
+{
+  "name": "@aige/mod-turret",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "炮塔：索敌策略（最近 / 最前 / 最强 / 最弱）、射速、射程、弹道或即时命中、溅射、穿透、命中附加状态（docs/09 第 11 节，塔防模板）",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/sdk": "workspace:*",
+    "@aige/mod-combat": "0.1.0"
+  }
+}

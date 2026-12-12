@@ -50,6 +50,15 @@
       ],
       "@aige/mod-bot": [
         "./mod-bot/src/index.ts"
+      ],
+      "@aige/mod-economy": [
+        "./mod-economy/src/index.ts"
+      ],
+      "@aige/mod-build": [
+        "./mod-build/src/index.ts"
+      ],
+      "@aige/mod-turret": [
+        "./mod-turret/src/index.ts"
       ]
     }
   },
