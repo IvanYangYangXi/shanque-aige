@@ -1,4 +1,4 @@
-// 运行中驱动（perf_profile 用，docs/07 第 10.2 节）：让 Bot 操作游戏，或让主相机沿路径平移。纯逻辑，不依赖 Node 或 DOM，
+// 运行中驱动（perf_profile 用，docs/07 第 12.2 节）：让 Bot 操作游戏，或让主相机沿路径平移。纯逻辑，不依赖 Node 或 DOM，
 // 编辑器页面和独立运行时播放器共用（从 @aige/sim/drive 导入）。
 import type { BotDef, Vec3, World } from '@aige/core';
 import { BotRunner } from './bot';

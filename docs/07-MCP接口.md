@@ -458,3 +458,70 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 ### 11.3 report_export（只读）
 
 参数：`note?: string`（问题描述）、`upload?: boolean`（默认 false，配置了上报地址才会上传）。返回 `{ path, bytes, files, uploaded }`。内容见 05 第 11 节。
+
+## 12. 无头模拟和性能分析（2026-12-13 实现，sim 车道）
+
+两个工具都是长任务（JobManager，07 第 3.1 节）：返回 `job`，用 `job_status(job_id, wait_ms)` 取结果；传 `wait_ms > 0` 时直接等到结束（或超时后返回 running 的 job）。同一时间只能有一个 sim_run、一个 perf_profile（BUSY）。实现：Core `packages/editor-core/src/handlers/sim.ts`、`handlers/perf.ts`，MCP `packages/mcp/src/tools/sim.ts`，引擎 `packages/sim`（04 第 11 节）。
+
+### 12.1 sim_run（只读）
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| action | run / bots | run | bots：列出内置 Bot 和项目里 defineBot 注册的 Bot（名字、说明、参数、文件:行） |
+| scene | string | 当前场景 | |
+| runs、seed | int | 10、1 | 种子 seed, seed+1, …；runs ≤ 1000 |
+| seeds | int[] | — | 直接指定种子（优先） |
+| duration | number | 120 | 每局最长游戏秒数（≤ 3600），到时结局为 timeout |
+| bot | { name, params? } | 不操作 | 见 04 第 11.3 节 |
+| metrics | EventMetric[] | [] | 从事件派生指标：`{ name, event, kind: count/sum/observe/set, field, by, where }` |
+| end | EndRule[] | [] | 额外结束条件：`{ event }` / `{ none: [组件] }` / `{ gone: 实体 }`，加 outcome / outcomeField |
+| watches | string[] | 全部 | 结束时记录的 debug.watch 键 |
+| workers | int | min(局数, CPU−1, 8) | 1～16 |
+| speed | number | 0 | 每局最多几倍实时（0 = 尽快） |
+| wait_ms | int | 0 | |
+
+结果（job.result）：
+
+```json
+{
+  "scene": "scenes/main.scene.json", "runs": 100, "bot": "aige.seek",
+  "perf": { "wallMs": 979, "workers": 8, "inWorker": true, "gameSeconds": 699.9, "throughput": 715.2, "speedPerRun": { "min": 222.1, "p50": 526.4 } },
+  "summary": {
+    "runs": 100,
+    "outcomes": { "win": { "count": 100, "rate": 1, "duration": { "n": 100, "mean": 6.98, "p50": 7.13, "p90": 8.70 } } },
+    "totals": { "pickup.count": { "mean": 8 } },
+    "shares": { "pickup.count": { "big": { "total": 516, "share": 0.645, "perRun": 5.16 } } },
+    "samples": { "pickup.time": { "mean": 3.1, "histogram": { "min": 0.2, "max": 9.8, "width": 0.96, "counts": [] } } },
+    "values": {}, "watches": {}, "botActions": { "dash": { "mean": 4.2 } }, "speed": {}, "setupMs": {},
+    "scriptErrors": [{ "file": "scripts/game.ts", "line": 34, "col": 47, "system": "Pickup", "message": "TypeError: …", "count": 4, "runs": 4, "firstSeed": 1 }],
+    "errors": []
+  },
+  "perRun": [{ "seed": 1, "outcome": "win", "duration": 6.5, "speed": 410, "totals": { } }],
+  "report": ".aige/sim/j_1.json", "warnings": []
+}
+```
+
+- 完整结果（每局的 totals、by、values、samples、botActions、watches、日志）写进 `report` 文件；perRun 最多 100 条。
+- 错误：SCRIPT_ERROR（脚本有阻止运行的错误，同 run_start）；VALIDATION_FAILED（Bot 不存在时 details 列出可用 Bot；sum/observe/set 指标缺 field 等）；BUSY（已有 sim_run 在跑）。
+- hints.next：有脚本运行时错误时先提示“文件:行”；超过一半 timeout 时提示检查结束条件或 Bot；否则提示报告文件和“改数值后用同样的种子再跑一次比较”。
+- 无头里没有渲染、音频、UI（选择交给 Bot.choose）、大场景地形碰撞、场景切换（scene.load 记警告后忽略）。
+
+### 12.2 perf_profile（只读）
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| scene | string | 当前场景 | |
+| mode | viewport / window / browser | viewport | 在编辑器视口或独立运行时里跑；browser 时 job 进度说明里给出播放器地址（“请打开 <url>”），20 秒内没连上返回 EDITOR_UNAVAILABLE |
+| tiers | (T0～T3)[] | [T0, T1, T3] | 逐个强制档位（run_control tier），结束后 run_stop |
+| seconds / warmup | number | 5 / 1.5 | 每个档位的采样秒数（1～60）/ 预热秒数（不计入，0～30） |
+| bot | { name, params? } | — | 和 sim_run 同一套 Bot（@aige/sim/drive），在页面里通过动作层操作 |
+| camera | { points: [x,y,z][], seconds? } | — | 主相机实体沿折线匀速移动（朝向不变）；和 bot 二选一；都不写时不操作 |
+| seed、top | int | 1、5 | top：归因列表长度 |
+| wait_ms | int | 0 | |
+
+结果：`table`（每个档位一行：tier、backend、fps、avgMs、p99Ms、budgetP99Ms、drawCalls、triangles、textureMB、over、pass）、`tiers`（完整报告：frameTime、logicMs、renderMs、budget、over、byEntity、byMaterial、byTexture）、`advice`（每个超预算项给出原因方向和排名前三的实体 / 材质 / 贴图）、`warnings`、`report`（`.aige/perf/<job>.json`）。
+
+- 超预算判断来自渲染车道的 `run.perf`（04 第 9.2 节）：Draw Call、三角形、P99 帧时间（采样 ≥ 60 帧时）、贴图内存，预算按档位取 tiers.md。
+- warnings：T0/T1 不是在 WebGL2 上测的（规范以 WebGL2 为准，编辑器地址加 `&backend=webgl2` 重测）；采样不足 30 帧（页面在后台被暂停）；实际档位和要求的不同（运行中自动降档）。
+- 需要编辑器页面在前台；首次运行的档位自动检测不会覆盖 perf_profile 强制的档位（2026-12-13 修复）。
+

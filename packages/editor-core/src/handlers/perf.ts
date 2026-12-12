@@ -1,4 +1,4 @@
-// perf_profile 的 Core 侧（docs/07 第 10.2 节）：在编辑器页面里按指定档位依次运行（run.start → run.control 强制档位 →
+// perf_profile 的 Core 侧（docs/07 第 12.2 节）：在编辑器页面里按指定档位依次运行（run.start → run.control 强制档位 →
 // 驱动（Bot / 相机路径 / 不操作）→ 预热 → 采样 → run.perf 取报告），每个档位一份结果，超预算项附带造成超标的实体和材质。长任务（JobManager）。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';

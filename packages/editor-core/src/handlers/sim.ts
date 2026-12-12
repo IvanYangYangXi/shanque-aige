@@ -1,4 +1,4 @@
-// 无头模拟的 Core 侧（docs/04 第 11 节、docs/07 第 10 节）：sim.run（长任务，用 JobManager）、sim.bots。
+// 无头模拟的 Core 侧（docs/04 第 11 节、docs/07 第 12.1 节）：sim.run（长任务，用 JobManager）、sim.bots。
 // 场景（展开预制体）、脚本 bundle、input.json、配表、导航网格由 Core 收集后发给 Worker 池（packages/sim）。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';

@@ -280,7 +280,7 @@ function registerBridgeHandlers(b: Bridge): void {
     if (p.tier) rt.setTier(p.tier);
     return rt.debugState();
   });
-  // perf_profile（docs/07 第 10.2 节）：Bot / 相机路径驱动、重置帧统计
+  // perf_profile（docs/07 第 12.2 节）：Bot / 相机路径驱动、重置帧统计
   b.handle('ui.perfDrive', async (p: DriveParams & { reset?: boolean }) => {
     if (!rt?.world) throw new Error('没有在运行');
     perfDrive?.stop();

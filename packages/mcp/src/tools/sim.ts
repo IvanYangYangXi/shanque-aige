@@ -1,4 +1,4 @@
-// 无头模拟 sim_run（docs/07 第 10 节）。长任务：返回 job_id，用 job_status 取结果；wait_ms > 0 时最多等这么久。
+// 无头模拟 sim_run（docs/07 第 12.1 节）。长任务：返回 job_id，用 job_status 取结果；wait_ms > 0 时最多等这么久。
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ToolCtx } from './world';

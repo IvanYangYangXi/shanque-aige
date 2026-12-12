@@ -1,4 +1,4 @@
-// perf_profile 在编辑器页面里的驱动（docs/07 第 10.2 节）：运行中让 Bot 操作游戏或让相机沿路径平移（@aige/sim/drive），重置帧统计。
+// perf_profile 在编辑器页面里的驱动（docs/07 第 12.2 节）：运行中让 Bot 操作游戏或让相机沿路径平移（@aige/sim/drive），重置帧统计。
 import { startDrive, type DriveParams } from '@aige/sim/drive';
 import * as A from './actions';
 import type { Rpc } from './rpc';
