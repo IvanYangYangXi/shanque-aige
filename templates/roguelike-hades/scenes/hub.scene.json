@@ -339,7 +339,7 @@
           "material": null
         },
         "Portal": {
-          "targetScene": "scenes/wilds.scene.json",
+          "targetScene": "scenes/wilds/scene.json",
           "spawn": "wild_start",
           "radius": 1.4,
           "triggerTag": "player"

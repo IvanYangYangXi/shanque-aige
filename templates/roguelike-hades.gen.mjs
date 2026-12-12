@@ -1,7 +1,7 @@
 // 生成 templates/roguelike-hades（类哈迪斯肉鸽模板，docs/09）的场景、预制体、配表。改内容时改这里再运行：
 //   node templates/roguelike-hades.gen.mjs
 // 生成的文件可以直接手改；这个脚本只是方便批量调整白盒布局和数值。
-import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +14,9 @@ const T = (pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) => ({ pos, rot, 
 const box = (size, color, extra = {}) => ({ shape: 'box', size, color, roughness: 0.9, metallic: 0, castShadow: true, material: null, ...extra });
 
 // ---------------- 项目 ----------------
-for (const d of ['scenes', 'prefabs', 'tables', 'scripts']) if (existsSync(path.join(OUT, d))) rmSync(path.join(OUT, d), { recursive: true });
-write('project.json', {
+// scenes/wilds/（分块大场景）由 roguelike-hades.wilds.gen.mjs 通过 MCP 生成，这里保留
+for (const d of ['prefabs', 'tables', 'scripts']) if (existsSync(path.join(OUT, d))) rmSync(path.join(OUT, d), { recursive: true });
+if (existsSync(path.join(OUT, 'scenes'))) for (const f of readdirSync(path.join(OUT, 'scenes'))) if (f.endsWith('.scene.json')) rmSync(path.join(OUT, 'scenes', f));write('project.json', {
   format: 'aige.project/1', name: 'roguelike-hades', displayName: '类哈迪斯肉鸽',
   engine: { version: '^0.1.0' }, template: { id: 'roguelike-hades', version: '0.1.0' },
   startScene: 'scenes/hub.scene.json',
@@ -141,7 +142,7 @@ tables.biomes = [schema('生物群系', {
   required: S('array', { title: '必出房间', items: S('object', { properties: { type: S('enum', { enum: ['combat', 'elite', 'reward', 'shop', 'boss'] }), minDepth: S('integer', { minimum: 0 }), maxDepth: S('integer', { minimum: 0 }) }, required: ['type', 'minDepth', 'maxDepth'] }) }),
   branchChance: S('number', { minimum: 0, maximum: 1 }), wildScene: S('string', { title: '野外场景' }),
 }, ['name', 'length']), [
-  { id: 'crypt', name: '墓窟', length: 7, typeWeights: { combat: 6, reward: 1.5, shop: 0.5 }, required: [{ type: 'reward', minDepth: 2, maxDepth: 2 }, { type: 'shop', minDepth: 4, maxDepth: 5 }, { type: 'boss', minDepth: 6, maxDepth: 6 }], branchChance: 0.35, wildScene: 'scenes/wilds.scene.json' },
+  { id: 'crypt', name: '墓窟', length: 7, typeWeights: { combat: 6, reward: 1.5, shop: 0.5 }, required: [{ type: 'reward', minDepth: 2, maxDepth: 2 }, { type: 'shop', minDepth: 4, maxDepth: 5 }, { type: 'boss', minDepth: 6, maxDepth: 6 }], branchChance: 0.35, wildScene: 'scenes/wilds/scene.json' },
 ]];
 const rw = (o) => ({ weight: 1, maxPicks: 1, ...o });
 tables.rewards = [schema('奖励', {
@@ -196,7 +197,8 @@ function roomPrefab(rid, type, name, layout) {
   const ents = [];
   const add = (nm, comps, tags) => { const e = { id: 'l' + (ents.length + 1), name: nm, parent: ents.length ? 'l1' : null, components: comps }; if (tags) e.tags = tags; ents.push(e); return e; };
   const floorColor = { combat: '#3d3a4b', reward: '#2f4858', shop: '#4a3f2a', boss: '#4a1f24' }[type];
-  add(name, { Transform: T(), RoomBounds: { room: rid, size: [ROOM - 1, 4, ROOM - 1] } });
+  // 根实体的 nav-required 标签：project_validate 的 prefab-nav 校验器会单独烘焙这个预制体；nav-point 标记出生点、门、刷怪点（要在导航范围里）
+  add(name, { Transform: T(), RoomBounds: { room: rid, size: [ROOM - 1, 4, ROOM - 1] } }, ['nav-required']);
   add('Floor', { Transform: T([0, -0.05, 0]), Primitive: box([ROOM, 0.1, ROOM], floorColor, { castShadow: false }), ...COL });
   const H = ROOM / 2;
   // 墙：北墙留两个门洞（x = ±4），南墙留进门口
@@ -204,12 +206,12 @@ function roomPrefab(rid, type, name, layout) {
   wall('Wall_W', [-H, 1, 0], [0.6, 2, ROOM]); wall('Wall_E', [H, 1, 0], [0.6, 2, ROOM]);
   wall('Wall_S', [0, 1, H], [ROOM, 2, 0.6]);
   wall('Wall_N1', [-8.5, 1, -H], [7, 2, 0.6]); wall('Wall_N2', [0, 1, -H], [5, 2, 0.6]); wall('Wall_N3', [8.5, 1, -H], [7, 2, 0.6]);
-  add('PlayerSpawn', { Transform: T([0, 0.9, H - 2.5]), PlayerSpawn: { note: '进门的位置' } });
+  add('PlayerSpawn', { Transform: T([0, 0.9, H - 2.5]), PlayerSpawn: { note: '进门的位置' } }, ['nav-point']);
   const exits = type === 'boss' ? [0] : [-4, 4];
   if (type === 'boss') { /* boss 房：北墙中间开一个出口 */ ents.find((e) => e.name === 'Wall_N2').components.Primitive.size = [1, 2, 0.6]; ents.find((e) => e.name === 'Wall_N2').components.Transform.pos = [-3, 1, -H]; }
-  exits.forEach((x, i) => add('Door_' + (i + 1), { Transform: T([x, 0.15, -H + 0.6]), Primitive: box([2.6, 0.3, 1.2], '#5c5f66', { castShadow: false }), RoomDoor: { dir: 'north', kind: 'exit', radius: 1.5 }, Highlight: { enabled: false, color: '#ffd166', thickness: 2, pulse: 1.5 } }));
+  exits.forEach((x, i) => add('Door_' + (i + 1), { Transform: T([x, 0.15, -H + 0.6]), Primitive: box([2.6, 0.3, 1.2], '#5c5f66', { castShadow: false }), RoomDoor: { dir: 'north', kind: 'exit', radius: 1.5 }, Highlight: { enabled: false, color: '#ffd166', thickness: 2, pulse: 1.5 } }, ['nav-point']));
   for (const [k, p] of (layout.pillars ?? []).entries()) add('Pillar_' + (k + 1), { Transform: T([p[0], 1, p[1]]), Primitive: box([p[2] ?? 1.6, 2, p[3] ?? 1.6], '#56536a'), ...COL }, ['solid']);
-  for (const [k, p] of (layout.spawns ?? []).entries()) add('EnemySpawn_' + (k + 1), { Transform: T([p[0], 0, p[1]]), EnemySpawn: { radius: 1.2, only: p[2] ?? '' } });
+  for (const [k, p] of (layout.spawns ?? []).entries()) add('EnemySpawn_' + (k + 1), { Transform: T([p[0], 0, p[1]]), EnemySpawn: { radius: 1.2, only: p[2] ?? '' } }, ['nav-point']);
   for (const [k, p] of (layout.props ?? []).entries()) add(p.name ?? 'Prop_' + (k + 1), { Transform: T(p.pos), Primitive: box(p.size, p.color, { shape: p.shape ?? 'box' }), ...(p.solid ? COL : {}) }, p.solid ? ['solid'] : undefined);
   const pid = id('a');
   prefabIds[rid] = pid;
@@ -240,7 +242,7 @@ const hub = [
   ent('PlayerStart', { Transform: T([0, 0.9, 6]), PlayerStart: { character: 'hero' }, SpawnPoint: { name: 'hub' } }),
   ent('DungeonGate', { Transform: T([0, 0.1, -10]), Primitive: box([3, 0.2, 3], '#ff4d6d', { castShadow: false }), RunGate: { biome: 'crypt', scene: 'scenes/dungeon.scene.json', returnSpawn: '', radius: 1.8, label: '进入墓窟' }, Highlight: { enabled: true, color: '#ff4d6d', thickness: 2, pulse: 1 } }),
   ent('GateArch', { Transform: T([0, 2, -11.8]), Primitive: box([5, 4, 0.8], '#2b2233') }, { tags: ['solid'] }),
-  ent('WildsPortal', { Transform: T([12, 0.1, 0]), Primitive: box([2.4, 0.2, 2.4], '#3ddc97', { castShadow: false }), Portal: { targetScene: 'scenes/wilds.scene.json', spawn: 'wild_start', radius: 1.4, triggerTag: 'player' } }),
+  ent('WildsPortal', { Transform: T([12, 0.1, 0]), Primitive: box([2.4, 0.2, 2.4], '#3ddc97', { castShadow: false }), Portal: { targetScene: 'scenes/wilds/scene.json', spawn: 'wild_start', radius: 1.4, triggerTag: 'player' } }),
   ...['mu_vitality', 'mu_might', 'mu_swift', 'mu_luck', 'mu_guard'].map((u, i) => ent('Shrine_' + u.slice(3), { Transform: T([-12, 0.75, -6 + i * 3.2]), Primitive: box([1, 1.5, 1], ['#3ddc97', '#ff4d6d', '#7cc7ff', '#ffd166', '#b8b8b8'][i], { shape: 'cylinder' }), MetaShrine: { upgrade: u, radius: 1.8 } }, { tags: ['solid'] })),
   ent('Hub_Wall_N', { Transform: T([-10, 1.5, -12]), Primitive: box([12, 3, 0.8], '#2b2233') }, { tags: ['solid'] }),
   ent('Hub_Wall_N2', { Transform: T([10, 1.5, -12]), Primitive: box([12, 3, 0.8], '#2b2233') }, { tags: ['solid'] }),
@@ -252,31 +254,7 @@ dungeon[0].components.Primitive.size = [8, 0.2, 8];
 rooms.forEach(([rid, , name], i) => dungeon.push({ id: id('e'), name: 'Room_' + rid.slice(2), parent: null, prefab: prefabIds[rid], folder: '房间', components: { Transform: T([i * 40, 0, 0]) } }));
 dungeon.find((e) => e.name === 'Sun').components.Light.castShadow = true;
 write('scenes/dungeon.scene.json', scene(id('s'), { camera: 'topdown', background: '#0d0b12' }, dungeon));
-// 野外：256m × 256m，两个地牢入口，刷怪区、地点、路径
-const W2 = [...env(256, '#3f5a3a')];
-W2.push(ent('WildStart', { Transform: T([0, 0.9, 100]), SpawnPoint: { name: 'wild_start' }, PlayerStart: { character: 'hero' } }));
-W2.push(ent('HubPortal', { Transform: T([0, 0.1, 110]), Primitive: box([2.4, 0.2, 2.4], '#c77dff', { castShadow: false }), Portal: { targetScene: 'scenes/hub.scene.json', spawn: 'hub', radius: 1.4, triggerTag: 'player' } }));
-const gates = [['A', [-80, 0, -60]], ['B', [90, 0, -40]]];
-for (const [g, p] of gates) {
-  W2.push(ent('CryptEntrance_' + g, { Transform: T([p[0], 0.1, p[2]]), Primitive: box([3, 0.2, 3], '#ff4d6d', { castShadow: false }), RunGate: { biome: 'crypt', scene: 'scenes/dungeon.scene.json', returnSpawn: 'gate_' + g + '_exit', radius: 1.8, label: '墓窟入口 ' + g }, Highlight: { enabled: true, color: '#ff4d6d', thickness: 2, pulse: 1 } }));
-  W2.push(ent('CryptArch_' + g, { Transform: T([p[0], 2, p[2] - 2]), Primitive: box([5, 4, 0.8], '#2b2233') }, { tags: ['solid'] }));
-  W2.push(ent('Gate' + g + 'Exit', { Transform: T([p[0], 0.9, p[2] + 5]), SpawnPoint: { name: 'gate_' + g + '_exit' } }));
-}
-const areas = [['Area_Ruins', [-40, 0, 20], 'wild_pack'], ['Area_Bridge', [40, 0, 30], 'wild_pack'], ['Area_Barrow', [-60, 0, -20], 'wild_elite'], ['Area_Grove', [60, 0, -10], 'wild_elite']];
-for (const [n, p, enc] of areas) W2.push(ent(n, { Transform: T(p), SpawnArea: { encounter: enc, size: [14, 2, 14], activateDistance: 20, despawnDistance: 45, respawn: false }, RegionVolume: { shape: 'box', size: [14, 4, 14], points: [], kind: 'spawn', label: n, filterTag: 'player', color: '#ff7a59' } }, { folder: '刷怪区' }));
-for (const [n, p, s] of [['Loc_Ruins', [-40, 0, 20], 30], ['Loc_Barrow', [-70, 0, -45], 40], ['Loc_Grove', [70, 0, -25], 40]]) W2.push(ent(n, { Transform: T(p), RegionVolume: { shape: 'box', size: [s, 6, s], points: [], kind: 'location', label: n.slice(4), filterTag: 'player', color: '#7cc7ff' } }, { folder: '地点' }));
-W2.push(ent('Road', { Transform: T(), Spline: { points: [[0, 0.05, 100], [0, 0.05, 60], [-40, 0.05, 20], [-80, 0.05, -55]], closed: false, tension: 0.5, width: 4, color: '#a68a64' } }, { folder: '路径' }));
-W2.push(ent('Road_B', { Transform: T(), Spline: { points: [[0, 0.05, 60], [40, 0.05, 30], [90, 0.05, -35]], closed: false, tension: 0.5, width: 4, color: '#a68a64' } }, { folder: '路径' }));
-// 白盒树和石头（确定性的伪随机摆放，避开路和入口）
-let r = 12345; const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff; };
-for (let i = 0; i < 90; i++) {
-  const x = Math.round((rnd() * 240 - 120) * 10) / 10, z = Math.round((rnd() * 240 - 120) * 10) / 10;
-  if (Math.abs(x) < 8 || Math.hypot(x + 80, z + 60) < 12 || Math.hypot(x - 90, z + 40) < 12 || Math.hypot(x + 40, z - 20) < 10 || Math.hypot(x - 40, z - 30) < 10) continue;
-  const tree = rnd() < 0.7;
-  W2.push(ent(tree ? 'Tree_' + i : 'Rock_' + i, { Transform: T([x, tree ? 2 : 0.6, z], [0, Math.round(rnd() * 360), 0]), Primitive: tree ? box([1.2, 4, 1.2], '#2d6a4f', { shape: 'cone' }) : box([1.6, 1.2, 1.4], '#6c757d') }, { tags: ['solid'], folder: '植被' }));
-}
-W2.find((e) => e.name === 'GameCamera').components.Camera.far = 800;
-write('scenes/wilds.scene.json', scene(id('s'), { camera: 'topdown', background: '#9fb3d9' }, W2));
+// 野外（256m × 256m 分块大场景）：见 roguelike-hades.wilds.gen.mjs（world_manage / terrain_edit / foliage_scatter / scene_edit / navmesh_bake）
 
 // ---------------- 项目脚本示例 ----------------
 write('scripts/game.ts', [
@@ -308,10 +286,11 @@ write('README.md', [
   '俯视角动作肉鸽：Hub 整备 → 地牢房间链（或从野外区域的入口进入）→ 战斗清房 → 三选一奖励 → Boss → 带着局外成长回到 Hub。', '',
   '| 内容 | 位置 |', '|---|---|',
   '| 玩法模块 | project.json 的 modules（引擎自带的 @aige/mod-*，源码在引擎的 modules/ 目录） |',
-  '| 场景 | scenes/hub（Hub）、scenes/dungeon（8 个房间实例）、scenes/wilds（256m 野外，2 个地牢入口） |',
+  '| 场景 | scenes/hub（Hub）、scenes/dungeon（8 个房间实例）、scenes/wilds/（256m × 256m 分块大场景：地形、植被、2 个地牢入口、4 个刷怪区） |',
   '| 房间预制体 | prefabs/rooms/*.prefab.json（战斗 5、奖励 1、商店 1、Boss 1） |',
   '| 配表 | tables/：characters、abilities、status_effects、enemies、encounters、rooms、biomes、rewards、meta_upgrades |',
   '| 操作 | WASD 移动；左键 / J 攻击；右键 / K 特殊；Q 施法；Space 冲刺；E 交互；1 / 2 / 3 选奖励 |', '',
   '改数值直接改 tables/（或用 table_write），运行中立即生效；加敌人、技能就是在表里加一行。', '',
+  '导航网格是派生数据（.aige/cache/nav），新建项目后先对 scenes/dungeon.scene.json 和 scenes/wilds/scene.json 各 navmesh_bake 一次：敌人寻路和群体避让、Bot 绕柱子都靠它（没烘焙时退回直线追击）。', '',
 ].join('\n'));
 console.log('已生成 ' + OUT);

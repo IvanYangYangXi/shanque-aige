@@ -301,6 +301,8 @@ export declare const scene: {
   load(scene: string, o?: { spawn?: string; keep?: string[] }): Promise<void>;
   teleport(entity: string, to: string | Vec3): boolean;
   onLoaded(cb: (scene: string) => void): () => void;
+  /** 大场景里 pos 所在区块是否已流式加载（普通场景、无头模拟返回 true） */
+  chunkLoaded?(pos: Vec3): boolean;
 };
 export type AnimParamValue = number | boolean;
 export declare const animation: {

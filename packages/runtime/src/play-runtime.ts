@@ -171,6 +171,7 @@ export class PlayRuntime {
       load: (scene, opt) => this.switchScene(scene, opt?.spawn, opt?.keep),
       teleport: (e, to) => this.teleport(e, to),
       onLoaded: (cb) => { this.sceneListeners.add(cb); return () => this.sceneListeners.delete(cb); },
+      chunkLoaded: (p) => this.session?.view.world?.loadedAt(p[0], p[2]) ?? true,
     };
     const perf: PerfApi = {
       tier: () => this.settings.tier,

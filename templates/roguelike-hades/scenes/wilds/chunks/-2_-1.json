@@ -1,0 +1,70 @@
+{
+  "format": "aige.chunk/1",
+  "chunk": [-2, -1],
+  "entities": [
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7S",
+      "name": "CryptEntrance_A",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [-80, 0.1, -60],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [3, 0.2, 3],
+          "color": "#ff4d6d",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        },
+        "Highlight": {
+          "enabled": true,
+          "color": "#ff4d6d",
+          "thickness": 2,
+          "pulse": 1
+        },
+        "RunGate": {
+          "biome": "crypt",
+          "scene": "scenes/dungeon.scene.json",
+          "returnSpawn": "gate_A_exit",
+          "radius": 1.8,
+          "label": "墓窟入口 A"
+        }
+      }
+    },
+    {
+      "id": "e_01M9NVHAWAKG8Q6MQCFMBTDY7T",
+      "name": "CryptArch_A",
+      "parent": null,
+      "tags": ["solid"],
+      "components": {
+        "Transform": {
+          "pos": [-80, 2, -62],
+          "rot": [0, 0, 0],
+          "scale": [1, 1, 1]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [5, 4, 0.8],
+          "color": "#2b2233",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        },
+        "Collider": {
+          "shape": "auto",
+          "size": [1, 1, 1],
+          "offset": [0, 0, 0],
+          "friction": 0.5,
+          "restitution": 0,
+          "sensor": false
+        }
+      }
+    }
+  ]
+}

@@ -77,6 +77,8 @@ export interface SceneApi {
   teleport(entity: string, to: string | Vec3): boolean;
   /** 场景切换完成后回调 */
   onLoaded(cb: (scene: string) => void): () => void;
+  /** 大场景里 pos 所在的区块是否已经流式加载（普通场景、无头模拟、区块范围外都返回 true）；玩法用它把刷怪等逻辑和流式加载联动 */
+  chunkLoaded?(pos: Vec3): boolean;
 }
 
 export interface AnimationApi {
@@ -139,7 +141,7 @@ export function headlessServices(): RuntimeServices {
       list: async () => [...mem.keys()].sort(),
     },
     physics: { raycast: () => null, overlapSphere: () => [], overlapBox: () => [], move: (_e, d) => ({ grounded: false, moved: d, hits: [] }), setPosition: noop, jump: () => false },
-    scene: { current: () => '', load: async () => {}, teleport: () => false, onLoaded: () => noop },
+    scene: { current: () => '', load: async () => {}, teleport: () => false, onLoaded: () => noop, chunkLoaded: () => true },
     animation: {
       setParam: (e, n, v) => { if (!params.has(e)) params.set(e, new Map()); params.get(e)!.set(n, v); },
       getParam: (e, n) => params.get(e)?.get(n), trigger: noop, play: noop, state: () => null, onEvent: () => noop, clips: () => [],

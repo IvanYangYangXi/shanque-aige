@@ -33,7 +33,10 @@
             23
           ]
         }
-      }
+      },
+      "tags": [
+        "nav-required"
+      ]
     },
     {
       "id": "l2",
@@ -449,7 +452,10 @@
         "PlayerSpawn": {
           "note": "进门的位置"
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l10",
@@ -497,7 +503,10 @@
           "thickness": 2,
           "pulse": 1.5
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l11",
@@ -545,7 +554,10 @@
           "thickness": 2,
           "pulse": 1.5
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l12",
@@ -797,7 +809,10 @@
           "radius": 1.2,
           "only": ""
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l17",
@@ -825,7 +840,10 @@
           "radius": 1.2,
           "only": ""
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l18",
@@ -853,7 +871,10 @@
           "radius": 1.2,
           "only": ""
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     },
     {
       "id": "l19",
@@ -881,7 +902,10 @@
           "radius": 1.2,
           "only": ""
         }
-      }
+      },
+      "tags": [
+        "nav-point"
+      ]
     }
   ]
 }

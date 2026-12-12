@@ -14,6 +14,7 @@ import type { ProjectService, SceneState } from '../project';
 import type { CoreServer } from '../server';
 import { isLargeScenePath, splitLargeScene } from '../world/large-scene';
 import { tablesExt } from '../tables-ext';
+import '../world/prefab-nav-check';
 import { bakeNav, type NavBakeInput, type NavBakeOutput } from '../world/nav-bake';
 import { WorldStore, zinflate } from '../world/store';
 

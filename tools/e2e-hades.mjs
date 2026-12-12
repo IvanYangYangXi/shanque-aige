@@ -3,6 +3,8 @@
 // → run_start → 从 Hub 走进地牢入口（切换场景）→ 第一个房间清场 → 奖励三选一 → 选奖励 → 门打开 → 进入下一个房间
 // → 同种子房间图相同（编辑器的房间图预览命令和运行中的结果一致）→ 对话式改造（table_write：换主角模型和数值、加敌人行、加技能行）后运行不报错
 // → 最小闭环：把房间链缩短为 2（战斗 → Boss），打完 Boss 回到 Hub，局外货币增加。
+// hades2 车道追加：navmesh_bake（地牢展开预制体、野外分块大场景）、prefab-nav 校验器（含反例）、换主角颜色、野外贴地和导航追击、
+//   sim_run 100 局（通过率 60%～80%、0 超时、≤ 5 分钟）。
 // 用法：node tools/e2e-hades.mjs [--root <项目父目录>] [--name hades-e2e] [--playwright <playwright-core 目录>] [--headed]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -101,8 +103,30 @@ const sc = await call('script_check', {});
 check(sc.ok && sc.data.errors === 0, 'script_check 0 错误（warnings ' + sc.data?.warnings + '）' + (sc.data?.errors ? JSON.stringify(sc.data.diagnostics.slice(0, 3)) : ''));
 check(sc.data.components.includes('RoomBounds') && sc.data.components.includes('Health') && sc.data.systems.some((s) => s.name === 'Room.Director'), '模块的组件和系统进了注册表（' + sc.data.components.length + ' 个组件，' + sc.data.systems.length + ' 个系统）');
 check(sc.data.systems.find((s) => s.name === 'Room.Director')?.file?.startsWith('@aige/mod-roomgraph/'), '系统的定义位置显示为模块路径：' + sc.data.systems.find((s) => s.name === 'Room.Director')?.file);
+// 导航网格（派生数据）：地牢（展开房间预制体的地面、墙、柱子）和野外大场景（地形 + 树石）
+const navD = await call('navmesh_bake', { scene: 'scenes/dungeon.scene.json', wait: true });
+const nsD = navD.data?.job?.result?.stats;
+check(navD.ok && nsD && nsD.tiles >= 16 && navD.data.job.result.obstacles >= 80, '地牢 navmesh_bake：' + nsD?.tiles + ' Tile、' + nsD?.polygons + ' 多边形、' + navD.data?.job?.result?.obstacles + ' 个碰撞体（房间预制体展开后参与烘焙）');
+const navW = await call('navmesh_bake', { scene: 'scenes/wilds/scene.json', wait: true });
+const nsW = navW.data?.job?.result?.stats;
+check(navW.ok && nsW && nsW.coverage > 0.8 && navW.data.job.result.terrainTriangles > 0, '野外大场景 navmesh_bake：' + nsW?.tiles + ' Tile，覆盖 ' + nsW?.coverage + '，树石阻挡 ' + navW.data?.job?.result?.obstacles);
+const wi = await call('world_manage', { action: 'info', scene: 'scenes/wilds/scene.json' });
+const folTotal = Object.values(wi.data?.foliage ?? {}).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
+check(wi.ok && wi.data.chunks === 16 && wi.data.chunkSize === 64 && folTotal > 1000, '野外是 4×4 区块（256m×256m）分块大场景，植被 ' + folTotal + ' 株');
 const pv = await call('project_validate', {});
 check(pv.ok && pv.data.errors === 0, 'project_validate 0 错误' + (pv.data?.errors ? JSON.stringify(pv.data.issues.slice(0, 3)) : ''));
+check(pv.data?.validators?.some((v) => v.id === 'prefab-nav' && v.errors === 0), '校验器 prefab-nav：8 个房间预制体的导航网格都能烘焙（' + pv.data?.validators?.find((v) => v.id === 'prefab-nav')?.ms + 'ms）');
+// 反例：地面没有 Collider 的房间预制体 → prefab-nav 报错；去掉 nav-required 标签后不再检查
+const hall = JSON.parse(await fs.readFile(path.join(dir, 'prefabs/rooms/r_hall.prefab.json'), 'utf8'));
+const broken = { ...hall, id: 'a_' + '0'.repeat(23) + 'E2E', name: '坏房间', entities: hall.entities.map((e) => e.name === 'Floor' ? { ...e, components: { Transform: e.components.Transform, Primitive: e.components.Primitive } } : e).filter((e) => !(e.tags ?? []).includes('solid') || e.name.startsWith('Wall')) };
+const brokenPath = path.join(dir, 'prefabs/rooms/_broken.prefab.json');
+await fs.writeFile(brokenPath, JSON.stringify(broken, null, 2));
+await sleep(600);
+const pvBad = await call('project_validate', {});
+check(pvBad.ok && pvBad.data.issues.some((i) => i.validator === 'prefab-nav' && i.severity === 'error' && i.file.includes('_broken')), '反例：地面没有 Collider 的房间预制体被 prefab-nav 报错：' + pvBad.data?.issues?.find((i) => i.validator === 'prefab-nav')?.reason);
+broken.entities[0].tags = [];
+await fs.writeFile(brokenPath, JSON.stringify(broken, null, 2));
+await sleep(600);
 const docs = await call('sdk_docs', { topic: 'components' });
 check(docs.ok && docs.data.markdown.includes('RoomDoor') && docs.data.markdown.includes('@aige/mod-'), 'sdk_docs 列出模块组件（带来源）');
 
@@ -230,11 +254,15 @@ check(obs2.ok && obs2.data.scriptErrors.length === 0 && !obs2.data.logs.some((l)
 await call('run_stop', {});
 
 console.log('7. 最小闭环：Hub → 房间链（战斗 → Boss）→ 回 Hub，局外成长');
+// 换主角颜色（白盒）：去掉模型后用表里的颜色
+const wc = await call('table_write', { table: 'characters', upsert: [{ id: 'hero', model: null, color: '#ffb703' }] });
+check(wc.ok, '换主角颜色（model 置空、color #ffb703）');
 await call('table_write', { table: 'biomes', upsert: [{ id: 'crypt', length: 2, required: [{ type: 'boss', minDepth: 1, maxDepth: 1 }], branchChance: 0 }] });
 await call('table_write', { table: 'enemies', upsert: [{ id: 'warden', hp: 60 }] });
 await call('table_write', { table: 'encounters', upsert: [{ id: 'enc_boss', waves: [{ enemies: [{ enemy: 'warden', count: 1 }] }] }] });
 await call('run_start', { seed: 3 });
 await until("count('PlayerCharacter') > 0", 5000);
+check(await ev("get('Player','Primitive') && get('Player','Primitive').color === '#ffb703' && get('Player','Health').max === 150"), '新颜色生效（白盒胶囊 #ffb703，生命仍是 150）');
 const cur0 = await until("get('Player','MetaProgress') && get('Player','MetaProgress').currency + 1", 3000);
 await input([{ do: 'moveTo', entity: 'Player', to: 'DungeonGate', tolerance: 0.6, timeout: 10 }]);
 await until("get('Player','RunState') && get('Player','RunState').phase === 'fight'", 10000);
@@ -264,10 +292,15 @@ await input([{ do: 'moveTo', entity: 'Player', to: 'WildsPortal', tolerance: 0.5
 const inWild = await until("count('SpawnArea') === 4 && count('PlayerCharacter') === 1", 8000);
 check(inWild, 'Hub 的传送点 → 野外场景（4 个刷怪区）');
 check(await ev("count('RunGate') === 2"), '野外有 2 个地牢入口');
+check(await ev("query('SpawnArea').every(e => e.SpawnArea.streamed === true)"), '刷怪区跟随区块加载（SpawnArea.streamed）');
 await input([{ do: 'moveTo', entity: 'Player', to: [-30, 0, 32], tolerance: 1, timeout: 30 }], false);
 const act = await until("query('SpawnArea').filter(e => e.SpawnArea.active).map(e => e.name)", 3000);
 const wildEnemies = await until("count('EnemyTag')", 3000);
 check(Array.isArray(act) && act.includes('Area_Ruins') && wildEnemies > 0, '靠近刷怪区 → 激活并刷怪：' + JSON.stringify(act) + '，' + wildEnemies + ' 个敌人');
+const py = await ev("get('Player','Transform').pos[1]");
+check(typeof py === 'number' && py > 0.5 && py < 6, '角色贴着地形走（y = ' + (Math.round(py * 100) / 100) + '）');
+const agents = await until("query('AiBrain').filter(e => e.AiBrain.state === 'chase' || e.AiBrain.state === 'attack' || e.AiBrain.state === 'shoot').length", 4000);
+check(agents > 0, '野外敌人用导航网格追击（' + agents + ' 个在追击 / 攻击）');
 await input([{ do: 'moveTo', entity: 'Player', to: [40, 0, 95], tolerance: 1, timeout: 30 }], false);
 check(await until("!query('SpawnArea').some(e => e.SpawnArea.active) && count('EnemyTag') === 0", 3000), '走远 → 刷怪区回收');
 await input([{ do: 'moveTo', entity: 'Player', to: 'CryptEntrance_A', tolerance: 0.6, timeout: 40 }], false);
@@ -292,6 +325,21 @@ const shot = obs4.data?.screenshot ?? null;
 void shot;
 await call('run_stop', {});
 check(pageErrors.length === 0, '页面 0 报错' + (pageErrors.length ? '：' + pageErrors.slice(0, 2).join('；') : ''));
+
+console.log('9. 数值回归：rogue Bot 跑 100 局（docs/09 第 9 节、docs/10 M3）');
+// 恢复模板数值（上面的步骤改过主角、Boss、房间链长度和第一个遭遇）
+for (const tn of ['characters', 'enemies', 'encounters', 'biomes', 'abilities']) await fs.copyFile(path.join(engine, 'templates/roguelike-hades/tables', tn + '.table.json'), path.join(dir, 'tables', tn + '.table.json'));
+await sleep(800);
+const simT0 = Date.now();
+const sim = await call('sim_run', { scene: 'scenes/dungeon.scene.json', runs: 100, seed: 1, duration: 300, bot: { name: 'rogue' }, wait_ms: 300000 });
+const simMs = Date.now() - simT0;
+const sum = sim.data?.job?.result?.summary;
+const win = sum?.outcomes?.win?.rate ?? 0, tout = sum?.outcomes?.timeout?.count ?? 0;
+check(sim.ok && sum?.runs === 100, 'sim_run 100 局完成，用时 ' + (simMs / 1000).toFixed(1) + ' 秒（M3 要求 ≤ 300 秒）');
+check(simMs <= 300000, 'Bot 跑 100 局 ≤ 5 分钟');
+check(win >= 0.6 && win <= 0.8, '第一个生物群系通过率 ' + Math.round(win * 100) + '%（目标 60%～80%）');
+check(tout === 0, '卡住超时 0 局（timeout ' + tout + '）');
+check((sum?.scriptErrors?.length ?? 0) === 0, '模拟中没有脚本报错');
 
 await page.close();
 await browser.close();

@@ -37,20 +37,22 @@ let rpc: Rpc | null = null;
 /** 编辑器的大场景数据来源：走 Core 的 RPC（拿到 Core 内存里最新的数据） */
 export function installWorldSource(r: Rpc): void {
   rpc = r;
+  // 运行中按正在运行的场景取数据（运行中可以用 scene.load / 传送点切到另一个大场景），否则取编辑器打开的场景
+  const sceneOf = () => { const v = A.viewport() as unknown as { play: unknown; playRt?: { scene?: string } | null } | null; return (v?.play && v.playRt?.scene) || getEditor().scene; };
   setDefaultWorldSource({
     terrain: async (keys) => {
-      const res = await r.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string }[] }>('terrain.get', { scene: getEditor().scene, chunks: keys });
+      const res = await r.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string }[] }>('terrain.get', { scene: sceneOf(), chunks: keys });
       return res.chunks.map((c): TerrainChunkData => {
         const hb = fromBase64(c.heights);
         return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [fromBase64(c.splat0), fromBase64(c.splat1)] };
       });
     },
     foliage: async (keys) => {
-      const res = await r.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: getEditor().scene, chunks: keys });
+      const res = await r.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: sceneOf(), chunks: keys });
       return new Map(res.chunks.map((c) => [c.key, c.types] as const));
     },
     navmesh: async () => {
-      const res = await r.call<{ data: string | null }>('navmesh.get', { scene: getEditor().scene });
+      const res = await r.call<{ data: string | null }>('navmesh.get', { scene: sceneOf() });
       return res.data ? fromBase64(res.data) : null;
     },
   });
