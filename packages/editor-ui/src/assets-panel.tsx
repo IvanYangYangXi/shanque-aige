@@ -12,6 +12,7 @@ import type { Texture } from 'three/webgpu';
 import { hex, slotTextures } from './model-util';
 import { textureToCanvas } from './texture-util';
 import { cachedThumb, modelThumb, thumbKey } from './thumbnails';
+import { AssetList, BatchBar, EMPTY_FILTER, FilterBar, matchFilter, matchText, PipelineSection, useUnused, VBadge, type AssetFilter } from './asset-extras';
 
 export const ASSET_MIME = 'application/x-aige-asset';
 const ICON: Record<AssetType, string> = { model: '▣', texture: '▦', hdri: '◐', material: '●', audio: '♪' };
@@ -175,6 +176,10 @@ export function AssetBrowser() {
   const importing = useStore((s) => s.importing);
   const [q, setQ] = useState('');
   const [type, setType] = useState<'' | AssetType>('');
+  const [filter, setFilter] = useState<AssetFilter>(EMPTY_FILTER);
+  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('aige.assetView') === 'list' ? 'list' : 'grid'));
+  const [multi, setMulti] = useState<Set<string>>(new Set());
+  const unused = useUnused(filter.unused);
   const [selFolder, setSelFolder] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['assets', 'materials']));
   const [importDir, setImportDir] = useState<string | null>(null);
@@ -192,11 +197,18 @@ export function AssetBrowser() {
     for (const f of folders) { const p = parentOf(f.path); if (p) (m.get(p) ?? m.set(p, []).get(p)!).push(f.path); }
     return m;
   }, [folders]);
-  const searching = !!q || !!type;
+  const searching = !!q || !!type || filter.status !== '' || !!filter.source || !!filter.tag || filter.unused;
   const subdirs = searching ? [] : children.get(dir) ?? [];
+  // 搜索和筛选时包含子文件夹；全文匹配名称、路径、标签、生成提示词
   const list = useMemo(() => assets.filter((a) => searching
-    ? a.path.startsWith(dir + '/') && (!type || a.type === type) && (!q || a.path.toLowerCase().includes(q.toLowerCase()))
-    : parentOf(a.path) === dir), [assets, dir, q, type, searching]);
+    ? a.path.startsWith(dir + '/') && (!type || a.type === type) && matchText(a, q) && matchFilter(a, filter, unused)
+    : parentOf(a.path) === dir), [assets, dir, q, type, searching, filter, unused]);
+  const pick = (a: AssetRecord, e: React.MouseEvent) => {
+    e.stopPropagation(); setSelFolder(null);
+    if (e.ctrlKey || e.metaKey) { setMulti((s) => { const n = new Set(s); if (sel && !n.size) n.add(sel); if (n.has(a.guid)) n.delete(a.guid); else n.add(a.guid); return n; }); }
+    else setMulti(new Set());
+    A.selectAsset(a.guid); grid.current?.focus();
+  };
   const toggle = (d: string) => setExpanded((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
   const fmenu = (e: React.MouseEvent, d: string) => openMenu(e, folderMenu(d, file, setImportDir));
   const crumbs = dir.split('/').map((_, i, arr) => arr.slice(0, i + 1).join('/'));
@@ -216,11 +228,13 @@ export function AssetBrowser() {
     <div className="assets" onKeyDown={onKey}>
       <div className="asset-tools">
         <div className="crumbs">{crumbs.map((c, i) => <span key={c}>{i > 0 && <span className="muted"> / </span>}<a onClick={() => A.openFolder(c)} onContextMenu={(e) => fmenu(e, c)}>{nameOf(c)}</a></span>)}</div>
-        <input placeholder="在当前文件夹中搜索" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="搜索名称、标签、提示词" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={type} onChange={(e) => setType(e.target.value as AssetType | '')}>
           <option value="">全部类型</option>
           {(Object.keys(ASSET_TYPE_LABEL) as AssetType[]).map((t) => <option key={t} value={t}>{ASSET_TYPE_LABEL[t]}</option>)}
         </select>
+        <FilterBar f={filter} setF={setFilter} />
+        <button className="mini" title="网格 / 列表" onClick={() => { const v = view === 'grid' ? 'list' : 'grid'; setView(v); localStorage.setItem('aige.assetView', v); }}>{view === 'grid' ? '☰ 列表' : '▦ 网格'}</button>
         <button onClick={() => { setImportDir(dir); file.current?.click(); }}>导入…</button>
         <button onClick={() => A.newFolder(dir)}>新建文件夹</button>
         <button onClick={() => A.createMaterial('NewMaterial', dir)}>新建材质</button>
@@ -240,14 +254,18 @@ export function AssetBrowser() {
           onContextMenu={(e) => { if (e.target !== e.currentTarget) return; const m = folderMenu(dir, file, setImportDir); openMenu(e, [...m.slice(1, 4), 'sep', m[6]!, m[7]!]); }}>
           {!searching && dir === 'assets' && list.length === 0 && subdirs.length === 0 && <div className="empty">还没有资源。把 fbx / glb / gltf / obj、png / jpg、hdr / exr 拖进来即可导入（可以拖整个文件夹）。</div>}
           {searching && list.length === 0 && <div className="empty">当前文件夹（含子文件夹）里没有匹配的资源</div>}
+          <BatchBar guids={[...multi]} clear={() => setMulti(new Set())} />
+          {view === 'list' && list.length > 0 && <AssetList list={list} sel={sel} multi={multi} onPick={pick}
+            onMenu={(a, e) => { setSelFolder(null); A.selectAsset(a.guid); openMenu(e, assetMenu(a)); }}
+            onDrag={(a, e) => { e.dataTransfer.setData(ASSET_MIME, a.guid); e.dataTransfer.setData(PATH_MIME, a.path); e.dataTransfer.effectAllowed = 'copyMove'; }} />}
           {subdirs.map((d) => <FolderTile key={d} dir={d} selected={selFolder === d} onSelect={() => { setSelFolder(d); A.selectAsset(null); grid.current?.focus(); }} menu={(e) => { setSelFolder(d); fmenu(e, d); }} />)}
-          {list.map((a) => (
-            <div key={a.guid} className={'tile' + (sel === a.guid ? ' sel' : '') + (a.problems?.length ? ' bad' : '')} title={a.path + (a.problems?.length ? '\n问题：' + a.problems.join('；') : '')}
+          {view === 'grid' && list.map((a) => (
+            <div key={a.guid} className={'tile' + (sel === a.guid || multi.has(a.guid) ? ' sel' : '') + (a.problems?.length ? ' bad' : '')} title={a.path + (a.problems?.length ? '\n问题：' + a.problems.join('；') : '')}
               draggable onDragStart={(e) => { e.dataTransfer.setData(ASSET_MIME, a.guid); e.dataTransfer.setData(PATH_MIME, a.path); e.dataTransfer.effectAllowed = 'copyMove'; }}
-              onClick={(e) => { e.stopPropagation(); setSelFolder(null); A.selectAsset(a.guid); grid.current?.focus(); }}
+              onClick={(e) => pick(a, e)}
               onContextMenu={(e) => { setSelFolder(null); A.selectAsset(a.guid); openMenu(e, assetMenu(a)); }}
               onDoubleClick={() => { const v = A.viewport(); if (v && a.type === 'model') void A.dropAsset(a.guid, v.groundTarget(), null); if (a.type === 'texture' || a.type === 'hdri') A.openAssetViewer(a); }}>
-              <Thumb a={a} />
+              <span className="thumb-wrap"><Thumb a={a} /><VBadge a={a} /></span>
               <span className="tile-name">{a.name}</span>
               <span className="tile-type">{searching ? parentOf(a.path).slice(dir.length + 1) || ASSET_TYPE_LABEL[a.type] : ASSET_TYPE_LABEL[a.type]}</span>
             </div>
@@ -292,6 +310,7 @@ export function AssetInspector() {
         </div>}
         {a.type === 'hdri' && <div className="hint-line">拖进视口：设为天光的环境贴图（没有天光时会新建一个）。</div>}
         {a.type === 'material' && <MaterialEditor a={a} />}
+        <PipelineSection a={a} />
         <div className="comp">
           <div className="comp-title"><span>被引用</span></div>
           <div className="used">{usedBy === null ? '…' : usedBy.length ? usedBy.map((u, i) => <div key={i}>{u.name} <span className="muted">（{u.scene}）</span></div>) : <span className="muted">场景里没有引用</span>}</div>

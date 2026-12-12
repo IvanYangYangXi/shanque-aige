@@ -220,7 +220,7 @@ export class ProjectService {
   }
 
   // ---------------- 文件型事务（材质、meta） ----------------
-  private async fileTxn(label: string, source: TxnSource, files: FileChange[]): Promise<string> {
+  async fileTxn(label: string, source: TxnSource, files: FileChange[]): Promise<string> {
     const txn = this.history.push({ label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [], files });
     try {
       for (const f of files) await this.assets.writeText(f.path, f.after);
@@ -291,7 +291,8 @@ export class ProjectService {
     const issues: Issue[] = [];
     for (const [k, v] of Object.entries(set ?? {})) {
       if (k === 'import.scale') { if (typeof v === 'number' && v > 0) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是大于 0 的数字' }); }
-      else if (k === 'import.pivot') { if (['bottom-center', 'center', 'origin'].includes(v as string)) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是 bottom-center / center / origin' }); }
+      else if (k === 'import.pivot') { if (['bottom-center', 'center', 'origin', 'bottom-corner'].includes(v as string)) setDeep(meta, k, v, issues); else issues.push({ path: k, reason: '必须是 bottom-center / center / bottom-corner / origin' }); }
+      else if (k.startsWith('import.') || k === 'preset') { const r = checkImportKey(k, v); if (r) issues.push({ path: k, reason: r }); else if (v === null) unsetDeep(meta, k); else setDeep(meta, k, v, issues); }
       else if (k === 'tags') { if (Array.isArray(v) && v.every((x) => typeof x === 'string')) meta.tags = v; else issues.push({ path: k, reason: '必须是字符串数组' }); }
       else if (k.startsWith('materials.') && k.length > 'materials.'.length && rec.type === 'model') {
         // 资源级默认材质：模型的某个材质槽默认用哪个材质（所有实例生效，实例可以再用 Model.slots 覆盖）
@@ -302,7 +303,7 @@ export class ProjectService {
         else mats[slot] = v;
         if (!Object.keys(mats).length) delete meta.materials;
       }
-      else issues.push({ path: k, reason: '只能修改 import.scale、import.pivot、tags、materials.<材质槽>（模型）' });
+      else issues.push({ path: k, reason: '只能修改 preset、import.*（scale、pivot、rotationY、normalize、lod、texture.maxSize / compress / normalMap）、tags、materials.<材质槽>（模型）' });
     }
     if (issues.length) throw new CoreError('VALIDATION_FAILED', 'meta 修改无效', issues);
     const after = toFileText(meta);
@@ -352,7 +353,7 @@ export class ProjectService {
   }
 
   /** 先记入撤销历史再执行：文件监听可能在执行过程中就把变化推给编辑器，这时按 Ctrl+Z 必须撤销到这一步 */
-  private async fsTxn(label: string, source: TxnSource, ops: FsOp[]): Promise<string> {
+  async fsTxn(label: string, source: TxnSource, ops: FsOp[]): Promise<string> {
     const txn = this.history.push({ label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [], fsops: ops });
     try { await this.applyFsOps(ops, 'redo'); } catch (e) { this.history.discard(txn.id); await this.assets.resync(); throw e; }
     this.emit({ type: 'history.changed' });
@@ -681,6 +682,21 @@ export function toCoreError(e: unknown, file?: string): CoreError {
   if (e instanceof FormatError) return new CoreError('VALIDATION_FAILED', (file ? file + '：' : '') + e.message, e.details);
   return new CoreError('INTERNAL', (e as Error)?.message ?? String(e));
 }
+/** 资产导入设置的校验（docs/03 第 4.4 节、06 第 3 节）；返回错误原因，合法返回 null */
+function checkImportKey(k: string, v: unknown): string | null {
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  switch (k) {
+    case 'preset': return v === null || (typeof v === 'string' && /^[a-z][a-z0-9_-]*$/.test(v)) ? null : '必须是预设名（小写）或 null';
+    case 'import.rotationY': return v === null || num(v) ? null : '必须是数字（度）';
+    case 'import.normalize': return v === null || (typeof v === 'object' && ['height', 'grid', 'fit'].includes((v as { mode?: string }).mode ?? '') && num((v as { value?: unknown }).value) && (v as { value: number }).value > 0) ? null : '必须是 null 或 { mode: height|grid|fit, value: >0 }';
+    case 'import.lod': return v === null || (Array.isArray(v) && v.length > 0 && v.every((x) => num(x) && x > 0 && x <= 1)) ? null : '必须是 (0,1] 的数字数组，例如 [1, 0.5, 0.2]';
+    case 'import.texture.maxSize': return v === null || [256, 512, 1024, 2048, 4096].includes(v as number) ? null : '必须是 256 / 512 / 1024 / 2048 / 4096';
+    case 'import.texture.compress': return v === null || ['ktx2-etc1s', 'ktx2-uastc', 'none'].includes(v as string) ? null : '必须是 ktx2-etc1s / ktx2-uastc / none';
+    case 'import.texture.normalMap': return v === null || typeof v === 'boolean' ? null : '必须是 true / false';
+    default: return '不认识的导入设置';
+  }
+}
+
 function setDeep(obj: Record<string, unknown>, dotPath: string, value: unknown, issues: Issue[]): void {
   const seg = dotPath.split('.');
   let cur: Record<string, unknown> = obj;

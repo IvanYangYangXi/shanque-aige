@@ -18,6 +18,8 @@ cpSync(r('packages/sdk/types/index.d.ts'), r('packages/sdk/dist/types/index.d.ts
 const copyStatic = () => {
   cpSync(r('packages/editor-ui/index.html'), path.join(uiDist, 'index.html'));
   cpSync(r('packages/editor-ui/src/editor.css'), path.join(uiDist, 'editor.css'));
+  // KTX2 转码器（basis_transcoder.js / .wasm），运行时 KTX2Loader 从 ./basis/ 加载
+  cpSync(r('packages/runtime/node_modules/three/examples/jsm/libs/basis'), path.join(uiDist, 'basis'), { recursive: true });
 };
 
 const nodeOpts = {
@@ -26,6 +28,8 @@ const nodeOpts = {
   bundle: true, platform: 'node', format: 'esm', target: 'node24', sourcemap: 'linked',
   // esbuild、oxc-parser 带原生二进制，不能打进单文件（脚本编译和 lint 在 Core 里用）
   external: ['bufferutil', 'utf-8-validate', 'esbuild', 'oxc-parser'],
+  // @gltf-transform/functions 经 ndarray-pixels 引用 sharp（原生模块，打包后找不到二进制）。我们不用它的贴图压缩，替换成占位模块
+  plugins: [{ name: 'no-sharp', setup(b) { b.onResolve({ filter: /^sharp$/ }, () => ({ path: 'sharp', namespace: 'aige-stub' })); b.onLoad({ filter: /.*/, namespace: 'aige-stub' }, () => ({ contents: "export default function sharp() { throw new Error('sharp 不可用：AIGE 用 ktx2-encoder 处理贴图'); }", loader: 'js' })); } }],
   banner: { js: "import { createRequire as __aigeCreateRequire } from 'node:module'; const require = __aigeCreateRequire(import.meta.url);" },
   logLevel: 'info',
 };

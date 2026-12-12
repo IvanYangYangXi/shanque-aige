@@ -271,3 +271,28 @@ table.grid td.bad, select.bad { background: #4a2020; outline: 1px solid var(--er
 .prefab-info .override { display: flex; gap: 4px; align-items: center; }
 .prefab-info .override label { font-weight: 600; }
 .scene-switch { max-width: 180px; }
+/* 资产管线（docs/06 第 4、5 节） */
+.thumb-wrap { position: relative; display: inline-block; }
+.vbadge { position: absolute; top: -2px; right: -4px; min-width: 14px; height: 14px; border-radius: 7px; font-size: 10px; line-height: 14px; text-align: center; color: #fff; font-weight: bold; }
+.vbadge.pass { background: #2f8f4e; }
+.vbadge.warn { background: #b8862b; }
+.vbadge.fail { background: #c0392b; }
+.vtext.pass { color: #5fd08a; } .vtext.warn { color: #e0b050; } .vtext.fail { color: #ff6b5b; }
+.vitem { font-size: 11px; padding: 2px 0; } .vitem.fail { color: #ff8a7d; } .vitem.warn { color: #e8c070; }
+.small { font-size: 11px; }
+.chk { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; white-space: nowrap; }
+.asset-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.asset-table th { text-align: left; font-weight: normal; color: var(--muted, #8a919c); border-bottom: 1px solid var(--line); padding: 2px 6px; position: sticky; top: 0; background: #1b1e23; }
+.asset-table td { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; cursor: grab; }
+.asset-table tr:hover td { background: #262a31; }
+.asset-table tr.sel td { background: var(--accent-weak); }
+.asset-table tr.fail td:nth-child(4) { color: #ff8a7d; } .asset-table tr.warn td:nth-child(4) { color: #e8c070; }
+.batch-bar { width: 100%; display: flex; gap: 6px; align-items: center; padding: 4px 6px; background: #20242b; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; }
+.modal-back { position: fixed; inset: 0; background: #0009; z-index: 50; display: flex; align-items: center; justify-content: center; }
+.modal.preview3d { width: min(900px, 92vw); background: #1b1e23; border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.modal-title { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+.modal-title .grow { flex: 1; }
+.preview-body { position: relative; height: min(560px, 70vh); }
+.preview-canvas { width: 100%; height: 100%; display: block; border-radius: 4px; cursor: grab; }
+.uv-canvas { position: absolute; right: 8px; bottom: 8px; width: 200px; height: 200px; border: 1px solid var(--line); background: #15171b; }
+input.wide { width: 100%; }

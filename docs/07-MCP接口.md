@@ -54,13 +54,13 @@
 | | terrain_edit | 按区域执行雕刻或绘制操作，或导入高度图 | 是 |
 | | foliage_scatter | 按区域、规则批量布置植被 | 是 |
 | | navmesh_bake | 烘焙导航网格，返回覆盖统计（job） | 是 |
-| 资产 | asset_search | 按类型、标签、文字、检查状态搜索 | 否 |
-| | asset_update_meta | 改模型导入缩放、轴心、资源默认材质（materials.<槽名>）、标签（可撤销） | 是 |
+| 资产 | asset_search | 按类型、标签、来源、预设、检查状态（pass/warn/fail/unchecked）筛选，全文搜索名称、标签、生成提示词；unused=true 只返回未使用的资产 | 否 |
+| | asset_update_meta | 改预设、导入设置（scale、pivot、rotationY、normalize、lod、texture.*）、资源默认材质（materials.<槽名>）、标签（可撤销；导入设置变了产物自动重新生成） | 是 |
 | 材质 | material_create | 新建材质（可撤销） | 是 |
 | | material_edit | 按点路径修改材质参数、贴图槽、透明模式、特性（校验后写入，可撤销） | 是 |
-| | asset_import | 导入本地路径（可以指定预设和 source 信息）（job） | 是 |
-| | asset_info | 查看 meta、检查结果、引用关系、缩略图路径 | 否 |
-| | asset_manage | 资源目录：folders 列出文件夹、mkdir、move、rename、delete（先 dry_run 再 confirm，可撤销）。改预设、重新导入、导出资源包在 M2 | 是 |
+| | asset_import | 导入本地路径（可以指定 preset、dir 和 source 信息；wait=true 等规范检查和产物生成完再返回）。没有用 job：导入本身很快，检查和产物在后台做 | 是 |
+| | asset_info | 查看 meta、检查结果（含修复建议）、动画片段、音频信息、产物、被谁引用（usedBy）和引用了谁（uses） | 否 |
+| | asset_manage | 资源目录：folders、mkdir、move、rename、delete（先 dry_run 再 confirm，可撤销）；reimport（重新检查和生成产物）、preset（改预设并重新导入，dry_run + confirm，可撤销）、tag（add/remove/set，可撤销）、export（导出处理后的 glb、png、ktx2）、pack_export / pack_import（.aigepack，冲突 keep-both / overwrite（需 confirm）/ skip，导入可撤销）、presets（查看预设和规则）、validate（汇总检查结果） | 是 |
 | 配表 | table_query | 带条件查询配表行，返回 Schema 摘要 | 否 |
 | | table_write | 批量 upsert 或删除行（校验后写入） | 是 |
 | 脚本 | script_check | 构建、lint、类型检查，返回带文件和行列的诊断（M2-1，第 8.1 节） | 否 |

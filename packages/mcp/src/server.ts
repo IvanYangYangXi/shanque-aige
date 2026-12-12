@@ -9,6 +9,7 @@ import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './co
 import { SCENE_EDIT_DOC } from './docs';
 import { registerScriptTools, SDK_DOC } from './tools/scripts';
 import { registerTablesTools } from './tools/tables';
+import { registerAssetTools } from './tools/assets';
 
 export interface McpOptions {
   engineHome: string;
@@ -244,83 +245,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   }));
 
   // ---------------- 资产 ----------------
+  registerAssetTools(server, { core, wrap, ok });
   const slim = (r: Record<string, unknown>) => ({ guid: r.guid, type: r.type, path: r.path, size: r.size, meta: r.meta, preview: r.preview, problems: r.problems });
-  server.registerTool('asset_search', {
-    title: '搜索资产',
-    description: '按类型（model / texture / hdri / material / audio）和关键字（路径、标签、生成提示词）搜索项目资产，返回 GUID。场景和材质只用 GUID 引用资产。',
-    inputSchema: {
-      type: z.enum(['model', 'texture', 'hdri', 'material', 'audio']).optional(),
-      query: z.string().optional(),
-      dir: z.string().optional().describe('只搜这个文件夹（含子文件夹），例如 assets/characters'),
-      limit: z.number().int().min(1).max(500).optional(),
-      cursor: z.string().optional(),
-    },
-    annotations: { readOnlyHint: true },
-  }, wrap(async (a) => {
-    const r = await (await core()).call('asset.list', a);
-    return ok({ total: r.total, items: r.items.map(slim), nextCursor: r.nextCursor }, r.nextCursor ? ['用 cursor=' + r.nextCursor + ' 取下一页'] : []);
-  }));
-
-  server.registerTool('asset_import', {
-    title: '导入资产',
-    description: '把本机文件或文件夹导入项目（复制，不移动原文件）：glb / gltf / fbx / obj、png / jpg / webp、hdr / exr、wav / ogg / mp3。文件夹里有模型时整个文件夹作为一个模型目录导入（保留外部贴图的相对路径）。也可以直接把文件放进项目的 assets/_inbox/，1.5 秒后自动导入。生成的资源请带上 source（工具、提示词）。',
-    inputSchema: {
-      paths: z.array(z.string()).min(1).describe('本机绝对路径'),
-      dir: z.string().optional().describe('导入到这个资源文件夹（原样放入，不按类型分开），例如 assets/characters；不传则按类型放进 assets/models、assets/textures 等'),
-      source: z.object({ kind: z.enum(['imported', 'generated']).optional(), tool: z.string().optional(), prompt: z.string().optional() }).optional(),
-    },
-  }, wrap(async (a) => {
-    const r = await (await core()).call('asset.import', a, 120000);
-    const next = ['模型：scene_edit 新建实体 { Model: { asset: "<GUID>" } }', 'hdr/exr：设置 SkyLight { mode: "texture", texture: "<GUID>" }', '贴图：material_edit 设置 textures.<贴图槽>'];
-    return ok({ imported: r.imported.map(slim), skipped: r.skipped }, next, { warnings: r.warnings });
-  }));
-
-  server.registerTool('asset_info', {
-    title: '资产详情',
-    description: '查看资产的 meta（导入缩放、轴心、来源、资源默认材质）、材质问题、被哪些实体引用、被哪些材质引用（贴图）。模型会返回 model.slots：每个材质槽的槽名（key）、模型自带材质的参数和贴图（含缺失的贴图）、资源默认材质（需要编辑器页面已打开）。',
-    inputSchema: { guid: z.string().optional(), path: z.string().optional() },
-    annotations: { readOnlyHint: true },
-  }, wrap(async (a) => ok(await (await core()).call('asset.info', a))));
-
-  server.registerTool('asset_update_meta', {
-    title: '修改资产设置',
-    description: '修改资产设置（可撤销）：模型的导入缩放 import.scale（在自动单位换算之后的额外缩放）、轴心 import.pivot（bottom-center / center / origin）、资源默认材质 materials.<槽名>（材质 GUID 或 null，对所有实例生效；槽名用 asset_info 查看），以及标签 tags。',
-    inputSchema: { guid: z.string(), set: z.record(z.string(), z.unknown()).describe('例如 { "import.scale": 0.5 } 或 { "materials.Body": "a_..." }') },
-  }, wrap(async (a) => { const r = await (await core()).call('asset.updateMeta', a); return ok(slim(r.asset), [], { txn: r.txn }); }));
-
-  server.registerTool('asset_manage', {
-    title: '管理资源和文件夹',
-    description: '资源目录管理（都可撤销，GUID 不变，场景引用不受影响）：\n' +
-      '- folders：列出资源文件夹（assets/、materials/ 下）和每个文件夹直接包含的资源数\n' +
-      '- mkdir：新建文件夹 path\n' +
-      '- move：把 items（资源 GUID、资源路径或文件夹路径）移动到文件夹 to\n' +
-      '- rename：把 items[0] 重命名为 name（文件会自动保留扩展名）\n' +
-      '- delete：删除 items（文件夹连同里面的资源）。必须先 dry_run=true 查看会失效的引用并告诉用户，用户同意后再带 confirm=true 执行；删除的文件进入项目的 .aige/trash，可以用 editor_undo 撤销',
-    inputSchema: {
-      action: z.enum(['folders', 'mkdir', 'move', 'rename', 'delete']),
-      items: z.array(z.string()).optional(),
-      path: z.string().optional().describe('mkdir 的文件夹路径，例如 assets/characters/hero'),
-      to: z.string().optional().describe('move 的目标文件夹'),
-      name: z.string().optional().describe('rename 的新名字'),
-      confirm: z.boolean().optional(),
-      dry_run: z.boolean().optional(),
-    },
-    annotations: { destructiveHint: true },
-  }, wrap(async (a) => {
-    const c = await core();
-    const items = a.items ?? [];
-    switch (a.action) {
-      case 'folders': return ok(await c.call('asset.folders'));
-      case 'mkdir': { const r = await c.call('asset.mkdir', { path: a.path }); return ok({ path: r.path }, [], { txn: r.txn }); }
-      case 'move': { const r = await c.call('asset.move', { items, to: a.to }); return ok({ moved: r.moved }, [], { txn: r.txn, warnings: r.warnings }); }
-      case 'rename': { const r = await c.call('asset.rename', { item: items[0], name: a.name }); return ok({ from: r.from, to: r.to }, [], { txn: r.txn }); }
-      case 'delete': {
-        const r = await c.call('asset.delete', { items, confirm: a.confirm === true, dryRun: a.dry_run === true });
-        const { txn, ...data } = r;
-        return ok(data, r.dryRun ? ['把 references 列给用户看，用户同意后再带 confirm=true 删除'] : ['可以用 editor_undo(txn="' + txn + '") 撤销'], { txn });
-      }
-    }
-  }));
 
   // ---------------- 材质 ----------------
   server.registerTool('material_create', {

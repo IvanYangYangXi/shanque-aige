@@ -6,7 +6,7 @@ import {
   clamp, cos, dot, float, fract, mix, normalMap, normalViewGeometry, positionViewDirection, pow, screenCoordinate, sin, texture, time, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { faceDirection } from 'three/tsl';
-import { normalizeMaterial, TEXTURE_SLOTS, type MaterialDoc, type TextureSlot } from '@aige/core';
+import { normalizeMaterial, TEXTURE_SLOTS, tierRuleFor, type MaterialDoc, type QualityTier, type TextureSlot } from '@aige/core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Node = any;
@@ -92,6 +92,24 @@ function structureKey(d: MaterialDoc): string {
   return [d.shading, slots.join('+'), d.alpha.mode, d.doubleSided ? '2s' : '1s', feats.join('+')].join('|');
 }
 
+// ---------------- 档位降级（docs/04 第 7.2 节） ----------------
+let materialTier: QualityTier = 'T2';
+/** 当前档位（AssetLibrary.setTier 设置）；材质加载时按档位去掉特性，生成对应的着色器变体 */
+export function setMaterialTier(t: QualityTier): void { materialTier = t; }
+export function getMaterialTier(): QualityTier { return materialTier; }
+
+/** 按档位去掉材质功能：rule.drop 里的特性名（例如 clearcoat、sheen）关掉，同名贴图槽清空。材质文件不变，只影响运行时 */
+export function degradeForTier(d: MaterialDoc, tier: QualityTier = materialTier): MaterialDoc {
+  const rule = tierRuleFor(tier, d.tiers);
+  const dropF = Object.keys(d.features).filter((k) => rule.drop.includes(k) && d.features[k]?.enabled);
+  const dropT = (Object.keys(d.textures) as TextureSlot[]).filter((k) => rule.drop.includes(k) && d.textures[k]);
+  if (!dropF.length && !dropT.length) return d;
+  const out: MaterialDoc = { ...d, features: { ...d.features }, textures: { ...d.textures } };
+  for (const k of dropF) out.features[k] = { ...out.features[k]!, enabled: false };
+  for (const k of dropT) delete out.textures[k];
+  return out;
+}
+
 /** 一个材质资产对应一个 MaterialHandle；所有用到它的网格共享同一个 three 材质对象。 */
 export class MaterialHandle {
   material: THREE.MeshStandardNodeMaterial | THREE.MeshBasicNodeMaterial;
@@ -126,7 +144,11 @@ export class MaterialHandle {
 
   revertPreview(): void { if (this.doc !== this.saved) this.apply(this.saved); }
 
+  /** 档位变了：按新档位重新生成着色器变体 */
+  reapply(): void { this.key = ''; this.apply(this.doc); }
+
   private apply(next: MaterialDoc): void {
+    next = degradeForTier(next);
     this.doc = next;
     if (structureKey(next) === this.key) { this.updateUniforms(); this.bindTextures(); return; }
     const old = this.material;
