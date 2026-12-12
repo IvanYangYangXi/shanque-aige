@@ -1,5 +1,5 @@
 // 类哈迪斯模板数值平衡工具（hades2 车道）：真实 MCP stdio 调 sim_run，按模板新建项目后跑 N 局 rogue Bot，打印通过率和关键指标。
-// 用法：node tools/hades-balance.mjs [--runs 100] [--root <项目父目录>] [--name balance] [--duration 300] [--seed 1] [--keep]
+// 用法：node tools/hades-balance.mjs [--runs 100] [--root <项目父目录>] [--name balance] [--duration 300] [--seed 1] [--keep] [--no-bake] [--json <结果文件>]
 //   不带 --keep 时把模板的 tables / prefabs / scenes / scripts 覆盖到项目里（改了模板或 gen.mjs 后直接重跑）。
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -13,7 +13,7 @@ const { values } = parseArgs({ options: {
   root: { type: 'string', default: path.resolve(engine, '../projects-hades2') },
   name: { type: 'string', default: 'balance' }, runs: { type: 'string', default: '100' }, duration: { type: 'string', default: '300' },
   seed: { type: 'string', default: '1' }, keep: { type: 'boolean', default: false }, scene: { type: 'string', default: 'scenes/dungeon.scene.json' },
-  params: { type: 'string', default: '{}' }, json: { type: 'string' },
+  params: { type: 'string', default: '{}' }, json: { type: 'string' }, 'no-bake': { type: 'boolean', default: false },
 } });
 const root = path.resolve(values.root);
 await fs.mkdir(root, { recursive: true });
@@ -30,7 +30,7 @@ const exists = await fs.stat(path.join(dir, 'project.json')).then(() => true, ()
 if (exists && !values.keep) for (const d of ['tables', 'prefabs', 'scenes', 'scripts']) await fs.cp(path.join(engine, 'templates/roguelike-hades', d), path.join(dir, d), { recursive: true, force: true });
 const op = exists ? await call('project_open', { path: dir }) : await call('project_create', { name: values.name, template: 'roguelike-hades' });
 if (!op.ok) { console.error('打开项目失败', JSON.stringify(op.error)); process.exit(1); }
-if (!values.keep || !exists) {
+if ((!values.keep || !exists) && !values['no-bake']) {
   const nb = await call('navmesh_bake', { scene: values.scene, wait: true });
   const st = nb.data?.job?.result?.stats;
   console.log('导航网格：' + (nb.ok && st ? st.tiles + ' Tile、' + st.polygons + ' 多边形、' + st.islands + ' 个连通区域' : '烘焙失败 ' + JSON.stringify(nb.error ?? nb.data?.job?.error)));
