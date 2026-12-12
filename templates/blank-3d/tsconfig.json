@@ -1,0 +1,3 @@
+{
+  "extends": "./.aige/tsconfig.base.json"
+}

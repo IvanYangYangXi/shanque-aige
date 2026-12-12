@@ -1,6 +1,10 @@
 // Play 会话：从场景数据复制出运行用的 World，编辑数据不受影响（docs/05 第 9 节）。
 import * as THREE from 'three/webgpu';
-import { defineSystem, World, type SceneDoc, type Vec3 } from '@aige/core';
+import { defineSystem, World, type EntityRecord, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
+import { DebugDraw } from './debug-draw';
+import { evaluateExpr, type EvalResult } from './evaluate';
+import { InputDriver, validateSteps, type InputIssue, type InputStep } from './inject';
+import { ScriptHost, type ScriptBundle, type ScriptHostCallbacks } from './scripts';
 import { createPhysicsSystem, initPhysics } from './physics';
 import { SceneView } from './scene-view';
 import type { AssetLibrary } from './assets';
@@ -11,12 +15,26 @@ export interface PlayOptions {
   gravity?: Vec3;
   log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
   assets?: AssetLibrary;
+  /** 当前生效的脚本版本（没有脚本时为 null） */
+  scripts?: ScriptBundle | null;
+  /** settings/input.json */
+  input?: InputConfig;
+  /** 脚本报错、debug 日志（由 Core 映射成“文件:行”） */
+  scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>;
 }
+
+const recordToData = (r: EntityRecord) => ({ id: r.id, name: r.name, parent: r.parent, tags: [...r.tags], components: Object.fromEntries(r.components) });
 
 export class PlaySession {
   readonly view: SceneView;
   world: World | null = null;
   timeScale: number;
+  scripts: ScriptHost | null = null;
+  readonly debugDraw = new DebugDraw();
+  /** 无头推进（run_input realtime=false）期间暂停实时循环 */
+  paused = false;
+  driver: InputDriver | null = null;
+  private pendingBundle: ScriptBundle | null = null;
   private startedAt = 0;
 
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
@@ -30,23 +48,106 @@ export class PlaySession {
     await s.view.ready(); // 模型加载完才能按包围盒生成碰撞体
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
+    if (opts.input) world.input.setConfig(opts.input);
     world.addSystem(createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) }));
+    // 运行中 spawn / destroy：画面在本帧 render-sync 出现 / 消失；spawn 出来的实体本步不生成刚体（只给警告）
+    const spawned: EntityRecord[] = [];
+    world.onSpawn.push((r) => spawned.push(r));
+    world.onRemove.push((r) => s.view.remove(r.id));
+    s.view.scene.add(s.debugDraw.group);
     world.addSystem(defineSystem({
       name: 'aige.render-sync',
       phase: 'render-sync',
       query: ['Transform'],
       update: ({ entities }) => {
+        for (const r of spawned.splice(0)) {
+          if (world.entities.get(r.id) !== r) continue;
+          s.view.upsert(recordToData(r) as never);
+          if (r.components.has('RigidBody')) opts.log?.('warn', '运行中 spawn 的实体 ' + r.name + ' 带 RigidBody：本版本不会为它生成刚体');
+        }
         for (const e of entities) s.view.setTransform(e.id, e.get('Transform'));
+        s.debugDraw.prune(world.time.elapsed);
       },
     }));
     s.world = world;
+    if (opts.scripts) {
+      s.scripts = new ScriptHost(world, {
+        onError: (e) => opts.scriptEvents?.onError(e),
+        onLog: (e) => opts.scriptEvents?.onLog(e),
+        onApplied: (id) => opts.scriptEvents?.onApplied?.(id),
+        onInfo: (level, msg) => opts.log?.(level, msg),
+        onDraw: (shape) => s.debugDraw.add(shape, world.time.elapsed, world.fixedDt),
+      });
+      s.scripts.load(opts.scripts);
+    }
     s.startedAt = performance.now();
     opts.log?.('info', '运行开始：' + world.entities.size + ' 个实体');
     return s;
   }
 
-  frame(dt: number): void {
+  /** 新的脚本版本：在下一次 frame() 之前应用（不会在一个固定步中间替换） */
+  reloadScripts(b: ScriptBundle): void {
     if (!this.world) return;
+    if (this.paused) { this.pendingBundle = b; return; }
+    this.applyReload(b);
+  }
+
+  private applyReload(b: ScriptBundle): void {
+    if (!this.world) return;
+    if (!this.scripts) {
+      this.scripts = new ScriptHost(this.world, {
+        onError: (e) => this.opts.scriptEvents?.onError(e),
+        onLog: (e) => this.opts.scriptEvents?.onLog(e),
+        onApplied: (id) => this.opts.scriptEvents?.onApplied?.(id),
+        onInfo: (level, msg) => this.opts.log?.(level, msg),
+        onDraw: (shape) => this.debugDraw.add(shape, this.world!.time.elapsed, this.world!.fixedDt),
+      });
+      this.scripts.load(b);
+      this.opts.scriptEvents?.onApplied?.(b.id);
+      this.opts.log?.('info', '脚本已热重载：build ' + b.id + '，' + this.scripts.systemNames().length + ' 个系统');
+      return;
+    }
+    this.scripts.reload(b);
+  }
+
+  setInputConfig(c: InputConfig): void { this.world?.input.setConfig(c); }
+
+  /** run_input：校验后开始注入；返回问题列表（非空表示没有开始） */
+  startInput(steps: InputStep[]): { issues: InputIssue[]; driver: InputDriver | null } {
+    if (!this.world) return { issues: [{ path: 'run', reason: '没有在运行' }], driver: null };
+    const issues = validateSteps(this.world, steps);
+    if (issues.length) return { issues, driver: null };
+    this.driver?.abort();
+    this.driver = new InputDriver(this.world, steps);
+    return { issues: [], driver: this.driver };
+  }
+
+  /** 不等真实时间，连续执行固定步直到注入序列结束（每 600 步让出一次主线程） */
+  async runHeadless(driver: InputDriver, maxFrames = 120 * 60 + 10): Promise<void> {
+    if (!this.world) return;
+    this.paused = true;
+    try {
+      let n = 0;
+      while (!driver.completed && this.world && n < maxFrames) {
+        this.world.stepFixed(1);
+        n++;
+        if (n % 600 === 0) await new Promise((r) => setTimeout(r, 0));
+      }
+      this.world?.renderSync();
+    } finally {
+      this.paused = false;
+      if (this.pendingBundle) { const b = this.pendingBundle; this.pendingBundle = null; this.applyReload(b); }
+    }
+  }
+
+  evaluate(expr: string): EvalResult {
+    if (!this.world) throw new Error('没有在运行');
+    return evaluateExpr(this.world, expr);
+  }
+
+  frame(dt: number): void {
+    if (!this.world || this.paused) return;
+    if (this.pendingBundle) { const b = this.pendingBundle; this.pendingBundle = null; this.applyReload(b); }
     try {
       this.world.frame(dt * this.timeScale);
     } catch (e) {
@@ -69,22 +170,29 @@ export class PlaySession {
   }
 
   /** 运行状态快照：给 run_observe 的 state 用 */
-  snapshot(q: { ids?: string[]; components?: string[] } = {}): { time: number; frame: number; entities: Record<string, unknown>[] } {
+  snapshot(q: { ids?: string[]; names?: string[]; components?: string[] } = {}): { time: number; frame: number; entities: Record<string, unknown>[]; watches: Record<string, unknown> } {
     const w = this.world;
-    if (!w) return { time: 0, frame: 0, entities: [] };
+    if (!w) return { time: 0, frame: 0, entities: [], watches: {} };
     const comps = q.components ?? ['Transform'];
     const out: Record<string, unknown>[] = [];
     for (const r of w.entities.values()) {
+      if (r.alive === false) continue;
       if (q.ids && !q.ids.includes(r.id)) continue;
+      if (q.names && !q.names.includes(r.name)) continue;
       const c: Record<string, unknown> = {};
       for (const k of comps) if (r.components.has(k)) c[k] = r.components.get(k);
       out.push({ id: r.id, name: r.name, components: c });
     }
-    return { time: w.time.elapsed, frame: w.time.fixedFrame, entities: out.slice(0, 500) };
+    return { time: w.time.elapsed, frame: w.time.fixedFrame, entities: out.slice(0, 500), watches: { ...w.watches } };
   }
 
   stop(): void {
+    this.driver?.abort();
+    this.driver = null;
     this.world?.dispose();
+    this.scripts?.dispose();
+    this.scripts = null;
+    this.debugDraw.dispose();
     this.world = null;
     this.view.dispose();
     this.opts.log?.('info', '运行停止，用时 ' + ((performance.now() - this.startedAt) / 1000).toFixed(1) + ' 秒');

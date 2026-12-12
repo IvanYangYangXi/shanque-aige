@@ -236,3 +236,5 @@ button.danger { background: #6a2424; border-color: var(--err); }
 .eye.all { color: var(--warn); }
 .eye.some { color: var(--warn); opacity: .7; }
 .eye.inherited { opacity: .35; }
+.watch-bar { position: absolute; right: 8px; top: 8px; max-width: 320px; background: #14171bcc; border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; font-size: 11px; pointer-events: none; }
+.log .loc { color: #8fb8ff; }

@@ -12,6 +12,8 @@
   "dependencies": {
     "@aige/core": "workspace:*",
     "@aige/editor-core": "workspace:*",
-    "@aige/mcp": "workspace:*"
+    "@aige/mcp": "workspace:*",
+    "esbuild": "0.28.2",
+    "oxc-parser": "0.162.0"
   }
 }

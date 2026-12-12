@@ -8,6 +8,8 @@
   },
   "dependencies": {
     "@aige/core": "workspace:*",
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "@aige/scripting": "workspace:*",
+    "@aige/sdk": "workspace:*"
   }
 }

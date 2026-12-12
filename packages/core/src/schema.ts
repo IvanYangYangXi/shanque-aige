@@ -1,5 +1,5 @@
 // 组件 Schema：一份定义同时驱动序列化、Details 面板、MCP 参数校验和组件文档（docs/04 第 3 节）。
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap';
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'entityRef';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -53,6 +53,8 @@ export const t = {
   /** 名称 → 资产 GUID 的映射（例如模型材质槽 → 材质）；值为 null 表示删除这一项 */
   assetMap: (assetKind: string, o: FieldOptions = {}) =>
     new Field<Record<string, string>>({ kind: 'assetMap', default: {}, assetKind, ...o }),
+  /** 实体 ID 或 null（docs/04 第 13.2.1 节） */
+  entityRef: (o: FieldOptions = {}) => new Field<string | null>({ kind: 'entityRef', default: null, ...o }),
 };
 
 export interface ComponentMeta {
@@ -69,6 +71,9 @@ export interface ComponentDef<F extends Record<string, Field<unknown>> = Record<
   readonly fields: { [K in keyof F]: FieldDef };
   readonly order: string[];
   readonly builtin: boolean;
+  /** 项目组件：定义所在的脚本文件和行（相对项目根目录） */
+  readonly source?: string;
+  readonly line?: number;
   /** 仅类型用途 */
   readonly __value?: { [K in keyof F]: F[K]['__type'] };
 }
@@ -77,24 +82,40 @@ export type ComponentValue<D> = D extends ComponentDef<infer F> ? { [K in keyof 
 
 const registry = new Map<string, ComponentDef>();
 
+/** 只创建组件定义，不登记到注册表（脚本里的 defineComponent 用它，由宿主统一登记）。 */
+export function makeComponentDef<F extends Record<string, Field<unknown>>>(
+  name: string,
+  fields: F,
+  meta: ComponentMeta = {},
+  builtin = false,
+): ComponentDef<F> {
+  if (typeof name !== 'string' || !/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Error('组件名必须是大驼峰：' + String(name));
+  if (!fields || typeof fields !== 'object') throw new Error('组件 ' + name + ' 的字段必须是对象，例如 { value: t.number(0) }');
+  const defs = {} as { [K in keyof F]: FieldDef };
+  for (const k of Object.keys(fields) as (keyof F)[]) {
+    const f = fields[k] as unknown as { def?: FieldDef };
+    if (!f || typeof f !== 'object' || !f.def || typeof f.def.kind !== 'string') throw new Error('组件 ' + name + ' 的字段 ' + String(k) + ' 必须用 t.xxx() 定义');
+    defs[k] = f.def;
+  }
+  return {
+    name,
+    label: meta.label ?? name,
+    category: meta.category ?? (builtin ? '通用' : '脚本'),
+    description: meta.description ?? '',
+    fields: defs,
+    order: Object.keys(fields),
+    builtin,
+  };
+}
+
+/** 定义并登记组件（引擎内置组件用；脚本里的组件由宿主整批登记，见 setProjectComponents）。 */
 export function defineComponent<F extends Record<string, Field<unknown>>>(
   name: string,
   fields: F,
   meta: ComponentMeta = {},
   builtin = false,
 ): ComponentDef<F> {
-  if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Error('组件名必须是大驼峰：' + name);
-  const defs = {} as { [K in keyof F]: FieldDef };
-  for (const k of Object.keys(fields) as (keyof F)[]) defs[k] = fields[k]!.def;
-  const def: ComponentDef<F> = {
-    name,
-    label: meta.label ?? name,
-    category: meta.category ?? '通用',
-    description: meta.description ?? '',
-    fields: defs,
-    order: Object.keys(fields),
-    builtin,
-  };
+  const def = makeComponentDef(name, fields, meta, builtin);
   registry.set(name, def as unknown as ComponentDef);
   return def;
 }
@@ -105,6 +126,32 @@ export function getComponentDef(name: string): ComponentDef | undefined {
 
 export function listComponentDefs(): ComponentDef[] {
   return [...registry.values()];
+}
+
+export function isBuiltinComponent(name: string): boolean {
+  return registry.get(name)?.builtin === true;
+}
+
+/** 当前登记的项目组件（脚本定义的） */
+export function listProjectComponents(): ComponentDef[] {
+  return [...registry.values()].filter((d) => !d.builtin);
+}
+
+/**
+ * 整批替换项目组件（docs/04 第 13.4 节第 6 步）：删除全部非内置组件，再登记新的。
+ * 和内置组件重名的定义会被忽略（清单提取阶段已经报错）。defs 可以是 JSON 反序列化出来的纯数据。
+ */
+export function setProjectComponents(defs: readonly ComponentDef[]): void {
+  for (const [k, d] of [...registry]) if (!d.builtin) registry.delete(k);
+  for (const d of defs) {
+    if (registry.get(d.name)?.builtin) continue;
+    registry.set(d.name, { ...d, builtin: false });
+  }
+}
+
+/** 组件定义转成可以 JSON 传输的纯数据 */
+export function componentDefToJson(d: ComponentDef): ComponentDef {
+  return JSON.parse(JSON.stringify(d)) as ComponentDef;
 }
 
 /** 组件在序列化时的排序位置：注册顺序优先，未注册的按字母排在后面。 */
@@ -124,7 +171,7 @@ function clone<T>(v: T): T {
 }
 
 export function validateField(def: FieldDef, value: unknown, path: string, issues: Issue[]): unknown {
-  if (value === null && (def.optional || def.kind === 'assetRef' || def.kind === 'rowRef')) return null;
+  if (value === null && (def.optional || def.kind === 'assetRef' || def.kind === 'rowRef' || def.kind === 'entityRef')) return null;
   switch (def.kind) {
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) { issues.push({ path, reason: '必须是数字' }); return def.default; }
@@ -161,6 +208,7 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
       return value;
     case 'assetRef':
     case 'rowRef':
+    case 'entityRef':
       if (typeof value !== 'string' || value === '') { issues.push({ path, reason: '必须是字符串 ID 或 null' }); return null; }
       return value;
     case 'assetMap': {
@@ -208,7 +256,7 @@ export function defaultsOf(def: ComponentDef): Record<string, unknown> {
 export function describeComponents(defs: ComponentDef[] = listComponentDefs()): string {
   const lines: string[] = [];
   for (const d of defs) {
-    lines.push('## ' + d.name + '（' + d.label + '）', d.description, '', '| 字段 | 类型 | 默认值 | 说明 |', '|---|---|---|---|');
+    lines.push('## ' + d.name + '（' + d.label + '）', d.description + (d.source ? (d.description ? '\n' : '') + '来源：' + d.source + (d.line ? ':' + d.line : '') + '（项目脚本）' : ''), '', '| 字段 | 类型 | 默认值 | 说明 |', '|---|---|---|---|');
     for (const k of d.order) {
       const f = d.fields[k]!;
       const type = f.kind === 'enum' ? f.options!.join(' / ') : f.kind + (f.min !== undefined ? ' ≥' + f.min : '') + (f.max !== undefined ? ' ≤' + f.max : '');

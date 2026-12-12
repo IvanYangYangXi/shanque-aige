@@ -1,4 +1,9 @@
-// @aige/sdk：给游戏脚本用的公开 API，对外唯一入口（docs/04 第 4 节）。M1 只开放 ECS 与组件定义。
-export { defineComponent, t, type ComponentDef, type ComponentValue, type Vec3 } from '@aige/core';
-export { defineSystem, World, EntityHandle, Rng, type SystemDef, type SystemContext, type Phase } from '@aige/core';
-export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider } from '@aige/core';
+// @aige/sdk：给游戏脚本用的公开 API，对外唯一入口（docs/04 第 4 节、第 13.2 节）。每类 API 一行导出。
+export { defineComponent, defineSystem, t } from './define';
+export { time } from './time';
+export { rng } from './rng';
+export { input } from './input';
+export { events } from './events';
+export { debug } from './debug';
+export { World, EntityHandle, Rng, type ComponentDef, type ComponentValue, type SystemDef, type SystemContext, type Phase, type Vec2, type Vec3 } from '@aige/core';
+export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider, SkyLight } from '@aige/core';

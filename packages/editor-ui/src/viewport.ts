@@ -4,7 +4,8 @@ import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc } from '@aige/core';
-import { AssetLibrary, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
+import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 
@@ -47,6 +48,7 @@ export class Viewport {
   private gizmoDirty = false;
   private down: { x: number; y: number } | null = null;
   private disposed = false;
+  private watchAt = 0;
 
   constructor(readonly container: HTMLElement, readonly canvas: HTMLCanvasElement, readonly cb: ViewportCallbacks) {
     const byGuid = () => new Map(get().assets.map((a) => [a.guid, a] as const));
@@ -91,6 +93,9 @@ export class Viewport {
     const hidden = uniform(new THREE.Color('#7a4a10'));
     this.pipeline.outputNode = ol.visibleEdge.mul(visible).add(ol.hiddenEdge.mul(hidden)).mul(uniform(2.5)).add(scenePass);
 
+    // 运行中、焦点不在输入框里时，键盘鼠标交给游戏的输入动作（settings/input.json）
+    const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
+    this.unsub.push(bindKeyboard(this.canvas, () => this.play?.world?.input ?? null, () => !typing()));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
@@ -231,19 +236,22 @@ export class Viewport {
   }
 
   // ---------- Play ----------
-  async startPlay(seed = 1, timeScale = 1): Promise<void> {
+  async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>): Promise<void> {
     const doc = get().doc;
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
     this.gizmo.detach();
-    this.play = await PlaySession.start(doc, { seed, timeScale, assets: this.assets, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
-    set({ playing: true });
+    this.play = await PlaySession.start(doc, { seed, timeScale, assets: this.assets, scripts, input, scriptEvents, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
+    this.cam.noFly = true;
+    this.canvas.focus();
+    set({ playing: true, watches: {} });
   }
 
   stopPlay(): void {
     if (!this.play) return;
     this.play.stop();
     this.play = null;
+    this.cam.noFly = false;
     set({ playing: false });
     this.syncGizmo();
   }
@@ -290,6 +298,12 @@ export class Viewport {
     this.view.alignSkyIcons();
     if (this.play) {
       try { this.play.frame(dt); } catch { this.stopPlay(); }
+      // 监视栏：每 0.25 秒刷新一次 debug.watch 的值
+      if (this.play?.world && now - this.watchAt > 250) {
+        this.watchAt = now;
+        const w = this.play.world.watches;
+        if (JSON.stringify(w) !== JSON.stringify(get().watches)) set({ watches: { ...w } });
+      }
     }
     this.renderOnce();
     this.frames++;
