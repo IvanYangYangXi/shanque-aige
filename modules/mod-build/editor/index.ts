@@ -1,5 +1,5 @@
 // mod-build 的编辑器扩展（docs/09 第 11 节）：
-//   - 手柄“放置网格”：按格子类型画出每一格（绿 = 可建造、土黄 = 路径、蓝 = 空地、灰 = 障碍、红 = 出怪点、金 = 终点），
+//   - 手柄“放置网格”：按格子类型画出每一格（运行中不画可建造格）（绿 = 可建造、土黄 = 路径、蓝 = 空地、灰 = 障碍、红 = 出怪点、金 = 终点），
 //     再画出每个出怪点沿流场到终点的路线（运行中考虑已经建好的建筑）；
 //   - 视口工具“刷格子”：点一个格子，类型按 可建造 → 路径 → 障碍 → 空地 → 可建造 循环（出怪点和终点不变），一次点击一个可撤销事务；
 //   - 命令 build.setCell { c, r, kind }、build.gridInfo（格子计数、每个出怪点的路线长度）。
@@ -29,9 +29,11 @@ registerGizmo({
   draw(g, e, ctx) {
     const s = specOfView(e);
     const y = 0.08;
+    const running = ctx.running();
     for (let r = 0; r < s.rows; r++) {
       for (let c = 0; c < s.cols; c++) {
         const k = kindAt(s, c, r) ?? 'block';
+        if (running && k === 'build') continue; // 运行中只画路径、障碍、出怪点和终点，画面不至于太花
         const [x, z] = cellCenter(s, c, r);
         g.box([x, y, z], [s.cellSize * 0.92, 0.02, s.cellSize * 0.92], COLOR[k]);
       }

@@ -35,7 +35,7 @@ const transport = new StdioClientTransport({ command: process.execPath, args: [p
 const client = new Client({ name: 'aige-e2e-td', version: '0.1.0' });
 await client.connect(transport);
 const call = async (name, args = {}) => {
-  const r = await client.callTool({ name, arguments: args });
+  const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 900000 }); // sim_run 100 局可能超过默认的 60 秒
   const text = r.content.find((c) => c.type === 'text')?.text ?? '{}';
   try { return JSON.parse(text); } catch { return { ok: false, error: { code: 'MCP_INPUT', message: text } }; }
 };
@@ -142,6 +142,9 @@ check(st && st.gold === 220 - st.spent + st.earned, '钱包收支一致：220 �
 await input([{ do: 'moveTo', entity: 'Builder', to: cellPos(4, 3), tolerance: 0.3, timeout: 5 }, { do: 'press', action: 'upgrade' }, { do: 'wait', seconds: 0.2 }]);
 const lv = await ev("query('Building').map((e) => get(e.id, 'Building')).find((b) => b.def === 'arrow')");
 check(lv?.level === 2 && (await ev("get('Game','Wallet').gold")) === st.gold - 40, '升级箭塔到 2 级（扣 40）');
+const hud = await page.evaluate(() => document.body.innerText);
+check(/金币 \d+/.test(hud) && /生命 \d+ \/ 20/.test(hud) && /波次 1 \/ 10/.test(hud) && hud.includes('箭塔'), 'HUD：金币、生命、波次、建造栏（页面文字）');
+await page.screenshot({ path: path.join(dir, '.aige', 'e2e-td-play.png') });
 const obs = await call('run_observe', { logLimit: 200, screenshot: true });
 check(obs.ok && obs.data.scriptErrors.length === 0 && !obs.data.logs.some((l) => l.level === 'error'), '运行中 0 报错' + (obs.data?.logs?.filter((l) => l.level === 'error').slice(0, 2).map((l) => l.msg).join('；') ?? ''));
 const shot = obs.data?.screenshot;
@@ -150,7 +153,9 @@ await call('run_stop', {});
 
 console.log('6. sim_run（塔防 Bot）');
 const sim = await call('sim_run', { scene: 'scenes/main.scene.json', runs: SIM_RUNS, seed: 1, duration: 1200, bot: { name: 'td' }, wait_ms: 600000 });
-const job = sim.data?.job;
+let job = sim.data?.job;
+// Core 单次最多等 60 秒：没跑完就用 job_status 继续等
+while (job?.status === 'running') { const j = await call('job_status', { job_id: job.id, wait_ms: 60000 }); job = j.data?.job ?? j.data; }
 check(sim.ok && job?.status === 'done', 'sim_run ' + SIM_RUNS + ' 局完成（' + (job?.status ?? JSON.stringify(sim.error)) + '）');
 const sum = job?.result?.summary;
 const rate = (o) => sum?.outcomes?.[o]?.rate ?? 0;
