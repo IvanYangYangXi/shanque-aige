@@ -84,6 +84,7 @@ const PICKUP = (v) => [
   '        score.value += coin.value;',
   "        events.emit('pickup.collected', { coin: c.name, score: score.value });",
   "        debug.watch('score', score.value);",
+  ...(v >= 3 ? ["        debug.line(pp, cp, '#00ffff', 2);"] : []),
   '        world.destroy(c);',
   '      }',
   '    }',
@@ -232,6 +233,26 @@ try {
   check(Math.abs(x1 - x0 - 8) < 0.01, 'Player 的 x 增加 ' + (x1 - x0).toFixed(4) + '（期望 8）');
   const bad12 = await call('run_input', { steps: [{ do: 'hold', action: 'fly', seconds: 1 }] });
   check(!bad12.ok && bad12.error.code === 'VALIDATION_FAILED' && JSON.stringify(bad12.error.details).includes('move'), '不存在的动作返回 VALIDATION_FAILED，details 列出已有动作');
+  // 原始按键经过 input.json 映射
+  const xk0 = (await call('run_eval', { expr: "find('Player').Transform.pos[0]" })).data.value;
+  const rk = await call('run_input', { steps: [{ do: 'key', code: 'KeyD', seconds: 0.5 }], realtime: false });
+  const xk1 = (await call('run_eval', { expr: "find('Player').Transform.pos[0]" })).data.value;
+  check(rk.ok && Math.abs(xk1 - xk0 - 4) < 0.01, 'run_input key KeyD 0.5 秒：x 增加 ' + (xk1 - xk0).toFixed(3) + '（期望 4）');
+  // 真实键盘（视口获得焦点时）
+  await page.locator('canvas').first().focus();
+  const xr0 = (await call('run_eval', { expr: "find('Player').Transform.pos[0]" })).data.value;
+  await page.keyboard.down('KeyA'); await sleep(500); await page.keyboard.up('KeyA'); await sleep(100);
+  const xr1 = (await call('run_eval', { expr: "find('Player').Transform.pos[0]" })).data.value;
+  check(xr0 - xr1 > 1.5, '真实键盘按住 A 0.5 秒：x 减少 ' + (xr0 - xr1).toFixed(2));
+  // 运行中修改 input.json 立即生效
+  const inputPath = path.join(dir, 'settings/input.json');
+  const inputJson = JSON.parse(await fs.readFile(inputPath, 'utf8'));
+  inputJson.actions.fly = { type: 'button', keys: ['KeyF'] };
+  await fs.writeFile(inputPath, JSON.stringify(inputJson, null, 2));
+  let fly = null;
+  for (let i = 0; i < 20 && !fly?.ok; i++) { await sleep(100); fly = await call('run_input', { steps: [{ do: 'press', action: 'fly' }], realtime: false }); }
+  check(fly?.ok, '运行中给 input.json 加动作 fly 后立即可用');
+
 
   // 13
   console.log('13. 确定性：同一段输入（realtime = false）跑两遍');
@@ -247,6 +268,9 @@ try {
     console.log('    第 ' + (k + 1) + ' 遍：' + results[k] + '，步骤 ' + ri.data?.steps?.map((s) => s.status).join('/'));
   }
   check(results.length === 2 && results[0] === results[1], '两遍结束时 Player 位置和分数完全相同');
+  // debug.line：吃金币时画的辅助线（保留 2 秒游戏时间）
+  const dd = await page.evaluate(() => window.__aige.debugDrawCount());
+  check(dd > 0, 'debug.line 画出的辅助线在运行画面里（' + dd + ' 条）');
 
   // 14
   console.log('14. run_observe：第 8 步之后没有新的 error；截图里没有金币');

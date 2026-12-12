@@ -195,6 +195,8 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
+  /** 运行中 debug.line / debug.sphere 的数量 */
+  debugDrawCount: () => A.viewport()?.play?.debugDraw.count ?? null,
   materialDoc: (guid: string) => A.viewport()?.assets.materials.get(guid)?.doc ?? null,
   nodeShown: (id: string) => { let o = (A.viewport()?.view.nodes.get(id)?.node ?? null) as { visible: boolean; parent: any } | null; if (!o) return null; for (; o; o = o.parent) if (!o.visible) return false; return true; },
   worldPos: (id: string) => { const n = A.viewport()?.view.nodes.get(id)?.node; if (!n) return null; n.updateWorldMatrix(true, false); return n.getWorldPosition(n.position.clone()).toArray().map((x) => Math.round(x * 1000) / 1000); },
