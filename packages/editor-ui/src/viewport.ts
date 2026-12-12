@@ -4,7 +4,7 @@ import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, PlaySession, readTransform, SceneView, type AssetInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, createRenderer, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
@@ -15,6 +15,8 @@ export interface ViewportCallbacks {
   onTransformCommit(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string): void;
   /** 重新拉取资产列表（渲染时遇到列表里还没有的资产 GUID） */
   refreshAssets?(): Promise<void>;
+  /** 运行中切换场景时读取场景数据 */
+  loadScene?(scene: string): Promise<SceneDoc>;
 }
 
 const DEG = Math.PI / 180;
@@ -37,7 +39,10 @@ export class Viewport {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.05, 4000);
   cam!: EditorCamera;
   gizmo!: TransformControls;
-  play: PlaySession | null = null;
+  /** 运行时外壳（渲染管线、档位、音频、UI、调试，docs/04 第 7、9 节） */
+  playRt: PlayRuntime | null = null;
+  get play(): PlaySession | null { return this.playRt?.session ?? null; }
+  private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
   private outlined: THREE.Object3D[] = [];
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
@@ -52,6 +57,7 @@ export class Viewport {
   private down: { x: number; y: number } | null = null;
   private disposed = false;
   private watchAt = 0;
+  private streamPos = new THREE.Vector3();
 
   constructor(readonly container: HTMLElement, readonly canvas: HTMLCanvasElement, readonly cb: ViewportCallbacks) {
     const byGuid = () => new Map(get().assets.map((a) => [a.guid, a] as const));
@@ -70,7 +76,8 @@ export class Viewport {
   async init(): Promise<void> {
     // ?backend=webgl2 强制 WebGL2（验证 T0/T1 档位的渲染路径）
     const forceWebGL = new URLSearchParams(location.search).get('backend') === 'webgl2';
-    const { renderer, backend, gpu } = await createRenderer(this.canvas, { forceWebGL });
+    const rinfo = await createRenderer(this.canvas, { forceWebGL });
+    const { renderer, backend, gpu } = rinfo;
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
     await this.assets.useRenderer(renderer);
@@ -78,6 +85,7 @@ export class Viewport {
     const tier = new URLSearchParams(location.search).get('tier');
     if (tier === 'T0' || tier === 'T1' || tier === 'T2' || tier === 'T3') this.assets.setTier(tier);
     (window as unknown as { __aigeAssets?: AssetLibrary }).__aigeAssets = this.assets;
+    this.rinfo = rinfo;
     set({ stats: { backend, gpu, fps: 0 } });
     addLocalLog('info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : ''));
 
@@ -133,7 +141,7 @@ export class Viewport {
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.cam?.dispose();
     this.gizmo?.dispose();
-    this.play?.stop();
+    this.playRt?.stop();
     this.pipeline?.dispose();
     this.renderer?.dispose();
   }
@@ -255,16 +263,26 @@ export class Viewport {
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
     this.gizmo.detach();
-    this.play = await PlaySession.start(doc, { seed, timeScale, assets: this.assets, scripts, input, scriptEvents, log: (level, msg) => addLocalLog(level, msg, 'runtime') });
+    const tierParam = new URLSearchParams(location.search).get('tier');
+    // PlayRuntime 外壳（渲染管线、档位、相机、动画音频 UI……）里面是 PlaySession（脚本、输入注入、求值、物理）
+    this.playRt = await PlayRuntime.start(doc, {
+      seed, timeScale, assets: this.assets, scripts, input, scriptEvents, log: (level, msg) => addLocalLog(level, msg, 'runtime'),
+      renderer: this.rinfo, container: this.container, canvas: this.canvas,
+      assetUrl: (g) => { const a = get().assets.find((x) => x.guid === g); return a ? assetUrl(a) : null; },
+      project: get().project?.name ?? 'project', scene: get().scene ?? 'scenes/main.scene.json',
+      loadScene: this.cb.loadScene ? (s) => this.cb.loadScene!(s) : undefined,
+      forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
+      onTierChange: (t, reason) => toast('性能档位 ' + t + '：' + reason),
+    });
     this.cam.noFly = true;
     this.canvas.focus();
     set({ playing: true, watches: {} });
   }
 
   stopPlay(): void {
-    if (!this.play) return;
-    this.play.stop();
-    this.play = null;
+    if (!this.playRt) return;
+    this.playRt.stop();
+    this.playRt = null;
     this.cam.noFly = false;
     set({ playing: false });
     this.syncGizmo();
@@ -287,14 +305,13 @@ export class Viewport {
   }
 
   private renderOnce(): void {
-    if (this.play) {
-      const camera = this.play.camera(this.camera);
+    if (this.playRt) {
+      const camera = this.playRt.activeCamera(this.camera);
       if (camera instanceof THREE.PerspectiveCamera && camera !== this.camera) {
         camera.aspect = this.size.w / this.size.h;
         camera.updateProjectionMatrix();
       }
-      this.play.fitShadows(camera);
-      this.renderer.render(this.play.view.scene, camera);
+      this.playRt.render(this.camera);
       return;
     }
     this.view.fitShadows(this.camera, this.cam.target);
@@ -310,16 +327,18 @@ export class Viewport {
     this.resize();
     this.cam.update();
     this.view.alignSkyIcons();
-    // 大场景流式加载：按当前使用的相机位置
-    if (this.play) this.play.view.updateStreaming(this.play.camera(this.camera).getWorldPosition(new THREE.Vector3()));
+    // 大场景流式加载：按当前使用的相机位置（运行中是游戏相机，跟随相机优先）
+    const play = this.play;
+    if (play && this.playRt) this.playRt.activeCamera(this.camera).getWorldPosition(this.streamPos);
+    if (play) play.view.updateStreaming(this.streamPos);
     else this.view.updateStreaming(this.camera.position);
-    if (this.play) {
-      try { this.play.frame(dt); } catch { this.stopPlay(); }
+    if (this.playRt) {
+      try { this.playRt.frame(dt); } catch { this.stopPlay(); }
       // 监视栏：每 0.25 秒刷新一次 debug.watch 的值
-      if (this.play?.world && now - this.watchAt > 250) {
+      const w = this.play?.world;
+      if (w && now - this.watchAt > 250) {
         this.watchAt = now;
-        const w = this.play.world.watches;
-        if (JSON.stringify(w) !== JSON.stringify(get().watches)) set({ watches: { ...w } });
+        if (JSON.stringify(w.watches) !== JSON.stringify(get().watches)) set({ watches: { ...w.watches } });
       }
     }
     this.renderOnce();

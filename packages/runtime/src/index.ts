@@ -10,3 +10,6 @@ export * from './evaluate';
 export * from './keyboard';
 export * from './debug-draw';
 export * from './world';
+export * from './play-runtime';
+export * from './perf';
+export * from './profiler';

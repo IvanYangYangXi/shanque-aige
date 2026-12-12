@@ -480,9 +480,9 @@ export class SceneView {
    * 让平行光阴影覆盖当前视野（每帧调用）：阴影范围随相机距离缩放，越近越清晰；
    * 中心按阴影贴图像素对齐，移动相机时阴影边缘不闪烁；偏移量按像素大小换算成世界单位，阴影不会脱离物体。
    */
-  fitShadows(camera: THREE.Camera, focus: THREE.Vector3): void {
+  fitShadows(camera: THREE.Camera, focus: THREE.Vector3, maxHalf = 80): void {
     const dist = camera.position.distanceTo(focus);
-    const half = THREE.MathUtils.clamp(dist * 0.9, 4, 80);
+    const half = THREE.MathUtils.clamp(dist * 0.9, 4, Math.max(4, maxHalf));
     this.root.traverse((o) => {
       const l = o as THREE.DirectionalLight;
       if (!l.isDirectionalLight || !l.castShadow || !l.parent) return;

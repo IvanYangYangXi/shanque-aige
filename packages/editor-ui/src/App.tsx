@@ -8,6 +8,8 @@ import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
+import { PlayDebugBar } from './play-debug';
+import type { SceneDoc } from '@aige/core';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -108,6 +110,7 @@ function ViewportView() {
       },
       onTransformCommit: (id, t, mode) => { void A.commitTransform(id, t, mode); },
       refreshAssets: () => A.refreshAssets(),
+      loadScene: async (scene) => (await A.getRpc().call<{ doc: SceneDoc }>('scene.get', { scene })).doc,
     });
     A.bindViewport(v);
     v.init().catch((e) => A.getRpc() && console.error('[aige] 视口初始化失败', e));
@@ -142,6 +145,7 @@ function ViewportView() {
       {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
+      {playing && <PlayDebugBar />}
     </div>
   );
 }

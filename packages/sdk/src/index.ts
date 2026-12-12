@@ -9,3 +9,5 @@ export { World, EntityHandle, Rng, type ComponentDef, type ComponentValue, type 
 export { Transform, Primitive, Model, Light, Camera, RigidBody, Collider, SkyLight } from '@aige/core';
 export { tables, evalCurve, type TableRow } from './tables';
 export { navigation, regions } from './navigation';
+export { Spline, RegionVolume } from '@aige/core';
+export * from './runtime';

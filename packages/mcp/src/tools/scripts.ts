@@ -67,6 +67,30 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | debug.watch(key, value) | 监视栏、run_observe.watches、run_eval 的 watches |
 | debug.line(from, to, color?, seconds?) / debug.sphere(center, r, color?, seconds?) | 辅助线 |
 
+## 运行时能力（docs/04 第 9.1 节；无头模拟里也能调用：不出声、不显示、存档存内存、物理查询返回空）
+| API | 说明 |
+|---|---|
+| audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at?: Vec3 或实体名 }) → handle.stop() | 音效、音乐；setBusVolume / getBusVolume / stopAll / setMuted |
+| ui.bar(id, { value, max, color?, label?, follow? }) / ui.text(id, text, o?) / ui.toast(text, s?) / ui.remove(id) / ui.clear() | 数值条、文字、提示 |
+| ui.actionBar(id, slots, onUse?) / await ui.cards({ options }) / await ui.dialog({ text, buttons? }) | 动作栏、选择卡片、对话框（返回序号） |
+| await save.get(key) / save.set(key, value) / save.delete(key) / save.list() | 存档（Web 版 IndexedDB） |
+| physics.raycast(origin, dir, max?, filter?) / overlapSphere / overlapBox / move(entity, delta) / setPosition(entity, pos) | 物理查询；move 配合 CharacterController 组件（每个固定步只调用一次） |
+| scene.current() / await scene.load(path, { spawn?, keep? }) / scene.teleport(entity, spawnName 或坐标) / scene.onLoaded(cb) | 场景切换、传送（SpawnPoint、Portal 组件） |
+| animation.setParam / trigger / play(entity, state) / state / onEvent / clips；defineAnimGraph({ name, initial, states, transitions }) | 动画图（Animator 组件的 graph 填名字） |
+| camera.setAim(dir) / orbit(dyaw, dpitch) / shake(strength, seconds) | CameraFollow 组件的相机 |
+| perf.tier() / setTier('auto' 或 'T0'～'T3') / onTierChange(cb) / settings() | 性能档位 |
+内置组件：CameraFollow、Highlight、AudioSource、Animator、CharacterController、SpawnPoint、Portal、HudBar、Spline、RegionVolume。
+
+## 寻路和区域（docs/04 第 6 节；先 navmesh_bake，运行中可用）
+| API | 说明 |
+|---|---|
+| navigation.available | 是否已加载导航网格（没有时其他方法抛错） |
+| navigation.findPath(from, to) / closestPoint(p) / randomPoint(center?, r?) | 路径点（含起终点），不可达返回 null |
+| navigation.addAgent(e, { speed?, radius? }) / moveTo(e, target) / agent(e) / stop(e) / removeAgent(e) | 导航代理（群体避让），引擎每个固定步移动它的 Transform；agent(e).arrived 表示到达 |
+| navigation.addObstacle(pos, r, h?) / removeObstacle(id) | 动态障碍 |
+| events.read('aige.region.enter') / events.read('aige.region.exit') | RegionVolume 的进入 / 离开事件，数据 { region: { id, name, kind, label }, entity: { id, name }, frame } |
+| regions.onEnter(cb) / regions.onExit(cb) | 同上的回调形式（在 init 里注册，dispose 里取消） |
+
 ## 禁止（lint 会拦，script_check 报告）
 导入 @aige/sdk 以外的模块（three、node:*、DOM）；window / document / fetch 等全局；Math.random（用 rng）；Date.now / new Date() / performance.now（用 time）；setTimeout 等定时器（在组件里存倒计时）；eval / new Function；在函数里调用 defineComponent / defineSystem。console.* 和顶层 let / 可变对象给警告。
 `;

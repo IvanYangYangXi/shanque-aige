@@ -21,6 +21,7 @@ import { attachCrossChecks, crossMethods } from './handlers/cross';
 import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
 import { worldHandlers } from './handlers/world';
+import { renderHandlers } from './handlers/render';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -474,6 +475,9 @@ export class CoreServer {
         out.logs = logs.slice(-(Number(params.logLimit) || 100));
         out.logCursor = this.logSeq;
         out.errors = logs.filter((l) => l.level === 'error').length;
+        // 运行时帧时间（docs/05 第 9 节）：编辑器页面在运行时才有；取不到时不返回这个字段
+        const fed = this.running ? this.editors()[0] : undefined;
+        if (fed) out.frameTime = await this.request(fed, 'ui.perf', { brief: true }, 3000).catch(() => undefined);
         return out;
       },
       'editor.view': async (params) => {
@@ -500,6 +504,7 @@ export class CoreServer {
       ...tablesHandlers(this),
       ...jobHandlers(this),
       ...worldHandlers(this),
+      ...renderHandlers({ editor: () => this.requireEditor(), request: (c, m, prm, t) => this.request(c as Client, m, prm, t), running: () => this.running }),
     };
   }
 }

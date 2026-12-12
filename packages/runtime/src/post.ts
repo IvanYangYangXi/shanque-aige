@@ -1,0 +1,81 @@
+// 运行时渲染管线（docs/04 第 7 节）：场景通道 + GTAO + Bloom + 高亮描边 + 抗锯齿，按性能档位组装。
+// ACES 色调映射在渲染器上设置（renderer.ts），由管线最后的 renderOutput 统一做色调映射和 sRGB 转换。
+// 级联阴影（CSM）见 shadows.ts。WebGPU 和 WebGL2 走同一套节点。
+import * as THREE from 'three/webgpu';
+import { float, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, time, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
+import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { outline } from 'three/addons/tsl/display/OutlineNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { BLOOM_LEVELS, type TierSettings } from './perf';
+
+export interface PostFeatures { ao: TierSettings['ao']; bloom: TierSettings['bloom']; aa: TierSettings['aa'] | 'off'; outline: boolean }
+
+/** 运行时后处理栈。档位、相机或是否有高亮变化时重建节点图（结构变化才重建，参数变化只改 uniform） */
+export class RenderStack {
+  pipeline: THREE.RenderPipeline | null = null;
+  /** 需要描边的对象（Highlight 组件） */
+  readonly highlighted: THREE.Object3D[] = [];
+  readonly highlightColor = uniform(new THREE.Color('#ffd166'));
+  readonly highlightThickness = uniform(1.5);
+  readonly highlightPulse = uniform(0);
+  private key = '';
+  private camera: THREE.Camera | null = null;
+  features: PostFeatures = { ao: 'off', bloom: 'off', aa: 'off', outline: false };
+  /** 关闭整个后处理（调试或最低配） */
+  enabled = true;
+
+  constructor(readonly renderer: THREE.WebGPURenderer, readonly scene: THREE.Scene) {}
+
+  configure(camera: THREE.Camera, f: PostFeatures): void {
+    const key = [camera.uuid, f.ao, f.bloom, f.aa, f.outline].join('|');
+    if (key === this.key && this.pipeline) return;
+    this.key = key;
+    this.camera = camera;
+    this.features = { ...f };
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline) return;
+    const p = new THREE.RenderPipeline(this.renderer);
+    const scenePass = pass(this.scene, camera);
+    if (f.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    const sceneColor = scenePass.getTextureNode('output');
+    let color = sceneColor as unknown as ReturnType<typeof vec4>;
+    if (f.ao !== 'off') {
+      const normalTex = scenePass.getTextureNode('normal');
+      const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
+      const aoPass = gtao(scenePass.getTextureNode('depth'), sceneNormal, camera);
+      aoPass.resolutionScale = f.ao === 'half' ? 0.5 : 1;
+      const aoValue = aoPass.getTextureNode().r;
+      color = vec4(sceneColor.rgb.mul(aoValue), sceneColor.a);
+    }
+    const b = BLOOM_LEVELS[f.bloom];
+    if (b) color = color.add(bloom(color, b.strength, b.radius, b.threshold)) as typeof color;
+    if (f.outline) {
+      const ol = outline(this.scene, camera, { selectedObjects: this.highlighted, edgeThickness: this.highlightThickness, edgeGlow: uniform(0) });
+      // 闪烁：pulse 次/秒，0 表示常亮
+      const k = float(1).sub(this.highlightPulse.greaterThan(0).select(time.mul(this.highlightPulse).mul(Math.PI * 2).sin().mul(0.5).add(0.5).mul(0.7), float(0)));
+      const edge = ol.visibleEdge.mul(this.highlightColor).add(ol.hiddenEdge.mul(this.highlightColor).mul(0.35)).mul(2.5).mul(k);
+      color = vec4(color.rgb.add(edge), color.a);
+    }
+    if (f.aa !== 'off') {
+      // 抗锯齿要在色调映射和 sRGB 之后做
+      p.outputColorTransform = false;
+      const out = renderOutput(color);
+      p.outputNode = f.aa === 'fxaa' ? fxaa(out) : smaa(out);
+    } else p.outputNode = color;
+    this.pipeline = p;
+  }
+
+  render(): void {
+    if (this.enabled && this.pipeline) this.pipeline.render();
+    else if (this.camera) this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose(): void {
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    this.key = '';
+  }
+}
