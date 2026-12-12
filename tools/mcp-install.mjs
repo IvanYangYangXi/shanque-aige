@@ -59,7 +59,7 @@ if (cmd === 'install') {
   if (!removed.length && before === JSON.stringify(o.mcpServers[NAME])) console.log('已是最新：' + file);
   else { save(o); console.log((before === 'null' ? '已写入 ' : '已更新 ') + file + (existsSync(file + '.bak-aige') ? '（原文件备份为 mcp.json.bak-aige）' : '')); }
   console.log('  ' + NAME + ' → node ' + o.mcpServers[NAME].args.join(' '));
-  console.log('下一步（' + p.label + '）：打开连接器管理页，点右上角的自定义连接器入口，对 ' + NAME + ' 点“信任”；然后新开一个对话，工具列表里应出现 project_status 等 19 个工具。');
+  console.log('下一步（' + p.label + '）：打开连接器管理页，点右上角的自定义连接器入口，对 ' + NAME + ' 点“信任”；然后新开一个对话，工具列表里应出现 project_status 等山雀工具（数量以 status 命令列出的为准）。');
   console.log('注意：不要点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器，那条走插件市场，会报“尚未同步到本机”。');
 } else if (cmd === 'uninstall') {
   const o = load();

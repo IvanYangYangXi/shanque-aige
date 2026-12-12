@@ -18,6 +18,7 @@ engine/
 │   ├── aige-debug-loop/
 │   └── aige-render-perf/           SKILL.md + references/tiers.md
 ├── tools/skills/aige-skills.mjs    管理脚本（Node ≥ 18，没有第三方依赖）
+├── tools/check-skills-tools.mjs    技能里的工具名、参数和真实 MCP 是否一致（第 9 节）
 └── .githooks/pre-commit            提交前执行 verify
 ```
 
@@ -100,8 +101,9 @@ hook 配置（安装脚本会自动写入）：
 
 1. 修改 `engine/skills/` 下的技能。
 2. `node tools/skills/aige-skills.mjs bump patch`（按第 4 节的规则选 patch、minor 或 major）。
-3. 提交（pre-commit 会自动执行 verify）。
-4. 本机执行 `install --platform workbuddy`；其他机器拉取代码后，下一次新对话会自动收到更新提示。
+3. `pnpm build && node tools/check-skills-tools.mjs`（`pnpm check` 也会跑），工具名和参数要和 MCP 一致。
+4. 提交（pre-commit 会自动执行 verify）。
+5. 本机执行 `install --platform workbuddy`；其他机器拉取代码后，下一次新对话会自动收到更新提示。
 
 ## 8. 已验证的场景（2026-12-11，WorkBuddy 5.13.1）
 
@@ -113,3 +115,20 @@ hook 配置（安装脚本会自动写入）：
 | 源码改了但没有 bump | verify 失败，退出码 1 ✓ |
 | 重新安装后 | 全部恢复为 ok ✓ |
 | 在真实的新 WorkBuddy 对话中触发 hook | **待用户验证**（WorkBuddy 可能需要先在 hooks 面板里确认新增的 hook） |
+
+## 9. 技能和 MCP 工具一致性检查（2026-12-13）
+
+`node tools/check-skills-tools.mjs [--strict] [--json]`，已接进 `pnpm check`（`check:skills-tools`）。
+
+| 步骤 | 做法 |
+|---|---|
+| 取工具清单 | 真实启动 `aige mcp`（stdio，临时项目目录）调用 listTools，得到工具名和 inputSchema；没有构建（`packages/cli/dist/aige.mjs` 不存在）时跳过并提示，`--strict` 时算失败 |
+| 扫描 | `skills/**/*.md` 里反引号包住、以 snake_case 工具名开头的片段（前缀和真实工具一致，例如 project_、run_、asset_；真实参数名 job_id、dry_run 等除外）；代码块不扫 |
+| 工具名 | 技能引用了但 MCP 没有 → **错误**；只有登记在标题含“还没有提供”的章节、表格第一列里的名字才允许（算“待提供”，例如 aige-guide 第 4 节的 sim_run、perf_profile、editor_command） |
+| 待提供表过期 | 登记了但 MCP 已经提供 → 警告，提示从表里删掉 |
+| 参数 | `tool(key=value, …)` 写法：参数名必须在 inputSchema 里，带引号的字符串值必须在枚举里（例如 `asset_manage(action="…")`、`run_control(tier="…")`、`sdk_docs(topic="…")`） |
+| 输出 | 工具总数、引用次数、覆盖了多少个工具、待提供列表、技能里没提到的工具、错误和警告；有错误时退出码 1 |
+
+2026-12-13 在 wp-skills 上的结果：MCP 35 个工具；7 个技能文件、213 处工具引用、覆盖全部 35 个工具；待提供 3 个（sim_run、perf_profile、editor_command）；0 错误、0 警告。故意写错的自测（不存在的工具、错误的 action 枚举值、不存在的参数）3 项都报错、退出码 1。
+
+sim、hades 车道合并后：重新 `pnpm build` 再跑，会对 3 个待提供工具给出“已经提供”的警告，按提示把 aige-guide 第 4 节表里对应行删掉、把“未合并”的说法改成正式用法，然后 bump minor。

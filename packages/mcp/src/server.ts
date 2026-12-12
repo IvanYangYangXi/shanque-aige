@@ -72,7 +72,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   };
 
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create / project_open，把返回的 url 打开到预览面板；摆放和修改场景只用 scene_edit（不要手写场景 JSON）；每次写操作都可以用 editor_undo 撤销；用 run_start + run_observe 运行并截图检查。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查，运行中用 run_input 模拟操作、run_eval 读取状态。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create / project_open，把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -225,13 +225,13 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('run_stop', {
     title: '停止运行',
-    description: '停止视口内的运行，恢复编辑状态。',
+    description: '停止运行（视口内、独立窗口或播放器页面都可以），恢复编辑状态；运行的是场景副本，编辑数据不变。',
     inputSchema: {},
   }, wrap(async () => ok(await (await core()).call('run.stop'))));
 
   server.registerTool('run_observe', {
     title: '观察运行',
-    description: '截图（运行中截游戏画面，否则截编辑器视图）、读取运行状态快照、增量读取日志和报错。logsSince 传上次返回的 logCursor 可以只取新日志。',
+    description: '截图（运行中截游戏画面，否则截编辑器视图）、读取运行状态快照、增量读取日志和报错。logsSince 传上次返回的 logCursor 可以只取新日志。运行中还返回 scriptErrors（脚本运行时报错：file、line、col、system、message、count、systemDisabled，修改脚本热重载成功后清空）、watches（debug.watch 的值）、frameTime（最近约 10 秒的帧时间）和 build（当前脚本版本）。',
     inputSchema: {
       screenshot: z.boolean().default(true),
       maxSize: z.number().int().min(256).max(2048).optional(),
@@ -281,7 +281,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 文档 ----------------
   server.registerTool('sdk_docs', {
     title: 'SDK 文档',
-    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug）和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
+    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug、配表 tables、运行时 audio / ui / save / physics / scene / animation / camera / perf、寻路 navigation 和区域 regions）、lint 禁止项和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
     inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials']).default('components') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {

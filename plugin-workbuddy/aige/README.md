@@ -15,9 +15,9 @@
 
 | 组件 | 说明 |
 |---|---|
-| 连接器 `aige`（stdio：`aige mcp`） | 本地进程，不需要授权。工具（19 个）：project_create / project_open / project_status / project_resolve_conflict / scene_query / scene_edit / editor_undo / editor_view / run_start / run_stop / run_observe / asset_search / asset_import / asset_info / asset_update_meta / asset_manage / material_create / material_edit / sdk_docs |
+| 连接器 `aige`（stdio：`aige mcp`） | 本地进程，不需要授权。工具（2026-12-13 共 35 个，按领域分组见引擎文档 docs/08 第 7 节）：项目 project_create / project_open / project_status / project_resolve_conflict / project_validate / project_build / report_export；场景 scene_query / scene_edit / scene_manage / editor_undo / editor_view；工作流和配表 workflow_update / table_query / table_write；大场景 world_manage / terrain_edit / foliage_scatter / navmesh_bake / job_status；资产和材质 asset_search / asset_import / asset_info / asset_update_meta / asset_manage / material_create / material_edit；脚本 sdk_docs / script_check；运行 run_start / run_stop / run_observe / run_input / run_eval / run_control。待合并：sim_run、perf_profile、editor_command |
 
-Skills（aige-guide 等）暂时仍由 `engine/tools/skills/aige-skills.mjs install` 单独安装，打包进插件放到 M2（见 docs/13）。
+Skills（aige-guide、aige-assets、aige-scripting、aige-debug-loop、aige-render-perf，v0.5.0）暂时仍由 `engine/tools/skills/aige-skills.mjs install` 单独安装，还没有打包进插件（见 docs/13）。
 
 ## 默认项目目录
 

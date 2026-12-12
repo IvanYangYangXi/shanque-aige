@@ -33,6 +33,7 @@
 | NOT_RUNNING | run_input、run_eval 需要游戏正在运行 | 先 run_start（M2-1） |
 | EVAL_REJECTED | run_eval 的表达式用了不允许的写法 | 按 details 里的 reason 改写（M2-1） |
 | EVAL_FAILED | run_eval 求值时抛出异常 | 检查实体名和字段名，或者用 run_observe 的 state 查看（M2-1） |
+| INTERNAL | 引擎内部错误（未分类的异常、页面返回的数据格式错误） | 最多重试 1 次；仍失败就用 report_export 导出问题报告交给用户 |
 
 - 路径都相对于项目根目录；ID 遵循 03 第 5 节的规则。
 - 长任务（烘焙、构建、批量导入、无头模拟）返回 `job_id`，通过 `job_status` 查询，带进度百分比。

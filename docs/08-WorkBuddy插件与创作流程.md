@@ -33,7 +33,7 @@ plugin-workbuddy/aige/
 |---|---|---|
 | 1 | 引擎目录执行 `pnpm install && pnpm build` | 生成 `packages/cli/dist/aige.mjs` |
 | 2 | `node tools/mcp-install.mjs install [--projects-root <项目父目录>]` | 把 shanque-aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`；旧版写的 aige 会被迁移掉） |
-| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，应列出 19 个工具，并显示是否已信任（读 `~/.workbuddy/mcp-approvals.json`） |
+| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，列出全部工具（2026-12-13 main 为 35 个，合并 sim、hades 车道后为 38 个，见第 7 节），并显示是否已信任（读 `~/.workbuddy/mcp-approvals.json`） |
 | 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 **shanque-aige** 点“信任” | 写入的配置不会自动生效，必须由用户确认。**不要**点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器 |
 | 5 | 新开一个对话（列表里看不到 shanque-aige 或信任后仍没有工具时，先重启 WorkBuddy） | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
 
@@ -48,7 +48,7 @@ plugin-workbuddy/aige/
 ```
 用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 aige MCP 连接器并在 WorkBuddy 里点“信任”（现阶段见 1.1 节；以后改为安装 WorkBuddy 插件）
 → 用户说“我想做一个类似哈迪斯的游戏”
-→ aige-guide 技能 → project_create(template=roguelike-hades) → project_open 返回编辑器 URL
+→ aige-guide 技能 → project_create(template=roguelike-hades；模板随 hades 车道合并，没有时用 blank-3d) → 返回编辑器 URL
 → agent 把 URL 打开到预览面板（左边对话，右边编辑器）
 → 按阶段推进；每一步都用 project_status 和检查清单来驱动
 ```
@@ -67,20 +67,23 @@ plugin-workbuddy/aige/
 
 - 阶段状态保存在项目的 `design/workflow.json` 里，所以换会话、换 agent 都不会丢失进度。
 - 检查项定义是数据文件 `packages/editor-core/src/workflow-stages.json`（每项有 id、label、kind）；kind=manual 是人工确认，其余由检查器自动判断。检查器按 kind 注册（`registerWorkflowCheck`），导航、模拟、性能、构建等模块做好后注册同名检查器即可接入。
-- 已实现的自动检查（2026-12-13）：doc-sections（文档必要章节）、file-exists、tables-exist、validate-errors-zero（project_validate 0 错误）、no-dangling-refs、run-no-errors（最近一次运行 0 报错）、placeholder-ratio（模型实体 / 可见实体）、assets-no-fail。还没有检查器的项（scripts-no-errors、sim-clear、navmesh-coverage、nav-reachable、sim-balance、perf-budget、build-ok、bundle-size）状态为 unavailable，可以由用户确认后用 workflow_update(action=confirm) 标记。
+- 已实现的自动检查（2026-12-13，main）：doc-sections（文档必要章节）、file-exists、tables-exist、validate-errors-zero（project_validate 0 错误）、no-dangling-refs、run-no-errors（最近一次运行 0 报错）、scripts-no-errors（脚本构建 0 错误）、navmesh-coverage（大场景导航覆盖率，普通场景没有覆盖率统计时为 unavailable）、placeholder-ratio（模型实体 / 可见实体）、assets-no-fail、build-ok（最近一次 project_build 成功）、bundle-size（`settings/build.json` 的 maxSizeMB，默认 64MB）。还没有检查器的项（sim-clear、nav-reachable、sim-balance、perf-budget；sim、hades 分支也没有注册）状态为 unavailable，由 agent 按 aige-guide 的 `references/stages.md` 做替代验证（sim_run、perf_profile、run_input）后，问用户并用 workflow_update(action=confirm) 标记。
+- 检查项状态：pass / fail / unavailable / pending（manual=true 的人工项未确认）。
 - 推进（advance）要求当前阶段全部检查为 pass；带 force=true 和原因可以强制推进。project_status 返回 workflow.checks 和“当前阶段还缺：…”的提示。
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（v0.1.0，源码在 `engine/skills/`）
+## 4. 技能清单（v0.5.0，2026-12-13，源码在 `engine/skills/`）
 
-| 技能 | 用途 |
-|---|---|
-| aige-guide | 总入口：前置检查、硬规则、错误码处理、七个阶段（细则放在 `references/stages.md`，用到时再读） |
-| aige-assets | 资源生成、导入、检查、引用管理 |
-| aige-scripting | TS 脚本规范和热更新自测 |
-| aige-debug-loop | “运行、观察、修复”闭环和无头模拟 |
-| aige-render-perf | 写实材质和 T0～T3 性能分档验证 |
+| 技能 | 用途 | 主要工具 |
+|---|---|---|
+| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、“还没有提供的工具”表；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
+| aige-assets | 生成和入库、导入预设和前缀、规范检查 code 表、KTX2 / 优化 glb 产物、asset_manage 全部动作（含 .aigepack） | asset_*、editor_view |
+| aige-scripting | lint 规则表、SDK 全部 API（含 tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
+| aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input → run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status | run_*、sim_run、job_status |
+| aige-render-perf | 材质（含 tiers 覆盖）、天光、档位验证（perf_profile）、超标处理顺序；`references/tiers.md` 和 `runtime/src/perf.ts`、`core/src/asset.ts` 的实现逐项一致 | material_*、asset_update_meta、run_control、perf_profile、foliage_scatter、world_manage |
+
+技能里引用的工具名和参数由 `tools/check-skills-tools.mjs` 对照真实 MCP 检查（docs/13 第 9 节，已接进 pnpm check）。
 
 七个阶段**不拆成七个技能**，而是放在 aige-guide 的 references 里，避免技能太多导致触发不准。所有技能的 description 都写明了“不适用于 Unreal/UE”，以免在其他引擎的工作中被误触发。
 
@@ -98,4 +101,23 @@ plugin-workbuddy/aige/
 | 3D 模型 | 用户使用的外部生成工具 | 拖进编辑器，或放进 Inbox |
 | 音频 | 外部工具 | 同上 |
 
-导入之后，agent 调用 asset_info 查看检查结果；结果为 fail 时，先按建议修复（换预设、压缩），再放进场景。
+导入之后，agent 调用 asset_info 查看检查结果；结果为 fail 时，先按建议修复（换预设、压缩），再放进场景。导入预设、规范检查和产物见 06 第 3、4、8 节，agent 侧的流程见 aige-assets 技能。
+
+## 7. MCP 工具一览（2026-12-13）
+
+main 上真实 listTools 为 35 个；sim、hades 车道合并后再加 3 个（在 aige-guide 第 4 节“还没有提供的工具”表里登记，合并后从表里删掉）。
+
+| 领域 | 工具 | 技能 |
+|---|---|---|
+| 项目 | project_create、project_open、project_status、project_resolve_conflict、project_validate、project_build、report_export | aige-guide |
+| 场景 | scene_query、scene_edit、scene_manage、editor_undo、editor_view | aige-guide（各技能都用） |
+| 工作流、配表 | workflow_update、table_query、table_write | aige-guide |
+| 大场景 | world_manage、terrain_edit、foliage_scatter、navmesh_bake、job_status | aige-guide、aige-render-perf |
+| 资产、材质 | asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit | aige-assets、aige-render-perf |
+| 脚本 | sdk_docs、script_check | aige-scripting |
+| 运行 | run_start、run_stop、run_observe、run_input、run_eval、run_control | aige-debug-loop |
+| 待合并 | sim_run、perf_profile（wp-sim）、editor_command（wp-hades） | aige-debug-loop、aige-render-perf、aige-scripting |
+
+错误码（docs/07 第 2 节）：NOT_FOUND、VALIDATION_FAILED、CONFLICT、BUSY、EDITOR_UNAVAILABLE、CONFIRM_REQUIRED、SCRIPT_ERROR、NOT_RUNNING、EVAL_REJECTED、EVAL_FAILED、INTERNAL。各车道没有新增错误码（sim_run 并发返回 BUSY，editor_command 页面没打开返回 EDITOR_UNAVAILABLE、命令不存在 NOT_FOUND、命令抛错 VALIDATION_FAILED）；aige-guide 第 2 节的错误码表覆盖全部 11 个。
+
+MCP server 的 instructions（`packages/mcp/src/server.ts`）概括了上面的分工：project_status + hints.next 驱动、scene_edit / scene_manage / table_* / asset_* / material_* 的分工、dry_run + confirm、脚本闭环和 run_control、长任务 job_status、project_build。
