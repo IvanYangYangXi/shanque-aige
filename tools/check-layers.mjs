@@ -14,14 +14,16 @@ const ALLOW = {
   sdk: ['core', 'tables'],
   scripting: ['core', 'sdk'],
   runtime: ['core', 'sdk'],
+  // 无头模拟（只在 Node 里运行；只能用 runtime 的逻辑部分 @aige/runtime/logic，docs/04 第 11 节）
+  sim: ['core', 'runtime', 'sdk', 'tables'],
   // 资产格式解析与转换（只在 Node 里运行，可以用 three 的加载器读 FBX/OBJ；docs/06）
   'asset-convert': ['core'],
-  'editor-core': ['core', 'asset-convert', 'scripting', 'sdk', 'tables'],
+  'editor-core': ['core', 'asset-convert', 'scripting', 'sdk', 'tables', 'sim'],
   'editor-ui': ['core', 'runtime', 'tables'],
   mcp: ['editor-core'],
   cli: ['core', 'editor-core', 'mcp'],
 };
-const NODE_ONLY_FORBIDDEN = { tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/], scripting: [/^three/, /^@dimforge\//, /^react/], sdk: [/^three/, /^@dimforge\//, /^react/], 'asset-convert': [/^three\/webgpu/, /^three\/tsl/, /^@dimforge\//, /^react/] };
+const NODE_ONLY_FORBIDDEN = { sim: [/^three/, /^react/, /^@aige\/runtime$/], tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/], scripting: [/^three/, /^@dimforge\//, /^react/], sdk: [/^three/, /^@dimforge\//, /^react/], 'asset-convert': [/^three\/webgpu/, /^three\/tsl/, /^@dimforge\//, /^react/] };
 const GAMEPLAY_WORDS = new Set(['tower', 'towers', 'wave', 'waves', 'room', 'rooms', 'boon', 'boons', 'enemy', 'enemies', 'loot', 'skill', 'skills']);
 const GAMEPLAY_ZH = /塔防|波次|房间|技能|敌人/;
 /** 把一行代码拆成单词（同时拆开驼峰），返回第一个命中的玩法词 */

@@ -1,6 +1,6 @@
 // @aige/sdk/host：把 SDK 的模块级对象（time / rng / input / events / debug）绑定到当前世界。
 // 只给 runtime 和 sim 使用；项目脚本导入它会被 lint 拦截（docs/04 第 13.2.9 节）。
-import type { ComponentDef, SystemDef, World } from '@aige/core';
+import type { BotDef, ComponentDef, SystemDef, World } from '@aige/core';
 
 export type DebugLevel = 'log' | 'info' | 'warn' | 'error';
 export type DebugShape =
@@ -17,6 +17,8 @@ export interface HostServices {
 export interface DefinitionCollector {
   component(def: ComponentDef, stack: string): void;
   system(def: SystemDef, stack: string): void;
+  /** defineBot（无头模拟的 Bot 策略，docs/04 第 11.3 节）；不关心 Bot 的宿主可以不实现 */
+  bot?(def: BotDef, stack: string): void;
 }
 
 let world: World | null = null;

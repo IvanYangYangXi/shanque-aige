@@ -3,7 +3,7 @@
 import vm from 'node:vm';
 import * as sdk from '@aige/sdk';
 import { beginCollect, endCollect } from '@aige/sdk/host';
-import { componentDefToJson, getComponentDef, type ComponentDef, type SystemDef } from '@aige/core';
+import { componentDefToJson, getComponentDef, type BotDef, type ComponentDef, type SystemDef } from '@aige/core';
 import type { Diagnostic } from './diagnostics';
 import { mapStack, type BundleMap } from './sourcemap';
 
@@ -11,7 +11,9 @@ import { mapStack, type BundleMap } from './sourcemap';
 export const SCRIPT_PHASES = ['logic', 'post-logic'] as const;
 
 export interface SystemInfo { name: string; phase: string; query: string[]; before: string[]; after: string[]; file: string; line: number }
-export interface ScriptManifest { buildId: number; components: ComponentDef[]; systems: SystemInfo[] }
+/** defineBot 注册的 Bot 策略（无头模拟用，docs/04 第 11.3 节） */
+export interface BotInfo { name: string; description: string; params: Record<string, { default?: unknown; description?: string }>; file: string; line: number }
+export interface ScriptManifest { buildId: number; components: ComponentDef[]; systems: SystemInfo[]; bots?: BotInfo[] }
 
 const diag = (file: string, line: number, col: number, message: string, hint?: string): Diagnostic => ({
   file, line, col, endLine: line, endCol: col, severity: 'error', source: 'manifest', code: 'aige/manifest', message, ...(hint ? { hint } : {}),
@@ -20,11 +22,13 @@ const diag = (file: string, line: number, col: number, message: string, hint?: s
 export function extractManifest(code: string, bundleName: string, map: BundleMap | null): { manifest: Omit<ScriptManifest, 'buildId'> | null; diagnostics: Diagnostic[] } {
   const comps: { def: ComponentDef; file: string; line: number }[] = [];
   const systems: { def: SystemDef; file: string; line: number }[] = [];
+  const bots: { def: BotDef; file: string; line: number }[] = [];
   const where = (stack: string) => mapStack(stack, bundleName, map).top ?? { file: 'scripts', line: 1, col: 1 };
   const out: Diagnostic[] = [];
   beginCollect({
     component(def, stack) { const p = where(stack); comps.push({ def, file: p.file, line: p.line }); },
     system(def, stack) { const p = where(stack); systems.push({ def, file: p.file, line: p.line }); },
+    bot(def, stack) { const p = where(stack); bots.push({ def, file: p.file, line: p.line }); },
   });
   try {
     const ctx = vm.createContext({ __aige_sdk: sdk, console: { log() {}, info() {}, warn() {}, error() {}, debug() {} } });
@@ -61,6 +65,13 @@ export function extractManifest(code: string, bundleName: string, map: BundleMap
       if (!n || (!names.has(n) && !getComponentDef(n)?.builtin)) out.push(diag(s.file, s.line, 1, '系统 ' + d.name + ' 的 query 里有未定义的组件：' + String(n), '先用 defineComponent 定义，或者从定义它的脚本 import'));
     }
   }
+  const botNames = new Map<string, { file: string; line: number }>();
+  for (const b of bots) {
+    const prev = botNames.get(b.def.name);
+    if (prev) out.push(diag(b.file, b.line, 1, 'Bot ' + b.def.name + ' 重复定义（另一处在 ' + prev.file + ':' + prev.line + '）', 'Bot 名在项目里必须唯一'));
+    else botNames.set(b.def.name, b);
+    if (b.def.name.startsWith('aige.')) out.push(diag(b.file, b.line, 1, 'Bot 名不能以 aige. 开头（留给引擎内置策略）'));
+  }
   if (out.length) return { manifest: null, diagnostics: out };
   return {
     manifest: {
@@ -70,6 +81,7 @@ export function extractManifest(code: string, bundleName: string, map: BundleMap
         query: (s.def.query ?? []).map((q) => (typeof q === 'string' ? q : q.name)),
         before: [...(s.def.before ?? [])], after: [...(s.def.after ?? [])], file: s.file, line: s.line,
       })),
+      bots: bots.map((b) => ({ name: b.def.name, description: b.def.description ?? '', params: JSON.parse(JSON.stringify(b.def.params ?? {})) as BotInfo['params'], file: b.file, line: b.line })),
     },
     diagnostics: [],
   };

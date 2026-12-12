@@ -1,0 +1,16 @@
+{
+  "name": "@aige/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bot": "./src/bot.ts"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "@aige/runtime": "workspace:*",
+    "@aige/sdk": "workspace:*",
+    "@aige/tables": "workspace:*"
+  }
+}

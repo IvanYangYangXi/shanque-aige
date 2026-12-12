@@ -20,6 +20,7 @@ import { tablesHandlers, tablesStatus } from './handlers/tables';
 import { attachCrossChecks, crossMethods } from './handlers/cross';
 import { JobManager } from './jobs';
 import { jobHandlers } from './handlers/jobs';
+import { simHandlers } from './handlers/sim';
 import { worldHandlers } from './handlers/world';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
@@ -500,6 +501,7 @@ export class CoreServer {
       ...tablesHandlers(this),
       ...jobHandlers(this),
       ...worldHandlers(this),
+      ...simHandlers(this),
     };
   }
 }

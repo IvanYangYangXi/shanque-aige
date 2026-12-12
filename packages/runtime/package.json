@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./logic": "./src/logic.ts"
   },
   "devDependencies": {
     "@types/three": "0.187.0"

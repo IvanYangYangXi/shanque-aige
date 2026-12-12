@@ -14,5 +14,6 @@ export * from './material';
 export * from './asset';
 export * from './prefab';
 export * from './world';
+export * from './sim';
 
 export const ENGINE_VERSION = '0.1.0';

@@ -36,6 +36,8 @@ const nodeOpts = {
 
 // 导航烘焙 Worker：Core 在 worker_threads 里运行（和 aige.mjs 放在同一目录）
 const navWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/editor-core/src/world/nav-worker.ts')], outfile: r('packages/cli/dist/nav-worker.mjs') };
+// 无头模拟 Worker（docs/04 第 11 节）：Core 的 sim_run 在 worker_threads 里运行（和 aige.mjs 放在同一目录）
+const simWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/sim/src/worker.ts')], outfile: r('packages/cli/dist/sim-worker.mjs') };
 
 const threeWebgpu = {
   name: 'three-webgpu',
@@ -54,9 +56,9 @@ const uiOpts = {
 };
 
 if (watch) {
-  const [a, b, c] = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts)]);
-  await Promise.all([a.watch(), b.watch(), c.watch()]);
+  const [a, b, c, d] = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(simWorkerOpts)]);
+  await Promise.all([a.watch(), b.watch(), c.watch(), d.watch()]);
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(simWorkerOpts)]);
 }
