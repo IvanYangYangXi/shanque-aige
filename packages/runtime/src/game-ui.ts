@@ -106,10 +106,12 @@ export class GameUI implements UiApi {
   actionBar(id: string, slots: ActionSlot[], onUse?: (index: number) => void): void {
     const el = this.place(id, 'actions', {});
     el.style.left = ''; el.style.top = '';
-    el.innerHTML = slots.map((s, i) => '<div class="slot' + (s.disabled ? ' off' : '') + '" data-i="' + i + '" title="' + esc(s.label) + '">' + this.icon(s.icon ?? s.label.slice(0, 1))
+    // 内容没变时不重建 DOM：每帧都调用 actionBar 的游戏里，按下和松开落在同一个元素上，点击才能生效
+    const html = slots.map((s, i) => '<div class="slot' + (s.disabled ? ' off' : '') + '" data-i="' + i + '" title="' + esc(s.label) + '">' + this.icon(s.icon ?? s.label.slice(0, 1))
       + (s.cooldown && s.cooldown > 0 ? '<div class="cd" style="--p:' + (Math.min(1, s.cooldown) * 100).toFixed(1) + '%"></div>' : '')
       + (s.key ? '<span class="k">' + esc(s.key) + '</span>' : '') + (s.count !== undefined ? '<span class="n">' + s.count + '</span>' : '')
       + '<span class="l">' + esc(s.label) + '</span></div>').join('');
+    if ((el as HTMLElement & { _html?: string })._html !== html) { el.innerHTML = html; (el as HTMLElement & { _html?: string })._html = html; }
     el.onclick = (e) => { const s = (e.target as HTMLElement).closest('.slot') as HTMLElement | null; const i = Number(s?.dataset.i); if (s && !slots[i]?.disabled) onUse?.(i); };
     const prev = this.keyHandlers.get(id);
     if (prev) window.removeEventListener('keydown', prev);

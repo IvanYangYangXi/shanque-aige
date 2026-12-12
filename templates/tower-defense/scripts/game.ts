@@ -9,7 +9,7 @@ import { defineComponent, defineSystem, events, input, metrics, rng, t, tables, 
 import { dealDamage, Health, worldPos } from '@aige/mod-combat';
 import { spawnEnemy, EnemyTag } from '@aige/mod-encounter';
 import { balance, earn, walletOf } from '@aige/mod-economy';
-import { buildingAt, gridOf, PathAgent, upgradeRowOf } from '@aige/mod-build';
+import { buildingAt, gridOf, PathAgent, selectSlot, upgradeRowOf } from '@aige/mod-build';
 
 export interface EconomyRow { id: string; startGold: number; lives: number; sellRefund?: number; firstPrep?: number; wavePrep?: number; earlyBonus?: number; income?: number; bountyScale?: number }
 export interface WaveGroup { enemy: string; count: number; interval?: number; delay?: number }
@@ -141,13 +141,17 @@ defineSystem({
     for (const a of arrived) {
       d.leaked++;
       metrics.sum('td.leaked', a.leak, a.name);
+      metrics.sum('td.wave_leaked', 1, 'w' + d.wave); // 按波次的漏怪个数（数值平衡用，tools/td-balance.mjs）
       if (base) dealDamage(world, base, { amount: a.leak, pure: true, hitstop: 0, ability: 'leak' });
     }
-    for (const ev of deaths) if (ev.team === 'enemy') { d.kills++; metrics.count('td.kills', 1, ev.name); }
+    for (const ev of deaths) if (ev.team === 'enemy') { d.kills++; metrics.count('td.kills', 1, ev.name); metrics.count('td.wave_kills', 1, 'w' + d.wave); }
     const h = base?.get(Health);
     if (h && (h.dead || h.current <= 0) && d.phase !== 'won') finish(d, 'lost', world);
   },
 });
+
+/** 建造栏被点击的序号（DOM 回调里记下来，下一帧在系统里改 Builder.selected） */
+let clickedSlot: number | null = null;
 
 const PHASE_TEXT: Readonly<Record<string, string>> = Object.freeze({ setup: '准备中', prep: '准备', wave: '进攻中', won: '胜利！', lost: '失败' });
 
@@ -171,18 +175,20 @@ defineSystem({
     ui.text('td.top', '金币 ' + gold + '    生命 ' + (h ? Math.ceil(h.current) + ' / ' + h.max : '-') + '    波次 ' + d.wave + ' / ' + d.waves + '    ' + phase + extra, { x: 2, y: 10, size: 17, color: '#f1faee' });
     // 建造栏
     const builder = world.query(['Builder'])[0];
-    const bd = builder?.get<{ slots: string; table: string; upgradeTable: string; upgradeKey: string; cell: [number, number]; status: string }>('Builder');
-    if (bd) {
+    const bd = builder?.get<{ slots: string; table: string; upgradeTable: string; upgradeKey: string; cell: [number, number]; status: string; selected: number }>('Builder');
+    if (bd && builder) {
+      if (clickedSlot !== null) { selectSlot(builder, clickedSlot); clickedSlot = null; }
       const ids = bd.slots.split(',').map((x) => x.trim()).filter(Boolean);
-      ui.actionBar('td.build', ids.map((id, i) => { const r = tables.get<TurretRowLite>(bd.table, id); return { key: String(i + 1), label: (r?.name ?? id) + ' ' + (r?.cost ?? 0), disabled: !r || gold < r.cost }; }));
+      // 建造栏：▶ 是鼠标左键要建的塔；点按钮选择
+      ui.actionBar('td.build', ids.map((id, i) => { const r = tables.get<TurretRowLite>(bd.table, id); return { key: String(i + 1), label: (i === bd.selected ? '▶' : '') + (r?.name ?? id) + ' ' + (r?.cost ?? 0), disabled: !r || gold < r.cost }; }), (i) => { clickedSlot = i; });
       const grid = gridOf(world, null);
       const here = grid ? buildingAt(world, grid, bd.cell[0], bd.cell[1]) : undefined;
       let tip = '';
       if (here) {
         const b = here.get<{ def: string; level: number; invested: number }>('Building')!;
         const next = upgradeRowOf(bd.upgradeTable, bd.upgradeKey, b.def, b.level);
-        tip = (tables.get<TurretRowLite>(bd.table, b.def)?.name ?? b.def) + ' Lv' + b.level + (next ? '   U 升级 ' + next.cost : '   已满级') + '   X 出售';
-      } else tip = bd.status === 'ok' ? '按 1～4 在这里建造' : bd.status === 'not-buildable' ? '这里不能建造' : bd.status === 'blocks-path' ? '会堵死路线' : '';
+        tip = (tables.get<TurretRowLite>(bd.table, b.def)?.name ?? b.def) + ' Lv' + b.level + (next ? '   左键 / U 升级 ' + next.cost : '   已满级') + '   X 出售';
+      } else tip = bd.status === 'ok' ? '左键建造' + (tables.get<TurretRowLite>(bd.table, ids[bd.selected] ?? '')?.name ?? '') + '，或按 1～4 在这里建造' : bd.status === 'not-buildable' ? '这里不能建造' : bd.status === 'blocks-path' ? '会堵死路线' : '';
       ui.text('td.cursor', tip, { x: 2, y: 15, size: 14, color: '#ffd166' });
     }
     if (d.phase === 'won' || d.phase === 'lost') ui.text('td.end', d.phase === 'won' ? '胜利！守住了全部 ' + d.waves + ' 波' : '失败：第 ' + d.wave + ' 波', { x: 50, y: 40, size: 32, align: 'center', color: d.phase === 'won' ? '#3ddc97' : '#ff4d6d' });

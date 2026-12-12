@@ -73,14 +73,14 @@ plugin-workbuddy/aige/
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（v0.6.0，2026-12-13 polish 车道更新，源码在 `engine/skills/`）
+## 4. 技能清单（v0.7.0，2026-12-13 final 车道更新：tower-defense 模板转正、input.pointer / run_input pointer；源码在 `engine/skills/`）
 
 | 技能 | 用途 | 主要工具 |
 |---|---|---|
-| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、模板表（blank-3d、roguelike-hades、tower-defense 合并后提供）、无人值守时的确认例外（用户明确说不用确认时自己补全立项、替代验证后 confirm，最终回复列出替用户确认的项；破坏性操作和发布仍要确认）、验证类工具（sim_run、perf_profile、editor_command）、“还没有提供”表（只剩 tower-defense 模板）；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
+| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、模板表（blank-3d、roguelike-hades、tower-defense，含塔防的核心闭环）、无人值守时的确认例外（用户明确说不用确认时自己补全立项、替代验证后 confirm，最终回复列出替用户确认的项；破坏性操作和发布仍要确认）、验证类工具（sim_run、perf_profile、editor_command）、“还没有提供”一节（0.7.0 起没有登记项）；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
 | aige-assets | 生成和入库、导入预设和前缀、规范检查 code 表、KTX2 / 优化 glb 产物、asset_manage 全部动作（含 .aigepack） | asset_*、editor_view |
-| aige-scripting | lint 规则表、SDK 全部 API（含 tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
-| aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input → run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status | run_*、sim_run、job_status |
+| aige-scripting | lint 规则表、SDK 全部 API（含 input.pointer / pointerRay / pointerGround、tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
+| aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input（含 pointer 指向世界坐标）→ run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status | run_*、sim_run、job_status |
 | aige-render-perf | 材质（含 tiers 覆盖）、天光、档位验证（perf_profile）、超标处理顺序；`references/tiers.md` 和 `runtime/src/perf.ts`、`core/src/asset.ts` 的实现逐项一致 | material_*、asset_update_meta、run_control、perf_profile、foliage_scatter、world_manage |
 
 技能里引用的工具名和参数由 `tools/check-skills-tools.mjs` 对照真实 MCP 检查（docs/13 第 9 节，已接进 pnpm check）。

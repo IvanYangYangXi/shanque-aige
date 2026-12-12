@@ -40,6 +40,8 @@ write('settings/input.json', {
     upgrade: { type: 'button', keys: ['KeyU', 'KeyE'] },
     sell: { type: 'button', keys: ['KeyX'] },
     nextWave: { type: 'button', keys: ['KeyN', 'Space'] },
+    // 鼠标左键点地面：空格建造选中的塔、塔上升级（mod-build 的 Builder.pointer）
+    place: { type: 'button', keys: ['Mouse0'] },
   },
 });
 write('design/workflow.json', { format: 'aige.workflow/1', stage: 'core', stages: { concept: { status: 'done' }, core: { status: 'active' } } });
@@ -117,7 +119,7 @@ tables.enemies = [schema('敌人', {
   { id: 'runner', name: '疾行者', text: '血少、很快', color: '#e9c46a', size: [0.7, 1.4, 0.7], hp: 44, armor: 0, speed: 4.4, behavior: 'melee', attack: null, special: null, cast: null, perception: 2, attackRange: 1.5, preferredDistance: 0, gold: 5, boss: false, leak: 1 },
   { id: 'brute', name: '重甲兵', text: '抗性 35%', color: '#6c757d', size: [1.3, 1.9, 1.3], hp: 200, armor: 0.35, speed: 2, behavior: 'melee', attack: null, special: null, cast: null, perception: 2, attackRange: 1.5, preferredDistance: 0, gold: 12, boss: false, leak: 2 },
   { id: 'swarm', name: '虫群', text: '成群出现，血很少', color: '#80b918', size: [0.6, 0.8, 0.6], hp: 24, armor: 0, speed: 3.4, behavior: 'melee', attack: null, special: null, cast: null, perception: 2, attackRange: 1.5, preferredDistance: 0, gold: 2, boss: false, leak: 1 },
-  { id: 'knight', name: '骑士', text: '血厚、有抗性', color: '#457b9d', size: [1.2, 2.1, 1.2], hp: 750, armor: 0.2, speed: 2.4, behavior: 'elite', attack: null, special: null, cast: null, perception: 2, attackRange: 1.5, preferredDistance: 0, gold: 20, boss: false, leak: 3 },
+  { id: 'knight', name: '骑士', text: '血厚、有抗性', color: '#457b9d', size: [1.2, 2.1, 1.2], hp: 800, armor: 0.2, speed: 2.4, behavior: 'elite', attack: null, special: null, cast: null, perception: 2, attackRange: 1.5, preferredDistance: 0, gold: 20, boss: false, leak: 3 },
   { id: 'colossus', name: '巨像', text: 'Boss：最后一波', color: '#d00000', size: [2.2, 3.2, 2.2], hp: 12000, armor: 0.3, speed: 1.5, behavior: 'boss', attack: null, special: null, cast: null, perception: 3, attackRange: 2, preferredDistance: 0, gold: 150, boss: true, leak: 10 },
 ]];
 const g = (enemy, count, interval = 1, delay = 0) => ({ enemy, count, interval, delay });
@@ -125,7 +127,8 @@ tables.waves = [schema('波次', {
   name: S('string'), groups: S('array', { minItems: 1, items: S('object', { properties: { enemy: S('rowRef', { table: 'enemies' }), count: S('integer', { minimum: 1 }), interval: S('number', { minimum: 0, title: '间隔（秒）' }), delay: S('number', { minimum: 0, title: '这一组开始的时间（秒）' }) }, required: ['enemy', 'count'] }) }),
   bonus: S('integer', { minimum: 0, title: '清完这波的奖励' }), prep: S('number', { minimum: 0, title: '这波之前的准备时间（秒，空 = economy.wavePrep）' }),
 }, ['groups']), [
-  { id: 'w01', name: '第 1 波', groups: [g('grunt', 8, 1.2)], bonus: 20 },
+  // 第 1 波给新手：只建 2 座塔（箭塔 + 冰塔）也能守住（tools/td-balance.mjs 的 newbie Bot：0 漏怪）
+  { id: 'w01', name: '第 1 波', groups: [g('grunt', 6, 4)], bonus: 20 },
   { id: 'w02', name: '第 2 波', groups: [g('grunt', 10, 1), g('runner', 4, 0.8, 5)], bonus: 25 },
   { id: 'w03', name: '第 3 波', groups: [g('swarm', 16, 0.4), g('grunt', 6, 1, 3)], bonus: 30 },
   { id: 'w04', name: '第 4 波', groups: [g('brute', 4, 2), g('grunt', 8, 1, 1)], bonus: 35 },
@@ -162,7 +165,8 @@ const E = [
   ent('Game', { Transform: T([0, 0, 0]), Wallet: { gold: 220, income: 0, incomeInterval: 1, rewardScale: 1, earned: 0, spent: 0 }, TdGame: { economy: 'default', phase: 'setup', wave: 0, waves: 0, timer: 0, pending: 0, alive: 0, kills: 0, leaked: 0 } }),
   ent('Spawn', { Transform: T([sx, 0.15, sz]), Primitive: box([CELL * 0.9, 0.3, CELL * 0.9], '#ff4d6d', { castShadow: false }) }, { tags: ['spawn'] }),
   ent('Base', { Transform: T([gx, 1.2, gz]), Primitive: box([1.8, 2.4, 1.8], '#ffd166'), Health: { max: 20, current: 20, armor: 0, shield: 0, team: 'player', invuln: 0, dead: false, destroyOnDeath: false }, HudBar: { value: 20, max: 20, color: '#3ddc97', width: 90, offset: 3.4, label: '生命', hideWhenFull: false } }, { tags: ['base'] }),
-  ent('Builder', { Transform: T([1, 0.3, 1]), Primitive: box([0.5, 0.7, 0.5], '#ffffff', { shape: 'cone', castShadow: false }), CharacterMotor: { speed: 14, dashSpeed: 0, dashTime: 0.1, dashCooldown: 1, dashInvuln: 0, dashCharges: 1, radius: 0.1, turnRate: 0, autoAim: 0 }, ControlIntent: { move: [0, 0], aim: [0, -1], attack: false, special: false, cast: false, dash: false, interact: false, choose: 0, driver: 'input' }, Builder: { grid: null, table: 'turrets', slots: 'arrow,cannon,frost,ballista', upgradeTable: 'upgrades', upgradeKey: 'turret', component: 'Turret', refund: 0.7, clamp: true, cell: [0, 0], status: '', last: '' } }, { tags: ['player'] }),
+  // 模块组件只写和默认值不同的字段：加载场景时按 Schema 补齐（docs/04 第 13.4 节）
+  ent('Builder', { Transform: T([1, 0.3, 1]), Primitive: box([0.5, 0.7, 0.5], '#ffffff', { shape: 'cone', castShadow: false }), CharacterMotor: { speed: 14, dashSpeed: 0, dashTime: 0.1, dashCooldown: 1, dashInvuln: 0, dashCharges: 1, radius: 0.1, turnRate: 0, autoAim: 0 }, ControlIntent: { driver: 'input' }, Builder: { slots: 'arrow,cannon,frost,ballista', component: 'Turret' } }, { tags: ['player'] }),
 ];
 // 路径（白盒）：每段一个扁盒子
 for (const [[c0, r0], [c1, r1]] of segs) {
@@ -185,7 +189,7 @@ write('README.md', [
   '| 场景 | scenes/main：Map（BuildGrid，20×12 格，每格 2 米）、Game（钱包和波次状态）、Builder（建造光标）、Spawn、Base |',
   '| 配表 | tables/：turrets、upgrades、enemies、waves、economy、status_effects |',
   '| 脚本 | scripts/game.ts（开局、波次、漏怪、胜负、HUD）、scripts/bot.ts（塔防 Bot，sim_run 用 bot.name = "td"） |',
-  '| 操作 | WASD 移动建造光标；1～4 建造（箭塔 / 炮塔 / 冰塔 / 弩车）；U 升级；X 出售；N 或空格 提前开始下一波 |', '',
+  '| 操作 | 鼠标：指着格子移动光标，左键在空格上建造选中的塔（点下方建造栏或按 1～4 选择）、在塔上升级；键盘：WASD 移动建造光标；1～4 建造（箭塔 / 炮塔 / 冰塔 / 弩车）；U 升级；X 出售；N 或空格 提前开始下一波 |', '',
   '改数值直接改 tables/（或用 table_write），运行中立即生效；加敌人就是在 enemies 表里加一行，再在 waves 里引用。', '',
   '编辑器里：选中 Map 能看到网格（绿 = 可建造、土黄 = 路径、灰 = 障碍）和敌人路线；工具栏“扩展 ▾ → 刷格子”点格子改类型；选中塔显示射程。', '',
 ].join('\n'));

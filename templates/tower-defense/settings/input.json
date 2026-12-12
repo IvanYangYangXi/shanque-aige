@@ -61,6 +61,12 @@
         "KeyN",
         "Space"
       ]
+    },
+    "place": {
+      "type": "button",
+      "keys": [
+        "Mouse0"
+      ]
     }
   }
 }

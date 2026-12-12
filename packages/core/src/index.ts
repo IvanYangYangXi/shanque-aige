@@ -8,6 +8,7 @@ export * from './query';
 export * from './ecs';
 export * from './events';
 export * from './input';
+export * from './pointer';
 export * from './migrate';
 export * from './transform';
 export * from './material';

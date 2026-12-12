@@ -3,6 +3,8 @@
 //   BuildGrid  —— 放置网格（layout 见 grid.ts）；网格中心 = 实体位置。
 //   Builder    —— 建造光标（玩家或 Bot 用 move 动作移动它，一般同时带 mod-character 的 CharacterMotor + ControlIntent）；
 //                 按 build1～build9 在光标所在格建造 slots 里对应的建筑，upgrade 升级、sell 出售光标下的建筑。
+//                 鼠标（pointer = true）：光标跟着鼠标指着的格子走（input.pointerGround），按 place（一般配成 Mouse0）
+//                 在空格上建造当前选中的一项（selected，按 build 键或点建造栏会改它），在建筑上升级。无头模拟里没有鼠标，不受影响。
 //   Building   —— 建造出来的实体（定义 id、等级、所在格、累计投入）。
 //   PathAgent  —— 沿网格流场走向终点（敌人）；到达终点发出 path.arrived 并（默认）移除自己。
 // 建造数据来自配表（表名在 Builder 上配置）：建造表的行要有 cost（必需）、name、color、size（[宽, 高, 深]）、shape；
@@ -33,6 +35,8 @@ export const Builder = defineComponent('Builder', {
   component: t.string('', { label: '附加组件', description: '建出来的实体加上这个组件，数据 { def }（例如 mod-turret 的 Turret）' }),
   refund: t.number(0.7, { label: '出售退款比例', min: 0, max: 1, step: 0.05 }),
   clamp: t.bool(true, { label: '光标限制在网格内' }),
+  pointer: t.bool(true, { label: '鼠标指向移动光标', description: '鼠标指着网格时光标跟着走；place 动作（例如 Mouse0）在空格上建造选中的一项、在建筑上升级' }),
+  selected: t.number(0, { label: '选中的建造栏序号', min: 0, step: 1, description: 'place 建造哪一项（从 0 开始）；按 build1～build9 或 selectSlot 会改它' }),
   cell: t.vec2([0, 0], { label: '光标所在格（只读）' }),
   status: t.string('', { label: '光标处状态（只读）', description: 'ok / not-buildable / occupied / blocks-path / out-of-bounds / building' }),
   last: t.string('', { label: '上一次操作结果（只读）' }),
@@ -57,7 +61,7 @@ export const PathAgent = defineComponent('PathAgent', {
 }, { label: '沿路径前进', category: '建造', description: '沿放置网格的流场走向终点（敌人用）；塔挡住路线后自动换路' });
 
 type GridData = { cols: number; rows: number; cellSize: number; layout: string; flowKey?: string; flow?: number[] };
-type BuilderData = { grid: string | null; table: string; slots: string; upgradeTable: string; upgradeKey: string; component: string; refund: number; clamp: boolean; cell: [number, number]; status: string; last: string; preview?: string | null };
+type BuilderData = { grid: string | null; table: string; slots: string; upgradeTable: string; upgradeKey: string; component: string; refund: number; clamp: boolean; pointer?: boolean; selected?: number; cell: [number, number]; status: string; last: string; preview?: string | null; ptrLast?: [number, number] | null };
 type BuildingData = { def: string; level: number; cell: [number, number]; invested: number; grid: string | null };
 type AgentData = { grid: string | null; speed: number; leak: number; destroyOnArrive: boolean; progress: number; remaining: number; arrived: boolean };
 export interface BuildRow { id: string; name?: string; cost: number; color?: string; size?: number[]; shape?: string }
@@ -173,6 +177,18 @@ export function sellBuilding(world: World, b: Entity, refund: number): number {
 }
 
 const has = (a: string) => { try { input.pressed(a); return true; } catch { return false; } };
+/** 鼠标指着的地面（y = planeY）；没有鼠标、无头模拟时为 null */
+const pointerAt = (planeY: number): Vec3 | null => { try { return input.pointerGround(planeY); } catch { return null; } };
+
+/** 选中建造栏的第 index 项（给 HUD 的建造栏点击用）；返回是否有这一项 */
+export function selectSlot(builder: Entity, index: number): boolean {
+  const b = builder.get<BuilderData>('Builder');
+  if (!b) return false;
+  const n = b.slots.split(',').map((s) => s.trim()).filter(Boolean).length;
+  if (!(index >= 0 && index < n)) return false;
+  b.selected = Math.floor(index);
+  return true;
+}
 const pressed = (a: string) => { try { return input.pressed(a); } catch { return false; } };
 const PREVIEW_COLOR: Readonly<Record<string, string>> = Object.freeze({ ok: '#3ddc97', building: '#ffd166' });
 
@@ -189,6 +205,16 @@ defineSystem({
       const g = specOf(grid);
       const tr = e.get<{ pos: Vec3 }>('Transform');
       if (!tr) continue;
+      // 鼠标：指着网格里的格子、并且鼠标动过（或者按了 place）时，光标移到那一格（键盘移动光标时鼠标不动，不会被拉回去）
+      const clickPlace = has('place') && pressed('place');
+      const gp = b.pointer !== false ? pointerAt(posOf(grid)[1]) : null;
+      const pc = gp ? cellAt(g, gp[0], gp[2]) : null;
+      let mouseCell = false;
+      if (gp && pc) {
+        const moved = !b.ptrLast || Math.hypot(gp[0] - b.ptrLast[0], gp[2] - b.ptrLast[1]) > 1e-3;
+        if (moved || clickPlace) { const [cx, cz] = cellCenter(g, pc[0], pc[1]); tr.pos = [cx, tr.pos[1], cz]; mouseCell = true; }
+        b.ptrLast = [gp[0], gp[2]];
+      } else if (!gp) b.ptrLast = null;
       if (b.clamp) {
         const half = [(g.cols * g.cellSize) / 2 - 0.01, (g.rows * g.cellSize) / 2 - 0.01];
         const cx = g.center![0], cz = g.center![1];
@@ -203,8 +229,20 @@ defineSystem({
       const slots = b.slots.split(',').map((s) => s.trim()).filter(Boolean);
       for (let i = 0; i < Math.min(9, slots.length); i++) {
         if (!has('build' + (i + 1)) || !pressed('build' + (i + 1))) continue;
+        b.selected = i;
         const r = buildAt(world, grid, cell[0], cell[1], slots[i]!, { table: b.table, component: b.component || undefined });
         b.last = (r.ok ? 'build ' : 'reject ') + slots[i] + ' ' + r.reason;
+      }
+      // 鼠标点地面：空格建造选中的一项，建筑上升级（只在鼠标指着网格时生效）
+      if (clickPlace && mouseCell) {
+        if (here?.alive) {
+          const r = upgradeBuilding(world, here, { table: b.upgradeTable, key: b.upgradeKey, component: b.component || undefined });
+          b.last = (r.ok ? 'upgrade ' : 'reject upgrade ') + r.reason;
+        } else if (slots.length) {
+          const def = slots[Math.min(slots.length - 1, Math.max(0, Math.floor(b.selected ?? 0)))]!;
+          const r = buildAt(world, grid, cell[0], cell[1], def, { table: b.table, component: b.component || undefined });
+          b.last = (r.ok ? 'build ' : 'reject ') + def + ' ' + r.reason;
+        }
       }
       if (here?.alive && has('upgrade') && pressed('upgrade')) {
         const r = upgradeBuilding(world, here, { table: b.upgradeTable, key: b.upgradeKey, component: b.component || undefined });

@@ -1,7 +1,7 @@
 // 场景批量编辑（scene_edit 的语义，docs/07 第 4 节）。一批操作要么全部生效，要么全部不生效。
 import { newId } from './ids';
 import { deepClone } from './json';
-import { getComponentDef, listComponentDefs, normalizeComponent, type Issue, type Vec3 } from './schema';
+import { fillEntityDefaults, getComponentDef, listComponentDefs, normalizeComponent, type Issue, type Vec3 } from './schema';
 import { canonicalEntity, type EntityData, type SceneDoc } from './scene';
 import { compose, decompose, invert, multiply, type Mat4 } from './transform';
 import { splitChildId, updateInstance, validateInstance, type EditContext } from './prefab';
@@ -271,6 +271,7 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
           issues.push(...r.issues);
           e.components[name] = r.value;
         }
+        fillEntityDefaults(e.components as Record<string, unknown>); // 没改到的项目 / 模块组件也补齐缺的字段
         touch(e.id);
         work[i] = e;
         break;

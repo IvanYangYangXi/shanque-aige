@@ -206,6 +206,9 @@ hints.next：
 | wait | seconds | 什么都不按 |
 | moveTo | entity、to、action = "move"、tolerance = 0.3、timeout = 10、space = "world"、also? | 闭环移动：每个固定步按 XZ 平面上“实体 → 目标”的方向设置 axis2 动作，距离 ≤ tolerance 时结束，超时则状态为 timeout。to 可以是坐标 [x, y, z]，也可以是实体名或 ID（目标被删除时用删除前的位置）。实体和目标都按**世界坐标**算（预制体实例的子实体按父子层级换算）。space = "world"：俯视映射（x = dx，y = −dz，归一化；x → 世界 +X，y → 世界 −Z）；space = "camera"：按运行时 camera.yaw() 换算，value = [dx·cos(yaw) − dz·sin(yaw), −dx·sin(yaw) − dz·cos(yaw)]，是第三人称移动公式（前方 [−sin, 0, −cos]、右方 [cos, 0, −sin]，04 第 9 节）的逆运算，按相机朝向移动的角色用它；yaw = 0 时两者相同 |
 | key | code、seconds | 按住原始按键（KeyboardEvent.code），经过 input.json 映射，用来验证按键绑定 |
+| pointer | world、seconds = 0 | 把鼠标指向世界坐标 world（[x, y, z]；null 表示移出视口），之后一直保持到再次设置或整段结束（像鼠标停在那里）。脚本里 `input.pointerGround(y)` / `pointerRay()` / `pointer()` 读到的就是它：射线从主相机射向这一点（没有相机时竖直向下），pointer() 是这一点投影到视口的像素坐标（视口大小未知时为 null） |
+
+任意步骤都可以带 `pointer: [x, y, z]`：这一步开始时先把鼠标指向这一点，等价于前面加一步 pointer。点地面就是 `{ "do": "press", "action": "place", "pointer": [x, 0, z] }`（place 在 input.json 里配成 Mouse0）。pointer 不是 also 的一项（also 的键是动作名）。world / pointer 不是 3 个数字时返回 VALIDATION_FAILED（path 为 `steps[i].world` / `steps[i].pointer`）。
 
 also（hold、moveTo 可用）：同时注入的其他动作，`{ 动作名: 值 }`。解决“串行步骤不能按住移动的同时按跳跃”。
 

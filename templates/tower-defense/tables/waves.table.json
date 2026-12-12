@@ -1,5 +1,5 @@
 [
-{"id":"w01","name":"第 1 波","groups":[{"enemy":"grunt","count":8,"interval":1.2,"delay":0}],"bonus":20},
+{"id":"w01","name":"第 1 波","groups":[{"enemy":"grunt","count":6,"interval":4,"delay":0}],"bonus":20},
 {"id":"w02","name":"第 2 波","groups":[{"enemy":"grunt","count":10,"interval":1,"delay":0},{"enemy":"runner","count":4,"interval":0.8,"delay":5}],"bonus":25},
 {"id":"w03","name":"第 3 波","groups":[{"enemy":"swarm","count":16,"interval":0.4,"delay":0},{"enemy":"grunt","count":6,"interval":1,"delay":3}],"bonus":30},
 {"id":"w04","name":"第 4 波","groups":[{"enemy":"brute","count":4,"interval":2,"delay":0},{"enemy":"grunt","count":8,"interval":1,"delay":1}],"bonus":35},

@@ -139,6 +139,7 @@ export class ScriptHost {
   load(b: ScriptBundle): void {
     const r = executeBundle(b, this.consoleShim());
     setProjectComponents(b.components);
+    this.world.fillComponentDefaults(); // 场景里没写全的项目 / 模块组件字段补默认值
     this.buildId = b.id;
     this.defs = b.components;
     this.bots = r.bots;
@@ -162,6 +163,7 @@ export class ScriptHost {
     const logs = migrateEntities(this.world.entities.values(), b.components, plan);
     // 3. 注册新的组件和系统，依次 init；4. 被停用的系统全部恢复
     setProjectComponents(b.components);
+    this.world.fillComponentDefaults();
     this.disabled.clear();
     this.buildId = b.id;
     this.defs = b.components;

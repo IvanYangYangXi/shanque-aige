@@ -1,6 +1,6 @@
 // 场景模型与序列化（docs/03 第 4.2 节）。
 import { newId } from './ids';
-import { componentOrder, getComponentDef } from './schema';
+import { componentOrder, fillEntityDefaults, getComponentDef } from './schema';
 import { deepClone, roundDeep, toFileText } from './json';
 
 export const SCENE_FORMAT = 'aige.scene/1';
@@ -89,6 +89,16 @@ export function serializeScene(doc: SceneDoc): string {
   return toFileText({ format: doc.format, id: doc.id, settings: doc.settings ?? {}, entities: doc.entities.map(canonicalEntity) });
 }
 
+/**
+ * 按 Schema 给场景里项目 / 模块组件缺的字段补默认值（只在内存里补，场景文件可以只写和默认值不同的字段）。
+ * 组件还没登记（脚本没构建）时跳过；登记后再调用一次即可。返回补了几个字段。
+ */
+export function fillSceneDefaults(doc: SceneDoc): number {
+  let n = 0;
+  for (const e of doc.entities) if (e && e.components && typeof e.components === 'object') n += fillEntityDefaults(e.components as Record<string, unknown>);
+  return n;
+}
+
 export function parseScene(text: string): SceneDoc {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch (e) { throw new FormatError('场景文件不是合法 JSON：' + (e as Error).message); }
@@ -109,6 +119,7 @@ export function parseScene(text: string): SceneDoc {
   const doc = d as SceneDoc;
   doc.settings ??= {};
   for (const e of doc.entities) { e.name ??= ''; e.parent ??= null; }
+  fillSceneDefaults(doc);
   return doc;
 }
 

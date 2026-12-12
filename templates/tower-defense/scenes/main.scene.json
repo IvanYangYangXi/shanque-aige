@@ -367,37 +367,11 @@
           "autoAim": 0
         },
         "ControlIntent": {
-          "move": [
-            0,
-            0
-          ],
-          "aim": [
-            0,
-            -1
-          ],
-          "attack": false,
-          "special": false,
-          "cast": false,
-          "dash": false,
-          "interact": false,
-          "choose": 0,
           "driver": "input"
         },
         "Builder": {
-          "grid": null,
-          "table": "turrets",
           "slots": "arrow,cannon,frost,ballista",
-          "upgradeTable": "upgrades",
-          "upgradeKey": "turret",
-          "component": "Turret",
-          "refund": 0.7,
-          "clamp": true,
-          "cell": [
-            0,
-            0
-          ],
-          "status": "",
-          "last": ""
+          "component": "Turret"
         }
       }
     },
