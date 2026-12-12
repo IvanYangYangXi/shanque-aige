@@ -291,6 +291,16 @@ try {
   const y1 = o14.images[0] ? await yellow(o14.images[0]) : -1;
   check(y0 > 50 && y1 < y0 * 0.05, '截图里的金币像素：运行开始 ' + y0 + ' → 吃完后 ' + y1);
   if (o14.images[0]) await fs.writeFile(path.join(dir, '.aige', 'e2e-scripts-final.png'), Buffer.from(o14.images[0].data, 'base64'));
+  // 运行中把脚本改坏：游戏继续用旧版本，日志里有 source=build 的错误（带位置）
+  const applied14 = o14.data.build.appliedToRun;
+  const good = await fs.readFile(path.join(dir, 'scripts/pickup.ts'), 'utf8');
+  await fs.writeFile(path.join(dir, 'scripts/pickup.ts'), good.replace('const d = Math.hypot', 'const d = = Math.hypot'));
+  let o14b = null;
+  for (let i = 0; i < 30; i++) { await sleep(100); o14b = await call('run_observe', { screenshot: false, logsSince: o14.data.logCursor }); if (o14b.data.build.status === 'failed') break; }
+  const be = o14b.data.logs.find((l) => l.source === 'build' && l.level === 'error');
+  check(o14b.data.build.status === 'failed' && o14b.data.build.appliedToRun === applied14 && be?.file === 'scripts/pickup.ts' && be?.line > 0, '运行中改坏脚本：build.status = failed，游戏继续用 build ' + o14b.data.build.appliedToRun + '，日志 ' + be?.file + ':' + be?.line + ':' + be?.col + ' ' + be?.msg);
+  await fs.writeFile(path.join(dir, 'scripts/pickup.ts'), good);
+  await call('script_check', { typecheck: false });
   const st14 = await call('project_status');
   check(st14.ok && st14.data.scripts?.errors === 0 && st14.data.scripts?.build?.id >= 1, 'project_status.scripts：' + JSON.stringify(st14.data?.scripts));
 

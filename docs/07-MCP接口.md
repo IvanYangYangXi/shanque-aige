@@ -78,7 +78,7 @@
 
 M1 已实现：project_create、project_open、project_status、project_resolve_conflict、scene_query、scene_edit、editor_undo、editor_view、run_start、run_stop、run_observe、asset_search、asset_import、asset_info、asset_update_meta、asset_manage、material_create、material_edit、sdk_docs（topic：components / scene_edit / materials），共 19 个。
 
-M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修改 run_start、run_observe、sdk_docs、project_status，见第 8 节。
+M2-1 已实现（2026-12-13）：新增 script_check、run_input、run_eval（共 22 个），并修改 run_start、run_observe、sdk_docs、project_status，见第 8 节。新工具写在 packages/mcp/src/tools/scripts.ts，Core 侧在 packages/editor-core/src/handlers/scripts.ts。
 
 ## 4. 示例：scene_edit
 
@@ -118,7 +118,7 @@ M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修�
 - `run_eval` 只能在游戏沙箱中执行只读表达式，不能访问 Node 或文件系统：只接受单个表达式，静态检查拒绝赋值、自增、delete、new、带花括号的函数体、this 和没有列出的名字；能调用的函数只有白名单里的；拿到的都是数据副本，所以不会改变游戏状态，也不会消耗随机数（第 8.3 节）。
 - MCP **不提供**任意执行命令或读写项目目录以外文件的能力。
 
-## 8. M2-1 新增和变更的工具（设计稿 2026-12-12，待确认）
+## 8. M2-1 新增和变更的工具（2026-12-13 已实现）
 
 引擎侧的设计见 04 第 13 节。所有返回值都套在第 2 节的通用格式里（`ok / data / warnings / hints / txn`），下面只写 `data`。行号和列号都从 1 开始，文件路径相对于项目根目录。
 
@@ -158,6 +158,9 @@ M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修�
 | build.appliedToRun | 运行中的游戏正在用的 build id；没有运行时为 null |
 | diagnostics | severity：error / warning；source：build（语法）、lint、manifest（清单：重名、phase 不合法等）、ts（类型）。error 排在前面，再按文件和行排序；最多 50 条，超出时 truncated = true |
 | components / systems | 当前有效版本里的项目组件和系统；status = failed 时是上一个成功版本，同时 stale = true。组件的完整字段用 `sdk_docs(topic=components)` 查 |
+| typecheckNote | 只在类型检查没能运行时出现（例如找不到引擎自带的 TypeScript） |
+
+- 同一行已经有 build 或 lint 错误时，不再报告这一行的类型错误（导入 three 时 TS 还会报“找不到模块”，重复了）。
 
 hints.next：
 
@@ -204,7 +207,8 @@ hints.next：
 
 - 步骤状态：done / timeout / aborted。
 - realtime = true 时，如果真实时间连续 2 秒没有推进固定步（编辑器页面在后台被浏览器暂停），返回 completed = false、stalled = true 和原因，hints 提示用 realtime = false 重试。
-- newErrors：执行期间新增的 error 日志条数；大于 0 时 hints 提示用 run_observe(logsSince = 上一次的 logCursor) 查看。
+- newErrors：执行期间新增的 error 日志条数；大于 0 时 hints 提示用 run_observe(logsSince = 执行前的 logCursor) 查看。
+- realtime = false 时返回值多一个 `realtime: false`；moveTo 的步骤带 finalDistance（结束时到目标的 XZ 距离）。
 
 ### 8.3 run_eval（只读）
 
@@ -239,12 +243,13 @@ hints.next：
 - value 按 JSON 序列化：深度 ≤ 6、长度 ≤ 20000 字符（超出时 truncated = true），循环引用写成 "[Circular]"；结果是 undefined 时 type = "undefined"，value = null。
 - 在两帧之间执行；不改变游戏状态，不推进时间，不消耗随机数。
 - 求值时抛异常返回 EVAL_FAILED，message 是异常信息；没有运行时返回 NOT_RUNNING。
+- EVAL_REJECTED 的 details 是 `[{ path: "expr:<列>", reason, col }]`；另外拒绝访问 constructor、__proto__、prototype。
 - 不设超时参数：页面里的同步代码无法中途打断，所以靠上面的静态检查保证表达式一定会结束（没有循环语句；递归会以栈溢出结束）。
 
 ### 8.4 run_start（变更）
 
 - 启动前：有还没构建的脚本改动就先构建（最多等 5 秒）。
-- 当前版本有阻止运行的错误（语法、lint error、清单错误）时返回 SCRIPT_ERROR，details 是这些诊断（格式同 8.1）。类型错误不拦。
+- 当前版本有阻止运行的错误（语法、lint error、清单错误）时返回 SCRIPT_ERROR，details 是这些诊断（格式同 8.1，另加通用的 `path: "文件:行:列"` 和 `reason`）。类型错误不拦。
 - 返回值增加 `build: { id, systems, components }`（数量）和 `actions`（input.json 里的动作名）。
 - hints.next：“用 run_observe 查看 scriptErrors；用 run_input 模拟操作”。
 
@@ -281,9 +286,10 @@ hints.next：
 - scriptErrors：只包含当前生效版本的脚本运行时错误，同一个（文件、行、消息）合并计数；热重载成功后清空。
 - 运行中把脚本改坏了（构建失败）：日志里有 source = build 的错误（带位置），build.status = failed，游戏继续用旧版本运行（appliedToRun 不变）。
 - hints.next：scriptErrors 不为空时提示“修改 <文件>:<行>（系统 <名字> 已停用），保存后会自动热重载，再用 run_observe 确认 scriptErrors 为空”。
+- 运行中返回 `watches`（debug.watch 的当前值）；state 的快照里也带 watches。
 
 ### 8.6 sdk_docs、project_status（变更）
 
 - sdk_docs 增加 topic = sdk：04 第 13.2 节的 API 清单和示例，以及当前项目 input.json 里的动作。
 - topic = components 的结果包含项目组件，每个都带 `source: "scripts/xxx.ts"`。
-- project_status 增加 `scripts: { build, errors, warnings }`；脚本有 error 时，问题列表和 hints.next 里都会出现。
+- project_status 增加 `scripts: { build, errors, warnings, components, systems }`（errors / warnings 不含类型检查，类型检查用 script_check）；脚本有 error 时，问题列表（kind = script，file 是“文件:行:列”）和 hints.next 里都会出现。
