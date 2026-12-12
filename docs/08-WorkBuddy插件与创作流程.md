@@ -66,6 +66,9 @@ plugin-workbuddy/aige/
 | 7 发布 ship | Web 构建、可分享的链接 | 构建 0 错误；包体 ≤ 预算 | 发布成功 |
 
 - 阶段状态保存在项目的 `design/workflow.json` 里，所以换会话、换 agent 都不会丢失进度。
+- 检查项定义是数据文件 `packages/editor-core/src/workflow-stages.json`（每项有 id、label、kind）；kind=manual 是人工确认，其余由检查器自动判断。检查器按 kind 注册（`registerWorkflowCheck`），导航、模拟、性能、构建等模块做好后注册同名检查器即可接入。
+- 已实现的自动检查（2026-12-13）：doc-sections（文档必要章节）、file-exists、tables-exist、validate-errors-zero（project_validate 0 错误）、no-dangling-refs、run-no-errors（最近一次运行 0 报错）、placeholder-ratio（模型实体 / 可见实体）、assets-no-fail。还没有检查器的项（scripts-no-errors、sim-clear、navmesh-coverage、nav-reachable、sim-balance、perf-budget、build-ok、bundle-size）状态为 unavailable，可以由用户确认后用 workflow_update(action=confirm) 标记。
+- 推进（advance）要求当前阶段全部检查为 pass；带 force=true 和原因可以强制推进。project_status 返回 workflow.checks 和“当前阶段还缺：…”的提示。
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 

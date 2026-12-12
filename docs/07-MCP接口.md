@@ -80,6 +80,8 @@ M1 已实现：project_create、project_open、project_status、project_resolve_
 
 M2-1 计划新增 script_check、run_input、run_eval（共 22 个），并修改 run_start、run_observe、sdk_docs、project_status，见第 8 节。
 
+配表车道（2026-12-13）新增 table_query、table_write、project_validate、workflow_update、scene_manage，见第 9 节。
+
 ## 4. 示例：scene_edit
 
 ```json
@@ -287,3 +289,71 @@ hints.next：
 - sdk_docs 增加 topic = sdk：04 第 13.2 节的 API 清单和示例，以及当前项目 input.json 里的动作。
 - topic = components 的结果包含项目组件，每个都带 `source: "scripts/xxx.ts"`。
 - project_status 增加 `scripts: { build, errors, warnings }`；脚本有 error 时，问题列表和 hints.next 里都会出现。
+
+## 9. 配表、校验、工作流、预制体、场景管理（已实现，2026-12-13）
+
+新增 5 个工具：table_query、table_write、project_validate、workflow_update、scene_manage；scene_edit 增加 instantiate，scene_query 增加 expandPrefabs，project_status 增加 workflow（检查清单）、tables、prefabs。实现：MCP 在 `packages/mcp/src/tools/tables.ts`，Core 在 `packages/editor-core/src/handlers/tables.ts` 及 tables.ts、prefabs.ts、workflow.ts、validate.ts、scenes.ts。
+
+### 9.1 table_query（只读）
+
+| 参数 | 说明 |
+|---|---|
+| table | 表名；不传时列出全部表（名字、标题、行数、列数、错误数） |
+| ids / where / fields | where：`{ 列: 值 }` 相等；`{ 列: { gt / gte / lt / lte / ne / in / contains: 值 } }` |
+| limit / cursor | 默认 50，最多 500 |
+
+返回 `schema`（列名、类型说明如 `rowRef→items`、必填、标题、默认值、refs = 引用了哪些表）、`rows`（键按 Schema 顺序）、`total`、`issues`（这张表的校验问题）。
+
+### 9.2 table_write
+
+| 参数 | 说明 |
+|---|---|
+| upsert | `[{ id, 列: 值 }]`：已有的行只改写出来的列（不需要 confirm）；没有的行按 Schema 默认值新建 |
+| unset | `[{ id, fields }]`：去掉可选列 |
+| delete | 行 id 列表，**需要 confirm** |
+| replace | true：upsert 里已有的行整行替换（没写的列被去掉），**需要 confirm** |
+| dry_run | 只返回影响（created / updated / replaced / deleted / unchanged、referrers 被删行的引用者、issues），不写盘 |
+
+- 决定：只有删除和整行替换算“覆盖”，需要 confirm；改单个数值不需要（否则每次调数值都要确认，agent 和用户都不方便）。
+- 校验只拦截这次写入**新引入**的问题（VALIDATION_FAILED，details 指到 `表[id].列`）；表里原来就有的问题作为 warnings 返回，不阻止修正其他行。删除仍被引用的行会因为产生悬空引用而失败，可以在同一次调用里一起改掉引用者。
+- 一次调用 = 一个可撤销事务（撤销历史标为“AI：写配表 …”）。写入后广播 `tables.changed`，运行中的游戏立即换成新数据。
+
+### 9.3 project_validate（只读）
+
+参数：only（校验器 id 列表）、limit（默认 200）。返回 `errors`、`warnings`、`validators`（每个校验器的计数和耗时）、`issues`（`{ validator, severity, file, path, reason }`，错误在前）、`available`。
+
+| 校验器 | 内容 |
+|---|---|
+| scenes | 全部场景：组件 Schema、父实体是否存在、assetRef / assetMap 引用、预制体实例（预制体是否存在、覆盖是否合法） |
+| tables | 表结构、表数据、rowRef 悬空引用、assetRef |
+| component-rows | 场景组件里 t.rowRef 字段引用的配表行 |
+| prefabs | 预制体文件格式、组件 Schema、资产和配表引用 |
+
+注册接口（Core 内部，`packages/editor-core/src/validate.ts`）：`registerValidator({ id, label, run(project) => Promise<ValidationIssue[]> })`，同名替换；单个校验器抛错只记一条错误，不影响其他校验器。脚本类型检查、资产规范检查做好后用它接入。
+
+### 9.4 workflow_update
+
+| action | 参数 | 说明 |
+|---|---|---|
+| advance | force?、reason? | 当前阶段检查全部 pass 才能进入下一阶段；force=true 必须写 reason |
+| confirm / unconfirm | check、stage? | 人工确认（取消）检查项；先问用户 |
+| skip | reason（必填） | 跳过当前阶段 |
+| back / goto | stage?、reason（必填） | 回退（目标之后的阶段恢复为 pending）/ 跳到后面（中间的阶段记为 skipped） |
+
+返回当前状态（同 project_status 的 workflow），一次调用一个可撤销事务。
+
+### 9.5 scene_manage
+
+| action | 参数 | 说明 |
+|---|---|---|
+| list | | 场景列表、当前场景、启动场景 |
+| create | path、empty?、large?、activate? | 新建 `scenes/<名字>.scene.json`（默认带地面、太阳、天光，并切换过去）；large=true 只建大场景骨架 `scenes/<名字>/scene.json`（settings.large = { chunkSize: 64, chunks: [] }，其余由大场景模块负责） |
+| duplicate | from?、to、activate? | 复制（新场景 id、新实体 id） |
+| rename | from?、to | 场景 id 不变；是启动场景时同时改 project.json；撤销历史里的场景路径跟着改 |
+| delete | path、confirm、dry_run | 移到 `.aige/trash`，可撤销；不能删除启动场景 |
+| switch | path | 切换编辑器的当前场景（不进撤销历史） |
+| set_start | path | 设为启动场景（改 project.json） |
+
+### 9.6 scene_edit 的 instantiate 和预制体实例
+
+`{ "op": "instantiate", "prefab": "prefabs/lamp.prefab.json" 或预制体 id, "ref", "name", "parent", "folder", "tags", "at": { "pos", "rot", "scale" }, "overrides": [{ "path", "value", "entity"? }] }`。snap 暂未实现（返回警告）。对实例的 update：Transform 改实例本身，其他组件字段记成覆盖，unset 覆盖路径表示还原；子实体 id `<实例 id>~<预制体实体 id>` 也可以 update（记成对子实体的覆盖）。预制体文件格式见 03 第 4.2.1 节，agent 可以直接写。编辑器里的“创建预制体”和“应用到预制体”走 Core 的 `prefab.create` / `prefab.apply`（暂未开放为 MCP 工具）。
