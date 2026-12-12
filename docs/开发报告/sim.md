@@ -53,6 +53,7 @@ SDK 新增：`metrics`、`defineBot`、类型 BotDef / BotContext / BotFilter / 
 |---|---|
 | `pnpm check` | ✅ 类型检查、分层检查（13 个包）、全部 vitest（新增 packages/sim/test/sim.test.ts 11 个：大场景地形高度场、清单收集 defineBot、seek Bot 拿完全部收集物并 finish、确定性、项目 Bot 与动作计数、结束条件与超时、脚本报错合并和映射、多局汇总、UI 选择交给 Bot + Rapier 射线、run_eval 读 metrics、统计函数）、Skills 校验 |
 | `node tools/e2e-sim.mjs` | ✅ **58 项全部通过**（真实 MCP stdio + Playwright 本机 Edge 无头） |
+| 其他车道 e2e（合并后回归共享改动） | `e2e-scripts` 58 项、`e2e-render` 86 项全部通过 |
 | `node tools/sim-regress.mjs --selftest` | ✅ 建基线 → 原样重跑 2 个用例通过 → 移动速度乘 0.8 后 2 个用例都报警（seek：通关时间 6.68→8.34 秒、拾取时间均值 3.10→3.86；greedy：通关时间 8.47→10.58 秒） |
 | `node tools/sim-bench.mjs` | 60 单位 + 40 动态刚体，100 局，8 个 Worker：2.3 秒，整体吞吐 526 倍实时，单局倍速 P10 82 / P50 151 / 最低 55 |
 
