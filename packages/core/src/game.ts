@@ -43,4 +43,6 @@ export interface GameManifest {
   /** 运行时错误上报地址；不填就只打印到控制台（默认关闭） */
   errorReport?: { url: string } | null;
   builtAt?: string;
+  /** 推荐的屏幕方向（project.json 的 orientation）：手机上方向不符时提示旋转 */
+  orientation?: 'landscape' | 'portrait' | 'any';
 }

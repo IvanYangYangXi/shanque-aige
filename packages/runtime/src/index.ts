@@ -18,3 +18,5 @@ export * from './remote-play';
 export * from './ui-screen';
 export * from './dom-paint';
 export * from './two-d';
+export * from './touch-controls';
+export * from './device-frame';

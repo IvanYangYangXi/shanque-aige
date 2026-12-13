@@ -7,7 +7,7 @@ export type Tool = 'select' | 'move' | 'rotate' | 'scale';
 export interface TxnSummary { id: string; label: string; source: 'ai' | 'user' | 'external'; scene: string; at: string; count: number; undone: boolean }
 export interface LogEntry { seq: number; level: 'log' | 'info' | 'warn' | 'error'; msg: string; at: string; source: string; file?: string; line?: number; col?: number; system?: string; count?: number }
 export interface Problem { kind: string; file: string; message: string; at: string }
-export interface ProjectInfo { name: string; displayName: string; root: string; startScene: string; activeScene: string; scenes: string[]; url: string; engineVersion: string }
+export interface ProjectInfo { name: string; displayName: string; root: string; startScene: string; activeScene: string; scenes: string[]; url: string; engineVersion: string; orientation?: 'landscape' | 'portrait' | 'any' }
 
 export interface AssetRecord {
   guid: string; type: AssetType; path: string; name: string; size: number; version: string; meta: AssetMeta;

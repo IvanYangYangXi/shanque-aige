@@ -14,6 +14,7 @@ import { onUiDocChanged, refreshScreens, setMode, uiDebug, uiModeActive, uiScree
 import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig, type UiDoc } from '@aige/core';
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 import { backendConnected, backendExiting } from './backend';
+import { applyDeviceParams, deviceInfo } from './device-preview';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
 const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'> = {
@@ -139,10 +140,13 @@ rpc.onEvent((e) => {
 });
 
 // ---- Core → 编辑器页面的请求 ----
-rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; scripts?: ScriptBundle | null; input?: InputConfig; paused?: boolean }) => {
+rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?: number; timeScale?: number; scripts?: ScriptBundle | null; input?: InputConfig; paused?: boolean; device?: string; orientation?: 'portrait' | 'landscape'; touch?: boolean }) => {
   const v = A.viewport();
   if (!v) throw new Error('视口还没有初始化');
   if (p.action === 'stop') { v.stopPlay(); return { running: false }; }
+  // run_start 的 device / orientation / touch：先切设备预览再开始运行（docs/05 第 3.2 节）
+  const dev = applyDeviceParams({ device: p.device, orientation: p.orientation, touch: p.touch });
+  if (dev) await nextFrames(2);
   if (p.scene && p.scene !== get().scene) { await rpc.call('scene.setActive', { scene: p.scene }); await A.loadScene(p.scene); }
   if (p.scripts) registerComponents(p.scripts.components);
   // 游戏界面（ui/*.ui.json）：运行时装入，之后 uidoc.changed 热重载
@@ -150,7 +154,7 @@ rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?
   if (uiModeActive()) setMode('scene');
   await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents, { paused: p.paused === true, uiDocs: ui.docs });
   await nextFrames(3);
-  return { running: true, paused: !!v.playRt?.paused, frame: v.play?.world?.time.fixedFrame ?? 0 };
+  return { running: true, paused: !!v.playRt?.paused, frame: v.play?.world?.time.fixedFrame ?? 0, ...(dev ? { device: dev } : {}) };
 });
 
 // run_input（docs/07 第 8.2 节）
@@ -177,9 +181,11 @@ rpc.handle('ui.state', async (p: { ids?: string[]; names?: string[]; components?
   return v.snapshot(p ?? {});
 });
 
-rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; camera?: 'topdown' | 'top' | 'front' | 'home'; screenshot?: boolean; maxSize?: number; ui?: Parameters<typeof uiView>[0] }) => {
+rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; camera?: 'topdown' | 'top' | 'front' | 'home'; screenshot?: boolean; maxSize?: number; ui?: Parameters<typeof uiView>[0]; device?: string; orientation?: 'portrait' | 'landscape'; mask?: boolean; touch?: boolean }) => {
   const v = A.viewport();
   if (!v?.renderer) throw new Error('视口还没有初始化');
+  // 设备预览（editor_view 的 device / orientation / mask / touch）：编辑和运行中都生效，截图按设备比例
+  if (applyDeviceParams({ device: p.device, orientation: p.orientation, mask: p.mask, touch: p.touch })) await nextFrames(3);
   // UI 编辑模式（editor_view 的 ui 参数）：切模式、开界面、预览分辨率，截图是界面画布
   if (p.ui) {
     const r = await uiView(p.ui);
@@ -193,7 +199,7 @@ rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; 
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const camera = { position: v.camera.position.toArray().map(r2), target: v.cam.target.toArray().map(r2), flySpeed: r2(v.cam.speed) };
   const v2 = twoDDebug.state().enabled ? { view2d: { ...twoDDebug.view(), pixelsPerUnit: twoDDebug.state().ppu } } : {};
-  return { selection: get().selection, camera, ...v2, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
+  return { selection: get().selection, camera, ...v2, device: deviceInfo(), screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
 });
 
 rpc.handle('ui.modelInfo', async (p: { guid: string }) => {
@@ -227,6 +233,8 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
   ui: () => uiDebug(),
+  /** 设备预览和触屏控件（测试用） */
+  device: () => ({ ...deviceInfo(), stage: (() => { const r = A.viewport()?.container.getBoundingClientRect(); return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; })(), canvas: (() => { const c = A.viewport()?.renderer?.domElement; return c ? [c.width, c.height] : null; })(), touch: A.viewport()?.playRt?.touch.state() ?? null, uiSafe: A.viewport()?.playRt?.ui.safeInsets() ?? null, uiTop: A.viewport()?.playRt?.ui.root.style.top ?? null, pixelRatio: A.viewport()?.renderer?.getPixelRatio() ?? null, input: A.viewport()?.play?.world?.input.values() ?? null }),
   world: worldDebug,
   twoD: twoDDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },

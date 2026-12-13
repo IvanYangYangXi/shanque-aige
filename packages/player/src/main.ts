@@ -9,6 +9,8 @@ import { AssetLibrary, bindKeyboard, createRenderer, paintDom, frameTimeBrief, f
 import { tableStore } from '@aige/tables';
 import { Bridge } from './bridge';
 import { assetUrlFor, bridgeUrl, parsePlayerQuery } from './source';
+import { installMobile } from './mobile';
+import { paintDeviceMask } from '@aige/runtime';
 
 type Level = 'log' | 'info' | 'warn' | 'error';
 
@@ -18,6 +20,7 @@ const overlay = document.getElementById('overlay')!;
 const statusEl = document.getElementById('status')!;
 const errorsEl = document.getElementById('errors')!;
 const badge = document.getElementById('badge')!;
+const stage = document.getElementById('stage') ?? document.body;
 
 const stats = { ready: false, running: false, backend: '', gpu: '', scene: '', frame: 0, fps: 0, errors: 0, mode: q.mode, run: q.run, scripts: null as number | null };
 let renderer: THREE.WebGPURenderer | null = null;
@@ -109,7 +112,9 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
     seed, timeScale, assets, scripts, input: inputConfig, scriptEvents,
     gravity: m.settings.physics?.gravity,
     log: (level, msg) => log(level, msg, 'runtime'),
-    renderer: rinfo!, container: document.body, canvas,
+    renderer: rinfo!, container: stage, canvas,
+    devicePixelRatio: () => mobile.dpr(),
+    simulateTouch: q.touch,
     assetUrl: (g) => { const a = byGuid.get(g); return a ? assetUrlFor(assetBase, a) : null; },
     project: m.name, scene: sceneRel,
     loadScene: loadSceneDoc,
@@ -126,6 +131,7 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
   document.title = m.displayName + ' · 山雀';
   badge.textContent = q.mode === 'core' ? '独立运行 · ' + stats.backend : '';
   setStatus('', true);
+  mobile.layout(); // 推荐方向来自 game.json：加载后再检查一次要不要提示旋转
   canvas.focus();
   bridge?.notify('runtime.status', { running: true, scene: sceneRel, run: q.run, backend: stats.backend });
 }
@@ -241,6 +247,7 @@ function resize(): void {
   if (w === size.w && h === size.h) return;
   size.w = w; size.h = h;
   renderer!.setSize(w, h, false);
+  rt?.refreshPixelRatio();
 }
 
 const streamPos = new THREE.Vector3();
@@ -284,7 +291,10 @@ function screenshot(maxSize: number): { dataUrl: string; width: number; height: 
   ctx.drawImage(src, 0, 0, w, h);
   // 游戏 UI 是 DOM 覆盖层：截图时画上去
   if (rt) { const cr = canvas.getBoundingClientRect(); if (cr.width > 0) paintDom(ctx, rt.ui.root, { scale: w / cr.width, originX: cr.left, originY: cr.top }); }
-  return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: 'game' };
+  // 设备模拟：叠加圆角和刘海遮罩
+  const dv = mobile.state().device;
+  if (dv) paintDeviceMask(ctx, dv, w / dv.width, { mask: true, safeLines: false });
+  return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: 'game', ...(dv ? { device: dv.id + ':' + dv.orientation } : {}) };
 }
 
 function registerBridgeHandlers(b: Bridge): void {
@@ -383,11 +393,21 @@ async function main(): Promise<void> {
 
 window.addEventListener('beforeunload', () => bridge?.notify('runtime.status', { running: false, run: q.run }));
 
+// 手机网页适配：设备模拟、全屏按钮、横竖屏提示、手势、后台暂停（mobile.ts）
+const mobile = installMobile(q, {
+  stage, mask: document.getElementById('mask') as HTMLCanvasElement,
+  runtime: () => rt,
+  orientation: () => manifest?.orientation,
+  pauseInBackground: q.mode === 'static',
+  log: (msg) => log('warn', msg),
+});
+
 // 调试和自动化测试用（只读）
 (window as unknown as { __aigePlayer: unknown }).__aigePlayer = {
   stats: () => ({ ...stats }),
   snapshot: (p: { ids?: string[]; components?: string[] } = {}) => current()?.snapshot(p) ?? null,
   runtime: () => rt,
+  mobile: () => ({ ...mobile.state(), touch: rt?.touch.state() ?? null, input: current()?.world?.input.values() ?? null, tier: rt?.settings.tier ?? null, tierInfo: rt?.tierInfo ?? null, pixelRatio: renderer?.getPixelRatio() ?? null }),
 };
 
 void main();

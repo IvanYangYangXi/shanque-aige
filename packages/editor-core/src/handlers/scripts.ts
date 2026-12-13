@@ -241,7 +241,9 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
       server.running = { scene, since: new Date().toISOString() };
       const paused = params.paused === true;
       let started: { frame?: number } = {};
-      try { started = ((await server.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, scripts: bundle, input, paused }, 30000)) ?? {}) as { frame?: number }; }
+      // device / orientation / touch：编辑器视口的设备预览（docs/05 第 3.2 节）
+      const dev = Object.fromEntries((['device', 'orientation', 'touch'] as const).filter((k) => params[k] !== undefined).map((k) => [k, params[k]]));
+      try { started = ((await server.request(ed, 'ui.run', { action: 'start', scene, seed: params.seed ?? 1, timeScale: params.timeScale ?? 1, scripts: bundle, input, paused, ...dev }, 30000)) ?? {}) as { frame?: number; device?: unknown }; }
       catch (e) { server.running = null; throw e; }
       server.pushLog('info', '运行开始：' + scene + (bundle ? '（脚本 build ' + bundle.id + '）' : ''), 'core');
       const m = S.builder.current?.manifest;
@@ -250,6 +252,7 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
         build: { id: bundle?.id ?? null, systems: m?.systems.length ?? 0, components: m?.components.length ?? 0 },
         actions: Object.keys(input.actions),
         ...(paused ? { paused: true, frame: started.frame ?? 0 } : {}),
+        ...((started as { device?: unknown }).device ? { device: (started as { device?: unknown }).device } : {}),
       };
     },
     'run.observe': async (params, c) => {

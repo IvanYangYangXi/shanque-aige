@@ -23,7 +23,10 @@ export class AudioEngine implements AudioApi {
   private muted = false;
   /** 统计：给调试面板和测试用 */
   stats = { started: 0, failed: 0 };
-  private unlock = () => { void this.ctx?.resume(); };
+  private unlock = () => { if (!this.backgrounded) void this.ctx?.resume(); };
+  private backgrounded = false;
+  /** 页面切到后台：挂起音频（Web 版播放器在 visibilitychange 时调用）；回到前台恢复 */
+  setBackground(on: boolean): void { this.backgrounded = on; void (on ? this.ctx?.suspend() : this.ctx?.resume())?.catch(() => {}); }
 
   constructor(readonly o: AudioEngineOptions) {
     const AC = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
@@ -35,6 +38,9 @@ export class AudioEngine implements AudioApi {
     for (const b of ['music', 'sfx', 'ui'] as const) { const g = this.ctx.createGain(); g.connect(master); this.buses.set(b, g); }
     window.addEventListener('pointerdown', this.unlock, true);
     window.addEventListener('keydown', this.unlock, true);
+    // iOS Safari 只在 touchend / click 里允许恢复音频（第一次触摸解锁）
+    window.addEventListener('touchend', this.unlock, true);
+    window.addEventListener('click', this.unlock, true);
   }
 
   get state(): string { return this.ctx?.state ?? 'unavailable'; }
@@ -143,6 +149,8 @@ export class AudioEngine implements AudioApi {
     this.stopAll();
     window.removeEventListener('pointerdown', this.unlock, true);
     window.removeEventListener('keydown', this.unlock, true);
+    window.removeEventListener('touchend', this.unlock, true);
+    window.removeEventListener('click', this.unlock, true);
     void this.ctx?.close().catch(() => {});
   }
 }

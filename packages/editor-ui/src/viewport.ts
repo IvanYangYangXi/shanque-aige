@@ -10,6 +10,8 @@ import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 import { attachWorldTools } from './world-tools';
 import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
+import { currentDevice, useDevice } from './device-preview';
+import { paintDeviceMask } from '@aige/runtime';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -339,8 +341,12 @@ export class Viewport {
       loadScene: this.cb.loadScene ? (s) => this.cb.loadScene!(s) : undefined,
       forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
       onTierChange: (t, reason) => toast('性能档位 ' + t + '：' + reason),
-      // 游戏 UI 避开顶部的运行工具栏（暂停 / 单步 / 倍速）
-      uiSafeTop: EDITOR_UI_SAFE_TOP,
+      // 游戏 UI 避开顶部的运行工具栏（暂停 / 单步 / 倍速）；设备预览时设备框已经在工具栏下面
+      uiSafeTop: currentDevice() ? 0 : EDITOR_UI_SAFE_TOP,
+      // 设备预览：按设备 DPR（再受档位上限约束）；软件渲染时仍守低画质的像素预算
+      devicePixelRatio: () => this.deviceDpr(),
+      pixelBudget: () => (this.lowGfx ? LOW_GFX_PIXEL_BUDGET : null),
+      simulateTouch: !!currentDevice() && useDevice.getState().touch,
       paused: opts.paused,
       uiDocs: opts.uiDocs,
     });
@@ -353,6 +359,7 @@ export class Viewport {
     if (!this.playRt) return;
     this.playRt.stop();
     this.playRt = null;
+    this.size = { w: 0, h: 0 };
     this.cam.noFly = false;
     set({ playing: false });
     this.syncGizmo();
@@ -365,15 +372,33 @@ export class Viewport {
   }
 
   // ---------- 渲染循环 ----------
+  /** 设备预览换了设备或外框大小变了：下一帧重新设分辨率；运行中同步像素比、UI 顶部安全区、模拟触屏 */
+  deviceChanged(): void {
+    this.size = { w: 0, h: 0 };
+    this.poke();
+    const rt = this.playRt;
+    if (rt) {
+      rt.ui.setSafeTop(currentDevice() ? 0 : EDITOR_UI_SAFE_TOP);
+      rt.touch.simulate = !!currentDevice() && useDevice.getState().touch;
+    }
+  }
+
+  /** 设备预览的像素比：手机 / 平板按设备 DPR；比例预设和自由按显示器（最多 2） */
+  private deviceDpr(): number {
+    const v = currentDevice();
+    return v && v.kind !== 'ratio' ? v.dpr : Math.min(globalThis.devicePixelRatio || 1, 2);
+  }
+
   private resize(): void {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     if (w === this.size.w && h === this.size.h) return;
     this.size = { w, h };
     if (this.lowGfx) {
       // 软件渲染的耗时和像素数成正比：把绘制分辨率限制在预算内（预算内不降，最低 0.35 倍）
-      const auto = Math.max(0.35, Math.min(Math.min(globalThis.devicePixelRatio || 1, 1), Math.sqrt(LOW_GFX_PIXEL_BUDGET / (w * h))));
+      const auto = Math.max(0.35, Math.min(Math.min(this.deviceDpr(), 1), Math.sqrt(LOW_GFX_PIXEL_BUDGET / (w * h))));
       this.renderer.setPixelRatio(this.lowGfxScale || auto);
-    }
+    } else if (!this.playRt) this.renderer.setPixelRatio(this.deviceDpr());
+    this.playRt?.refreshPixelRatio();
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -442,7 +467,7 @@ export class Viewport {
   };
 
   /** 截图：编辑模式截编辑器视图（隐藏手柄，保留选中描边），运行时截游戏画面。 */
-  screenshot(maxSize = 1280): { dataUrl: string; width: number; height: number; view: string } {
+  screenshot(maxSize = 1280): { dataUrl: string; width: number; height: number; view: string; device?: string } {
     const helper = this.gizmo.getHelper();
     const vis = helper.visible;
     helper.visible = false;
@@ -457,6 +482,9 @@ export class Viewport {
     // 运行中：把游戏 UI（DOM 覆盖层）也画上去，截图里能看到 HUD
     if (this.playRt) { const cr = this.canvas.getBoundingClientRect(); if (cr.width > 0) paintDom(ctx, this.playRt.ui.root, { scale: w / cr.width, originX: cr.left, originY: cr.top }); }
     helper.visible = vis;
-    return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: this.play ? 'game' : 'editor' };
+    // 设备预览：截图就是设备比例，叠加圆角 / 刘海遮罩和安全区虚线（和视口里看到的一致）
+    const dv = currentDevice();
+    if (dv && dv.kind !== 'ratio') { const ds = useDevice.getState(); paintDeviceMask(ctx, dv, w / dv.width, { mask: ds.mask, safeLines: ds.safeLines }); }
+    return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: this.play ? 'game' : 'editor', ...(dv ? { device: dv.id + (dv.kind === 'ratio' ? '' : ':' + dv.orientation) } : {}) };
   }
 }

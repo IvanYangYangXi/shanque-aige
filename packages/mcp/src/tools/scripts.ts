@@ -71,6 +71,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | time.dt / time.elapsed / time.frame | 固定步长、游戏秒数、固定步序号（不提供真实时间） |
 | rng.next() / range(min,max) / int(min,max) / chance(p) / pick(arr) / fork(label) | 由 run_start 的 seed 决定，可复现 |
 | input.axis2(a) / axis(a) / held(a) / pressed(a) / released(a) | 动作名见 settings/input.json；不存在时抛错 |
+| 触屏（settings/input.json 的 touch 段） | 手机上自动显示虚拟摇杆（绑定 axis2 动作）和按钮（绑定 button 动作），值和键盘合并，脚本照常读 input.*。格式：{ enabled: 'auto' \| 'always' \| 'off', hand: 'right' \| 'left', autoHide, opacity, scale, controls: [{ type: 'stick' \| 'button', action, label?, side?: 'left' \| 'right', pos?: [距下角横, 竖], size? }] }；不写 controls 时自动生成（move → 左下摇杆，其他按钮动作 → 右下，只绑数字键的不生成）。推荐屏幕方向写在 project.json 的 orientation |
 | input.pointer() / pointerRay() / pointerGround(y = 0) | 鼠标：视口像素坐标、从主相机出发的世界射线 { origin, dir }、和水平面 y 的交点（点地面建造 / 移动）；鼠标不在视口、无头模拟时为 null。鼠标左键是按键 Mouse0（在 input.json 里配成按钮动作） |
 | events.emit(type, data?) / events.read(type) | 事件保留两个固定步，每个系统每个事件只读到一次；type 写成“模块.事件” |
 | debug.log / info / warn / error(...) / assert(cond, msg) | 写入运行日志，自动带“文件:行” |

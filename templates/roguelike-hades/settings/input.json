@@ -68,5 +68,42 @@
         "Digit3"
       ]
     }
+  },
+  "touch": {
+    "enabled": "auto",
+    "hand": "right",
+    "autoHide": true,
+    "opacity": 0.55,
+    "controls": [
+      {
+        "type": "stick",
+        "action": "move"
+      },
+      {
+        "type": "button",
+        "action": "attack",
+        "label": "攻击"
+      },
+      {
+        "type": "button",
+        "action": "dash",
+        "label": "冲刺"
+      },
+      {
+        "type": "button",
+        "action": "special",
+        "label": "特殊"
+      },
+      {
+        "type": "button",
+        "action": "cast",
+        "label": "释放"
+      },
+      {
+        "type": "button",
+        "action": "interact",
+        "label": "互动"
+      }
+    ]
   }
 }

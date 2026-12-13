@@ -49,6 +49,8 @@ export interface ProjectManifest {
   dimension?: '2d' | '3d';
   /** 2D 项目：1 米多少像素（默认 32），决定精灵的自动尺寸、像素对齐和网格吸附 */
   pixelsPerUnit?: number;
+  /** 手机上推荐的屏幕方向（docs/03 第 4.1 节）：landscape 横屏 / portrait 竖屏 / any（默认）。Web 版方向不符时提示旋转，编辑器设备预览默认用它 */
+  orientation?: 'landscape' | 'portrait' | 'any';
 }
 
 export class FormatError extends Error {

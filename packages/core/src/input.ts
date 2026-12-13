@@ -2,6 +2,7 @@
 // 按键来源：真实键盘鼠标（keyDown / keyUp）或 run_input 注入（inject）；注入期间屏蔽真实按键。
 import { rayGround, screenToRay, worldToScreen, type PointerCamera, type PointerRay } from './pointer';
 import type { Vec3 } from './schema';
+import { validateTouch, type TouchConfig } from './touch';
 
 export const INPUT_FORMAT = 'aige.input/1';
 
@@ -9,7 +10,7 @@ export type ActionType = 'button' | 'axis' | 'axis2';
 export interface Axis2Keys { up: string; down: string; left: string; right: string }
 export interface AxisKeys { negative: string; positive: string }
 export interface ActionConfig { type: ActionType; keys: Array<string | Axis2Keys | AxisKeys> }
-export interface InputConfig { format: typeof INPUT_FORMAT; actions: Record<string, ActionConfig> }
+export interface InputConfig { format: typeof INPUT_FORMAT; actions: Record<string, ActionConfig>; /** 触屏操作（虚拟摇杆、按钮），见 touch.ts；不写时按动作自动生成 */ touch?: TouchConfig }
 
 /** 项目里没有 settings/input.json 时使用（和 blank-3d 模板相同） */
 export const DEFAULT_INPUT_CONFIG: InputConfig = {
@@ -33,7 +34,9 @@ export function parseInputConfig(raw: unknown): { config: InputConfig; issues: s
     if (!a || !['button', 'axis', 'axis2'].includes(a.type) || !Array.isArray(a.keys)) { issues.push('动作 ' + name + '：type 必须是 button / axis / axis2，keys 必须是数组'); continue; }
     actions[name] = { type: a.type, keys: a.keys };
   }
-  return { config: { format: INPUT_FORMAT, actions }, issues };
+  const t = validateTouch((r as { touch?: unknown }).touch, actions);
+  issues.push(...t.issues);
+  return { config: t.touch ? { format: INPUT_FORMAT, actions, touch: t.touch } : { format: INPUT_FORMAT, actions }, issues };
 }
 
 export type ActionValue = boolean | number | [number, number];
@@ -57,6 +60,8 @@ export class InputState {
   private injectedPointer: Vec3 | null = null;
   /** 本固定步的指针快照（step() 时计算，同一步里读到的值一致） */
   private ptr: { screen: [number, number] | null; ray: PointerRay | null } = { screen: null, ray: null };
+  /** 触屏控件（虚拟摇杆、按钮）给的动作值；和键盘合并，注入期间屏蔽 */
+  private touch = new Map<string, ActionValue>();
   /** 主相机（World 构造时接上；无头环境没有相机时返回 null） */
   camera: (() => PointerCamera | null) | null = null;
 
@@ -98,6 +103,21 @@ export class InputState {
   setPointer(x: number, y: number, w: number, h: number): void { this.ptrScreen = [x, y]; this.viewSize = [w, h]; }
   /** 鼠标离开游戏视口 */
   clearPointer(): void { this.ptrScreen = null; }
+  /** 触屏控件：设置一个动作的值（button 用 true / false，axis2 用 [x, y]）；null 表示松开 */
+  setTouch(name: string, value: ActionValue | null): void {
+    const a = this.config.actions[name];
+    const s = this.states.get(name);
+    if (!a || !s) return;
+    const was = this.touch.get(name);
+    if (value === null || value === false) this.touch.delete(name); else this.touch.set(name, value);
+    if (this.injected || a.type !== 'button') return;
+    if (value === true && was !== true) s.latchDown = true;
+    if (value !== true && was === true) s.latchUp = true;
+  }
+  /** 松开全部触屏控件 */
+  clearTouch(): void { for (const k of [...this.touch.keys()]) this.setTouch(k, null); }
+  /** 当前触屏给的动作值（测试、调试用） */
+  touchValues(): Record<string, ActionValue> { return Object.fromEntries(this.touch); }
   /** 失去焦点时松开全部按键 */
   releaseAll(): void { for (const c of [...this.down]) this.keyUp(c); }
 
@@ -127,16 +147,20 @@ export class InputState {
 
   private keyHeld(code: string): boolean { return this.injected ? this.injectedKeys.has(code) : this.down.has(code); }
 
-  private computeFromKeys(a: ActionConfig): ActionValue {
-    if (a.type === 'button') return a.keys.some((k) => typeof k === 'string' && this.keyHeld(k));
+  private computeFromKeys(a: ActionConfig, name: string): ActionValue {
+    const tv = this.injected ? undefined : this.touch.get(name);
+    if (a.type === 'button') return tv === true || a.keys.some((k) => typeof k === 'string' && this.keyHeld(k));
     if (a.type === 'axis') {
-      let v = 0;
+      let v = typeof tv === 'number' ? tv : 0;
       for (const k of a.keys) if (typeof k === 'object' && 'positive' in k) v += (this.keyHeld(k.positive) ? 1 : 0) - (this.keyHeld(k.negative) ? 1 : 0);
       return Math.max(-1, Math.min(1, v));
     }
     let x = 0, y = 0;
+    const kx = () => { x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y)); };
     for (const k of a.keys) if (typeof k === 'object' && 'up' in k) { x += (this.keyHeld(k.right) ? 1 : 0) - (this.keyHeld(k.left) ? 1 : 0); y += (this.keyHeld(k.up) ? 1 : 0) - (this.keyHeld(k.down) ? 1 : 0); }
-    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+    kx();
+    // 触屏摇杆：模拟量直接叠加（键盘同时按时以合成方向为准）
+    if (Array.isArray(tv)) { x += tv[0]; y += tv[1]; kx(); }
     return normalize2([x, y]);
   }
 
@@ -170,7 +194,7 @@ export class InputState {
     this.ptr = this.computePointer();
     for (const [name, a] of Object.entries(this.config.actions)) {
       const s = this.states.get(name)!;
-      let v: ActionValue = this.injected?.has(name) ? this.injected.get(name)! : this.computeFromKeys(a);
+      let v: ActionValue = this.injected?.has(name) ? this.injected.get(name)! : this.computeFromKeys(a, name);
       if (a.type === 'axis2' && Array.isArray(v)) v = normalize2(v);
       if (a.type === 'axis' && typeof v === 'number') v = Math.max(-1, Math.min(1, v));
       s.value = v;

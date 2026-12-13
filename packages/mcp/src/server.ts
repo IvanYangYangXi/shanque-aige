@@ -4,7 +4,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { addRecentProject, CoreError, createProject, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { addRecentProject, CoreError, createProject, DEVICES, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
 import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
@@ -19,6 +19,13 @@ import { registerProductTools } from './tools/product';
 import { registerPerfTools, registerSimTools } from './tools/sim';
 import { registerUiTools } from './tools/ui';
 import { registerTwoDTools, TWO_D_DOC } from './tools/two-d';
+
+/** 设备预览参数（docs/05 第 3.2 节；editor_view 和 run_start 共用） */
+const DEVICE_PARAMS = {
+  device: z.enum(DEVICES.map((d) => d.id) as [string, ...string[]]).optional().describe('设备预览：free（铺满）/ 16:9 / 4:3 / 21:9 / iphone-15 / iphone-15-pro-max / iphone-se / android（20:9）/ fold（折叠屏展开）/ ipad / ipad-pro；编辑器会记住，下次打开还是这个设备'),
+  orientation: z.enum(['portrait', 'landscape']).optional().describe('手机和平板的方向：portrait 竖屏 / landscape 横屏；不传时用项目推荐方向（project.json 的 orientation）'),
+  touch: z.boolean().optional().describe('设备预览里模拟触屏：运行时显示虚拟摇杆和按钮（settings/input.json 的 touch），可以用鼠标操作'),
+};
 
 export interface McpOptions {
   engineHome: string;
@@ -231,11 +238,11 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('editor_view', {
     title: '编辑器视图',
-    description: '调整编辑器视口：选中实体、聚焦实体、切换相机预设（topdown 2.5D 俯视 / top 正上方 / front 前方 / home 归位），可选截取编辑器截图（不含变换手柄）。传 ui 时切到 UI 编辑模式：打开 ui.screen 界面、按 ui.preset 预览分辨率（16:9 / 4:3 / 21:9 / phone-landscape / phone-portrait）、可选中控件 ui.select，截图是界面画布（含锚点和安全区参考线时 ui.guides=true）；ui.mode="scene" 切回场景视口。需要编辑器页面已打开。',
+    description: '调整编辑器视口：选中实体、聚焦实体、切换相机预设（topdown 2.5D 俯视 / top 正上方 / front 前方 / home 归位），可选截取编辑器截图（不含变换手柄）。device / orientation 切换设备预览（手机竖屏、横屏、平板、16:9 等，编辑和运行中都生效，截图按设备比例并叠加刘海和安全区遮罩；free 恢复铺满），touch=true 运行时显示虚拟摇杆和按钮。传 ui 时切到 UI 编辑模式：打开 ui.screen 界面、按 ui.preset 预览分辨率（16:9 / 4:3 / 21:9 / phone-landscape / phone-portrait，或 <设备>:<portrait|landscape>，例如 iphone-15:portrait）、可选中控件 ui.select，截图是界面画布（含锚点和安全区参考线时 ui.guides=true）；ui.mode="scene" 切回场景视口。需要编辑器页面已打开。',
     inputSchema: {
       ui: z.object({
         screen: z.string().optional(),
-        preset: z.enum(['16:9', '4:3', '21:9', 'phone-landscape', 'phone-portrait']).optional(),
+        preset: z.string().optional(),
         select: z.array(z.string()).optional(),
         guides: z.boolean().optional(),
         mode: z.enum(['ui', 'scene']).optional(),
@@ -243,6 +250,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       select: z.array(z.string()).optional(),
       focus: z.union([z.string(), z.array(z.string())]).optional(),
       camera: z.enum(['topdown', 'top', 'front', 'home', '2d', '3d']).optional().describe('相机预设；2d：切到正交 2D 视图并显示全部内容（2D 项目默认就是），3d：切回 3D 视图'),
+      ...DEVICE_PARAMS,
+      mask: z.boolean().optional().describe('设备预览的圆角、刘海 / 灵动岛遮罩（默认开）'),
       screenshot: z.boolean().default(true),
       maxSize: z.number().int().min(256).max(2048).optional(),
     },
@@ -264,6 +273,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       seed: z.number().int().optional().describe('随机种子（rng 的主种子），默认 1'),
       timeScale: z.number().min(0.1).max(10).optional(),
       paused: z.boolean().optional().describe('true：启动后停在第 0 个固定步（确定性回放的起点），用 run_input(realtime=false) 推进或 run_control(pause=false) 继续'),
+      ...DEVICE_PARAMS,
     },
   }, wrap(async (a) => { const r = await (await core()).call('run.start', a, 60000); return ok(r, r.waiting ? r.hints : r.paused ? ['已停在第 0 帧：用 run_input(realtime=false) 推进（推进完保持暂停），或 run_control(pause=false) 继续', '用 run_eval 读取初始状态'] : ['用 run_observe 查看 scriptErrors；用 run_input 模拟操作', '等 1～2 秒后用 run_observe(screenshot=true) 截图并读取日志']); }));
 

@@ -392,3 +392,12 @@ input.wide { width: 100%; }
 .tile-palette .tile { image-rendering: pixelated; background-repeat: no-repeat; background-color: #0003; outline: 1px solid #0006; cursor: pointer; }
 .tile-palette .tile:hover { outline-color: var(--accent); }
 .tile-palette .tile.on { outline: 2px solid #ffa630; }
+/* ---- 设备预览（mobile 车道，docs/05 第 3.2 节） ---- */
+.viewport .vp-stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+.viewport.device-on { background: #0b0d10; }
+.viewport .vp-stage.device { background: #000; }
+.viewport .device-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
+.viewport .device-info { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); color: var(--muted); font-size: 11px; pointer-events: none; white-space: nowrap; }
+.viewport.device-on .help { display: none; }
+.device-menu .device-list { min-width: 300px; }
+.device-menu .device-list .item.on { color: var(--accent, #4c8dff); }

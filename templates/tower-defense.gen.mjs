@@ -24,6 +24,7 @@ write('project.json', {
   startScene: 'scenes/main.scene.json',
   modules: Object.fromEntries(MODULES.map((m) => ['@aige/' + m, '0.1.0'])),
   units: { meter: 1, up: '+Y', forward: '-Z' },
+  orientation: 'landscape',
 });
 write('tsconfig.json', { extends: './.aige/tsconfig.base.json' });
 write('gitignore.txt', '.aige/\n');
@@ -43,6 +44,8 @@ write('settings/input.json', {
     // 鼠标左键点地面：空格建造选中的塔、塔上升级（mod-build 的 Builder.pointer）
     place: { type: 'button', keys: ['Mouse0'] },
   },
+  // 手机：点地面就是 place（建造 / 升级），建造栏直接点；摇杆移动光标，右下是出怪、升级、出售
+  touch: {"enabled":"auto","hand":"right","autoHide":true,"opacity":0.55,"controls":[{"type":"stick","action":"move"},{"type":"button","action":"nextWave","label":"出怪"},{"type":"button","action":"upgrade","label":"升级"},{"type":"button","action":"sell","label":"出售"}]},
 });
 write('design/workflow.json', { format: 'aige.workflow/1', stage: 'core', stages: { concept: { status: 'done' }, core: { status: 'active' } } });
 

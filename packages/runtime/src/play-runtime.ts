@@ -19,6 +19,7 @@ import { FrameProfiler, type PerfReport } from './profiler';
 import { detectTier, loadStoredTier, PerfGovernor, saveStoredTier, TIER_SETTINGS, TIERS, type StoredTier, type TierSettings } from './perf';
 import type { RendererInfo } from './renderer';
 import { fitOrthoCamera } from './two-d/view2d';
+import { TouchControls } from './touch-controls';
 
 export interface PlayRuntimeOptions extends PlayOptions {
   renderer: RendererInfo;
@@ -43,6 +44,12 @@ export interface PlayRuntimeOptions extends PlayOptions {
   uiSafeTop?: number;
   /** 界面文件（ui/*.ui.json）；运行中用 setUiDocs 热重载 */
   uiDocs?: UiDoc[];
+  /** 模拟的设备像素比（编辑器设备预览）；不传用 window.devicePixelRatio。最终像素比 = min(DPR, 档位上限) × 动态分辨率 */
+  devicePixelRatio?: () => number;
+  /** 绘制像素预算（软件渲染的低画质编辑，docs/05 第 3.0 节）；像素比再按 √(预算 / 画布面积) 封顶 */
+  pixelBudget?: () => number | null;
+  /** 一开始就显示触屏控件（编辑器“模拟触屏”、播放器 ?touch=1） */
+  simulateTouch?: boolean;
 }
 
 interface AudioSrcData { clip: string | null; bus: 'sfx' | 'music' | 'ui'; volume: number; pitch: number; loop: boolean; autoplay: boolean; spatial: boolean; refDistance: number; maxDistance: number }
@@ -61,6 +68,8 @@ export class PlayRuntime {
   readonly governor: PerfGovernor;
   readonly audio: AudioEngine;
   readonly ui: GameUI;
+  /** 触屏控件（虚拟摇杆、按钮，settings/input.json 的 touch） */
+  readonly touch: TouchControls;
   readonly save: IndexedDbSave;
   settings: TierSettings;
   tierInfo: TierInfo;
@@ -96,6 +105,8 @@ export class PlayRuntime {
       emit: (type, data) => { const w = this.world; if (w) w.events.emit(type, data, w.time.fixedFrame); },
     });
     if (o.uiDocs) this.ui.setScreens(o.uiDocs);
+    this.touch = new TouchControls(this.ui.root, { input: () => this.world?.input ?? null, safe: () => this.ui.safeInsets() });
+    this.touch.simulate = !!o.simulateTouch;
     this.paused = !!o.paused;
     this.save = new IndexedDbSave(o.project);
     // 档位：强制 > 玩家设置 > 保存的自动结果 > 现场检测（再跑 1.5 秒基准）
@@ -325,8 +336,15 @@ export class PlayRuntime {
 
   private applyPixelRatio(scale: number): void {
     const cap = this.settings.dprCap ?? 2;
-    this.o.renderer.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, cap) * scale);
+    const dpr = this.o.devicePixelRatio?.() ?? (globalThis.devicePixelRatio || 1);
+    let pr = Math.min(dpr, cap) * scale;
+    const budget = this.o.pixelBudget?.();
+    if (budget) { const c = this.o.canvas; const area = Math.max(1, c.clientWidth * c.clientHeight); pr = Math.min(pr, Math.max(0.35, Math.sqrt(budget / area))); }
+    this.o.renderer.renderer.setPixelRatio(pr);
   }
+
+  /** 设备预览换了设备（DPR、画布大小变了）：重新算像素比 */
+  refreshPixelRatio(): void { this.applyPixelRatio(this.governor.scale); }
 
   private applyTier(t: Tier, reason: string, persist: boolean, initial = false): void {
     this.settings = TIER_SETTINGS[t];
@@ -427,6 +445,7 @@ export class PlayRuntime {
     this.batcher.updateLods(camera);
     this.audio.update(camera);
     this.ui.update(camera, (id) => this.hud.offsets.get(id) ?? 0);
+    this.touch.update();
     this.updateHighlights();
     this.debug.update(this.R, s.physics?.rapier() ?? null, (c) => s.physics?.ownerOf(c) ?? null, s.world);
     this.stack.configure(camera, this.features());
@@ -495,6 +514,7 @@ export class PlayRuntime {
       frame: this.world?.time.fixedFrame ?? 0,
       audio: { state: this.audio.state, voices: this.audio.activeVoices, ...this.audio.stats, buses: { master: this.audio.getBusVolume('master'), music: this.audio.getBusVolume('music'), sfx: this.audio.getBusVolume('sfx'), ui: this.audio.getBusVolume('ui') } },
       ui: this.ui.snapshot(),
+      touch: this.touch.state(),
       animation: [...this.anim.rigs].map(([id, r]) => ({ id, state: r.graph.current.state, clips: [...r.clips.keys()], time: Math.round(r.graph.current.time * 1000) / 1000 })),
       debugDraw: { colliders: this.debug.colliders, triggers: this.debug.triggers, drawn: { ...this.debug.counts } },
       faded: this.rig.fader.fadedIds,
@@ -518,6 +538,7 @@ export class PlayRuntime {
 
   stop(): void {
     this.detach();
+    this.touch.dispose();
     this.ui.dispose();
     this.audio.dispose();
     this.debug?.dispose();

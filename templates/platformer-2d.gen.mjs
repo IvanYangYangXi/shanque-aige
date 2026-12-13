@@ -202,6 +202,7 @@ write('project.json', {
   startScene: 'scenes/main.scene.json', modules: {},
   units: { meter: 1, up: '+Y', forward: '-Z' },
   dimension: '2d', pixelsPerUnit: 16,
+  orientation: 'landscape',
 });
 write('tsconfig.json', { extends: './.aige/tsconfig.base.json' });
 write('gitignore.txt', 'build/\n.aige/\n');
@@ -211,7 +212,7 @@ write('settings/input.json', { format: 'aige.input/1', actions: {
   move: { type: 'axis2', keys: [{ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' }, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }] },
   jump: { type: 'button', keys: ['Space', 'KeyK', 'KeyZ'] },
   restart: { type: 'button', keys: ['KeyR'] },
-} });
+}, touch: {"enabled":"auto","hand":"right","autoHide":true,"opacity":0.55,"controls":[{"type":"stick","action":"move"},{"type":"button","action":"jump","label":"跳"},{"type":"button","action":"restart","label":"重来"}]} });
 write('design/workflow.json', { format: 'aige.workflow/1', stage: 'core-gameplay', stages: { concept: { status: 'done' }, 'core-gameplay': { status: 'active' } } });
 write('tables/tuning.schema.json', { format: 'aige.table-schema/1', title: '手感参数', properties: {
   id: { type: 'string' },
