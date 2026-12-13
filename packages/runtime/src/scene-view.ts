@@ -515,7 +515,11 @@ export class SceneView {
    * 中心按阴影贴图像素对齐，移动相机时阴影边缘不闪烁；偏移量按像素大小换算成世界单位，阴影不会脱离物体。
    */
   fitShadows(camera: THREE.Camera, focus: THREE.Vector3, maxHalf = 80): void {
-    const dist = camera.position.distanceTo(focus);
+    // 运行时的主相机是实体节点的子节点，camera.position 是**本地**坐标（常常是 0,0,0），
+    // 而 focus 是 play.ts 用 getWorldPosition/getWorldDirection 算出的世界坐标。用本地坐标算距离会
+    // 把 half 压到下限 4m：只有贴着焦点的小物体有阴影，十米外的物体整片没阴影（点「运行」后阴影明显异常）。
+    camera.updateWorldMatrix(true, false);
+    const dist = camera.getWorldPosition(new THREE.Vector3()).distanceTo(focus);
     const half = THREE.MathUtils.clamp(dist * 0.9, 4, Math.max(4, maxHalf));
     this.root.traverse((o) => {
       const l = o as THREE.DirectionalLight;

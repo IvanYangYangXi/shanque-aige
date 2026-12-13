@@ -117,6 +117,28 @@ const draws0 = (await page.evaluate(() => window.__aige.gfx())).draws;
 await page.waitForTimeout(1200);
 const draws1 = (await page.evaluate(() => window.__aige.gfx())).draws;
 check(draws1 - draws0 <= 3, '静止 1.2 秒只画 ' + (draws1 - draws0) + ' 帧');
+
+console.log('5. 点「运行」后 T0 单张阴影的范围按世界坐标算（运行时主相机是实体子节点）');
+await page.locator('button.play').click();
+await page.waitForFunction(() => !!window.__aige?.shadow?.()?.runtime?.mode, null, { timeout: 15000 });
+await page.waitForTimeout(1500);
+d = await shadow();
+const rv = d.runtimeView;
+check(d.runtime?.tier === 'T0' && d.runtime?.mode === 'single', '运行时自动档位 T0 走单张自适应阴影：' + JSON.stringify(d.runtime));
+check(!!rv?.single && !!rv?.camera, '诊断能读到运行时自己的主相机与阴影灯');
+if (rv?.single && rv?.camera) {
+  const cp = rv.camera.position, cd = rv.camera.direction;
+  const t = cd[1] < -0.05 ? -cp[1] / cd[1] : 15;
+  const focus = cp.map((v, i) => v + cd[i] * Math.min(t, 80));
+  const dist = Math.hypot(...focus.map((v, i) => v - cp[i]));
+  const expectHalf = Math.min(Math.max(dist * 0.9, 4), d.runtime.maxFar);
+  check(Math.abs(rv.single.half - expectHalf) < 0.01,
+    'half ' + rv.single.half.toFixed(2) + 'm = 世界空间相机到地面焦点距离 ' + dist.toFixed(2) + 'm × 0.9（不是本地坐标塌到 4m）');
+  check(rv.single.half > 4, '阴影覆盖没有塌到下限 4m（十米外物体也有阴影）');
+  check(Math.abs(rv.single.texel - (2 * rv.single.half) / rv.single.mapSize) < 1e-6, 'texel 与 half / 贴图边长一致');
+  check(Math.abs(rv.single.far - (rv.single.half + 60 + rv.single.half * 2 + 20)) < 0.01, '阴影相机 far 随 half 同步放宽');
+}
+await page.locator('button.play').click(); // 停止运行，恢复编辑视口
 check(errors.length === 0, '0 个未捕获错误' + (errors.length ? '：' + errors.slice(0, 2).join(' | ') : ''));
 
 console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过');

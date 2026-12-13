@@ -185,7 +185,7 @@ export class PlaySession {
 
   /** 运行时阴影跟随游戏相机：焦点取相机视线和地面（y=0）的交点，没有交点时取前方 15 米 */
   fitShadows(camera: THREE.Camera, maxHalf = 80): void {
-    camera.updateMatrixWorld();
+    camera.updateWorldMatrix(true, false); // 主相机挂在实体节点下，要把父链一起更新，否则世界矩阵是上一帧的
     const pos = camera.getWorldPosition(new THREE.Vector3());
     const fwd = camera.getWorldDirection(new THREE.Vector3());
     const t = fwd.y < -0.05 ? -pos.y / fwd.y : 15;

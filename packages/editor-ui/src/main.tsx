@@ -272,7 +272,27 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
         center: light.target.position.toArray()
       } : null,
       editor: v.editorShadows?.info() ?? null,
-      runtime: rt ? { tier: rt.tierInfo.tier, mode: rt.shadows?.mode ?? null, cascades: rt.shadows?.cascades ?? null, maxFar: rt.settings.shadow.maxFar, mapSize: rt.settings.shadow.mapSize } : null
+      runtime: rt ? { tier: rt.tierInfo.tier, mode: rt.shadows?.mode ?? null, cascades: rt.shadows?.cascades ?? null, maxFar: rt.settings.shadow.maxFar, mapSize: rt.settings.shadow.mapSize } : null,
+      // 运行时有自己的 SceneView / 主相机 / 阴影灯，和编辑视口分离；诊断要读这一套才看得到点「运行」后的真实覆盖
+      runtimeView: rt ? (() => {
+        const rlights: ShadowLight[] = [];
+        rt.session.view.root.traverse((o) => {
+          const l = o as unknown as ShadowLight;
+          if (l.isDirectionalLight && l.castShadow) rlights.push(l);
+        });
+        const rl = rlights[0], rsc = rl?.shadow?.camera;
+        const c = rt.session.view.mainCamera();
+        const e = c?.matrixWorld?.elements;
+        return {
+          camera: e ? { position: [e[12], e[13], e[14]], direction: [-e[8], -e[9], -e[10]], fov: (c as unknown as { fov?: number }).fov ?? null } : null,
+          single: rsc && rl?.shadow ? {
+            half: rsc.right, near: rsc.near, far: rsc.far, mapSize: rl.shadow.mapSize.x,
+            texel: (2 * rsc.right) / rl.shadow.mapSize.x, bias: rl.shadow.bias, normalBias: rl.shadow.normalBias,
+            center: rl.target.position.toArray()
+          } : null,
+          csm: rt.shadows?.info() ?? null
+        };
+      })() : null
     };
   },
   world: worldDebug,
