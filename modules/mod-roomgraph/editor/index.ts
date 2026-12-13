@@ -52,7 +52,7 @@ async function makeGraph(ctx: EditorContext, seed: number, biomeId?: string): Pr
 registerCommand({
   id: 'roomgraph.planRoute',
   label: '预览固定路线和配表参数',
-  description: '只读。例 { biome: "crypt", route: ["combat","reward","boss"], seed: 1 }。核对 graph 后把 tableWrite 原样传给 table_write，覆盖原必出房间并关闭分支。',
+  description: '只读。例 { biome: "crypt", route: ["combat","reward","boss"], seed: 1 }。battles 列出各战斗房的候选、波数和本种子选择。可传 waveCounts: [1,null,1] 校验所有候选。核对 graph 后把 tableWrite 原样传给 table_write，覆盖原必出房间并关闭分支。',
   async run(ctx, args) {
     const [biomes, rooms, encounters] = await Promise.all(['biomes', 'rooms', 'encounters'].map((name) => ctx.tables.rows(name)));
     return planRoute(args ?? {}, biomes as BiomeRow[], rooms as RoomRow[], encounters!);

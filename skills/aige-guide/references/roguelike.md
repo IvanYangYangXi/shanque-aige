@@ -29,3 +29,13 @@
 ```
 
 若仍 running，用 `job_status` 传 job_id 和 wait_ms 等完成。核对 data.job.result.summary 的 runs 和 outcomes，报告胜负、超时。全超时先检查场景、Bot、导航和门。三局只测流程。最后用编辑器实际运行，检查大厅入口、清场、选奖励、首领和返回大厅。
+
+## 指定某场战斗的波数
+
+先用 `roomgraph.planRoute` 查看 `data.result.battles`。depth 从 0 开始，商店和奖励也占位置。selected 只代表当前种子，candidates 列出全部可抽到的遭遇 id 和波数。比如《潮汐回廊》要求第二场普通战斗恰好两波，第一场和首领不改。用以下 `editor_command` 参数检查，数组和房间逐一对应，null 表示不限制。
+
+```json
+{"id":"roomgraph.planRoute","args":{"biome":"crypt","route":["combat","shop","combat","boss"],"waveCounts":[null,null,2,null],"seed":1}}
+```
+
+通过后只应用返回的 biomes 补丁。waveCounts 只做校验，不保存波次限制。遇到冲突或旧版没有 battles 时，用 `table_query` 查 encounters。按正权重、roomTypes（空表示不限）和 minDepth 到 maxDepth（含两端）筛选，逐行检查 waves 长度。改动前先查是否还有其他房间共用这一行，避免改到首战、其他群系或野外。只新增一个两波遭遇仍可能抽到旧行。改表后重新预览并模拟，报告实际检查范围。

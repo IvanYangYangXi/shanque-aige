@@ -7,10 +7,11 @@
 //   → 玩家走进门 → 下一个房间 … → Boss 房清场 → run.end { victory: true } → 回到出发点（Hub 或野外入口）。
 //   玩家死亡 → run.end { victory: false } → 回到 Hub。
 // 场景切换用 SDK 的 scene.load（keep 玩家）；没有这个能力或目标就是当前场景时，直接传送。
+import { encounterPool, selectEncounter, type Encounter } from './encounters';
 import * as sdk from '@aige/sdk';
 import { defineComponent, defineSystem, events, rng, tables, t, debug, type Entity, type World, type Vec3 } from '@aige/sdk';
 import { Health, worldPos, worldYaw } from '@aige/mod-combat';
-import { generateRoomGraph, graphSignature, type BiomeRow, type GraphNode, type RoomGraph, type RoomRow } from './graph';
+import { generateRoomGraph, graphSignature, type BiomeRow, type RoomGraph, type RoomRow } from './graph';
 
 export * from './graph';
 
@@ -146,25 +147,12 @@ function enterNode(world: World, player: Entity, run: RunData, nodeId: number): 
   events.emit('room.enter', { node: nodeId, depth: node.depth, type: node.type, room: node.room, anchor: room.id });
   debug.log('进入房间 ' + node.room + '（' + node.type + '，深度 ' + node.depth + '）');
   if (node.type === 'combat' || node.type === 'boss' || node.type === 'elite') {
-    const enc = pickEncounterFor(node, run.seed);
+    const enc = selectEncounter(encounterPool(tables.rows<Encounter>('encounters'), node.type, node.depth), node, run.seed);
     if (enc) { events.emit('encounter.start', { anchor: room.id, encounter: enc }); run.phase = 'fight'; return; }
   }
   // 没有战斗的房间：直接给奖励（商店 / 奖励房）
   run.phase = 'reward';
   events.emit('reward.offer', { source: node.type, depth: node.depth, node: nodeId });
-}
-
-function pickEncounterFor(node: GraphNode, seed: number): string | undefined {
-  const list = tables.rows<{ id: string; roomTypes?: string[]; minDepth?: number; maxDepth?: number; weight?: number }>('encounters')
-    .filter((e) => (!e.roomTypes?.length || e.roomTypes.includes(node.type)) && node.depth >= (e.minDepth ?? 0) && node.depth <= (e.maxDepth ?? 999));
-  if (!list.length) return undefined;
-  // 遭遇也由种子决定：同一张房间图、同一个节点总是同一个遭遇
-  let h = (seed ^ Math.imul(node.id + 1, 2654435761)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 2246822507) >>> 0;
-  const sum = list.reduce((s, e) => s + (e.weight ?? 1), 0);
-  let x = (h / 4294967296) * sum;
-  for (const e of list) { x -= e.weight ?? 1; if (x < 0) return e.id; }
-  return list[list.length - 1]!.id;
 }
 
 function setDoor(d: Entity, open: boolean, color: string): void {
