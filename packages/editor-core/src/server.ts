@@ -525,8 +525,9 @@ export class CoreServer {
         this.pushLog('info', '运行开始：' + scene, 'core');
         return { running: true, scene, editor: ed.name, ...(r as object) };
       },
-      'run.stop': async () => {
-        const ed = this.editors()[0];
+      'run.stop': async (_params, c) => {
+        // 同 run.start：编辑器页面的 ■ 走 Core 时，把 ui.run 发回它自己
+        const ed = c.role === 'editor' ? c : this.editors()[0];
         if (ed) await this.request(ed, 'ui.run', { action: 'stop' });
         this.running = null;
         this.pushLog('info', '运行停止', 'core');

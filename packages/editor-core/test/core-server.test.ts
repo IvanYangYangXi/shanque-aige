@@ -183,3 +183,39 @@ describe('编辑器页面心跳与运行状态自愈', () => {
     } finally { ed2.ws.close(); ed.ws.close(); }
   });
 });
+
+describe('编辑器 ▶ 按钮走 Core 运行入口（AIGE-08）', () => {
+  it('从编辑器页面自己调 run.start/run.stop：ui.run 发回该页面且带 scripts / input，不会发给活跃度更高的旧标签页', async () => {
+    const older = await RpcClient.connect(core.port, core.token, 'editor');
+    const mine = await RpcClient.connect(core.port, core.token, 'editor');
+    const seen: Record<string, Record<string, unknown>[]> = { older: [], mine: [] };
+    const hook = (c: RpcClient, bucket: Record<string, unknown>[]) => c.ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      if (m.method === 'ui.run') {
+        bucket.push(m.params ?? {});
+        c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { ok: true } }));
+      }
+    });
+    hook(older, seen.older!);
+    hook(mine, seen.mine!);
+    try {
+      // older 是 visible / 最近活跃，按 editors() 排序会排第一；▶ 所在页反而是后台页
+      await older.call('hello', { role: 'editor', name: 'older-tab', activeAt: Date.now(), visible: true });
+      await mine.call('hello', { role: 'editor', name: 'play-button-tab', activeAt: Date.now() - 100000, visible: false });
+      expect(core.editors()[0]?.name).toBe('older-tab');
+      const r = await mine.call('run.start');
+      expect(r.running).toBe(true);
+      expect(seen.older!.length, '旧标签页不该收到 ui.run').toBe(0);
+      expect(seen.mine!.length).toBe(1);
+      expect(seen.mine![0]!.action).toBe('start');
+      expect('scripts' in seen.mine![0]!, 'run.start 下发了 scripts（bundle）').toBe(true);
+      expect('input' in seen.mine![0]!, 'run.start 下发了输入配置').toBe(true);
+      expect(core.running?.scene).toBe('scenes/main.scene.json');
+      const s = await mine.call('run.stop');
+      expect(s.running).toBe(false);
+      expect(seen.mine!.length).toBe(2);
+      expect(seen.mine![1]!.action).toBe('stop');
+      expect(core.running).toBeNull();
+    } finally { older.ws.close(); mine.ws.close(); core.running = null; }
+  });
+});

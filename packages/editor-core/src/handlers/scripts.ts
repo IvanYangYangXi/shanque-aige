@@ -233,8 +233,10 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
     'scripts.applied': async (params) => { S.onApplied(Number(params.buildId)); return null; },
     'runtime.scriptError': async (params) => { await S.onRuntimeError(params as never); return null; },
     'runtime.scriptLog': async (params) => { await S.onRuntimeLog(params as never); return null; },
-    'run.start': async (params) => {
-      const ed = server.requireEditor();
+    'run.start': async (params, c) => {
+      // 编辑器页面自己的 ▶ 也会调 run.start：必须把 ui.run 发回发起调用的那一页，
+      // 不能按 visible/lastActive 排到预览面板里的旧标签页去（MCP / Core 内部调用仍走 editors() 排序）。
+      const ed = c.role === 'editor' ? c : server.requireEditor();
       const scene = (typeof params.scene === 'string' && params.scene) || p.activeScene;
       await p.getScene(scene);
       const { bundle, input } = await prepareScriptsForRun(server);

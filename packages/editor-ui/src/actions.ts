@@ -160,11 +160,16 @@ export async function resolveConflict(scene: string, keep: 'disk' | 'memory') {
   try { await rpc.call('project.resolveConflict', { scene, keep }); await refreshStatus(); } catch (e) { report(e); }
 }
 
+/**
+ * ▶ / ■：和 MCP run_start 走同一个 Core 入口（run.start / run.stop），由 Core 统一准备并下发脚本 bundle、
+ * 输入配置，并登记 running 状态与日志。Core 再通过 ui.run 回到本页面的 viewport.startPlay。
+ * 以前这里直接 vp.startPlay() 不带 scripts，组件 Schema 注册了但项目脚本一个都没下发，运行时只有编辑态实体。
+ */
 export async function togglePlay() {
   if (!vp) return;
   try {
-    if (get().playing) { vp.stopPlay(); rpc.notify('runtime.status', { running: false }); }
-    else { await vp.startPlay(); rpc.notify('runtime.status', { running: true, scene: get().scene }); }
+    if (get().playing) await rpc.call('run.stop');
+    else await rpc.call('run.start', { scene: get().scene });
   } catch (e) { report(e); }
 }
 // ---------------- 资产 ----------------
