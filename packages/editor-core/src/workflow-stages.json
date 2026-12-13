@@ -30,7 +30,7 @@
     {
       "id": "core-gameplay",
       "label": "核心玩法",
-      "output": "可以玩的白盒：操控、1 种对手、2 个主动能力",
+      "output": "可试玩的核心循环：操作、状态变化、反馈",
       "checks": [
         {
           "id": "scripts-ok",
@@ -58,7 +58,7 @@
     {
       "id": "data",
       "label": "配表",
-      "output": "角色、对手、能力、奖励等配表",
+      "output": "项目数据与引用校验",
       "checks": [
         {
           "id": "tables-exist",
@@ -81,7 +81,7 @@
     {
       "id": "level",
       "label": "关卡白盒",
-      "output": "关卡白盒、导航网格、关卡流程",
+      "output": "验证场景或界面流程，覆盖继续或重试",
       "checks": [
         {
           "id": "nav-coverage",

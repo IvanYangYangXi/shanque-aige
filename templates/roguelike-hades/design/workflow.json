@@ -1,5 +1,6 @@
 {
   "format": "aige.workflow/1",
+  "features": ["tables", "navigation", "procedural", "timedClear", "mortality"],
   "stage": "core-gameplay",
   "stages": {
     "concept": {

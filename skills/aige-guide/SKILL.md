@@ -34,9 +34,9 @@ agent_created: true
    | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |
    | `tower-defense` | 塔防 | 放置网格、建造 / 升级 / 出售（鼠标点地面或键盘光标）、经济、4 种塔、6 种敌人、10 波配表、塔防 Bot（`sim_run` 的 bot.name = "td"） |
 
-   **俯视角动作肉鸽**（`roguelike-hades`）：新建、缩短路线、改主角或模拟前先读 [三房间实作](references/roguelike.md)。房间先后由 biomes 控制，主角参数在 characters，模拟要指定地牢和 rogue Bot。
+   **俯视角动作肉鸽**（`roguelike-hades`）：涉及房间、角色、遭遇和模拟时读 [动作肉鸽](references/roguelike.md)。
 
-   塔防的核心闭环：改 turrets / enemies / waves / economy 表（`table_write`）→ `run_start` → `run_input`（`{ "do": "press", "action": "place", "pointer": [x, 0, z] }` 点地面建造，或 move 光标 + build1～4，nextWave 提前开波）→ `run_eval`（`get('Game','Wallet').gold`、`get('Base','Health').current`、`get('Game','TdGame')`）→ `sim_run`（bot.name = "td"）看胜率和 td.final_wave 分布。加敌人 = enemies 加一行再在 waves 某一波的 groups 里引用；加塔 = turrets 加一行 + Builder.slots 加 id。
+   **塔防**（`tower-defense`）：涉及放塔、升级、敌人波次或数值验证时读 [塔防](references/tower-defense.md)。
 
    **2D 项目**：用户要做 2D 游戏（横版、像素风、俯视 2D）时用 `platformer-2d` 起步（不是平台跳跃也可以，删掉玩法脚本保留 2D 设置和图块集），不要用 `blank-3d` 摆扁平的 3D 物体。2D 项目在 XY 平面（+X 右、+Y 上，Z 只排序），编辑器打开时是正交 2D 视图；关卡是 Tilemap：改格子用 `tilemap_edit`（一次调用一个可撤销事务），精灵、2D 相机、2D 碰撞体用 `scene_edit` 加组件；格式和 API 先看 `sdk_docs(topic="2d")`。2D 平台跳跃的闭环：`tilemap_edit` 改关卡 → `run_start` → `run_input`（hold move [1,0] + `also: { jump: "hold" }`）→ `run_eval`（`get('Player','PlayerControl')`）→ `sim_run`（bot.name = "runner"）看通关率；调手感改 tuning 表。
 
@@ -98,14 +98,15 @@ agent_created: true
 
 ## 3. 七个阶段
 
+对 3D 项目，先从用户的核心操作推导一条可重复验证的流程。读 `project_status` 的 workflow.features 和 checks，按 [能力选择与验收](references/acceptance.md) 确认需要的专项检查。用户没要求的对手、死亡、寻路和随机房间不用添加。只有模板匹配时才加载对应玩法指南。2D 沿用原有流程。
 | 阶段 | 产出 | 检查项（`workflow.checks`） |
 |---|---|---|
 | 1 立项 concept | `design/concept.md` | 文档必要章节、用户确认 |
-| 2 核心玩法 core-gameplay | 可以玩的白盒 | 脚本 0 错误、最近一次运行 0 报错、Bot 能通过一个关卡单元、用户试玩确认 |
-| 3 配表 data | 配表 | 至少 1 张表、`project_validate` 0 错误、没有悬空引用 |
-| 4 关卡白盒 level | 关卡白盒、导航、关卡流程 | 导航覆盖率 ≥ 95%、出生点能走到出口、关卡链能按种子生成（人工） |
-| 5 美术资源 art | 替换占位资源 | 占位替换率 ≥ 80%、资产检查没有 fail |
-| 6 打磨 polish | 特效、音效、UI、平衡、性能分档 | 无头模拟死亡率达标、T0～T3 性能预算、用户确认 |
+| 2 核心玩法 core-gameplay | 可试玩的核心循环 | 脚本和运行无错误，验证操作、反馈及状态变化，用户试玩 |
+| 3 配表 data | 游戏数据 | 引用完整，项目校验无错误，按需检查配表 |
+| 4 关卡白盒 level | 场景或界面流程 | 验证主路径与重试，按需检查导航、程序化关卡 |
+| 5 美术资源 art | 视觉呈现 | 资产无 fail，按需检查模型替换率 |
+| 6 打磨 polish | 交互、体验、性能 | 对照立项目标验收，检查性能预算并请用户确认 |
 | 7 发布 ship | Web 构建和链接 | 构建 0 错误、包体 ≤ 预算、链接能打开（人工） |
 
 - 进入某个阶段时，先读 `references/stages.md` 里对应的章节，按其中的步骤和完成标准执行。
@@ -122,10 +123,10 @@ agent_created: true
 | `perf_profile` | 按档位采集帧时间、Draw Call、三角形、贴图内存，对照预算给出 pass | aige-render-perf |
 | `editor_command` | 列出和执行玩法模块、`scripts/editor/` 注册的编辑器命令（例如 roguelike-hades 的房间图生成预览 `roomgraph.generate`） | aige-scripting 第 6 节 |
 
-还没有检查器的工作流检查项（状态为 unavailable）：Bot 通过关卡（bot-clear）、出生点能走到出口（spawn-to-exit）、死亡率（sim-balance）、性能预算（perf-budget）。先用上表的工具验证（`sim_run` 的 outcomes、`run_input` 的 moveTo、`perf_profile` 的 pass），再由用户确认后 `workflow_update(action="confirm")`。
+以当前项目返回的 `workflow.checks` 为准。只有 status 为 unavailable 的项才采用替代验证，记录依据再请求确认。不得通过关闭能力来掩盖检查失败。
 
 ## 5. 还没有提供的工具和能力
 
 当前会话里没有某个工具或模板时，**禁止**用手写项目文件或别的工具模拟它。告诉用户这一步暂时做不了，然后跳过这一步，继续做能做的部分。**以当前会话的工具列表和 `project_create` 的 template 参数为准**，有就直接用。
 
-目前文档里规划的工具和模板都已提供。用户要的模板不在 `project_create` 的 template 里时，用 `blank-3d` 从头搭，并告诉用户没有现成模板。
+没有匹配模板的 3D 游戏用 `blank-3d` 起步。2D 项目按上面的 2D 指引处理。

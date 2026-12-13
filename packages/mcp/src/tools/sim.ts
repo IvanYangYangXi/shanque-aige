@@ -1,5 +1,6 @@
 // 无头模拟 sim_run（docs/07 第 12.1 节）。长任务：返回 job_id，用 job_status 取结果；wait_ms > 0 时最多等这么久。
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CoreError } from '@aige/editor-core';
 import { z } from 'zod';
 import type { ToolCtx } from './world';
 
@@ -37,7 +38,11 @@ export function registerSimTools(server: McpServer, ctx: ToolCtx): void {
       seeds: z.array(z.number().int()).optional().describe('直接指定种子列表（优先于 runs/seed）'),
       duration: z.number().optional().describe('每局最长游戏秒数，默认 120'),
       bot: z.object({ name: z.string(), params: z.record(z.string(), z.unknown()).optional() }).optional().describe('Bot 策略，例如 { name: "aige.seek", params: { target: { components: ["Coin"] } } }；不写时不操作'),
-      metrics: z.array(metric).optional().describe('从事件派生的指标'),
+      targets: z.array(z.object({
+        source: z.enum(['outcomes', 'totals', 'values', 'samples']),
+        name: z.string().min(1), min: z.number().optional(), max: z.number().optional(),
+      }).strict()).min(1).max(32).optional().describe('按结局比例或指标均值验收，至少一个边界（含），返回 job.result.assessment。例 [{source:"outcomes", name:"solved", min:0.8}]'),
+      metrics: z.array(metric).optional().describe('仅从事件派生指标时传对象数组。脚本已上报的指标只填 targets，省略 metrics'),
       end: z.array(endRule).optional().describe('额外的结束条件'),
       watches: z.array(z.string()).optional().describe('结束时记录这些 debug.watch 的值（数字进入汇总）'),
       workers: z.number().int().optional().describe('并行 Worker 数，默认 min(局数, CPU 核数-1, 8)'),
@@ -47,6 +52,9 @@ export function registerSimTools(server: McpServer, ctx: ToolCtx): void {
   }, wrap(async (a: any) => {
     const c = await core();
     if (a.action === 'bots') {
+      if (a.targets || a.bot || a.runs !== undefined || a.seeds) {
+        throw new CoreError('VALIDATION_FAILED', 'action="bots" 只列出策略。执行模拟请改为 action="run"，保留 bot、runs 和 targets。');
+      }
       const r = await c.call('sim.bots', {});
       return ok(r, ['sim_run(bot={ name, params }) 运行；项目 Bot 在脚本里用 defineBot 注册']);
     }
@@ -106,6 +114,10 @@ export function simNext(res: any): string[] {
   const out: string[] = [];
   const s = res?.summary;
   if (!s) return out;
+  if (res.assessment) {
+    out.push(res.assessment.pass ? '模拟目标全部达标' : '验收未通过，请核对 assessment.checks 和模拟错误');
+    for (const c of res.assessment.checks) if (!c.pass) out.push(c.source + '.' + c.name + '：' + c.reason + '，实测 ' + (c.actual ?? '无'));
+  }
   if (s.scriptErrors?.length) { const e = s.scriptErrors[0]; out.push('脚本运行时出错：' + (e.file ? e.file + ':' + e.line : e.system) + ' ' + e.message + '（' + e.runs + ' 局），先修复再看指标'); }
   if (s.outcomes?.timeout?.rate > 0.5) out.push('超过一半的局到时长还没结束（timeout）：检查结束条件（metrics.finish / end 参数）或 Bot 策略');
   if (s.outcomes?.error) out.push('有 ' + s.outcomes.error.count + ' 局引擎出错，见 summary.errors');

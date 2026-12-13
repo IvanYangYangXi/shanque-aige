@@ -70,6 +70,7 @@ export class EditorExtensionBuilder {
       const entryText = '// 由 Core 生成，不要手改\n' + entries.map((e) => 'import ' + JSON.stringify(posix(e.abs)) + ';').join('\n') + '\n';
       try {
         const r = await esbuild.build({
+          absWorkingDir: this.root,
           stdin: { contents: entryText, resolveDir: this.root, sourcefile: 'editor-entry.ts', loader: 'ts' },
           bundle: true, format: 'iife', target: 'es2022', platform: 'browser', write: false, logLevel: 'silent', charset: 'utf8', keepNames: true,
           sourcemap: 'inline', sourcesContent: false, jsx: 'automatic',

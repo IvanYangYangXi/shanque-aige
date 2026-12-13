@@ -185,6 +185,7 @@ try {
   await wp.close();
 
   console.log('7. 工作流检查（world / product）');
+  await call('workflow_update', { action: 'configure', features: ['navigation'], reason: '交叉测试导航覆盖' });
   const wl = await call('workflow_update', { action: 'goto', stage: 'level', reason: '交叉测试：看导航检查' });
   const nc = wl.data?.checks?.find((c) => c.id === 'nav-coverage');
   check(nc && nc.status !== 'unavailable' || /普通场景/.test(nc?.detail ?? ''), '导航覆盖率检查已接入：' + nc?.status + ' ' + (nc?.detail ?? ''));

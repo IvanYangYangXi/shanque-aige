@@ -77,3 +77,10 @@ agent_created: true
 | 转过视角后 moveTo 走偏 | 角色按相机朝向移动时 moveTo 要加 `space: "camera"`；`run_eval('camera.yaw')` 看当前方位角 |
 | HUD 被挡住或位置和发布后不一样 | 编辑器里游戏 UI 从顶部 48 像素开始（调试栏的安全区），发布后没有；不要把 HUD 往下挪来躲调试栏 |
 | 数值改了没效果 | 脚本是否把配表行缓存到了组件或模块变量里（应每次 `tables.get`） |
+## 自定义模拟验收
+
+`sim_run` 可传 targets 数组（1～32 项）。每项包含 source、name 和至少一个边界 min / max，边界包含等号。outcomes 以次数除以总局数，范围 0～1。totals 用每局累计值的均值（漏报局计零），values 用每局终值均值（缺局会失败），samples 用全部采样均值。数值使用 summary 的精度。缺失的自定义结局或指标按未观测处理，内置 timeout、error 未出现按零次。
+
+如果脚本已经上报指标，省略 metrics 参数，不能传指标名称数组。仅从事件派生指标时传 metrics 对象数组。
+
+例如每局结束上报余额 cash 后，可传 `targets: [{"source":"values","name":"cash","min":0,"max":100}]` 检查平均余额。若要求每局都不破产，请另行上报破产次数或检查逐局数据。查看 job.result.assessment 的 pass、clean 和 checks。脚本或模拟错误会导致整体不通过。

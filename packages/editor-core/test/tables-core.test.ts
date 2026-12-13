@@ -125,6 +125,7 @@ describe('工作流（Core）', () => {
     expect(wf.stages.concept.status).toBe('done');
     expect(wf.log.at(-1).action).toBe('advance');
     expect(await code(ai.call('workflow.update', { action: 'skip' }))).toBe('VALIDATION_FAILED');
+    await ai.call('workflow.update', { action: 'configure', features: ['tables'], reason: '校验配表' });
     const sk = await ai.call('workflow.update', { action: 'skip', reason: '先做配表' });
     expect(sk.status.stage).toBe('data');
     expect(sk.status.checks.find((c: { id: string }) => c.id === 'tables-exist').status).toBe('pass');

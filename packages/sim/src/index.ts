@@ -4,3 +4,4 @@ export * from './bot';
 export * from './strategies';
 export * from './summary';
 export * from './pool';export * from './drive';
+export * from './targets';

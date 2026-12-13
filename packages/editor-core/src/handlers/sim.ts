@@ -3,7 +3,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_BOTS, runBatch, summarize, type EndRule, type EventMetric, type SimBatchSpec, type SimRunResult } from '@aige/sim';
+import { BUILTIN_BOTS, runBatch, summarize, evaluateTargets, type SimTarget, type EndRule, type EventMetric, type SimBatchSpec, type SimRunResult } from '@aige/sim';
 import { CoreError, type ErrorDetail } from '../errors';
 import { atomicWrite } from '../fsutil';
 import { tablesExt } from '../tables-ext';
@@ -44,6 +44,20 @@ export function validateSimParams(p: Record<string, unknown>, bots: string[]): E
       if (m.kind !== undefined && !['count', 'sum', 'observe', 'set'].includes(String(m.kind))) d.push({ path: 'metrics[' + i + '].kind', reason: '必须是 count / sum / observe / set' });
       if (m.kind && m.kind !== 'count' && typeof m.field !== 'string') d.push({ path: 'metrics[' + i + '].field', reason: m.kind + ' 需要 field（事件数据里的数字字段，点分隔路径）' });
     });
+  }
+  if (p.targets !== undefined) {
+    if (!Array.isArray(p.targets) || !p.targets.length || p.targets.length > 32) {
+      d.push({ path: 'targets', reason: '请提供 1～32 个目标' });
+    } else for (const [i, t] of p.targets.entries()) {
+      if (!isObj(t) || !['outcomes', 'totals', 'values', 'samples'].includes(String(t.source)) ||
+          typeof t.source !== 'string' || typeof t.name !== 'string' || !t.name.trim() ||
+          (t.min === undefined && t.max === undefined) ||
+          [t.min, t.max].some((v) => v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) ||
+            (t.source === 'outcomes' && (v < 0 || v > 1)))) ||
+          (typeof t.min === 'number' && typeof t.max === 'number' && t.min > t.max)) {
+        d.push({ path: 'targets[' + i + ']', reason: '指定 source、name 和至少一个有效边界，min ≤ max，结局比例为 0～1' });
+      }
+    }
   }
   return d;
 }
@@ -116,6 +130,7 @@ export function simHandlers(server: CoreServer): Record<string, Method> {
         ctx.check();
         const summary = summarize(out.results);
         // 脚本错误映射成“文件:行”
+        const assessment = params.targets ? evaluateTargets(summary, params.targets as SimTarget[]) : undefined;
         const mapped = await Promise.all(summary.scriptErrors.slice(0, 10).map(async (e) => {
           const m = await S.builder.mapRuntimeStack(e.buildId, e.stack).catch(() => null);
           const top = m?.top;
@@ -125,8 +140,8 @@ export function simHandlers(server: CoreServer): Record<string, Method> {
         const perf = { wallMs: Math.round(out.wallMs), workers: out.workers, inWorker: out.inWorker, gameSeconds: Math.round(gameSeconds * 10) / 10, throughput: Math.round((gameSeconds * 1000 / Math.max(out.wallMs, 1)) * 10) / 10, speedPerRun: summary.speed };
         const report = '.aige/sim/' + ctx.id + '.json';
         await fs.mkdir(path.join(p.root, '.aige/sim'), { recursive: true });
-        await atomicWrite(path.join(p.root, report), JSON.stringify({ scene: st.rel, seeds, bot: spec.bot, duration: spec.duration, end: spec.end, metrics: spec.metrics, buildId: bundle?.id ?? null, at: new Date().toISOString(), perf, summary: { ...summary, scriptErrors: mapped }, runs: out.results }, null, 1) + '\n');
-        return { scene: st.rel, runs: out.results.length, bot: spec.bot?.name ?? null, perf, summary: { ...summary, scriptErrors: mapped }, perRun: out.results.slice(0, 100).map(compact), report, warnings };
+        await atomicWrite(path.join(p.root, report), JSON.stringify({ scene: st.rel, seeds, bot: spec.bot, duration: spec.duration, end: spec.end, metrics: spec.metrics, buildId: bundle?.id ?? null, at: new Date().toISOString(), perf, assessment, summary: { ...summary, scriptErrors: mapped }, runs: out.results }, null, 1) + '\n');
+        return { scene: st.rel, runs: out.results.length, bot: spec.bot?.name ?? null, perf, assessment, summary: { ...summary, scriptErrors: mapped }, perRun: out.results.slice(0, 100).map(compact), report, warnings };
       }, { key: 'sim_run' });
       if (params.wait === true) return { job: await server.jobs.wait(job.id), warnings };
       return { job, warnings };

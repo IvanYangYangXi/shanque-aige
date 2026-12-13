@@ -10,7 +10,7 @@ const SCENE = 'scenes/main.scene.json';
 let dir: string, p: ProjectService;
 
 const check = async (): Promise<CheckResult> => {
-  const r = await new WorkflowService(p).runChecks('level', { format: 'aige.workflow/1', stage: 'level', stages: {} });
+  const r = await new WorkflowService(p).runChecks('level', { format: 'aige.workflow/1', stage: 'level', features: ['startPath'], stages: {} });
   return r.find((c) => c.id === 'spawn-to-exit')!;
 };
 

@@ -86,12 +86,14 @@ export function registerTablesTools(server: McpServer, ctx: TablesToolsCtx): voi
   server.registerTool('workflow_update', {
     title: '推进工作流',
     description: '七阶段创作流程（立项 concept → 核心玩法 core-gameplay → 配表 data → 关卡白盒 level → 美术资源 art → 打磨 polish → 发布 ship）。状态保存在 design/workflow.json，检查清单用 project_status 查看。\n' +
+      '- configure：3D 项目按需调整专项验收，传 features 完整列表及 reason，[] 只保留通用检查。project_status 返回当前 features。不会安装模块或重置已完成阶段。\n' +
       '- advance：当前阶段的检查全部通过后进入下一阶段；确实要带着未通过项推进时 force=true 并写 reason\n' +
       '- confirm / unconfirm：人工确认检查项（check=检查项 id）。必须先询问用户，用户同意后再确认\n' +
       '- skip：跳过当前阶段（必须写 reason）；back：回到上一阶段或 stage 指定的阶段；goto：跳到 stage（都必须写 reason）\n' +
       '每次调用是一个可撤销事务。',
     inputSchema: {
-      action: z.enum(['advance', 'confirm', 'unconfirm', 'skip', 'back', 'goto']),
+      features: z.array(z.enum(['tables', 'navigation', 'startPath', 'procedural', 'models', 'timedClear', 'mortality'])).optional().describe('配表、导航覆盖、启动场景路径、种子关卡、模型替换、限时通关、死亡率'),
+      action: z.enum(['configure', 'advance', 'confirm', 'unconfirm', 'skip', 'back', 'goto']),
       check: z.string().optional().describe('confirm / unconfirm 的检查项 id'),
       stage: z.string().optional().describe('back / goto 的目标阶段；confirm 默认是当前阶段'),
       reason: z.string().optional().describe('原因（skip、back、goto、force 必填）'),

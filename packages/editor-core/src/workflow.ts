@@ -35,11 +35,37 @@ export function registerWorkflowCheck(kind: string, fn: WorkflowChecker): void {
 export type StageChecksOverride = (project: ProjectService, stage: StageDef) => CheckDef[] | null;
 let stageOverride: StageChecksOverride | null = null;
 export function registerStageChecks(fn: StageChecksOverride): void { stageOverride = fn; }
-/** 项目在这个阶段实际使用的检查清单 */
-export function stageChecksFor(project: ProjectService, stage: StageDef): CheckDef[] { return stageOverride?.(project, stage) ?? stage.checks; }
+/** 3D 项目按实际能力选择专项检查。模板把选项写入项目，未配置时保留通用检查。 */
+export const WORKFLOW_FEATURES = ['tables', 'navigation', 'startPath', 'procedural', 'models', 'timedClear', 'mortality'] as const;
+type Feature = typeof WORKFLOW_FEATURES[number];
+
+function validFeatures(value: unknown): value is Feature[] {
+  return Array.isArray(value) && value.every((v) => WORKFLOW_FEATURES.includes(v)) && new Set(value).size === value.length;
+}
+
+const requiresFeature = new Map<string, Feature>([
+  ['tables-exist', 'tables'], ['nav-coverage', 'navigation'], ['spawn-to-exit', 'startPath'],
+  ['level-chain', 'procedural'], ['placeholder-ratio', 'models'], ['bot-clear', 'timedClear'],
+  ['sim-balance', 'mortality'],
+]);
+
+export function stageChecksFor(project: ProjectService, stage: StageDef, doc?: WorkflowDoc): CheckDef[] {
+  const override = stageOverride?.(project, stage);
+  if (override || project.manifest.dimension === '2d') return override ?? stage.checks;
+  const features = doc?.features ?? [];
+  const checks = stage.checks.filter((c) => {
+    const feature = requiresFeature.get(c.id);
+    return !feature || features.includes(feature);
+  });
+  const review = (id: string, label: string) => checks.push({ id, label, kind: 'manual' });
+  if (stage.id === 'level' && !features.includes('procedural')) review('flow-review', '完成一次核心流程并验证重试或继续路径');
+  if (stage.id === 'polish' && !features.includes('mortality')) review('goal-review', '用实测数据或交互记录核对立项目标');
+  return checks;
+}
 
 export interface StageState { status: 'pending' | 'active' | 'done' | 'skipped'; doneAt?: string; checks?: Record<string, string>; reason?: string }
 export interface WorkflowDoc {
+  features?: Feature[];
   format: typeof WORKFLOW_FORMAT;
   stage: string;
   stages: Record<string, StageState>;
@@ -60,6 +86,7 @@ export class WorkflowService {
       if (!d || typeof d !== 'object' || typeof d.stage !== 'string') return { doc: fresh(), text, error: 'workflow.json 的 stage 不是已知阶段（' + STAGE_DEFS.map((s) => s.id).join(' / ') + '）' };
       // 归一旧模板的非法阶段名（core → core-gameplay）：stage、stages 的键和 log 里的 from/to 一起改。
       // 只在内存里归一，下一次 workflow_update 的 save() 会把文件写成合法阶段；read() 本身不写盘。
+      if (d.features !== undefined && !validFeatures(d.features)) throw new Error('features 必须是无重复的能力列表：' + WORKFLOW_FEATURES.join(', '));
       d.stage = canonicalStage(d.stage);
       if (!STAGE_DEFS.some((s) => s.id === d.stage)) return { doc: fresh(), text, error: 'workflow.json 的 stage 不是已知阶段（' + STAGE_DEFS.map((s) => s.id).join(' / ') + '）' };
       d.format = WORKFLOW_FORMAT;
@@ -85,7 +112,7 @@ export class WorkflowService {
     if (!def) return [];
     const saved = doc.stages[stageId]?.checks ?? {};
     const out: CheckResult[] = [];
-    for (const c of stageChecksFor(this.project, def)) {
+    for (const c of stageChecksFor(this.project, def, doc)) {
       if (c.kind === 'manual') { out.push({ id: c.id, label: c.label, kind: c.kind, manual: true, status: saved[c.id] === 'pass' ? 'pass' : 'pending', detail: saved[c.id] === 'pass' ? undefined : '需要询问用户后用 workflow_update(action="confirm", check="' + c.id + '") 标记' }); continue; }
       const fn = checkers.get(c.kind);
       if (!fn) { out.push({ id: c.id, label: c.label, kind: c.kind, manual: false, status: 'unavailable', detail: '引擎还没有提供这项自动检查（' + c.kind + '）；可以由用户确认后 workflow_update(action="confirm") 标记' + (saved[c.id] === 'pass' ? '（已人工确认）' : '') }); if (saved[c.id] === 'pass') out[out.length - 1]!.status = 'pass'; continue; }
@@ -113,6 +140,7 @@ export class WorkflowService {
     if (blocking.length) hints.push('当前阶段「' + def.label + '」还缺：' + blocking.map((c) => c.label + (c.status === 'fail' && c.detail ? '（' + c.detail + '）' : '')).join('；'));
     else if (idx < STAGE_DEFS.length - 1) hints.push('阶段「' + def.label + '」的检查已全部通过：用 workflow_update(action="advance") 进入「' + STAGE_DEFS[idx + 1]!.label + '」');
     return {
+      ...(this.project.manifest.dimension === '2d' ? {} : { features: doc.features ?? [], availableFeatures: WORKFLOW_FEATURES }),
       stage: doc.stage, label: def.label, index: idx + 1, total: STAGE_DEFS.length, output: def.output,
       stages: STAGE_DEFS.map((s) => ({ id: s.id, label: s.label, status: doc.stages[s.id]?.status ?? (s.id === doc.stage ? 'active' : 'pending') })),
       checks, blocking: blocking.map((c) => c.id), log: (doc.log ?? []).slice(-5), hints, error,
@@ -139,8 +167,10 @@ export class WorkflowService {
    * - skip：跳过当前阶段（必须写 reason）
    * - confirm / unconfirm：人工确认（或取消）当前阶段的某个检查项
    */
-  async update(o: { action: string; stage?: string; check?: string; reason?: string; force?: boolean }, source: TxnSource) {
-    const { doc, text } = await this.read();
+  async update(o: { action: string; features?: unknown; stage?: string; check?: string; reason?: string; force?: boolean }, source: TxnSource) {
+    const { doc, text, error } = await this.read();
+    if (error) throw new CoreError('VALIDATION_FAILED', error);
+    if (o.features !== undefined && o.action !== 'configure') throw new CoreError('VALIDATION_FAILED', '设置 features 请用 configure');
     const at = new Date().toISOString();
     const idx = STAGE_DEFS.findIndex((s) => s.id === doc.stage);
     const cur = STAGE_DEFS[idx]!;
@@ -149,12 +179,27 @@ export class WorkflowService {
     const st = (id: string) => (doc.stages[id] ??= { status: 'pending' });
     let label = '';
     switch (o.action) {
+      case 'configure': {
+        if (this.project.manifest.dimension === '2d') throw new CoreError('VALIDATION_FAILED', '2D 项目沿用原检查清单');
+        if (!validFeatures(o.features)) throw new CoreError('VALIDATION_FAILED', 'features 需传完整列表，不能重复，可用：' + WORKFLOW_FEATURES.join(', '));
+        if (!reason) throw new CoreError('VALIDATION_FAILED', '调整检查清单必须提供 reason');
+        doc.features = o.features;
+        for (const stage of STAGE_DEFS) {
+          const saved = doc.stages[stage.id]?.checks;
+          if (!saved) continue;
+          const active = new Set(stageChecksFor(this.project, stage, doc).map((c) => c.id));
+          for (const key of Object.keys(saved)) if (!active.has(key)) delete saved[key];
+        }
+        label = '调整验收能力：' + (o.features.join(', ') || '通用');
+        log.push({ at, action: 'configure', from: doc.stage, reason: label + '。' + reason, by: source });
+        break;
+      }
       case 'confirm':
       case 'unconfirm': {
         const stageId = o.stage ?? doc.stage;
         const sd = STAGE_DEFS.find((s) => s.id === stageId);
-        const c = sd ? stageChecksFor(this.project, sd).find((x) => x.id === o.check) : undefined;
-        if (!sd || !c) throw new CoreError('NOT_FOUND', '检查项不存在：' + String(o.check), [], ['当前阶段的检查项：' + stageChecksFor(this.project, cur).map((x) => x.id + '（' + x.label + '）').join('、')]);
+        const c = sd ? stageChecksFor(this.project, sd, doc).find((x) => x.id === o.check) : undefined;
+        if (!sd || !c) throw new CoreError('NOT_FOUND', '检查项不存在：' + String(o.check), [], ['当前阶段的检查项：' + stageChecksFor(this.project, cur, doc).map((x) => x.id + '（' + x.label + '）').join('、')]);
         const checks = (st(stageId).checks ??= {});
         if (o.action === 'confirm') checks[c.id] = 'pass'; else delete checks[c.id];
         log.push({ at, action: o.action, check: c.id, reason: reason || undefined, by: source });
@@ -213,7 +258,7 @@ export class WorkflowService {
         break;
       }
       default:
-        throw new CoreError('VALIDATION_FAILED', '未知操作：' + String(o.action), [{ path: 'action', reason: '可用：advance、back、goto、skip、confirm、unconfirm' }]);
+        throw new CoreError('VALIDATION_FAILED', '未知操作：' + String(o.action), [{ path: 'action', reason: '可用：configure、advance、back、goto、skip、confirm、unconfirm' }]);
     }
     if (log.length > 200) log.splice(0, log.length - 200);
     const txn = await this.save(label, source, text, doc);

@@ -69,7 +69,7 @@ export function tablesHandlers(host: TablesHandlerHost): Record<string, Handler>
       return { ...r, available: listValidators() };
     },
     'workflow.status': async () => ext.workflow.status(),
-    'workflow.update': async (params, c) => ext.workflow.update({ action: String(params.action ?? ''), stage: str(params.stage), check: str(params.check), reason: str(params.reason), force: params.force === true }, src(c)),
+    'workflow.update': async (params, c) => ext.workflow.update({ features: params.features, action: String(params.action ?? ''), stage: str(params.stage), check: str(params.check), reason: str(params.reason), force: params.force === true }, src(c)),
     'scene.manage': async (params, c) => {
       const s = ext.scenes;
       const path = str(params.path) ?? str(params.scene);
