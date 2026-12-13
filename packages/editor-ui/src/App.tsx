@@ -14,6 +14,7 @@ import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { HelpMenu, WelcomeGuide } from './onboarding';
+import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
 import { BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
 import { DeviceInfo, DeviceMenu, handleDeviceKey, useDeviceStage } from './device-preview';
@@ -72,6 +73,7 @@ function Toolbar() {
       {mode === 'scene' && <TwoDToolbar />}
       <ExtMenu />
       <HelpMenu />
+      <ShareButton />
       {mode === 'scene' && <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
         <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
@@ -175,6 +177,7 @@ function ViewportView() {
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
       <WelcomeGuide />
+      <ShareDialog />
       {playing && <PlayDebugBar />}
     </div>
   );

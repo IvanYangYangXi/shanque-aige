@@ -30,6 +30,7 @@ import { uiHandlers } from './handlers/ui';
 import { launcherHandlers } from './handlers/launcher';
 import { clearLastExit, writeLastExit, type CoreExitReason } from './launcher-config';
 import { twoDHandlers } from './handlers/two-d';
+import { shareHandlers } from './handlers/share';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -563,6 +564,7 @@ export class CoreServer {
       ...editorExtHandlers(this),
       ...uiHandlers(this),
       ...twoDHandlers(this),
+      ...shareHandlers(this),
     };
   }
 }

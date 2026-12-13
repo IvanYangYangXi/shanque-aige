@@ -64,6 +64,9 @@ agent_created: true
 | 推进或回退阶段、人工确认检查项 | `workflow_update`（**禁止**手改 `design/workflow.json`） |
 | 构建 Web 版 | `project_build` |
 | 手机适配（竖屏 / 横屏预览、刘海和安全区、触屏操作） | `editor_view(device="iphone-15", orientation="portrait")` 截图看手机画面（device 还有 android、ipad、16:9 等，free 恢复）；`run_start(device=…, orientation=…, touch=true)` 在手机比例下运行并显示虚拟摇杆和按钮；推荐方向写在 project.json 的 `orientation`（landscape / portrait / any）；触屏按钮在 `settings/input.json` 的 `touch` 段（不写就按动作自动生成：move → 左下摇杆，其他按钮动作 → 右下按钮），格式见 `sdk_docs(topic="sdk")` |
+
+| 分享给好友（网页链接、微信转发、微信小程序、小红书小工具、联机版） | 按 aige-share 技能执行（`project_share`；发布和上传都要用户当轮确认） |
+
 | 用户遇到崩溃或报错要反馈 | `report_export`（不含资产文件） |
 
 - 每完成一步都调用 `project_status`，再按 `hints.next` 继续。

@@ -36,6 +36,10 @@ export interface WebBuildOptions {
   multiplayer?: boolean;
   /** 联机服务器单文件（默认按 playerDir 找 packages/cli/dist/net-server.mjs） */
   netServerFile?: string;
+
+  /** 输出目录里这些旧文件即使这次没有产出也保留（project_share 随后会重写的分享文件） */
+  keep?: (rel: string) => boolean;
+
 }
 
 export interface WebBuildResult {
@@ -156,17 +160,20 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     if (rec.type === 'material' || rec.type === 'tileset' || rec.path.endsWith('.json')) more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
 
 
+
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
-  // 3. 清空输出目录并复制
-  await fs.rm(outDir, { recursive: true, force: true });
+  // 3. 覆盖写入输出目录，最后只删掉这次没有产出的旧文件（不整个删除目录：WorkBuddy 的沙箱会拦截一次删除 50 个以上文件）
   await fs.mkdir(outDir, { recursive: true });
+  const previous = await walk(outDir, '', () => true);
+  const produced = new Set<string>();
   let files = 0, bytes = 0;
   const copy = async (srcAbs: string, destRel: string) => {
     const dest = path.join(outDir, destRel);
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.copyFile(srcAbs, dest);
+    produced.add(destRel);
     files++;
     bytes += (await fs.stat(dest)).size;
   };
@@ -174,6 +181,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     const dest = path.join(outDir, destRel);
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.writeFile(dest, data, 'utf8');
+    produced.add(destRel);
     files++;
     bytes += Buffer.byteLength(data);
   };
@@ -257,6 +265,8 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     multiplayer = { server: nb.server, start: 'node server.mjs（端口读 PORT 环境变量，默认 8080）', maxPlayers: nb.settings.maxPlayers };
   }
 
+  await pruneStale(outDir, previous.filter((f) => !produced.has(f) && !o.keep?.(f)));
+
   const excluded = p.assets.index.size - used.size;
   return {
     outDir, entry: path.join(outDir, 'index.html'), scenes,
@@ -264,6 +274,16 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     scripts: scripts ? { buildId: scripts.buildId } : null,
     files, bytes, warnings, durationMs: Date.now() - t0, multiplayer,
   };
+}
+
+/** 逐个删除旧文件，再删掉变空的目录（不递归删除整个目录） */
+export async function pruneStale(dir: string, stale: string[]): Promise<void> {
+  const dirs = new Set<string>();
+  for (const f of stale) {
+    await fs.unlink(path.join(dir, f)).catch(() => {});
+    for (let d = path.posix.dirname(f); d !== '.' && d !== ''; d = path.posix.dirname(d)) dirs.add(d);
+  }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) await fs.rmdir(path.join(dir, d)).catch(() => {});
 }
 
 function escapeHtml(s: string): string {

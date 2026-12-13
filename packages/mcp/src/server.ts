@@ -19,6 +19,7 @@ import { registerProductTools } from './tools/product';
 import { registerPerfTools, registerSimTools } from './tools/sim';
 import { registerUiTools } from './tools/ui';
 import { registerTwoDTools, TWO_D_DOC } from './tools/two-d';
+import { registerShareTools } from './tools/share';
 
 /** 设备预览参数（docs/05 第 3.2 节；editor_view 和 run_start 共用） */
 const DEVICE_PARAMS = {
@@ -104,7 +105,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   };
 
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create（dir 传当前会话的工作空间目录）/ project_open（项目目录的绝对路径），把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create（dir 传当前会话的工作空间目录）/ project_open（项目目录的绝对路径），把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -364,6 +365,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerPerfTools(server, { core, wrap, ok });
   registerUiTools(server, { core, ok, wrap });
   registerTwoDTools(server, { core, ok, wrap });
+  registerShareTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。
