@@ -1,4 +1,5 @@
-import { registerCommand } from '@aige/editor-sdk';
+import { renderRules } from './panel';
+import { registerCommand, registerPanel } from '@aige/editor-sdk';
 import { previewRules, type RuleBook } from '../src/index';
 
 registerCommand({
@@ -9,3 +10,5 @@ registerCommand({
     return previewRules(args?.book as RuleBook, args?.events as string[]);
   },
 });
+
+registerPanel({ id: 'rules.flow', title: '规则图', render: renderRules });

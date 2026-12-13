@@ -123,6 +123,7 @@ agent_created: true
 |---|---|---|
 | `sim_run` + `job_status` | 无头模拟：多个种子并行跑 Bot，统计结局比例和指标 | aige-debug-loop 第 3 节 |
 | `perf_profile` | 按档位采集帧时间、Draw Call、三角形、贴图内存，对照预算给出 pass | aige-render-perf |
+| `module_manage` | 已有项目用 list 查内置包，preview 预览增删和依赖，确认 conflicts 为空后带 token 应用 | aige-scripting 第 5 节 |
 | `editor_command` | 列出和执行玩法模块、`scripts/editor/` 注册的编辑器命令（例如 roguelike-hades 的房间图生成预览 `roomgraph.generate`） | aige-scripting 第 6 节 |
 
 以当前项目返回的 `workflow.checks` 为准。只有 status 为 unavailable 的项才采用替代验证，记录依据再请求确认。不得通过关闭能力来掩盖检查失败。

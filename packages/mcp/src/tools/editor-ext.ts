@@ -16,6 +16,17 @@ export interface EditorExtToolsCtx {
 
 export function registerEditorExtTools(server: McpServer, ctx: EditorExtToolsCtx): void {
   const { core, ok, wrap } = ctx;
+  server.registerTool('module_manage', {
+    title: '项目模块管理',
+    description: 'list 列出本机包、版本、依赖和当前声明。preview 传 add/remove 包名数组，检查 conflicts 和变更。apply 使用相同参数加预览返回的 token，支持 editor_undo。仅修改项目声明，不删除脚本或场景。移除前请检查场景组件引用。',
+    inputSchema: {
+      action: z.enum(['list', 'preview', 'apply']),
+      add: z.array(z.string()).optional(), remove: z.array(z.string()).optional(), token: z.string().optional(),
+    },
+  }, wrap(async (a) => {
+    const data = await (await core()).call<{ txn: string | null; conflicts?: string[] }>('modules.manage', a);
+    return ok(data, data.conflicts?.length ? data.conflicts : [a.action === 'apply' ? '运行 script_check 和 project_validate' : '核对依赖后用 preview 返回的 token 应用'], { txn: data.txn });
+  }));
   server.registerTool('editor_command', {
     title: '编辑器扩展命令',
     description: '列出（list=true）或执行编辑器扩展注册的命令。扩展来自 project.json 引用的玩法模块（例如模块提供的预览面板、放置工具）和项目的 scripts/editor/*.ts（import 自 @aige/editor-sdk），编辑器会热加载。需要编辑器页面已打开。',

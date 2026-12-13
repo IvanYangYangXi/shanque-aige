@@ -4,12 +4,14 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { EditorExtensionBuilder } from '@aige/scripting';
+import { ModuleManager } from '../module-manager';
 import { CoreError } from '../errors';
 import type { CoreServer, Method } from '../server';
 
 const DEBOUNCE_MS = 200;
 
 export function editorExtHandlers(server: CoreServer): Record<string, Method> {
+  const modules = new ModuleManager(server.project, server.scripts.engineHome);
   const builder = new EditorExtensionBuilder(server.project.root, server.scripts.engineHome);
   let timer: NodeJS.Timeout | null = null;
   const rebuild = async () => {
@@ -47,6 +49,10 @@ export function editorExtHandlers(server: CoreServer): Record<string, Method> {
   };
 
   return {
+    'modules.manage': async (params, c) => {
+      if (params.action === 'apply' && server.running) throw new CoreError('BUSY', '请先停止运行');
+      return modules.run(params, c.role === 'mcp' ? 'ai' : 'user');
+    },
     /** 编辑器页面取扩展 bundle（没有扩展时 code 为空串） */
     'editorExt.bundle': async () => {
       const b = await rebuild();

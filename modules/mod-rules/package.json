@@ -5,10 +5,11 @@
   "type": "module",
   "description": "玩法状态机、整数条件与有界事件队列",
   "aige": {
-    "entry": "src/index.ts",
+    "entry": "src/runtime.ts",
     "editor": "editor/index.ts"
   },
   "dependencies": {
-    "@aige/editor-sdk": "workspace:*"
+    "@aige/editor-sdk": "workspace:*",
+    "@aige/sdk": "workspace:*"
   }
 }

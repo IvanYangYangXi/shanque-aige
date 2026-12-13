@@ -94,12 +94,25 @@ function validate(book: RuleBook) {
   return inputs;
 }
 
-export function createMachine(definition: RuleBook) {
+export interface Snapshot { state: string; values: Record<string, number> }
+
+export function createMachine(definition: RuleBook, saved?: Snapshot) {
   const inputs = validate(definition);
   // 复制已校验的声明，避免创建后编辑原对象改变运行中的规则。
   const book: RuleBook = JSON.parse(JSON.stringify(definition));
   let state = book.initial;
   let values = { ...book.values };
+  if (saved !== undefined) {
+    object(saved, 'snapshot');
+    check(book.states.includes(saved.state), 'snapshot.state', '存档状态不存在，请迁移后再读取');
+    object(saved.values, 'snapshot.values');
+    for (const [key, value] of Object.entries(saved.values)) {
+      check(Object.hasOwn(values, key), 'snapshot.values.' + key, '旧字段已移除，请先迁移');
+      integer(value, key);
+      values[key] = value;
+    }
+    state = saved.state;
+  }
   const snapshot = () => ({ state, values: { ...values } });
   function send(event: string) {
     check(inputs.has(event), 'event', '未知输入 ' + event);

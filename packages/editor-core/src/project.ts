@@ -488,7 +488,15 @@ export class ProjectService {
     const txns = this.history.popUndo(txnId);
     for (const t of txns) {
       // 自定义事务（配表、预制体、地形等）先执行；只有自定义部分（没有场景变化）时不再碰场景
-      if (t.custom) { await t.custom.undo(); if (!t.changes.length && !t.settings) continue; }
+      if (t.custom) {
+        try { await t.custom.undo(); }
+        catch (err) {
+          this.history.popRedo(t.id);
+          this.emit({ type: 'history.changed' });
+          throw err;
+        }
+        if (!t.changes.length && !t.settings) continue;
+      }
       if (t.fsops) { await this.applyFsOps(t.fsops, 'undo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'undo'); continue; }
       if (!t.scene) continue;
@@ -505,7 +513,15 @@ export class ProjectService {
   async redo(txnId?: string): Promise<Txn[]> {
     const txns = this.history.popRedo(txnId);
     for (const t of txns) {
-      if (t.custom) { await t.custom.redo(); if (!t.changes.length && !t.settings) continue; }
+      if (t.custom) {
+        try { await t.custom.redo(); }
+        catch (err) {
+          this.history.popUndo(t.id);
+          this.emit({ type: 'history.changed' });
+          throw err;
+        }
+        if (!t.changes.length && !t.settings) continue;
+      }
       if (t.fsops) { await this.applyFsOps(t.fsops, 'redo'); continue; }
       if (t.files) { await this.applyFiles(t.files, 'redo'); continue; }
       if (!t.scene) continue;

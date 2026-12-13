@@ -30,10 +30,10 @@ const posix = (p: string) => p.split(path.sep).join('/');
 export const engineModulesDir = (engineHome: string) => path.join(engineHome, 'modules');
 
 /** 解析 project.json 的 modules（含模块之间的依赖，按依赖顺序排列：被依赖的在前） */
-export async function resolveModules(root: string, engineHome?: string | null, extra: readonly string[] = []): Promise<{ modules: ResolvedModule[]; diagnostics: Diagnostic[] }> {
+export async function resolveModules(root: string, engineHome?: string | null, extra: readonly string[] = [], proposed?: Record<string, string>): Promise<{ modules: ResolvedModule[]; diagnostics: Diagnostic[] }> {
   const diags: Diagnostic[] = [];
   const pj = await readJson<{ modules?: Record<string, string> | string[] }>(path.join(root, 'project.json'));
-  const raw = pj?.modules ?? {};
+  const raw = proposed ?? pj?.modules ?? {};
   const wanted: [string, string][] = Array.isArray(raw) ? raw.map((k) => [k, '*']) : Object.entries(raw);
   for (const key of extra) if (!wanted.some(([k]) => k === key)) wanted.push([key, '*']);
   const out: ResolvedModule[] = [];
@@ -41,7 +41,10 @@ export async function resolveModules(root: string, engineHome?: string | null, e
   const err = (message: string, hint?: string) => diags.push({ file: 'project.json', line: 1, col: 1, endLine: 1, endCol: 1, severity: 'error', source: 'manifest', code: 'aige/module', message, ...(hint ? { hint } : {}) });
 
   const visit = async (key: string, version: string, stack: string[]): Promise<void> => {
-    if (seen.has(key)) return;
+    const accepts = (actual: string) => version === '*' || version === 'workspace:*' || version === 'local' || version === actual;
+    const mismatch = (actual: string) => err((stack.at(-1) ?? 'project.json') + ' 需要 ' + key + '@' + version + '，本机为 ' + actual);
+    const cached = seen.get(key);
+    if (cached) { if (!accepts(cached.version)) mismatch(cached.version); return; }
     if (stack.includes(key)) { err('模块循环依赖：' + [...stack, key].join(' → ')); return; }
     const local = key.startsWith('./') || key.startsWith('../');
     let dir: string;
@@ -53,13 +56,16 @@ export async function resolveModules(root: string, engineHome?: string | null, e
     }
     const pkg = await readJson<ModulePkg>(path.join(dir, 'package.json'));
     if (!pkg) { err('模块不存在：' + key + '（' + posix(dir) + ' 下没有 package.json）', local ? '检查 project.json 的 modules 里的路径' : '可用的引擎模块在 <引擎>/modules/ 下'); return; }
+    if (!local && pkg.version && !accepts(pkg.version)) mismatch(pkg.version);
     const entry = path.join(dir, pkg.aige?.entry ?? 'src/index.ts');
     if (!existsSync(entry)) { err('模块 ' + key + ' 缺少入口文件 ' + posix(path.relative(dir, entry))); return; }
     const ed = path.join(dir, pkg.aige?.editor ?? 'editor/index.ts');
     const name = local ? (pkg.name ?? key) : key.startsWith('@') ? key : '@aige/' + key;
     const m: ResolvedModule = { name, dir, entry, editorEntry: existsSync(ed) ? ed : null, display: local ? posix(path.relative(root, dir)) : name, local, version: pkg.version ?? version };
     // 先处理依赖（只看 @aige/mod- 开头的依赖）
-    for (const dep of Object.keys(pkg.dependencies ?? {})) if (/^@aige\/mod-/.test(dep) && !seen.has(dep) && !out.some((o) => o.name === dep)) await visit(dep, '*', [...stack, key]);
+    for (const [dep, required] of Object.entries(pkg.dependencies ?? {})) {
+      if (/^@aige\/mod-/.test(dep)) await visit(dep, required, [...stack, key]);
+    }
     seen.set(key, m);
     out.push(m);
   };
