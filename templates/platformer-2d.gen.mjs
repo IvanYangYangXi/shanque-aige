@@ -41,9 +41,10 @@ let rs = 12345;
 const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 
-// ---------------- 图块集：8 列 × 2 行，每格 16 像素 ----------------
+// ---------------- 图块集：8 列 × 5 行，每格 16 像素 ----------------
+// 0～15 单独的图块；16～31 草地规则图块（16 格模板：序号 = 16 + 掩码，掩码 上 1、右 2、下 4、左 8）；32、33 草坡（右上 / 左上）
 const TS = 16;
-const tiles = new Img(8 * TS, 2 * TS);
+const tiles = new Img(8 * TS, 5 * TS);
 const at = (t) => [(t % 8) * TS, Math.floor(t / 8) * TS];
 const fillNoise = (t, cols, y0 = 0, y1 = TS) => { const [ox, oy] = at(t); for (let y = y0; y < y1; y++) for (let x = 0; x < TS; x++) tiles.set(ox + x, oy + y, pick(cols)); };
 // 0 草地顶
@@ -73,6 +74,27 @@ fillNoise(8, ['#5d3a1a', '#6d4420', '#553515']);
 // 11 石块顶（草）
 fillNoise(11, ['#8e8e8e', '#9e9e9e', '#858585']);
 { const [ox, oy] = at(11); for (let x = 0; x < TS; x++) for (let y = 0; y < 3 + (x % 4 === 1 ? 1 : 0); y++) tiles.set(ox + x, oy + y, pick(['#4caf50', '#66bb6a'])); }
+// 16～31 草地规则图块：泥土底，没有上邻居的画草顶，没有左 / 右 / 下邻居的画深色边
+const GRASS = ['#4caf50', '#43a047', '#66bb6a'], EDGE = '#5d3a1a';
+for (let m = 0; m < 16; m++) {
+  const t = 16 + m;
+  fillNoise(t, ['#8b5a2b', '#7a4e24', '#94622f', '#6d4420']);
+  const [ox, oy] = at(t);
+  if (!(m & 2)) tiles.rect(ox + TS - 2, oy, 2, TS, EDGE);
+  if (!(m & 8)) tiles.rect(ox, oy, 2, TS, EDGE);
+  if (!(m & 4)) tiles.rect(ox, oy + TS - 2, TS, 2, EDGE);
+  if (!(m & 1)) for (let x = 0; x < TS; x++) { const d = 4 + (x % 3 === 0 ? 1 : 0); for (let y = 0; y < d; y++) tiles.set(ox + x, oy + y, pick(GRASS)); }
+}
+// 32 草坡（往右升高：实心在左下到右上的对角线下方）、33 草坡（往左升高）
+for (const [t, right] of [[32, true], [33, false]]) {
+  const [ox, oy] = at(t);
+  for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+    const h = right ? x + 1 : TS - x; // 这一列的实心高度（像素，从下往上）
+    const fromTop = TS - 1 - y;      // 这个像素离底边的距离
+    if (fromTop >= h) continue;
+    tiles.set(ox + x, oy + y, h - fromTop <= 4 ? pick(GRASS) : pick(['#8b5a2b', '#7a4e24', '#94622f']));
+  }
+}
 write('assets/tilesets/tiles.png', tiles.encode());
 
 // ---------------- 精灵 ----------------
@@ -113,44 +135,65 @@ write('assets/sprites/hills.png', hills.encode());
 const cloud = new Img(32, 16);
 cloud.circle(10, 10, 7, 5, '#ffffff'); cloud.circle(19, 8, 8, 6, '#ffffff'); cloud.circle(25, 11, 6, 4, '#ffffff'); cloud.rect(6, 13, 22, 2, '#e3f2fd');
 write('assets/sprites/cloud.png', cloud.encode());
+// 摆锤：带刺铁球 16×16、铁链 4×16（竖直平铺）
+const mace = new Img(16, 16);
+for (const [x, y] of [[8, 0], [8, 15], [0, 8], [15, 8], [2, 2], [13, 2], [2, 13], [13, 13]]) mace.rect(x - (x > 8 ? 1 : 0), y - (y > 8 ? 1 : 0), 2, 2, '#cfd8dc');
+mace.circle(8, 8, 5.5, 5.5, '#455a64'); mace.circle(7, 7, 3, 3, '#607d8b'); mace.set(6, 5, '#b0bec5');
+write('assets/sprites/mace.png', mace.encode());
+const chain = new Img(4, 16);
+for (let y = 0; y < 16; y += 4) { chain.rect(0, y, 4, 3, '#78909c'); chain.rect(1, y + 1, 2, 1, '#37474f'); }
+write('assets/sprites/chain.png', chain.encode());
 
 // ---------------- meta ----------------
 const AT = '2026-12-13T00:00:00+08:00';
 const meta = (type, extra = {}) => ({ format: 'aige.meta/1', guid: id('a'), type, ...extra, tags: [], source: { kind: 'created', tool: 'platformer-2d.gen.mjs', at: AT } });
 const texMeta = () => meta('texture', { preset: 'pixel', import: { texture: { maxSize: 2048, compress: 'none', filter: 'nearest' } } });
 const G = {};
-for (const [k, f] of [['tiles', 'assets/tilesets/tiles.png'], ['player', 'assets/sprites/player.png'], ['coin', 'assets/sprites/coin.png'], ['slime', 'assets/sprites/slime.png'], ['flag', 'assets/sprites/flag.png'], ['hills', 'assets/sprites/hills.png'], ['cloud', 'assets/sprites/cloud.png']]) {
+for (const [k, f] of [['tiles', 'assets/tilesets/tiles.png'], ['player', 'assets/sprites/player.png'], ['coin', 'assets/sprites/coin.png'], ['slime', 'assets/sprites/slime.png'], ['flag', 'assets/sprites/flag.png'], ['hills', 'assets/sprites/hills.png'], ['cloud', 'assets/sprites/cloud.png'], ['mace', 'assets/sprites/mace.png'], ['chain', 'assets/sprites/chain.png']]) {
   const m = texMeta(); G[k] = m.guid; write(f + '.meta', m);
 }
 const tsMeta = meta('tileset'); G.tileset = tsMeta.guid;
 write('assets/tilesets/tiles.tileset.json.meta', tsMeta);
 write('assets/tilesets/tiles.tileset.json', {
-  format: 'aige.tileset/1', texture: G.tiles, tileSize: [16, 16], columns: 8, count: 16, margin: 0, spacing: 0, collide: 'solid',
+  format: 'aige.tileset/1', texture: G.tiles, tileSize: [16, 16], columns: 8, count: 40, margin: 0, spacing: 0, collide: 'solid',
   tiles: {
     0: { name: '草地', tags: ['ground'] }, 1: { name: '泥土' }, 2: { name: '石块' }, 3: { name: '砖块' },
     4: { name: '木板平台', collide: 'oneway', tags: ['platform'] }, 5: { name: '尖刺', collide: 'none', tags: ['hazard'] },
     6: { name: '草丛', collide: 'none', tags: ['deco'] }, 7: { name: '小花', collide: 'none', tags: ['deco'] }, 8: { name: '深色泥土' },
     9: { name: '铁箱' }, 10: { name: '路牌', collide: 'none', tags: ['deco'] }, 11: { name: '石块草顶', tags: ['ground'] },
     12: { collide: 'none' }, 13: { collide: 'none' }, 14: { collide: 'none' }, 15: { collide: 'none' },
+    ...Object.fromEntries(Array.from({ length: 16 }, (_, m) => [16 + m, { name: '草地 ' + m, tags: ['ground'] }])),
+    32: { name: '草坡（往右升高）', shape: 'slopeRight', tags: ['ground'] }, 33: { name: '草坡（往左升高）', shape: 'slopeLeft', tags: ['ground'] },
+    34: { collide: 'none' }, 35: { collide: 'none' }, 36: { collide: 'none' }, 37: { collide: 'none' }, 38: { collide: 'none' }, 39: { collide: 'none' },
   },
+  // 规则图块：编辑器 Tilemap 面板选“grass”画地形，或 tilemap_edit(ops=[{ op: "rule", rule: "grass", rect: [...] }])
+  rules: [{ name: 'grass', template: '16', tiles: Array.from({ length: 16 }, (_, m) => 16 + m) }],
 });
 
 // ---------------- 关卡 ----------------
 // 地面顶面 y=0（地面格子 y=-1）。从左到右：起点 → 台阶 → 坑 → 单向平台和史莱姆 → 尖刺 → 台阶上高地 → 坑 → 终点
+// 地形用规则图块（grass，16 格模板）自动拼接：先标出哪些格子是“地”，再按上下左右邻居选图块（和编辑器 / tilemap_edit 的 rule 一样）
 const ground = new Map(), deco = new Map(), walls = new Map();
+const land = new Set();
 const put = (m, x, y, t) => m.set(x + ',' + y, t);
-const column = (x, top, t = 0) => { put(ground, x, top - 1, t); for (let y = top - 2; y >= -4; y--) put(ground, x, y, y >= top - 3 ? 1 : 8); };
+const column = (x, top) => { for (let y = top - 1; y >= -4; y--) land.add(x + ',' + y); };
 for (let x = -6; x <= 20; x++) column(x, 0);
-column(12, 1, 11); column(13, 1, 11);           // 小台阶（高 1）
+column(12, 1); column(13, 1);                    // 小土坡（高 1，两边是斜坡）
+put(ground, 11, 0, 32); put(ground, 14, 0, 33);
 for (let x = 24; x <= 46; x++) column(x, 0);     // 坑 21～23
 for (let x = 30; x <= 33; x++) put(ground, x, 2, 4); // 单向平台（顶面 y=3）
-for (let x = 49; x <= 58; x++) column(x, 0);     // 坑 47～48 底下是尖刺
+for (let x = 49; x <= 56; x++) column(x, 0);     // 坑 47～48 底下是尖刺
 put(ground, 47, -1, 5); put(ground, 48, -1, 5); for (const x of [47, 48]) for (let y = -2; y >= -4; y--) put(ground, x, y, 8);
-column(55, 1, 11); column(56, 1, 11); column(57, 2, 11); column(58, 2, 11); // 台阶上高地
-for (let x = 59; x <= 70; x++) column(x, 2, 11);
+column(56, 1); put(ground, 55, 0, 32); put(ground, 56, 1, 32); // 两格斜坡上高地
+for (let x = 57; x <= 70; x++) column(x, 2);
 for (let x = 74; x <= 92; x++) column(x, 0);     // 坑 71～73
+for (const k of land) {
+  const [x, y] = k.split(',').map(Number);
+  const has = (dx, dy) => land.has((x + dx) + ',' + (y + dy));
+  put(ground, x, y, 16 + (has(0, 1) ? 1 : 0) + (has(1, 0) ? 2 : 0) + (has(0, -1) ? 4 : 0) + (has(-1, 0) ? 8 : 0));
+}
 for (let y = -4; y <= 8; y++) { put(walls, -7, y, 2); put(walls, 93, y, 2); } // 两端的墙（单独一个图层）
-for (const [x, t] of [[-3, 6], [3, 7], [9, 10], [17, 6], [27, 7], [40, 6], [52, 7], [62, 6], [66, 7], [78, 6], [83, 7]]) put(deco, x, x >= 59 && x <= 70 ? 2 : 0, t);
+for (const [x, t] of [[-3, 6], [3, 7], [9, 10], [17, 6], [27, 7], [40, 6], [52, 7], [62, 6], [66, 7], [78, 6], [83, 7]]) put(deco, x, x >= 57 && x <= 70 ? 2 : 0, t);
 const rows = (m) => {
   const byY = new Map();
   for (const [k, t] of m) { const [x, y] = k.split(',').map(Number); (byY.get(y) ?? byY.set(y, new Map()).get(y)).set(x, t); }
@@ -187,13 +230,30 @@ E('Player', {
   PlayerControl: {},
 }, { tags: ['player'] });
 E('出生点', { Transform: T([1, 0.5, 0]), SpawnPoint: { name: 'start' } });
-const coinAt = [[5, 0.6], [6, 0.6], [7, 0.6], [12.5, 2.2], [22, 2.6], [31, 3.6], [32, 3.6], [37, 0.6], [43, 0.6], [47.5, 2.4], [57.5, 3.6], [63, 2.6], [65, 2.6], [72, 4.4], [80, 0.6], [82, 0.6]];
-coinAt.forEach(([x, y], i) => E('Coin' + (i + 1), { Transform: T([x, y, 0.5]), Sprite: sprite(G.coin, { grid: [4, 1], pivot: [0.5, 0.5], size: [0.75, 0.75], order: 2 }), SpriteAnimator: clips([{ name: 'spin', frames: [0, 1, 2, 3], fps: 8, loop: true, events: [] }]), Coin: { value: 1 } }, { folder: '收集物', tags: ['coin'] }));
+// 金币：仅触发的圆形碰撞体，玩家碰到时脚本收到 aige.collision2d.enter 事件
+const coinAt = [[5, 0.6], [6, 0.6], [7, 0.6], [12.5, 2.2], [22, 2.6], [27, 2.5], [31, 3.6], [32, 3.6], [37, 0.6], [43, 0.6], [47.5, 2.4], [57.5, 3.6], [63, 2.6], [65, 2.6], [72, 4.4], [80, 0.6], [82, 0.6]];
+const coinCol = { shape: 'circle', size: [0.6, 0.6], offset: [0, 0], points: [], friction: 0, restitution: 0, sensor: true, oneWay: false };
+coinAt.forEach(([x, y], i) => E('Coin' + (i + 1), { Transform: T([x, y, 0.5]), Sprite: sprite(G.coin, { grid: [4, 1], pivot: [0.5, 0.5], size: [0.75, 0.75], order: 2 }), SpriteAnimator: clips([{ name: 'spin', frames: [0, 1, 2, 3], fps: 8, loop: true, events: [] }]), Collider2D: coinCol, Coin: { value: 1 } }, { folder: '收集物', tags: ['coin'] }));
+// 摆锤（转轴关节）：铁球是 dynamic 刚体 + 仅触发碰撞体，Joint2D(revolute) 连到世界上的枢轴 (27, 6.5)，开始时偏 60° 自己摆；
+// 碰到玩家（hazard 标签）让玩家重生。铁链是铁球的子实体，跟着转
+const PIV = [27, 6.5], LEN = 2.6, A0 = 60 * Math.PI / 180;
+const bob = [PIV[0] + LEN * Math.sin(A0), PIV[1] - LEN * Math.cos(A0)];
+const r4 = (n) => Math.round(n * 1e4) / 1e4;
+const maceEnt = E('Mace', {
+  Transform: T([r4(bob[0]), r4(bob[1]), 0.6]),
+  Sprite: sprite(G.mace, { pivot: [0.5, 0.5], size: [0.9, 0.9], order: 3 }),
+  RigidBody2D: { type: 'dynamic', mass: 4, linearDamping: 0, gravityScale: 1, lockRotation: false, ccd: false },
+  Collider2D: { shape: 'circle', size: [0.75, 0.75], offset: [0, 0], points: [], friction: 0, restitution: 0, sensor: true, oneWay: false },
+  Joint2D: { type: 'revolute', target: '', anchor: [r4(PIV[0] - bob[0]), r4(PIV[1] - bob[1])], targetAnchor: [0, 0], axis: [0, 1], limitsEnabled: false, limits: [0, 0], length: 0, stiffness: 0, damping: 0, motorSpeed: 0, collideConnected: false },
+}, { folder: '机关', tags: ['hazard'] });
+// 铁链：在铁球本地坐标里从铁球指向枢轴（铁球没有转动时），长 LEN
+E('MaceChain', { Transform: T([r4((PIV[0] - bob[0]) / 2), r4((PIV[1] - bob[1]) / 2), -0.05], [0, 0, r4(A0 * 180 / Math.PI)]), Sprite: sprite(G.chain, { pivot: [0.5, 0.5], size: [0.25, LEN - 0.3], order: 2 }) }, { parent: maceEnt.id });
+E('MacePivot', { Transform: T([PIV[0], PIV[1], 0.55]), Sprite: sprite(G.chain, { pivot: [0.5, 0.5], size: [0.4, 0.4], order: 4, color: '#b0bec5' }) }, { folder: '机关' });
 [[36, 34, 44, 2.2], [78, 76, 86, 2.6]].forEach(([x, a, b, s], i) => E('Slime' + (i + 1), { Transform: T([x, 0, 0.8]), Sprite: sprite(G.slime, { grid: [2, 1], size: [1, 1] }), SpriteAnimator: clips([{ name: 'wobble', frames: [0, 1], fps: 4, loop: true, events: [] }]), Patrol: { min: a, max: b, speed: s, dir: 1 } }, { folder: '敌人', tags: ['hazard'] }));
 E('Goal', { Transform: T([88, 0, 0.2]), Sprite: sprite(G.flag, { grid: [2, 1], size: [1, 2] }), SpriteAnimator: clips([{ name: 'wave', frames: [0, 1], fps: 3, loop: true, events: [] }]), Goal: { reached: false } }, { tags: ['goal'] });
 
 if (existsSync(path.join(OUT, 'scenes'))) rmSync(path.join(OUT, 'scenes'), { recursive: true });
-write('scenes/main.scene.json', { format: 'aige.scene/1', id: id('s'), settings: { background: '#7ec8f0', outlinerFolders: ['背景', '收集物', '敌人'] }, entities: ents });
+write('scenes/main.scene.json', { format: 'aige.scene/1', id: id('s'), settings: { background: '#7ec8f0', outlinerFolders: ['背景', '收集物', '机关', '敌人'] }, entities: ents });
 
 // ---------------- 项目、设置、配表、界面 ----------------
 write('project.json', {

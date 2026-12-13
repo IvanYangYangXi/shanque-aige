@@ -34,7 +34,35 @@ export interface Physics2DApi {
   setVelocity(entity: string, v: Vec2): void;
   applyImpulse(entity: string, impulse: Vec2): void;
   setPosition(entity: string, pos: Vec2): void;
+  /** 当前和这个实体接触（含触发器重叠）的实体 ID 列表（上一个固定步的结果） */
+  contacts(entity: string): string[];
 }
+
+/**
+ * 2D 碰撞事件（docs/04 第 15.3 节）：每个固定步物理步进之后，比较每对碰撞体“接触 / 重叠”的变化，发出进入 / 离开，
+ * 接触中的每一步发停留（只走回调，不进事件队列）。a、b 是两个实体（按 ID 排序，同一对只发一次）；
+ * sensor 表示至少一方是仅触发碰撞体；Tilemap 的碰撞也算（实体是 Tilemap 实体）。
+ */
+export interface Collision2DEvent {
+  type: 'enter' | 'exit' | 'stay';
+  a: { id: string; name: string };
+  b: { id: string; name: string };
+  sensor: boolean;
+  frame: number;
+}
+export const COLLISION2D_ENTER = 'aige.collision2d.enter';
+export const COLLISION2D_EXIT = 'aige.collision2d.exit';
+
+const collisionListeners = new Set<(e: Collision2DEvent) => void>();
+export function onCollision2D(fn: (e: Collision2DEvent) => void): () => void {
+  collisionListeners.add(fn);
+  return () => collisionListeners.delete(fn);
+}
+export function emitCollision2D(e: Collision2DEvent): void {
+  for (const fn of collisionListeners) { try { fn(e); } catch { /* 回调异常不影响引擎 */ } }
+}
+export function clearCollision2DListeners(): void { collisionListeners.clear(); }
+export function hasCollision2DListeners(): boolean { return collisionListeners.size > 0; }
 
 export interface SpriteApi {
   /** 播放 SpriteAnimator 的片段（restart=false 时同一片段正在播放就不重来） */

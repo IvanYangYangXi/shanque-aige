@@ -384,6 +384,8 @@ export declare const physics2d: {
   setVelocity(e: Entity2D, v: Vec2): void;
   applyImpulse(e: Entity2D, impulse: Vec2): void;
   setPosition(e: Entity2D, pos: Vec2): void;
+  /** 当前和这个实体接触（含触发器重叠）的实体 ID（上一个固定步的结果） */
+  contacts(e: Entity2D): string[];
 };
 export declare const sprites: {
   /** 播放 SpriteAnimator 的片段；restart=false 时正在播的同名片段不重来 */
@@ -425,4 +427,16 @@ export declare const Camera2D: ComponentType<{ height: number; zoom: number; fol
 export declare const Parallax: ComponentType<{ factor: Vec2 }>;
 export declare const RigidBody2D: ComponentType<{ type: 'fixed' | 'dynamic' | 'kinematic'; mass: number; linearDamping: number; gravityScale: number; lockRotation: boolean; ccd: boolean }>;
 export declare const Collider2D: ComponentType<{ shape: 'box' | 'circle' | 'capsule' | 'polygon'; size: Vec2; offset: Vec2; points: Vec2[]; friction: number; restitution: number; sensor: boolean; oneWay: boolean }>;
-export declare const CharacterController2D: ComponentType<{ gravity: number; maxFallSpeed: number; maxSlope: number; snapToGround: number; skin: number }>;
+export declare const CharacterController2D: ComponentType<{ gravity: number; maxFallSpeed: number; maxSlope: number; snapToGround: number; skin: number }>;/** 2D 碰撞事件：a、b 按 ID 排序；sensor 表示至少一方是仅触发碰撞体。脚本事件 aige.collision2d.enter / exit 的 data 也是 { a, b, sensor, frame } */
+export interface Collision2DEvent { type: 'enter' | 'exit' | 'stay'; a: { id: string; name: string }; b: { id: string; name: string }; sensor: boolean; frame: number }
+export declare const COLLISION2D_ENTER: 'aige.collision2d.enter';
+export declare const COLLISION2D_EXIT: 'aige.collision2d.exit';
+export declare const collisions2d: {
+  /** entity 为 null 时收到所有碰撞对；返回取消订阅的函数 */
+  onEnter(entity: Entity2D | null, fn: (e: Collision2DEvent) => void): () => void;
+  onExit(entity: Entity2D | null, fn: (e: Collision2DEvent) => void): () => void;
+  onStay(entity: Entity2D | null, fn: (e: Collision2DEvent) => void): () => void;
+  /** 碰撞对里另一个实体的 ID */
+  other(e: { a: { id: string }; b: { id: string } }, self: Entity2D): string | null;
+};
+export declare const Joint2D: ComponentType<{ type: 'fixed' | 'revolute' | 'spring' | 'prismatic' | 'rope'; target: string; anchor: Vec2; targetAnchor: Vec2; axis: Vec2; limitsEnabled: boolean; limits: Vec2; length: number; stiffness: number; damping: number; motorSpeed: number; collideConnected: boolean }>;

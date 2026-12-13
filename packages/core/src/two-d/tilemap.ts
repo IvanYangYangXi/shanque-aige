@@ -4,6 +4,8 @@
 // 格子是图块序号（tileset 里从左到右、从上到下数，0 开始）或 "."（空）。改一个格子只改一行。
 //   "rows": { "y2": "4: 3 3 3", "y0": "-2: 1 1 1 1 . . 1 1" }
 import type { Issue } from '../schema';
+import { cellRandom, findRule, paintRule, pickWeighted } from './rules';
+import type { TileShape, TilesetDoc } from './tileset';
 
 export interface TileLayer {
   name: string;
@@ -135,10 +137,12 @@ export class TileGrid {
 
 export type TileRect = [number, number, number, number];
 export type TileEditOp =
-  /** 逐格设置：cells = [[x, y, 图块], ...]，图块 -1 或 null 表示擦除 */
-  | { op: 'set'; layer?: string | number; cells: [number, number, number | null][] }
-  /** 矩形填充：rect = [x0, y0, x1, y1]（含两端） */
-  | { op: 'fill'; layer?: string | number; rect: TileRect; tile: number }
+  /** 逐格设置：cells = [[x, y, 图块], ...]，图块 -1 或 null 表示擦除；给了 random 时忽略每格的图块，按权重随机 */
+  | { op: 'set'; layer?: string | number; cells: [number, number, number | null][]; random?: [number, number][]; seed?: number }
+  /** 矩形填充：rect = [x0, y0, x1, y1]（含两端）；random = [[图块, 权重], ...] 时每格按权重随机（按坐标确定，重画结果不变） */
+  | { op: 'fill'; layer?: string | number; rect: TileRect; tile?: number; random?: [number, number][]; seed?: number }
+  /** 规则图块（自动拼接）：在 cells 或 rect 上画 tileset.rules 里名为 rule 的规则，erase=true 时擦除；周围 8 邻接一起重新拼接 */
+  | { op: 'rule'; layer?: string | number; rule: string; cells?: [number, number][]; rect?: TileRect; erase?: boolean; seed?: number }
   /** 擦除矩形或格子列表；都不写表示清空整个图层 */
   | { op: 'erase'; layer?: string | number; rect?: TileRect; cells?: [number, number][] }
   /** 油漆桶：把和 at 相连、图块相同的格子换成 tile（范围限制在全部图层的包围盒外扩 bound 格以内，默认 0） */
@@ -159,9 +163,16 @@ const tileOk = (t: unknown) => t === null || (Number.isInteger(t) && (t as numbe
  * 在 TileGrid 上执行一批操作（原地修改）。返回改动的格子数和图层改动数。
  * 参数不合法时抛 TileEditError（调用方应在副本上执行，保证一批操作要么全部生效要么全部不生效）。
  */
-export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount?: number } = {}): { cells: number; layers: number } {
+export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount?: number; tileset?: TilesetDoc | null } = {}): { cells: number; layers: number } {
   let cells = 0, layers = 0;
-  const maxTile = o.tileCount && o.tileCount > 0 ? o.tileCount - 1 : Infinity;
+  const count = o.tileCount ?? o.tileset?.count;
+  const maxTile = count && count > 0 ? count - 1 : Infinity;
+  const randomOk = (r: unknown, p: string): r is [number, number][] => {
+    const ok = Array.isArray(r) && r.length > 0 && r.every((w) => Array.isArray(w) && w.length === 2 && Number.isInteger(w[0]) && (w[0] as number) >= 0 && typeof w[1] === 'number' && (w[1] as number) > 0);
+    if (!ok) issues.push({ path: p + '.random', reason: '必须是 [[图块, 权重>0], ...]，例如 [[6, 3], [7, 1]]' });
+    else for (const [tt] of r as [number, number][]) if (tt > maxTile) issues.push({ path: p + '.random', reason: '图块序号超出 tileset 范围（0～' + maxTile + '）：' + tt });
+    return ok;
+  };
   const issues: Issue[] = [];
   const layerOf = (l: string | number | undefined, p: string): number => {
     const i = grid.layerIndex(l);
@@ -177,6 +188,15 @@ export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount
         const li = layerOf(op.layer, p);
         if (!Array.isArray(op.cells)) { issues.push({ path: p + '.cells', reason: '必须是 [[x, y, 图块], ...]' }); return; }
         if (op.cells.length > MAX_TILE_EDIT_CELLS) { issues.push({ path: p + '.cells', reason: '一次最多 ' + MAX_TILE_EDIT_CELLS + ' 格' }); return; }
+        const rnd = op.random !== undefined ? (randomOk(op.random, p) ? op.random : null) : null;
+        if (op.random !== undefined && !rnd) return;
+        if (rnd) {
+          op.cells.forEach((c, j) => {
+            if (!Array.isArray(c) || c.length < 2 || !Number.isInteger(c[0]) || !Number.isInteger(c[1])) { issues.push({ path: p + '.cells[' + j + ']', reason: '必须是 [x, y]（random 时第三项可省略）' }); return; }
+            if (li >= 0 && !issues.length && grid.set(li, c[0], c[1], pickWeighted(rnd, cellRandom(c[0], c[1], op.seed ?? 0)))) cells++;
+          });
+          return;
+        }
         op.cells.forEach((c, j) => {
           if (!Array.isArray(c) || c.length !== 3 || !Number.isInteger(c[0]) || !Number.isInteger(c[1]) || !tileOk(c[2])) { issues.push({ path: p + '.cells[' + j + ']', reason: '必须是 [x, y, 图块]，x、y 是整数，图块是 ≥0 的整数（-1 或 null 表示擦除）' }); return; }
           if (c[2] !== null) checkTile(c[2], p + '.cells[' + j + ']');
@@ -187,12 +207,35 @@ export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount
       case 'fill': {
         const li = layerOf(op.layer, p);
         if (!rectOk(op.rect)) { issues.push({ path: p + '.rect', reason: '必须是 [x0, y0, x1, y1] 整数（含两端）' }); return; }
-        if (!tileOk(op.tile)) { issues.push({ path: p + '.tile', reason: '必须是 ≥0 的整数（-1 表示擦除）' }); return; }
-        checkTile(op.tile, p + '.tile');
+        const rnd = op.random !== undefined ? (randomOk(op.random, p) ? op.random : null) : null;
+        if (op.random !== undefined && !rnd) return;
+        if (!rnd && !tileOk(op.tile)) { issues.push({ path: p + '.tile', reason: '必须是 ≥0 的整数（-1 表示擦除），或者用 random: [[图块, 权重], ...]' }); return; }
+        if (!rnd) checkTile(op.tile!, p + '.tile');
         const [x0, y0, x1, y1] = [Math.min(op.rect[0], op.rect[2]), Math.min(op.rect[1], op.rect[3]), Math.max(op.rect[0], op.rect[2]), Math.max(op.rect[1], op.rect[3])];
         if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILE_EDIT_CELLS) { issues.push({ path: p + '.rect', reason: '矩形太大（最多 ' + MAX_TILE_EDIT_CELLS + ' 格）' }); return; }
         if (li < 0 || issues.length) return;
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (grid.set(li, x, y, op.tile ?? -1)) cells++;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (grid.set(li, x, y, rnd ? pickWeighted(rnd, cellRandom(x, y, op.seed ?? 0)) : (op.tile ?? -1))) cells++;
+        return;
+      }
+      case 'rule': {
+        const li = layerOf(op.layer, p);
+        const rule = findRule(o.tileset, op.rule);
+        if (!rule) { issues.push({ path: p + '.rule', reason: o.tileset ? '图块集里没有这个规则：' + String(op.rule) + (o.tileset.rules?.length ? '；现有规则：' + o.tileset.rules.map((r) => r.name).join('、') : '；图块集还没有 rules') : 'Tilemap 没有图块集，不能用规则图块' }); return; }
+        for (const tt of rule.tiles) checkTile(tt, p + '.rule');
+        const list: [number, number][] = [];
+        if (op.rect !== undefined) {
+          if (!rectOk(op.rect)) { issues.push({ path: p + '.rect', reason: '必须是 [x0, y0, x1, y1] 整数（含两端）' }); return; }
+          const [x0, y0, x1, y1] = [Math.min(op.rect[0], op.rect[2]), Math.min(op.rect[1], op.rect[3]), Math.max(op.rect[0], op.rect[2]), Math.max(op.rect[1], op.rect[3])];
+          if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILE_EDIT_CELLS) { issues.push({ path: p + '.rect', reason: '矩形太大（最多 ' + MAX_TILE_EDIT_CELLS + ' 格）' }); return; }
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) list.push([x, y]);
+        }
+        if (op.cells !== undefined) {
+          if (!Array.isArray(op.cells) || !op.cells.every((c) => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1]))) { issues.push({ path: p + '.cells', reason: '必须是 [[x, y], ...] 整数' }); return; }
+          for (const c of op.cells) list.push([c[0], c[1]]);
+        }
+        if (!list.length) { issues.push({ path: p, reason: 'rule 需要 cells 或 rect' }); return; }
+        if (li < 0 || issues.length) return;
+        cells += paintRule(grid, li, rule, list, !!op.erase, op.seed ?? 0);
         return;
       }
       case 'erase': {
@@ -261,7 +304,7 @@ export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount
         layers++;
         return;
       }
-      default: issues.push({ path: p + '.op', reason: '必须是 set / fill / erase / flood / layer' });
+      default: issues.push({ path: p + '.op', reason: '必须是 set / fill / rule / erase / flood / layer' });
     }
   });
   if (issues.length) throw new TileEditError('tilemap 编辑参数有误：' + issues[0]!.path + ' ' + issues[0]!.reason, issues);
@@ -270,22 +313,61 @@ export function applyTileEdits(grid: TileGrid, ops: TileEditOp[], o: { tileCount
 
 // ---------------- 碰撞合并 ----------------
 
-/** 碰撞矩形（格子单位）：左下角格子 [x, y]，宽 w、高 h 格 */
-export interface TileRectCollider { x: number; y: number; w: number; h: number; kind: 'solid' | 'oneway' }
+/**
+ * 碰撞形状（格子单位）：矩形左下角 [x, y]，宽 w、高 h 格（半格图块 y、h 是 0.5 的倍数）；
+ * 斜坡 / 自定义形状带 poly（凸多边形顶点，格子单位，已经加上了格子坐标），这时 x、y、w、h 是它所在的格子。
+ */
+export interface TileRectCollider { x: number; y: number; w: number; h: number; kind: 'solid' | 'oneway'; poly?: [number, number][] }
+
+/** 形状名 → 格子本地凸多边形（0～1）；full 返回 null */
+export function tileShapePoly(shape: TileShape): [number, number][] | null {
+  if (Array.isArray(shape)) return shape;
+  switch (shape) {
+    case 'slopeRight': return [[0, 0], [1, 0], [1, 1]];
+    case 'slopeLeft': return [[0, 0], [1, 0], [0, 1]];
+    case 'halfTop': return [[0, 0.5], [1, 0.5], [1, 1], [0, 1]];
+    case 'halfBottom': return [[0, 0], [1, 0], [1, 0.5], [0, 0.5]];
+    default: return null;
+  }
+}
 
 /**
  * 把参与碰撞的格子合并成尽量少的矩形：先每行合并成横向连续段，再把上下相邻、左右对齐的段合并（单向平台只做横向合并，
  * 每一行都是一个独立的平台面）。kindOf 返回 null 表示这个图块不碰撞。
  */
-export function mergeTileColliders(cells: Iterable<[number, number, number]>, kindOf: (tile: number) => 'solid' | 'oneway' | null): TileRectCollider[] {
+export function mergeTileColliders(cells: Iterable<[number, number, number]>, kindOf: (tile: number) => 'solid' | 'oneway' | null, shapeOf?: (tile: number) => TileShape): TileRectCollider[] {
   const rows = new Map<string, Map<number, number[]>>(); // kind → y → xs
+  const extra: TileRectCollider[] = [];
+  // 半格：按行横向合并（上半格、下半格分开）
+  const halves = new Map<string, Map<number, number[]>>();
   for (const [x, y, t] of cells) {
     const k = kindOf(t);
     if (!k) continue;
+    const sh = shapeOf?.(t) ?? 'full';
+    if (sh === 'halfTop' || sh === 'halfBottom') {
+      const hk = k + ':' + sh;
+      const m = halves.get(hk) ?? halves.set(hk, new Map()).get(hk)!;
+      (m.get(y) ?? m.set(y, []).get(y)!).push(x);
+      continue;
+    }
+    if (sh !== 'full') {
+      const poly = tileShapePoly(sh);
+      if (poly) { extra.push({ x, y, w: 1, h: 1, kind: k, poly: poly.map(([px, py]) => [x + px, y + py] as [number, number]) }); continue; }
+    }
     const m = rows.get(k) ?? rows.set(k, new Map()).get(k)!;
     (m.get(y) ?? m.set(y, []).get(y)!).push(x);
   }
-  const out: TileRectCollider[] = [];
+  const out: TileRectCollider[] = [...extra];
+  for (const [hk, byY] of halves) {
+    const [kind, sh] = hk.split(':') as ['solid' | 'oneway', string];
+    for (const [y, xs] of byY) {
+      xs.sort((a, b) => a - b);
+      let start = xs[0]!, prev = xs[0]!;
+      const flush = () => out.push({ x: start, y: y + (sh === 'halfTop' ? 0.5 : 0), w: prev - start + 1, h: 0.5, kind });
+      for (const x of xs.slice(1)) { if (x === prev) continue; if (x === prev + 1) prev = x; else { flush(); start = prev = x; } }
+      flush();
+    }
+  }
   for (const [kind, byY] of rows) {
     // 横向连续段：y → [[x0, x1], ...]
     const runs = new Map<number, [number, number][]>();

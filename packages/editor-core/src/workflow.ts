@@ -27,6 +27,13 @@ export function registerWorkflowCheck(kind: string, fn: WorkflowChecker): void {
   checkers.set(kind, fn);
 }
 
+/** 按项目替换某个阶段的检查清单（例如 2D 项目换掉导航类检查，见 workflow-2d.ts）；返回 null 用默认清单 */
+export type StageChecksOverride = (project: ProjectService, stage: StageDef) => CheckDef[] | null;
+let stageOverride: StageChecksOverride | null = null;
+export function registerStageChecks(fn: StageChecksOverride): void { stageOverride = fn; }
+/** 项目在这个阶段实际使用的检查清单 */
+export function stageChecksFor(project: ProjectService, stage: StageDef): CheckDef[] { return stageOverride?.(project, stage) ?? stage.checks; }
+
 export interface StageState { status: 'pending' | 'active' | 'done' | 'skipped'; doneAt?: string; checks?: Record<string, string>; reason?: string }
 export interface WorkflowDoc {
   format: typeof WORKFLOW_FORMAT;
@@ -60,7 +67,7 @@ export class WorkflowService {
     if (!def) return [];
     const saved = doc.stages[stageId]?.checks ?? {};
     const out: CheckResult[] = [];
-    for (const c of def.checks) {
+    for (const c of stageChecksFor(this.project, def)) {
       if (c.kind === 'manual') { out.push({ id: c.id, label: c.label, kind: c.kind, manual: true, status: saved[c.id] === 'pass' ? 'pass' : 'pending', detail: saved[c.id] === 'pass' ? undefined : '需要询问用户后用 workflow_update(action="confirm", check="' + c.id + '") 标记' }); continue; }
       const fn = checkers.get(c.kind);
       if (!fn) { out.push({ id: c.id, label: c.label, kind: c.kind, manual: false, status: 'unavailable', detail: '引擎还没有提供这项自动检查（' + c.kind + '）；可以由用户确认后 workflow_update(action="confirm") 标记' + (saved[c.id] === 'pass' ? '（已人工确认）' : '') }); if (saved[c.id] === 'pass') out[out.length - 1]!.status = 'pass'; continue; }
@@ -128,8 +135,8 @@ export class WorkflowService {
       case 'unconfirm': {
         const stageId = o.stage ?? doc.stage;
         const sd = STAGE_DEFS.find((s) => s.id === stageId);
-        const c = sd?.checks.find((x) => x.id === o.check);
-        if (!sd || !c) throw new CoreError('NOT_FOUND', '检查项不存在：' + String(o.check), [], ['当前阶段的检查项：' + cur.checks.map((x) => x.id + '（' + x.label + '）').join('、')]);
+        const c = sd ? stageChecksFor(this.project, sd).find((x) => x.id === o.check) : undefined;
+        if (!sd || !c) throw new CoreError('NOT_FOUND', '检查项不存在：' + String(o.check), [], ['当前阶段的检查项：' + stageChecksFor(this.project, cur).map((x) => x.id + '（' + x.label + '）').join('、')]);
         const checks = (st(stageId).checks ??= {});
         if (o.action === 'confirm') checks[c.id] = 'pass'; else delete checks[c.id];
         log.push({ at, action: o.action, check: c.id, reason: reason || undefined, by: source });

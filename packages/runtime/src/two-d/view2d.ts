@@ -1,10 +1,13 @@
 // 2D 渲染（three）：精灵、Tilemap（按 16×16 区块合成网格）、2D 相机（正交）、视差。编辑器视口和运行时共用（SceneView 调用）。
 // 精灵和图块都是不受光照的贴图（MeshBasicNodeMaterial），alphaTest 裁剪 + 深度测试排序：Z = 排序层 + 层内顺序 + 实体 Z；
 // 半透明精灵（opacity < 1）不写深度、按 Z 排序。像素风贴图（meta import.texture.filter = nearest）用最近点采样、不生成 mipmap。
+// 精灵合批（sprite-batch.ts）：每个精灵实体的网格只用于点选 / 包围盒（材质不画），画面由按贴图 + 排序层 + 混合模式分组的 InstancedMesh 画；
+// 编辑器里选中的精灵改回自己画（选中描边要用到它的网格）。
 import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SORTING_LAYERS, TileGrid, tilePixelRect, type TilesetDoc, type Vec2 } from '@aige/core';
 import type { AssetLibrary } from '../assets';
 import { loadTileset, tilesetNow } from './tilesets';
+import { SpriteBatcher, type BatchItem } from './sprite-batch';
 
 let PPU = 32;
 /** 项目的 pixelsPerUnit（编辑器和播放器打开项目时设置）：精灵自动尺寸、相机像素对齐用 */
@@ -31,7 +34,7 @@ export interface View2DHost {
   rebuild(id: string): void;
 }
 
-interface SpriteRec { mesh: THREE.Mesh; key: string; tex: THREE.Texture | null; data: SpriteData }
+export interface SpriteRec { mesh: THREE.Mesh; key: string; tex: THREE.Texture | null; data: SpriteData; item: BatchItem; selected: boolean }
 
 /** 正交相机按画面比例设置视野（userData.viewHeight = 竖直方向米数） */
 export function fitOrthoCamera(cam: THREE.OrthographicCamera, aspect: number): void {
@@ -48,7 +51,39 @@ export class View2D {
   readonly sprites = new Map<string, SpriteRec>();
   readonly tilemaps = new Map<string, { group: THREE.Group; grid: TileGrid; data: TilemapData; version: number; ts: TilesetDoc | null; tex: THREE.Texture | null }>();
   readonly cameras = new Map<string, THREE.OrthographicCamera>();
+  /** 精灵合批（SceneView 把 batcher.root 加进场景，渲染前调用 updateBatches） */
+  readonly batcher = new SpriteBatcher();
+  /** 关掉时每个精灵自己画（对比测试用） */
+  batching = true;
+  private selected = new Set<string>();
+  private hiddenMat = new THREE.MeshBasicNodeMaterial({ visible: false, side: THREE.DoubleSide });
   constructor(private host: View2DHost) {}
+
+  /** 编辑器选中的实体：选中的精灵自己画（选中描边用），不进合批 */
+  setSelected(ids: Iterable<string>): void {
+    const next = new Set(ids);
+    for (const id of new Set([...this.selected, ...next])) {
+      const rec = this.sprites.get(id);
+      if (!rec) continue;
+      rec.selected = next.has(id);
+      rec.key = '';
+      this.applySprite(rec, rec.data);
+    }
+    this.selected = next;
+  }
+
+  setBatching(on: boolean): void {
+    this.batching = on;
+    for (const rec of this.sprites.values()) { rec.key = ''; this.applySprite(rec, rec.data); }
+  }
+
+  /** 渲染前：把所有精灵写进合批网格 */
+  updateBatches(): void {
+    if (!this.batching) { if (this.batcher.stats.instances) this.batcher.update([]); return; }
+    const items: BatchItem[] = [];
+    for (const rec of this.sprites.values()) if (!rec.selected && rec.mesh.parent) items.push(rec.item);
+    this.batcher.update(items);
+  }
 
   /** 精灵用的贴图：像素风用 nearest、不生成 mipmap、边缘 clamp */
   spriteTexture(guid: string): Promise<THREE.Texture> {
@@ -94,7 +129,7 @@ export class View2D {
     const mesh = new THREE.Mesh(geo, this.material(null, data.color, data.opacity));
     mesh.userData.pick = id;
     mesh.userData.attachment = 'sprite';
-    const rec: SpriteRec = { mesh, key: '', tex: null, data };
+    const rec: SpriteRec = { mesh, key: '', tex: null, data, selected: this.selected.has(id), item: { mesh, tex: null, layer: 0, transparent: false, quad: [0, 0, 1, 1], uv: [0, 0, 1, 1], rgba: [1, 1, 1, 1] } };
     this.sprites.set(id, rec);
     this.applySprite(rec, data);
     if (data.texture && this.host.assets) {
@@ -111,7 +146,7 @@ export class View2D {
 
   /** 按数据更新精灵（帧、翻转、颜色、尺寸）；数据没变就跳过 */
   applySprite(rec: SpriteRec, d: SpriteData): void {
-    const key = d.frame + '|' + d.flipX + '|' + d.flipY + '|' + d.color + '|' + d.opacity + '|' + d.grid + '|' + d.size + '|' + d.pivot + '|' + d.sortingLayer + '|' + d.order + '|' + (rec.tex?.uuid ?? '');
+    const key = d.frame + '|' + d.flipX + '|' + d.flipY + '|' + d.color + '|' + d.opacity + '|' + d.grid + '|' + d.size + '|' + d.pivot + '|' + d.sortingLayer + '|' + d.order + '|' + (rec.tex?.uuid ?? '') + '|' + (this.batching && !rec.selected);
     if (key === rec.key) return;
     rec.key = key;
     rec.data = d;
@@ -133,9 +168,19 @@ export class View2D {
     uv.needsUpdate = true;
     rec.mesh.geometry.computeBoundingSphere();
     rec.mesh.geometry.computeBoundingBox();
-    rec.mesh.material = this.material(rec.tex, d.color, d.opacity);
+    const own = !this.batching || rec.selected;
+    rec.mesh.material = own ? this.material(rec.tex, d.color, d.opacity) : this.hiddenMat;
     rec.mesh.position.z = (LAYER_Z[d.sortingLayer] ?? 0) + d.order * 0.0004;
     rec.mesh.renderOrder = ((LAYER_Z[d.sortingLayer] ?? 0) + 2) * 10000 + d.order;
+    // 合批用的实例数据
+    const col = new THREE.Color(d.color);
+    const it = rec.item;
+    it.tex = rec.tex;
+    it.layer = LAYER_Z[d.sortingLayer] ?? 0;
+    it.transparent = d.opacity < 1;
+    it.quad = [x0, y0, w, h];
+    it.uv = [u0, v0, u1 - u0, v1 - v0];
+    it.rgba = [col.r, col.g, col.b, d.opacity];
   }
 
   // ---------------- Tilemap ----------------
@@ -246,6 +291,8 @@ export class View2D {
   forget(id: string): void { this.sprites.delete(id); this.tilemaps.delete(id); this.cameras.delete(id); }
 
   dispose(): void {
+    this.batcher.dispose();
+    this.hiddenMat.dispose();
     for (const m of this.matCache.values()) m.dispose();
     this.matCache.clear();
     this.sprites.clear(); this.tilemaps.clear(); this.cameras.clear();

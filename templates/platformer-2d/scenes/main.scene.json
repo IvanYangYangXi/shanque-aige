@@ -1,17 +1,18 @@
 {
   "format": "aige.scene/1",
-  "id": "s_000000000000000000000006VZ",
+  "id": "s_000000000000000000000006W5",
   "settings": {
     "background": "#7ec8f0",
     "outlinerFolders": [
       "背景",
       "收集物",
+      "机关",
       "敌人"
     ]
   },
   "entities": [
     {
-      "id": "e_000000000000000000000006V1",
+      "id": "e_000000000000000000000006V3",
       "name": "主相机",
       "parent": null,
       "components": {
@@ -60,7 +61,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V2",
+      "id": "e_000000000000000000000006V4",
       "name": "远山",
       "parent": null,
       "folder": "背景",
@@ -113,7 +114,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V3",
+      "id": "e_000000000000000000000006V5",
       "name": "远山2",
       "parent": null,
       "folder": "背景",
@@ -166,7 +167,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V4",
+      "id": "e_000000000000000000000006V6",
       "name": "云1",
       "parent": null,
       "folder": "背景",
@@ -219,7 +220,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V5",
+      "id": "e_000000000000000000000006V7",
       "name": "云2",
       "parent": null,
       "folder": "背景",
@@ -272,7 +273,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V6",
+      "id": "e_000000000000000000000006V8",
       "name": "云3",
       "parent": null,
       "folder": "背景",
@@ -325,7 +326,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V7",
+      "id": "e_000000000000000000000006V9",
       "name": "云4",
       "parent": null,
       "folder": "背景",
@@ -378,7 +379,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V8",
+      "id": "e_000000000000000000000006VA",
       "name": "云5",
       "parent": null,
       "folder": "背景",
@@ -431,7 +432,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006V9",
+      "id": "e_000000000000000000000006VB",
       "name": "Level",
       "parent": null,
       "components": {
@@ -453,7 +454,7 @@
           ]
         },
         "Tilemap": {
-          "tileset": "a_000000000000000000000006V0",
+          "tileset": "a_000000000000000000000006V2",
           "cellSize": [
             1,
             1
@@ -467,12 +468,12 @@
               "tint": "#ffffff",
               "rows": {
                 "y2": "30: 4 4 4 4",
-                "y1": "57: 11 11 11 11 11 11 11 11 11 11 11 11 11 11",
-                "y0": "12: 11 11 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11 11 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-                "y-1": "-6: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 . . . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 5 5 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
-                "y-2": "-6: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 1 1 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-                "y-3": "-6: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-                "y-4": "-6: 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8"
+                "y1": "56: 32 22 30 30 30 30 30 30 30 30 30 30 30 30 28",
+                "y0": "11: 32 22 28 33 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 32 22 31 31 31 31 31 31 31 31 31 31 31 31 31 29",
+                "y-1": "-6: 22 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 31 31 30 30 30 30 30 30 28 . . . 22 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 28 5 5 22 30 30 30 30 30 30 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 . . . 22 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 28",
+                "y-2": "-6: 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 . . . 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 8 8 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 . . . 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29",
+                "y-3": "-6: 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 . . . 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 8 8 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29 . . . 23 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 31 29",
+                "y-4": "-6: 19 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 25 . . . 19 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 25 8 8 19 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 25 . . . 19 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 27 25"
               }
             },
             {
@@ -513,7 +514,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006VA",
+      "id": "e_000000000000000000000006VC",
       "name": "Player",
       "parent": null,
       "tags": [
@@ -642,7 +643,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006VB",
+      "id": "e_000000000000000000000006VD",
       "name": "出生点",
       "parent": null,
       "components": {
@@ -669,7 +670,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006VC",
+      "id": "e_000000000000000000000006VE",
       "name": "Coin1",
       "parent": null,
       "folder": "收集物",
@@ -735,13 +736,29 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VD",
+      "id": "e_000000000000000000000006VF",
       "name": "Coin2",
       "parent": null,
       "folder": "收集物",
@@ -807,13 +824,29 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VE",
+      "id": "e_000000000000000000000006VG",
       "name": "Coin3",
       "parent": null,
       "folder": "收集物",
@@ -879,13 +912,29 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VF",
+      "id": "e_000000000000000000000006VH",
       "name": "Coin4",
       "parent": null,
       "folder": "收集物",
@@ -951,13 +1000,29 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VG",
+      "id": "e_000000000000000000000006VJ",
       "name": "Coin5",
       "parent": null,
       "folder": "收集物",
@@ -1023,14 +1088,118 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VH",
+      "id": "e_000000000000000000000006VK",
       "name": "Coin6",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            27,
+            2.5,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VM",
+      "name": "Coin7",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1095,14 +1264,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VJ",
-      "name": "Coin7",
+      "id": "e_000000000000000000000006VN",
+      "name": "Coin8",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1167,14 +1352,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VK",
-      "name": "Coin8",
+      "id": "e_000000000000000000000006VP",
+      "name": "Coin9",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1239,14 +1440,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VM",
-      "name": "Coin9",
+      "id": "e_000000000000000000000006VQ",
+      "name": "Coin10",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1311,14 +1528,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VN",
-      "name": "Coin10",
+      "id": "e_000000000000000000000006VR",
+      "name": "Coin11",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1383,14 +1616,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VP",
-      "name": "Coin11",
+      "id": "e_000000000000000000000006VS",
+      "name": "Coin12",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1455,14 +1704,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VQ",
-      "name": "Coin12",
+      "id": "e_000000000000000000000006VT",
+      "name": "Coin13",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1527,14 +1792,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VR",
-      "name": "Coin13",
+      "id": "e_000000000000000000000006VV",
+      "name": "Coin14",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1599,14 +1880,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VS",
-      "name": "Coin14",
+      "id": "e_000000000000000000000006VW",
+      "name": "Coin15",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1671,14 +1968,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VT",
-      "name": "Coin15",
+      "id": "e_000000000000000000000006VX",
+      "name": "Coin16",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1743,14 +2056,30 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VV",
-      "name": "Coin16",
+      "id": "e_000000000000000000000006VY",
+      "name": "Coin17",
       "parent": null,
       "folder": "收集物",
       "tags": [
@@ -1815,13 +2144,222 @@
           "playing": true,
           "speed": 1
         },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.6,
+            0.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
         "Coin": {
           "value": 1
         }
       }
     },
     {
-      "id": "e_000000000000000000000006VW",
+      "id": "e_000000000000000000000006VZ",
+      "name": "Mace",
+      "parent": null,
+      "folder": "机关",
+      "tags": [
+        "hazard"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            29.2517,
+            5.2,
+            0.6
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006V0",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.9,
+            0.9
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 3
+        },
+        "RigidBody2D": {
+          "type": "dynamic",
+          "mass": 4,
+          "linearDamping": 0,
+          "gravityScale": 1,
+          "lockRotation": false,
+          "ccd": false
+        },
+        "Collider2D": {
+          "shape": "circle",
+          "size": [
+            0.75,
+            0.75
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": true,
+          "oneWay": false
+        },
+        "Joint2D": {
+          "type": "revolute",
+          "target": "",
+          "anchor": [
+            -2.2517,
+            1.3
+          ],
+          "targetAnchor": [
+            0,
+            0
+          ],
+          "axis": [
+            0,
+            1
+          ],
+          "limitsEnabled": false,
+          "limits": [
+            0,
+            0
+          ],
+          "length": 0,
+          "stiffness": 0,
+          "damping": 0,
+          "motorSpeed": 0,
+          "collideConnected": false
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006W0",
+      "name": "MaceChain",
+      "parent": "e_000000000000000000000006VZ",
+      "components": {
+        "Transform": {
+          "pos": [
+            -1.1258,
+            0.65,
+            -0.05
+          ],
+          "rot": [
+            0,
+            0,
+            60
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006V1",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.25,
+            2.3000000000000003
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006W1",
+      "name": "MacePivot",
+      "parent": null,
+      "folder": "机关",
+      "components": {
+        "Transform": {
+          "pos": [
+            27,
+            6.5,
+            0.55
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006V1",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.4,
+            0.4
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#b0bec5",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 4
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006W2",
       "name": "Slime1",
       "parent": null,
       "folder": "敌人",
@@ -1894,7 +2432,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006VX",
+      "id": "e_000000000000000000000006W3",
       "name": "Slime2",
       "parent": null,
       "folder": "敌人",
@@ -1967,7 +2505,7 @@
       }
     },
     {
-      "id": "e_000000000000000000000006VY",
+      "id": "e_000000000000000000000006W4",
       "name": "Goal",
       "parent": null,
       "tags": [

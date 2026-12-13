@@ -1,9 +1,9 @@
 // 脚本用的 2D API（docs/04 第 15 节）：physics2d（射线、重叠、2D 角色控制器）、sprites（帧动画）、tilemap（读写图块）、camera2d。
 // 实现由运行时 / 无头模拟在开始时注册（@aige/core 的 2D 后端插槽）；场景里没有 2D 组件时调用会抛出带提示的错误。
-import { getTwoDBackend, SPRITE_END_EVENT, SPRITE_EVENT, type MoveResult2D, type QueryFilter2D, type RayHit2D, type TwoDBackend, type Vec2 } from '@aige/core';
+import { getTwoDBackend, onCollision2D, SPRITE_END_EVENT, SPRITE_EVENT, type Collision2DEvent, type MoveResult2D, type QueryFilter2D, type RayHit2D, type TwoDBackend, type Vec2 } from '@aige/core';
 
-export type { MoveResult2D, QueryFilter2D, RayHit2D };
-export { Sprite, SpriteAnimator, Tilemap, Camera2D, Parallax, RigidBody2D, Collider2D, CharacterController2D, SPRITE_EVENT, SPRITE_END_EVENT } from '@aige/core';
+export type { Collision2DEvent, MoveResult2D, QueryFilter2D, RayHit2D };
+export { Sprite, SpriteAnimator, Tilemap, Camera2D, Parallax, RigidBody2D, Collider2D, CharacterController2D, Joint2D, SPRITE_EVENT, SPRITE_END_EVENT, COLLISION2D_ENTER, COLLISION2D_EXIT } from '@aige/core';
 
 type EntityLike = string | { id: string };
 const idOf = (e: EntityLike) => (typeof e === 'string' ? e : e.id);
@@ -29,6 +29,26 @@ export const physics2d = {
   setVelocity: (e: EntityLike, v: Vec2): void => b().physics.setVelocity(idOf(e), v),
   applyImpulse: (e: EntityLike, impulse: Vec2): void => b().physics.applyImpulse(idOf(e), impulse),
   setPosition: (e: EntityLike, pos: Vec2): void => b().physics.setPosition(idOf(e), pos),
+  /** 当前和这个实体接触（含触发器重叠）的实体 ID（上一个固定步的结果） */
+  contacts: (e: EntityLike): string[] => b().physics.contacts(idOf(e)),
+};
+
+type CollisionFilter = EntityLike | null | undefined;
+const involves = (ev: Collision2DEvent, f: CollisionFilter) => {
+  if (!f) return true;
+  const id = idOf(f);
+  return ev.a.id === id || ev.b.id === id || ev.a.name === id || ev.b.name === id;
+};
+/**
+ * 2D 碰撞回调：entity 不写时收到所有碰撞对；返回取消订阅的函数。
+ * 同样的进入 / 离开也以脚本事件 aige.collision2d.enter / exit 发出（events.read 读取，推荐：热重载后不会重复注册）；停留只有回调。
+ */
+export const collisions2d = {
+  onEnter: (entity: CollisionFilter, fn: (e: Collision2DEvent) => void): (() => void) => onCollision2D((e) => { if (e.type === 'enter' && involves(e, entity)) fn(e); }),
+  onExit: (entity: CollisionFilter, fn: (e: Collision2DEvent) => void): (() => void) => onCollision2D((e) => { if (e.type === 'exit' && involves(e, entity)) fn(e); }),
+  onStay: (entity: CollisionFilter, fn: (e: Collision2DEvent) => void): (() => void) => onCollision2D((e) => { if (e.type === 'stay' && involves(e, entity)) fn(e); }),
+  /** 碰撞对里“另一个”实体的 ID（e 里不包含 self 时返回 null） */
+  other: (e: { a: { id: string }; b: { id: string } }, self: EntityLike): string | null => { const id = idOf(self); return e.a.id === id ? e.b.id : e.b.id === id ? e.a.id : null; },
 };
 
 export const sprites = {

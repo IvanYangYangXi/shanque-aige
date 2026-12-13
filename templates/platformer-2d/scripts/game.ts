@@ -1,7 +1,7 @@
 // 2D 平台跳跃的玩法（docs/14）：角色跑跳（加速度、土狼时间、跳跃缓冲、松键减速）、单向平台（↓ + 跳 落下）、
-// 收集金币、巡逻的史莱姆（踩头消灭，碰到重生）、尖刺和掉落重生、终点结算、HUD（ui/hud.ui.json 绑定 var:coins 等）。
+// 收集金币（2D 碰撞事件 aige.collision2d.enter）、摆锤（转轴关节，碰到重生）、巡逻的史莱姆（踩头消灭，碰到重生）、尖刺和掉落重生、终点结算、HUD（ui/hud.ui.json 绑定 var:coins 等）。
 // 手感参数在配表 tables/tuning（改表即时生效）。
-import { camera2d, defineComponent, defineSystem, events, input, metrics, physics2d, sprites, t, tables, tilemap, ui, type Entity, type World } from '@aige/sdk';
+import { camera2d, COLLISION2D_ENTER, defineComponent, defineSystem, events, input, metrics, physics2d, sprites, t, tables, tilemap, ui, type Entity, type World } from '@aige/sdk';
 
 export const PlayerControl = defineComponent('PlayerControl', {
   vx: t.number(0, { label: '横向速度' }),
@@ -98,22 +98,47 @@ export const PlayerSystem = defineSystem({
   },
 });
 
+interface Hit2D { a: { id: string; name: string }; b: { id: string; name: string }; sensor: boolean }
+
+/** 碰撞事件里和玩家相碰的另一个实体（不是玩家相关的碰撞返回 undefined） */
+function otherThanPlayer(world: World, h: Hit2D, playerId: string): Entity | undefined {
+  const other = h.a.id === playerId ? h.b.id : h.b.id === playerId ? h.a.id : null;
+  return other ? world.find(other) : undefined;
+}
+
+/** 金币：玩家碰到金币的触发器（Collider2D sensor）时收集 */
 export const CoinSystem = defineSystem({
   name: 'coins',
   phase: 'post-logic',
-  query: [Coin],
-  update({ world, entities }) {
+  update({ world }) {
+    const hits = events.read<Hit2D>(COLLISION2D_ENTER);
     const p = world.find('Player');
     const pc = p?.get(PlayerControl);
-    const pp = p?.get<{ pos: number[] }>('Transform')?.pos;
-    if (!p || !pc || !pp) return;
-    for (const c of entities) {
-      const cp = c.get<{ pos: number[] }>('Transform')!.pos;
-      if (Math.abs(cp[0]! - pp[0]!) > 0.7 || Math.abs(cp[1]! - (pp[1]! + 0.45)) > 0.8) continue;
-      pc.coins += c.get(Coin)!.value;
+    if (!p || !pc) return;
+    for (const h of hits) {
+      const c = otherThanPlayer(world, h, p.id);
+      const coin = c?.get(Coin);
+      if (!c || !coin) continue;
+      pc.coins += coin.value;
       metrics.count('coins');
       events.emit('coin.collected', { coin: c.name, coins: pc.coins });
       world.destroy(c);
+    }
+  },
+});
+
+/** 带 hazard 标签、有碰撞体的东西（摆锤）：碰到玩家就让玩家重生 */
+export const HazardSystem = defineSystem({
+  name: 'hazards',
+  phase: 'post-logic',
+  update({ world }) {
+    const hits = events.read<Hit2D>(COLLISION2D_ENTER);
+    const p = world.find('Player');
+    const pc = p?.get(PlayerControl);
+    if (!p || !pc || pc.done) return;
+    for (const h of hits) {
+      const o = otherThanPlayer(world, h, p.id);
+      if (o?.tags.includes('hazard')) { respawn(p, pc, o.name); return; }
     }
   },
 });
