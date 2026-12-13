@@ -657,8 +657,9 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 
 | op | 参数 | 说明 |
 |---|---|---|
-| set | layer?, cells: [[x, y, 图块], ...] | 逐格设置；图块 -1 或 null 擦除 |
-| fill | layer?, rect: [x0, y0, x1, y1], tile | 矩形填充（含两端），tile -1 擦除 |
+| set | layer?, cells: [[x, y, 图块], ...], random?, seed? | 逐格设置；图块 -1 或 null 擦除；给了 random 时每格按权重随机（cells 可以只写 [x, y]） |
+| fill | layer?, rect: [x0, y0, x1, y1], tile 或 random: [[图块, 权重], ...], seed? | 矩形填充（含两端），tile -1 擦除；random 是随机笔刷：按格子坐标 + seed 做确定性随机（重画结果不变） |
+| rule | layer?, rule: 规则名, cells?: [[x, y], ...], rect?, erase?, seed? | 规则图块（2d2）：画（erase=true 时擦除）图块集 rules 里的一种地形，这些格子和周围 8 邻接按掩码自动选图块（03 第 4.10 节）；规则不存在时 VALIDATION_FAILED 并列出现有规则 |
 | erase | layer?, rect? / cells? | 擦除矩形或格子；都不写清空整个图层 |
 | flood | layer?, at: [x, y], tile, bound? | 油漆桶：和 at 相连、图块相同的格子；范围是现有格子的包围盒外扩 bound 格（默认 0，最多 64） |
 | layer | action: add / remove / update / move, name, set?: { name, z, collide, visible, tint }, index? | 图层管理 |
@@ -670,10 +671,12 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 | 工具 | 变化 |
 |---|---|
 | project_create | 模板 `platformer-2d`（2D 平台跳跃，docs/14） |
-| sdk_docs | topic=`2d`：坐标约定、2D 组件、图块集格式、tilemap_edit 操作、physics2d / sprites / tilemap / camera2d API |
-| scene_edit | 无需改动：2D 组件和其他内置组件一样 create / update（Schema 校验）；Tilemap 的格子建议用 tilemap_edit |
+| sdk_docs | topic=`2d`：坐标约定、2D 组件（含 Joint2D）、图块集格式（shape、rules）、tilemap_edit 操作（含 rule / random）、physics2d / sprites / tilemap / camera2d / collisions2d API、碰撞事件、编辑器说明 |
+| scene_edit | 无需改动：2D 组件和其他内置组件一样 create / update（Schema 校验）；Tilemap 的格子建议用 tilemap_edit。改帧动画片段：`{ op: "update", id, set: { "components.SpriteAnimator.clips": [{ name, frames, fps, loop, events: [{ frame, name }] }] } }`（一次调用一个事务；没有帧、fps 越界、片段名重复 → VALIDATION_FAILED）；加关节：`components: { Joint2D: { type: "revolute", anchor: [0, 2] } }` |
+| project_status / workflow_update | 2D 项目（dimension = "2d"）换一套检查项（2d2，`editor-core/src/workflow-2d.ts`）：核心玩法 = 脚本 0 错误、运行 0 报错、bot-clear（最近一次带 Bot 的 sim_run 有通关的局、平均用时 ≤ 120 秒）、试玩确认；关卡白盒 = tilemap-collision（有参与碰撞的图块）、tile-reachable（出生点到终点按跳高 3 格 / 跳远 4 格可达，墙挡住的跳跃不算）、关卡流程确认；美术 = sprites-textured（精灵有贴图 ≥ 80%）、资产检查没有 fail。不再出现导航类 unavailable |
+| project_build | 2D 项目：图块集资产引用的贴图也一起带上（2d2 修正：之前只沿材质找贴图，Web 版 Tilemap 没有贴图） |
 | editor_view | camera 增加 `2d`（切到正交 2D 视图并显示全部）、`3d`；2D 视图时返回 view2d { center, viewH, pixelsPerUnit } |
 | asset_search | type 增加 `tileset` |
-| sim_run | 2D 场景照常运行（Rapier 2D、帧动画、Tilemap、相机跟随）；图块集随场景发给 Worker |
+| sim_run | 2D 场景照常运行（Rapier 2D、斜坡、关节、碰撞事件、帧动画、Tilemap、相机跟随）；图块集随场景发给 Worker |
 
 新增 Core RPC：`project.dimension`、`tileset.get`、`tilemap.get`、`tilemap.edit`。MCP 工具总数 41。
