@@ -699,3 +699,25 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 - run_observe 的 state 里运行时状态（PlayRuntime.debugState）多了 `touch`：是否显示、每个控件的位置和当前值。
 - 用法示例（agent 验证手机竖屏画面）：`editor_view({ device: "iphone-15", orientation: "portrait" })` → 看截图里 HUD 是否被灵动岛挡住；`run_start({ device: "android", orientation: "landscape", touch: true })` → `run_observe(screenshot=true)`。
 
+
+## 16. 分享：project_share（2026-12-13 实现，share 车道）
+
+工具总数 41 → 42。完整流程和渠道对比见 [16-分享与发布](16-分享与发布.md)，技能是 `aige-share`。
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| target | web / wechat-link / web-multiplayer / wechat-miniprogram / xiaohongshu | 必填；不写渠道时 agent 默认 web |
+| title / description | string | 写回 `settings/share.json`，下次不用再传 |
+| publicUrl / multiplayerUrl | string | 网页版 / 联机版发布后的链接，用来生成 og:url、二维码、小程序 config.js |
+| cover | 图片路径 | 不传时用编辑器视口截图 → 最近运行截图 → 占位图 |
+| appId / appName / slogan / version | string | 小程序 AppID、小工具名称（≤14 字）、简介（≤14 字）、版本号 |
+| xhsMode | card / game | 小红书：卡片（默认）/ 整包（目前受 CSP 限制跑不起来） |
+| wait_ms | number | 长任务：没结束返回 `job_id`，用 `job_status` 等，默认 60000 |
+
+返回 `target`、`outDir`、`publishDir`、`checks`（每项 id / ok / detail）、`warnings`、`userSteps`、`say`（用户可以直接在 WorkBuddy 里说的话）、`size`（文件数 / 字节 / gzip）、`qr`。`hints.next` 会明确：把 `userSteps` 原样告诉用户；发布和上传都要用户在当轮明确同意；拿到链接后再调用一次 `project_share(publicUrl=…)`。
+
+错误沿用 07 第 2 节：`target` 不合法、publicUrl 不是 http(s) 返回 VALIDATION_FAILED；联机版没有 server.mjs 时 VALIDATION_FAILED 并建议改用 web（联机功能合并后由 web 构建产出）；小程序还没有发布链接时 checks 里的 `mp-url` 为 false 并提示先发布网页版。
+
+Core RPC：`project.share`（长任务）、`share.serve` / `share.stopServe`（本机试玩静态服务）、`share.qr`、`share.status`。工具实现 `packages/mcp/src/tools/share.ts`，产物生成 `packages/editor-core/src/product/share.ts`，编辑器对话框 `packages/editor-ui/src/share-dialog.tsx`。
+
+联机相关参数（`project_build(multiplayer)`、`run_start(players)`、`run_input(client)`、`run_eval(client)`）见 [15-多人联机](15-多人联机.md) 第 4 节；工具总数不变。

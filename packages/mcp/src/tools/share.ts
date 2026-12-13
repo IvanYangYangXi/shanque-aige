@@ -1,4 +1,4 @@
-// project_share：把做好的游戏分享给好友（docs/16、docs/07 第 13 节）。只生成本地文件，不发布、不上传。
+// project_share：把做好的游戏分享给好友（docs/16、docs/07 第 16 节）。只生成本地文件，不发布、不上传。
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ToolCtx } from './world';

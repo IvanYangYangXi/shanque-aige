@@ -27,7 +27,7 @@ export const Gold = defineComponent('Gold', { value: t.number(1, { label: 'åˆ†å€
 const HALF = 11.3;
 const RADIUS = 0.55;
 const SPEED = 6;
-const COLORS = ['#4cc9f0', '#f72585', '#ffd166', '#06d6a0'];
+const playerColor = (index: number): string => ['#4cc9f0', '#f72585', '#ffd166', '#06d6a0'][index % 4] ?? '#4cc9f0';
 const SPAWNS: [number, number][] = [[-6, -6], [6, 6], [6, -6], [-6, 6]];
 
 const pos = (e: Entity) => e.get<{ pos: number[] }>('Transform')!.pos;
@@ -48,7 +48,7 @@ export const Lobby = defineSystem({
         name: 'Brawler ' + (j.index + 1),
         components: {
           Transform: { pos: [s[0], 0.9, s[1]], rot: [0, 0, 0], scale: [1, 1, 1] },
-          Primitive: { shape: 'capsule', size: [RADIUS * 2, 1.8, RADIUS * 2], color: COLORS[j.index % COLORS.length]!, roughness: 0.5, metallic: 0, castShadow: true, material: null },
+          Primitive: { shape: 'capsule', size: [RADIUS * 2, 1.8, RADIUS * 2], color: playerColor(j.index), roughness: 0.5, metallic: 0, castShadow: true, material: null },
           Brawler: { index: j.index },
           Replicated: { owner: j.playerId, sync: 'Transform,Brawler.coins,Brawler.dash,Brawler.index', rate: 20, predict: true, interest: -1 },
         },

@@ -58,7 +58,8 @@ function hud(world: World, pc: { coins: number; time: number; deaths: number; to
 
 /** 联机同步的内容：位置、朝向、动画名和计分字段（vx、土狼时间这些只在推进它的一端用，不同步） */
 const SYNC = 'Transform,Sprite.flipX,PlayerControl.coins,PlayerControl.deaths,PlayerControl.done,PlayerControl.time,PlayerControl.total,PlayerControl.anim';
-const TINTS = ['#ffffff', '#9ee7ff', '#ffb3d1', '#c9ff9e'];
+/** 每个玩家一个颜色。写成函数而不是模块级数组：热重载后模块状态会重置（lint aige/no-module-state） */
+const playerTint = (index: number): string => ['#ffffff', '#9ee7ff', '#ffb3d1', '#c9ff9e'][index % 4] ?? '#ffffff';
 
 /** 玩家加入 / 离开（只在服务器和单机上处理；客户端的角色由服务器快照生成） */
 export const PlayersSystem = defineSystem({
@@ -86,7 +87,7 @@ export const PlayersSystem = defineSystem({
       const pc = base.get(PlayerControl)!;
       const comps: Record<string, Record<string, unknown>> = {};
       for (const c of ['Sprite', 'SpriteAnimator', 'Collider2D', 'CharacterController2D', 'RigidBody2D']) { const v = base.get<Record<string, unknown>>(c); if (v) comps[c] = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
-      comps.Sprite = { ...comps.Sprite, color: TINTS[j.index % TINTS.length] };
+      comps.Sprite = { ...comps.Sprite, color: playerTint(j.index) };
       comps.Transform = { pos: [pc.spawn[0] + 0.6 * (j.index % 4), pc.spawn[1], 0], rot: [0, 0, 0], scale: [1, 1, 1] };
       comps.PlayerControl = { spawn: pc.spawn, total: pc.total };
       comps.Replicated = { owner: j.playerId, sync: SYNC };

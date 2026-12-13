@@ -14,7 +14,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px; }
 
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
-.toolbar { display: flex; align-items: center; gap: 10px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* 设备按钮的文字随设备变化；固定宽度避免工具栏在切设备时多出一行、把视口挤矮（05 第 3.2 节） */
+.device-menu > button:first-child { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar .brand { font-weight: 600; margin-right: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar .group { display: flex; gap: 2px; }
 .toolbar .play.on { background: #3a2222; border-color: var(--err); }
