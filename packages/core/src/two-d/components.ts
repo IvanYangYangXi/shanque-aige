@@ -77,3 +77,20 @@ export const CharacterController2D = defineComponent('CharacterController2D', {
   snapToGround: t.number(0.2, { label: '贴地距离', min: 0 }),
   skin: t.number(0.02, { label: '间隙', min: 0.001 }),
 }, { label: '2D 角色控制器', category: '2D 物理', description: '运动学角色控制器：脚本调用 physics2d.move 横向移动，引擎处理重力、地面检测、斜坡、单向平台（physics2d.jump 起跳，physics2d.dropThrough 从单向平台落下）。需要 Collider2D（通常 box 或 capsule）。' }, true);
+export const JOINT2D_TYPES = ['fixed', 'revolute', 'spring', 'prismatic', 'rope'] as const;
+export type Joint2DType = (typeof JOINT2D_TYPES)[number];
+
+export const Joint2D = defineComponent('Joint2D', {
+  type: t.enum(JOINT2D_TYPES, 'revolute', { label: '类型', description: 'fixed 固定（焊死）；revolute 转轴（摆锤、门）；spring 弹簧 / 距离（stiffness 越大越接近固定距离）；prismatic 滑轨（只能沿 axis 移动，stiffness > 0 时回弹到原位 = 弹簧平台）；rope 绳索（最大距离）' }),
+  target: t.string('', { label: '连接对象', description: '另一个实体的名称或 ID（需要 RigidBody2D 或 Collider2D）；为空时连到世界上的固定点（本实体锚点开始运行时的世界位置）' }),
+  anchor: t.vec2([0, 0], { label: '锚点', description: '本实体上的连接点（本地坐标，米）' }),
+  targetAnchor: t.vec2([0, 0], { label: '目标锚点', description: '连接对象上的连接点（它的本地坐标，米）；没有连接对象时不用' }),
+  axis: t.vec2([0, 1], { label: '滑轨方向', description: 'prismatic：本实体本地坐标里的移动方向' }),
+  limitsEnabled: t.bool(false, { label: '限制范围' }),
+  limits: t.vec2([0, 0], { label: '范围', description: 'revolute：最小 / 最大角度（度）；prismatic：沿 axis 的最小 / 最大位移（米）' }),
+  length: t.number(0, { label: '长度', min: 0, description: 'spring 的静止长度、rope 的最大长度（米）；0 表示取开始运行时两个锚点的距离' }),
+  stiffness: t.number(0, { label: '刚度', min: 0, description: 'spring 的弹簧刚度；revolute / prismatic 大于 0 时回弹到初始角度 / 位置' }),
+  damping: t.number(0, { label: '阻尼', min: 0 }),
+  motorSpeed: t.number(0, { label: '马达速度', description: 'revolute（度/秒）/ prismatic（米/秒）：非 0 时持续驱动' }),
+  collideConnected: t.bool(false, { label: '相连物体互相碰撞' }),
+}, { label: '2D 关节', category: '2D 物理', description: '把本实体的 2D 刚体和另一个刚体（或世界上的固定点）连起来：固定、转轴、弹簧、滑轨、绳索。本实体通常是 dynamic 刚体。' }, true);

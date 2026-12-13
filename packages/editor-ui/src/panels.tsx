@@ -6,6 +6,7 @@ import { AssetPicker, ModelSlots } from './assets-panel';
 import { SkyLightEditor } from './sky-panel';
 import { useStore, set } from './store';
 import { PrefabInfo, RowRefPicker } from './tables-panel';
+import { SpriteClipsField } from './sprite-anim-editor';
 
 // ---------------- 大纲（见 outliner.tsx） ----------------
 export { Outliner as Hierarchy } from './outliner';
@@ -53,6 +54,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
           {name === 'Model' && <ModelSlots entity={entity} data={data} />}
+          {name === 'SpriteAnimator' && <div className="field"><label>动画编辑</label><SpriteClipsField entity={entity.id} value={data?.clips} /></div>}
         </>
         : <pre className="mono raw">{JSON.stringify(data, null, 2)}</pre>)}
     </div>
@@ -78,6 +80,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
     case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
     case 'assetMap': input = <span className="muted">{Object.keys((value as object) ?? {}).length} 项</span>; break;
+    case 'spriteclips': input = <span className="muted" title={JSON.stringify(value)}>{((value as unknown[]) ?? []).length} 个片段（点下面的“编辑动画…”）</span>; break;
     case 'vec3list': input = <span className="muted" title="选中后在视口里拖动控制点；样条按住 Ctrl 点击地面追加点">{((value as unknown[]) ?? []).length} 个点（在视口里拖动）</span>; break;
     case 'assetRef': input = <AssetPicker kind={def.assetKind!} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     case 'rowRef': input = <RowRefPicker def={def} value={(value as string | null) ?? null} onCommit={onCommit} />; break;

@@ -6,6 +6,7 @@ import { applyTileEdits, defaultsOf, dimensionOf, getComponentDef, normalizeComp
 import { CoreError } from '../errors';
 import type { TxnSource } from '../history';
 import type { ProjectService } from '../project';
+import '../workflow-2d'; // 注册 2D 项目的工作流检查（只在函数里用到本文件的 readTileset，循环引用无副作用）
 
 type Handler = (params: Record<string, unknown>, client: { role: string }) => Promise<unknown>;
 const src = (c: { role: string }, params: Record<string, unknown>): TxnSource => (c.role === 'mcp' || params.source === 'ai' ? 'ai' : 'user');
@@ -90,8 +91,8 @@ export function twoDHandlers(server: { project: ProjectService }): Record<string
       const ts = next.tileset ? await readTileset(p, next.tileset) : null;
       const grid = new TileGrid(cur.layers);
       let stats = { cells: 0, layers: 0 };
-      try { stats = applyTileEdits(grid, ops, { tileCount: ts?.count }); }
-      catch (e) { if (e instanceof TileEditError) throw new CoreError('VALIDATION_FAILED', e.message, e.details, ['图块序号从 0 开始，范围看 tileset.count；矩形 rect = [x0, y0, x1, y1] 含两端']); throw e; }
+      try { stats = applyTileEdits(grid, ops, { tileCount: ts?.count, tileset: ts }); }
+      catch (e) { if (e instanceof TileEditError) throw new CoreError('VALIDATION_FAILED', e.message, e.details, ['图块序号从 0 开始，范围看 tileset.count；矩形 rect = [x0, y0, x1, y1] 含两端；规则图块名看 tileset.get 的 rules']); throw e; }
       next.layers = grid.toLayers();
       const norm = normalizeComponent(getComponentDef('Tilemap')!, next, 'Tilemap');
       if (norm.issues.length) throw new CoreError('VALIDATION_FAILED', 'Tilemap 数据不合法', norm.issues);

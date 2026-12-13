@@ -16,7 +16,7 @@
   ],
   "vars": {
     "coins": 0,
-    "total": 16,
+    "total": 17,
     "time": 0,
     "deaths": 0,
     "ended": false,

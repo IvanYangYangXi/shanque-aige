@@ -20,21 +20,26 @@ export const TWO_D_DOC = String.raw`# 2D 游戏（project.json "dimension": "2d"
 | Parallax | 视差：factor [x, y]（1 = 随世界，0 = 固定在屏幕，0.3 = 远景） |
 | RigidBody2D | 2D 刚体：fixed / dynamic / kinematic、mass、gravityScale、lockRotation、ccd |
 | Collider2D | box / circle / capsule / polygon（points 凸多边形）、size、offset、friction、restitution、sensor、oneWay（单向平台，只支持 box） |
-| CharacterController2D | 2D 角色控制器：gravity、maxFallSpeed、maxSlope、snapToGround、skin。配合 Collider2D（box 推荐，offset 让轴心在脚底） |
+| CharacterController2D | 2D 角色控制器：gravity、maxFallSpeed、maxSlope、snapToGround、skin。配合 Collider2D（box 推荐，offset 让轴心在脚底）；斜坡上横向速度不打折 |
+| Joint2D | 2D 关节：type（fixed 固定 / revolute 转轴 / spring 弹簧 / prismatic 滑轨 / rope 绳索）、target（另一个实体，空 = 世界固定点）、anchor（本实体本地锚点）、targetAnchor（目标的本地锚点；没有目标时是相对本实体锚点的世界偏移）、axis、limitsEnabled + limits、length、stiffness、damping、motorSpeed、collideConnected。本实体通常是 dynamic 刚体 |
 
 ## 图块集（assets/tilesets/<名字>.tileset.json，资产类型 tileset）
 ${F}json
 { "format": "aige.tileset/1", "texture": "<贴图 GUID>", "tileSize": [16, 16], "columns": 8, "count": 32, "margin": 0, "spacing": 0,
-  "collide": "solid", "tiles": { "8": { "collide": "oneway", "tags": ["platform"] }, "12": { "collide": "none", "tags": ["coin"] } } }
+  "collide": "solid", "tiles": { "8": { "collide": "oneway", "tags": ["platform"] }, "12": { "collide": "none", "tags": ["coin"] }, "20": { "shape": "slopeRight" } },
+  "rules": [{ "name": "grass", "template": "16", "tiles": [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] }] }
 ${F}
 - 图块序号从 0 开始，从左到右、从上到下。collide：solid（实心）、oneway（单向平台：从下面能跳上来）、none（不碰撞，装饰）。tags 给脚本 tilemap.find / tilemap.tags 用。
-- Tilemap 参与碰撞的图层（layer.collide=true）按每格的 collide 自动生成合并后的矩形碰撞体；运行中 tilemap.set 改图块，下一个固定步碰撞就更新。
+- shape（每格碰撞形状，格子本地 0～1）：full（默认）、slopeRight（往右升高的 45° 斜坡）、slopeLeft、halfTop、halfBottom，或凸多边形 [[x, y], ...]。
+- rules（规则图块 / 自动拼接）：template "16" 看上下左右（掩码 上 1、右 2、下 4、左 8，tiles 按掩码 0～15 排）；"47" 看 8 邻接（角只在相邻两边都相连时算，规整后 47 种，tiles 按掩码从小到大排）；variants: { "<槽位>": [[图块, 权重], ...] } 随机变体。规则里的图块就是“同一种地形”。
+- Tilemap 参与碰撞的图层（layer.collide=true）按每格的 collide 自动生成碰撞体：整格合并成矩形、半格按行合并、斜坡 / 自定义形状是凸多边形；运行中 tilemap.set 改图块，下一个固定步碰撞就更新。
 
 ## tilemap_edit 操作（一次调用 = 一个可撤销事务）
 | op | 参数 | 说明 |
 |---|---|---|
-| set | layer?, cells: [[x, y, 图块], ...] | 逐格设置；图块 -1 或 null 擦除 |
-| fill | layer?, rect: [x0, y0, x1, y1], tile | 矩形填充（含两端）；tile -1 擦除 |
+| set | layer?, cells: [[x, y, 图块], ...], random?, seed? | 逐格设置；图块 -1 或 null 擦除；给了 random 时每格按权重随机 |
+| fill | layer?, rect: [x0, y0, x1, y1], tile 或 random: [[图块, 权重], ...], seed? | 矩形填充（含两端）；tile -1 擦除；random 是随机笔刷（按坐标确定，重画结果不变） |
+| rule | layer?, rule: 规则名, cells?: [[x, y], ...], rect?, erase? | 规则图块：画（或擦除）一种地形，这些格子和周围 8 邻接按掩码自动选图块 |
 | erase | layer?, rect? / cells? | 擦除矩形或格子；都不写清空整个图层 |
 | flood | layer?, at: [x, y], tile, bound? | 油漆桶：和 at 相连、图块相同的格子（范围是现有格子的包围盒外扩 bound 格） |
 | layer | action: add / remove / update / move, name, set?: { name, z, collide, visible, tint }, index? | 图层管理 |
@@ -58,11 +63,27 @@ ${F}
 | sprites.play(e, 片段, restart?) / stop / clip / finished / setFrame / flip(e, x?, y?) | 帧动画；帧事件 events.read('aige.sprite.event') → { entity, clip, event, frame }，非循环片段播完 'aige.sprite.end' |
 | tilemap.get(map, x, y, layer?) / set(map, x, y, tile, layer?) / fill / cellAt(map, [x, y]) / cellCenter / tags(map, tile) / find(map, tag) | 读写图块（-1 = 空），运行中修改即时生效（碰撞 + 画面） |
 | camera2d.follow(e) / setZoom / zoom / shake(强度, 秒) / position / moveTo | 2D 相机 |
+| events.read('aige.collision2d.enter' / 'aige.collision2d.exit') → { a: { id, name }, b: { id, name }, sensor, frame } | 2D 碰撞事件：碰撞体开始 / 结束接触（实心之间、触发器重叠、和 Tilemap 的接触都算；a、b 按 ID 排序，同一对只发一次） |
+| collisions2d.onEnter(e 或 null, fn) / onExit / onStay；collisions2d.other(ev, self) | 碰撞回调（停留只有回调）；返回取消订阅函数 |
+| physics2d.contacts(e) | 当前接触的实体 ID |
+
+例：玩家碰到金币（Collider2D sensor）就收集
+${F}ts
+for (const h of events.read<{ a: { id: string }; b: { id: string } }>(COLLISION2D_ENTER)) {
+  const other = world.find(collisions2d.other(h, player) ?? '');
+  if (other?.get(Coin)) { /* 加分 */ world.destroy(other); }
+}
+${F}
 
 无头模拟（sim_run）里 2D 物理、帧动画、Tilemap 和相机跟随照常运行。
 
 ## 模板
-project_create(template="platformer-2d")：2D 平台跳跃（跑跳、单向平台、收集物、巡逻的史莱姆、终点、HUD、配表参数、Bot 通关）。
+project_create(template="platformer-2d")：2D 平台跳跃（规则图块地形、斜坡、单向平台、转轴关节摆锤、碰撞事件收金币、巡逻的史莱姆、终点、HUD、配表参数、Bot 通关）。
+
+## 编辑器
+- Tilemap 面板：调色板单选图块；Ctrl+点击把多个图块加进随机笔刷（再点权重 +1，Alt+点击移出）；“规则图块”一栏选规则后笔刷 / 矩形 / 橡皮按规则自动拼接。
+- Details 面板 SpriteAnimator 的“编辑动画…”：片段列表、从图集选帧、拖动排序、fps、循环、帧事件、预览播放；每次修改一个可撤销事务。MCP 改片段用 scene_edit：{ op: "update", id, set: { "components.SpriteAnimator.clips": [...] } }。
+- 精灵按贴图 + 排序层 + 混合模式合批（InstancedMesh），几千个动画精灵的 Draw Call 只随贴图数增长。
 `;
 
 const cell3 = z.tuple([z.number().int(), z.number().int(), z.number().int().nullable()]);
@@ -72,8 +93,9 @@ export function registerTwoDTools(server: McpServer, ctx: ToolContext): void {
   const { core, ok, wrap } = ctx;
   server.registerTool('tilemap_edit', {
     title: '编辑 Tilemap',
-    description: '编辑 2D 场景里的 Tilemap（图块地图）：逐格设置、矩形填充、擦除、油漆桶、图层增删改、换图块集。整次调用是一个可撤销事务（editor_undo），编辑器和运行中的游戏立即更新。\n' +
-      '- ops：{ op: "set", layer?, cells: [[x, y, 图块], ...] }、{ op: "fill", layer?, rect: [x0, y0, x1, y1], tile }、{ op: "erase", layer?, rect? | cells? }、{ op: "flood", layer?, at: [x, y], tile }、{ op: "layer", action: "add" | "remove" | "update" | "move", name, set?: { z, collide, visible, tint } }\n' +
+    description: '编辑 2D 场景里的 Tilemap（图块地图）：逐格设置、矩形填充、规则图块自动拼接、随机笔刷、擦除、油漆桶、图层增删改、换图块集。整次调用是一个可撤销事务（editor_undo），编辑器和运行中的游戏立即更新。\n' +
+      '- ops：{ op: "set", layer?, cells: [[x, y, 图块], ...] }、{ op: "fill", layer?, rect: [x0, y0, x1, y1], tile }、{ op: "rule", layer?, rule: "<tileset.rules 的规则名>", rect? | cells?: [[x, y], ...], erase? }、{ op: "erase", layer?, rect? | cells? }、{ op: "flood", layer?, at: [x, y], tile }、{ op: "layer", action: "add" | "remove" | "update" | "move", name, set?: { z, collide, visible, tint } }\n' +
+      '- 随机笔刷：set / fill 传 random: [[图块, 权重], ...]（代替 tile，按坐标确定性随机）；画地形优先用 rule（边角自动拼接）\n' +
       '- 图块序号从 0 开始（tileset 里从左到右、从上到下），-1 擦除；格子 (x, y) 覆盖实体本地 [x, x+1) × [y, y+1)（cellSize=[1,1] 时）\n' +
       '- entity 不写时取场景里第一个 Tilemap；没有 Tilemap 时传 create: { name, tileset, pos } 新建\n' +
       '- 只读查看：dry_run=true 或 scene_query。格式、图块集和脚本 API：sdk_docs(topic="2d")',
@@ -84,7 +106,11 @@ export function registerTwoDTools(server: McpServer, ctx: ToolContext): void {
       tileset: z.string().optional().describe('换图块集（tileset 资产 GUID）'),
       cellSize: z.tuple([z.number(), z.number()]).optional().describe('每格的世界尺寸（米）'),
       ops: z.array(z.object({
-        op: z.enum(['set', 'fill', 'erase', 'flood', 'layer']),
+        op: z.enum(['set', 'fill', 'rule', 'erase', 'flood', 'layer']),
+        rule: z.string().optional().describe('op=rule：图块集 rules 里的规则名'),
+        erase: z.boolean().optional().describe('op=rule：擦除这种地形（周围重新拼接）'),
+        random: z.array(z.tuple([z.number().int(), z.number()])).optional().describe('op=set / fill：随机笔刷 [[图块, 权重], ...]'),
+        seed: z.number().int().optional().describe('随机笔刷 / 规则变体的种子，默认 0'),
         layer: z.union([z.string(), z.number().int()]).optional(),
         cells: z.array(z.union([cell3, z.tuple([z.number().int(), z.number().int()])])).optional(),
         rect: rect.optional(),

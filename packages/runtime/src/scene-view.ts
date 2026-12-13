@@ -127,6 +127,9 @@ export class SceneView {
     this.twoD = new View2D({ assets: opts.assets, editor: opts.editor, track: (p) => this.track(p), onError: opts.onError, rebuild: (id) => { const n = this.nodes.get(id); if (n) this.rebuildAttachments(n); } });
     this.root.name = 'aige-root';
     this.scene.add(this.root);
+    // 2D 精灵合批：合批网格不在 root 下（不参与点选），每次渲染前更新实例
+    this.scene.add(this.twoD.batcher.root);
+    this.scene.onBeforeRender = () => this.twoD.updateBatches();
     this.scene.background = this.bgColor.clone();
   }
 

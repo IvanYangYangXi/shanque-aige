@@ -6,7 +6,7 @@
     16
   ],
   "columns": 8,
-  "count": 16,
+  "count": 40,
   "margin": 0,
   "spacing": 0,
   "collide": "solid",
@@ -84,6 +84,158 @@
     },
     "15": {
       "collide": "none"
+    },
+    "16": {
+      "name": "草地 0",
+      "tags": [
+        "ground"
+      ]
+    },
+    "17": {
+      "name": "草地 1",
+      "tags": [
+        "ground"
+      ]
+    },
+    "18": {
+      "name": "草地 2",
+      "tags": [
+        "ground"
+      ]
+    },
+    "19": {
+      "name": "草地 3",
+      "tags": [
+        "ground"
+      ]
+    },
+    "20": {
+      "name": "草地 4",
+      "tags": [
+        "ground"
+      ]
+    },
+    "21": {
+      "name": "草地 5",
+      "tags": [
+        "ground"
+      ]
+    },
+    "22": {
+      "name": "草地 6",
+      "tags": [
+        "ground"
+      ]
+    },
+    "23": {
+      "name": "草地 7",
+      "tags": [
+        "ground"
+      ]
+    },
+    "24": {
+      "name": "草地 8",
+      "tags": [
+        "ground"
+      ]
+    },
+    "25": {
+      "name": "草地 9",
+      "tags": [
+        "ground"
+      ]
+    },
+    "26": {
+      "name": "草地 10",
+      "tags": [
+        "ground"
+      ]
+    },
+    "27": {
+      "name": "草地 11",
+      "tags": [
+        "ground"
+      ]
+    },
+    "28": {
+      "name": "草地 12",
+      "tags": [
+        "ground"
+      ]
+    },
+    "29": {
+      "name": "草地 13",
+      "tags": [
+        "ground"
+      ]
+    },
+    "30": {
+      "name": "草地 14",
+      "tags": [
+        "ground"
+      ]
+    },
+    "31": {
+      "name": "草地 15",
+      "tags": [
+        "ground"
+      ]
+    },
+    "32": {
+      "name": "草坡（往右升高）",
+      "shape": "slopeRight",
+      "tags": [
+        "ground"
+      ]
+    },
+    "33": {
+      "name": "草坡（往左升高）",
+      "shape": "slopeLeft",
+      "tags": [
+        "ground"
+      ]
+    },
+    "34": {
+      "collide": "none"
+    },
+    "35": {
+      "collide": "none"
+    },
+    "36": {
+      "collide": "none"
+    },
+    "37": {
+      "collide": "none"
+    },
+    "38": {
+      "collide": "none"
+    },
+    "39": {
+      "collide": "none"
     }
-  }
+  },
+  "rules": [
+    {
+      "name": "grass",
+      "template": "16",
+      "tiles": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ]
 }

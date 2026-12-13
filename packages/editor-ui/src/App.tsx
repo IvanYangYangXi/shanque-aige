@@ -9,6 +9,7 @@ import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
 import { TwoDToolbar } from './two-d-editor';
+import { SpriteAnimEditor } from './sprite-anim-editor';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
@@ -355,7 +356,7 @@ export function App() {
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
+    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><NarrowPanels /><ImageViewer /><SpriteAnimEditor /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
       <BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />
@@ -368,6 +369,7 @@ export function App() {
       </div>
       <BottomTabs />
       <ImageViewer />
+      <SpriteAnimEditor />
       <ContextMenu />
       <Dialog />
     </div>

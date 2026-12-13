@@ -247,6 +247,7 @@ export class Viewport {
   private syncOutline(): void {
     this.outlined.length = 0;
     for (const id of get().selection) { const n = this.view.nodes.get(id)?.node; if (n && isShown(n)) this.outlined.push(n); }
+    this.view.twoD.setSelected(get().selection); // 选中的精灵退出合批、自己画（描边用）
   }
 
   private commitGizmo(): void {

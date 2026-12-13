@@ -1,5 +1,5 @@
 // 2D 运行时的逻辑部分（Play 和无头模拟共用）：Tilemap 数据、2D 物理、帧动画、2D 相机状态，注册到 @aige/core 的 2D 后端插槽。
-import { defaultsOf, getComponentDef, setTwoDBackend, sceneUses2D, type Camera2DApi, type TilemapApi, type TilesetDoc, type Vec2, type World } from '@aige/core';
+import { clearCollision2DListeners, defaultsOf, getComponentDef, setTwoDBackend, sceneUses2D, type Camera2DApi, type TilemapApi, type TilesetDoc, type Vec2, type World } from '@aige/core';
 import { defineSystem } from '@aige/core';
 import { createPhysics2DSystem, initPhysics2D, type Physics2DSystem } from './physics2d';
 import { createSpriteAnimator } from './sprite-anim';
@@ -41,6 +41,7 @@ export interface Attach2DOptions {
 /** 挂上 2D 运行时（物理、帧动画、Tilemap、相机状态），返回 null 表示场景里没有 2D 组件 */
 export async function attach2D(world: World, o: Attach2DOptions): Promise<TwoDRuntime | null> {
   if (o.onlyIfUsed !== false && o.doc && !sceneUses2D(o.doc)) { setTwoDBackend(null); return null; }
+  clearCollision2DListeners();
   const R = await initPhysics2D();
   const store = new TilemapStore(world, o.tilesets);
   const physics = createPhysics2DSystem(R, { store, gravity: o.gravity, onWarn: (m) => o.log?.('warn', m) });
@@ -102,7 +103,7 @@ export async function attach2D(world: World, o: Attach2DOptions): Promise<TwoDRu
   };
   setTwoDBackend({ physics: physics.api, sprites: anim.api, tilemap, camera: cam });
   o.log?.('info', '2D 运行时：' + store.maps.size + ' 个 Tilemap，Rapier 2D');
-  return { store, physics, camera, dispose: () => setTwoDBackend(null) };
+  return { store, physics, camera, dispose: () => { setTwoDBackend(null); clearCollision2DListeners(); } };
 }
 interface Cam2D { height: number; zoom: number; follow: string; offset: Vec2; smoothing: number; deadZone: Vec2; bounded: boolean; min: Vec2; max: Vec2 }
 

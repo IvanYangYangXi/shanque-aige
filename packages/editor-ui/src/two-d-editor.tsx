@@ -1,11 +1,12 @@
 // 编辑器的 2D 模式（docs/05 第 13 节）：正交 XY 视图（中键 / 右键拖动平移、滚轮按光标缩放）、XY 网格、网格吸附、
-// Tilemap 工具（调色板、笔刷、矩形、油漆桶、橡皮、吸管、图层），一笔 = 一个事务（走 Core 的 tilemap.edit）、帧动画预览。
+// Tilemap 工具（调色板、笔刷、矩形、油漆桶、橡皮、吸管、图层；规则图块自动拼接、多图块按权重的随机笔刷），一笔 = 一个事务（走 Core 的 tilemap.edit）、帧动画预览。
 // 2D 项目（project.json dimension = "2d"）打开时自动进入；工具栏“2D / 3D”手动切换。模式状态在这里，不进全局 store。
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
-import { defaultsOf, getComponentDef, getTwoDBackend, TileGrid, type SpriteClip, type TileLayer, type TilesetDoc } from '@aige/core';
-import { setPixelsPerUnit, spriteData } from '@aige/runtime';
+import { applyTileEdits, cellRandom, defaultsOf, getComponentDef, getTwoDBackend, pickWeighted, TileGrid, type SpriteClip, type TileEditOp, type TileLayer, type TilesetDoc } from '@aige/core';
+import { setPixelsPerUnit, spriteData, View2D } from '@aige/runtime';
+import { openSpriteAnimEditor } from './sprite-anim-editor';
 import * as A from './actions';
 import type { Rpc } from './rpc';
 import { addLocalLog, get as getEditor, toast, useStore } from './store';
@@ -27,8 +28,12 @@ interface TwoDState {
   /** 正在编辑的 Tilemap 实体（选中的 Tilemap，没有选中时取场景里第一个） */
   target: string | null;
   tileset: { guid: string; doc: TilesetDoc } | null;
+  /** 规则图块（自动拼接）：tileset.rules 里的规则名；选中时笔刷 / 矩形 / 橡皮按规则画 */
+  rule: string | null;
+  /** 随机笔刷：[[图块, 权重], ...]（调色板里 Ctrl+点击加入，Alt+点击移除）；为 null 时用单个图块 */
+  random: [number, number][] | null;
 }
-export const useTwoD = create<TwoDState>(() => ({ enabled: false, project2D: false, ppu: 32, tool: 'none', tile: 0, layer: 0, snap: 'pixel', animPreview: true, target: null, tileset: null }));
+export const useTwoD = create<TwoDState>(() => ({ enabled: false, project2D: false, ppu: 32, tool: 'none', tile: 0, layer: 0, snap: 'pixel', animPreview: true, target: null, tileset: null, rule: null, random: null }));
 const st = () => useTwoD.getState();
 const setSt = useTwoD.setState;
 export const is2D = () => st().enabled;
@@ -67,7 +72,7 @@ export class Editor2D {
   center = new THREE.Vector2(0, 2);
   private aspect = 16 / 9;
   private drag: { id: number; x: number; y: number } | null = null;
-  private paint: { id: number; ops: Map<string, number>; start: [number, number]; last: [number, number]; grid: TileGrid; base: TileGrid; tm: string } | null = null;
+  private paint: { id: number; ops: Map<string, number>; start: [number, number]; last: [number, number]; grid: TileGrid; base: TileGrid; tm: string; ts: TilesetDoc | null } | null = null;
   private hover = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(1, 1, 0), new THREE.Vector3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: '#ffd166', depthTest: false }));
   private selBoxes: THREE.Box3Helper[] = [];
   private unsub: (() => void)[] = [];
@@ -240,7 +245,7 @@ export class Editor2D {
     }
     if (s.tool === 'fill') { void this.commit(tm, [{ op: 'flood', layer: s.layer, at: cell, tile: s.tile, bound: 2 }], '油漆桶：图块 ' + s.tile); return; }
     const base = new TileGrid(d.layers);
-    this.paint = { id: e.pointerId, ops: new Map(), start: cell, last: cell, grid: new TileGrid(d.layers), base, tm };
+    this.paint = { id: e.pointerId, ops: new Map(), start: cell, last: cell, grid: new TileGrid(d.layers), base, tm, ts: st().tileset?.doc ?? null };
     this.v.canvas.setPointerCapture(e.pointerId);
     this.stroke(cell);
   };
@@ -283,12 +288,13 @@ export class Editor2D {
     const s = st();
     if (s.tool === 'rect') {
       const [x0, y0] = p.start, [x1, y1] = p.last;
-      void this.commit(p.tm, [{ op: 'fill', layer: s.layer, rect: [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)], tile: s.tile }], '矩形填充：图块 ' + s.tile);
+      const rect: [number, number, number, number] = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+      void this.commit(p.tm, [this.rectOp(rect)], s.rule ? '矩形：规则图块 ' + s.rule : s.random ? '矩形：随机笔刷' : '矩形填充：图块 ' + s.tile);
       return;
     }
     const cells = [...p.ops].map(([k, t]) => { const [x, y] = k.split(',').map(Number); return [x!, y!, t] as [number, number, number]; });
     if (!cells.length) return;
-    void this.commit(p.tm, [{ op: 'set', layer: s.layer, cells }], (s.tool === 'erase' ? '橡皮：' : 'Tilemap 笔刷：') + cells.length + ' 格');
+    void this.commit(p.tm, [this.strokeOp(cells)], (s.tool === 'erase' ? '橡皮：' : s.rule ? '规则图块 ' + s.rule + '：' : s.random ? '随机笔刷：' : 'Tilemap 笔刷：') + cells.length + ' 格');
   };
 
   private onWheel = (e: WheelEvent) => {
@@ -304,30 +310,54 @@ export class Editor2D {
     this.v.poke();
   };
 
+  /** 矩形工具的操作：规则图块 / 随机笔刷 / 单个图块 */
+  private rectOp(rect: [number, number, number, number]): TileEditOp {
+    const s = st();
+    return s.rule ? { op: 'rule', layer: s.layer, rule: s.rule, rect } : s.random ? { op: 'fill', layer: s.layer, rect, random: s.random } : { op: 'fill', layer: s.layer, rect, tile: s.tile };
+  }
+
+  /** 笔刷 / 橡皮一笔的操作 */
+  private strokeOp(cells: [number, number, number][]): TileEditOp {
+    const s = st();
+    if (s.rule) return { op: 'rule', layer: s.layer, rule: s.rule, cells: cells.map(([x, y]) => [x, y] as [number, number]), erase: s.tool === 'erase' };
+    if (s.random && s.tool !== 'erase') return { op: 'set', layer: s.layer, cells: cells.map(([x, y]) => [x, y, null] as [number, number, null]), random: s.random };
+    return { op: 'set', layer: s.layer, cells };
+  }
+
+  /** 本地预览：在基础格子上执行同一个操作（和 Core 一样的代码，所见即所得） */
+  private preview(op: TileEditOp): void {
+    const p = this.paint!;
+    p.grid = new TileGrid(p.base.toLayers());
+    try { applyTileEdits(p.grid, [op], { tileset: p.ts }); } catch { /* 预览失败不影响提交（提交时 Core 会报具体错误） */ }
+  }
+
   /** 拖动中的一笔：本地预览（不写盘），松手时一次提交 */
   private stroke(cell: [number, number]): void {
     const p = this.paint!;
     const s = st();
     if (s.tool === 'rect') {
       p.last = cell;
-      p.grid = new TileGrid(p.base.toLayers());
       const [x0, y0] = p.start;
-      for (let y = Math.min(y0, cell[1]); y <= Math.max(y0, cell[1]); y++) for (let x = Math.min(x0, cell[0]); x <= Math.max(x0, cell[0]); x++) p.grid.set(s.layer, x, y, s.tile);
-      this.showHover([Math.min(x0, cell[0]), Math.min(y0, cell[1])], p.tm, Math.abs(cell[0] - x0) + 1, Math.abs(cell[1] - y0) + 1);
+      const rect: [number, number, number, number] = [Math.min(x0, cell[0]), Math.min(y0, cell[1]), Math.max(x0, cell[0]), Math.max(y0, cell[1])];
+      this.preview(this.rectOp(rect));
+      this.showHover([rect[0], rect[1]], p.tm, rect[2] - rect[0] + 1, rect[3] - rect[1] + 1);
     } else {
       // 一笔里两次事件之间插值（Bresenham），快速拖动也不断线
       const tile = s.tool === 'erase' ? -1 : s.tile;
       let [x0, y0] = p.last; const [x1, y1] = cell;
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       let err = dx + dy;
+      const simple = !s.rule && !s.random;
       for (let i = 0; i < 4096; i++) {
-        p.ops.set(x0 + ',' + y0, tile);
-        p.grid.set(s.layer, x0, y0, tile);
+        const tt = !simple && s.random && tile >= 0 ? pickWeighted(s.random, cellRandom(x0, y0, 0)) : tile;
+        p.ops.set(x0 + ',' + y0, tt);
+        if (simple || !s.rule) p.grid.set(s.layer, x0, y0, tt);
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
         if (e2 >= dy) { err += dy; x0 += sx; }
         if (e2 <= dx) { err += dx; y0 += sy; }
       }
+      if (s.rule) this.preview(this.strokeOp([...p.ops].map(([k, v]) => { const [x, y] = k.split(',').map(Number); return [x!, y!, v] as [number, number, number]; })));
       p.last = cell;
       this.showHover(cell, p.tm);
     }
@@ -430,14 +460,21 @@ export function TwoDToolbar() {
           <div className="menu-note">{ent.name}{ts ? '（' + ts.tileSize.join('×') + ' 像素，' + ts.count + ' 个图块）' : '（没有图块集）'}</div>
           <div className="item tools">{TOOLS.map(([t, l, k]) => <button key={t} className={s.tool === t ? 'on' : ''} title={l + '（' + k + '）'} onClick={() => setSt({ tool: s.tool === t ? 'none' : t })}>{l}</button>)}</div>
           <label className="item">图层 <select value={s.layer} onChange={(e) => setSt({ layer: Number(e.target.value) })}>{layers.map((l, i) => <option key={i} value={i}>{l.name}{l.collide ? '（碰撞）' : ''}</option>)}</select></label>
-          {ts && <Palette ts={ts} url={tex ? assetUrl(tex) : null} tile={s.tile} onPick={(t) => setSt({ tile: t, tool: s.tool === 'none' || s.tool === 'erase' || s.tool === 'pick' ? 'brush' : s.tool })} />}
+          {ts?.rules?.length ? <div className="tile-rules" data-testid="tile-rules"><span className="muted">规则图块：</span>{ts.rules.map((r) => <button key={r.name} className={s.rule === r.name ? 'on' : ''} title={'自动拼接（' + r.template + ' 格模板）：笔刷、矩形、橡皮都会按 8 邻接重新选图块'} onClick={() => setSt({ rule: s.rule === r.name ? null : r.name, random: null, tool: s.tool === 'none' || s.tool === 'pick' || s.tool === 'fill' ? 'brush' : s.tool })}>{r.name}</button>)}</div> : null}
+          {s.random && <div className="tile-rules"><span className="muted">随机笔刷：</span>{s.random.map(([t, w]) => <span key={t} className="chip">#{t}×{w}</span>)}<button onClick={() => setSt({ random: null })}>清除</button></div>}
+          {ts && <Palette ts={ts} url={tex ? assetUrl(tex) : null} tile={s.rule ? -1 : s.tile} random={s.random} onPick={(t, mod) => {
+            if (mod === 'add') { const list = [...(s.random ?? (s.rule ? [] : [[s.tile, 1]] as [number, number][]))]; const i = list.findIndex(([x]) => x === t); if (i >= 0) list[i] = [t, list[i]![1] + 1]; else list.push([t, 1]); setSt({ random: list, rule: null, tool: s.tool === 'none' || s.tool === 'erase' || s.tool === 'pick' ? 'brush' : s.tool }); return; }
+            if (mod === 'remove') { const list = (s.random ?? []).filter(([x]) => x !== t); setSt({ random: list.length ? list : null }); return; }
+            setSt({ tile: t, rule: null, random: null, tool: s.tool === 'none' || s.tool === 'erase' || s.tool === 'pick' ? 'brush' : s.tool });
+          }} />}
+          <div className="menu-note">Ctrl+点击：加入随机笔刷（再点权重 +1）；Alt+点击：移出</div>
         </>}
       </div>}
     </div>
   );
 }
 
-function Palette({ ts, url, tile, onPick }: { ts: TilesetDoc; url: string | null; tile: number; onPick: (t: number) => void }) {
+function Palette({ ts, url, tile, random, onPick }: { ts: TilesetDoc; url: string | null; tile: number; random: [number, number][] | null; onPick: (t: number, mod?: 'add' | 'remove') => void }) {
   const scale = 2;
   const rows = Math.ceil(ts.count / Math.max(1, ts.columns));
   const cell = (t: number) => { const c = t % ts.columns, r = Math.floor(t / ts.columns); return [ts.margin + c * (ts.tileSize[0] + ts.spacing), ts.margin + r * (ts.tileSize[1] + ts.spacing)]; };
@@ -446,9 +483,9 @@ function Palette({ ts, url, tile, onPick }: { ts: TilesetDoc; url: string | null
       {Array.from({ length: ts.count }, (_, t) => {
         const [x, y] = cell(t);
         const props = ts.tiles[String(t)];
-        return <div key={t} className={'tile' + (t === tile ? ' on' : '')} title={'图块 ' + t + (props?.name ? '：' + props.name : '') + '，碰撞 ' + (props?.collide ?? ts.collide) + (props?.tags?.length ? '，标签 ' + props.tags.join('、') : '')}
+        return <div key={t} className={'tile' + (t === tile && !random ? ' on' : '') + (random?.some(([x]) => x === t) ? ' rnd' : '')} title={'图块 ' + t + (props?.name ? '：' + props.name : '') + '，碰撞 ' + (props?.collide ?? ts.collide) + (props?.shape && props.shape !== 'full' ? '（' + (Array.isArray(props.shape) ? '自定义形状' : props.shape) + '）' : '') + (props?.tags?.length ? '，标签 ' + props.tags.join('、') : '')}
           style={{ width: ts.tileSize[0] * scale, height: ts.tileSize[1] * scale, backgroundImage: url ? 'url("' + url + '")' : undefined, backgroundPosition: (-x * scale) + 'px ' + (-y * scale) + 'px', backgroundSize: (ts.margin * 2 + ts.columns * (ts.tileSize[0] + ts.spacing)) * scale + 'px ' + (ts.margin * 2 + rows * (ts.tileSize[1] + ts.spacing)) * scale + 'px' }}
-          onClick={() => onPick(t)} />;
+          onClick={(e) => onPick(t, e.ctrlKey || e.metaKey ? 'add' : e.altKey ? 'remove' : undefined)} />;
       })}
     </div>
   );
@@ -464,6 +501,13 @@ export const twoDDebug = {
   /** 世界坐标 → 页面坐标（测试里用 Playwright 在视口拖动） */
   toClient: (x: number, y: number) => { if (!editor) return null; const r = editor.v.canvas.getBoundingClientRect(); const a = r.width / r.height; return [r.left + ((x - editor.center.x) / (editor.viewH * a) + 0.5) * r.width, r.top + (0.5 - (y - editor.center.y) / editor.viewH) * r.height]; },
   sprites: () => A.viewport()?.view.twoD.sprites.size ?? 0,
+  /** 打开某个实体的动画片段编辑器 */
+  openAnim: (id: string | null) => openSpriteAnimEditor(id),
+  /** 选中实体（和点选一样） */
+  select: (ids: string[]) => A.select(ids),
+  /** 精灵合批统计（编辑视图 / 运行中） */
+  batches: () => ({ editor: A.viewport()?.view.twoD.batcher.stats ?? null, play: A.viewport()?.play?.view.twoD.batcher.stats ?? null }),
+  setBatching: (on: boolean) => { View2D.batchingDefault = on; A.viewport()?.view.twoD.setBatching(on); A.viewport()?.play?.view.twoD.setBatching(on); A.viewport()?.poke(); },
   tilemaps: () => [...(A.viewport()?.view.twoD.tilemaps.values() ?? [])].map((t) => ({ tiles: t.grid.count(), meshes: t.group.children.length, textured: !!t.tex })),
   /** 运行中：脚本同款 tilemap.set / physics2d.raycast（验证运行中改图块即时更新碰撞和画面） */
   playSetTile: (map: string, x: number, y: number, tile: number, layer?: string) => getTwoDBackend()?.tilemap.set(map, x, y, tile, layer) ?? null,
