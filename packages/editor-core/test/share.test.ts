@@ -12,10 +12,18 @@ const PLAYER_HTML = path.resolve(__dirname, '../../player/index.html');
 
 let tmp: string;
 let playerDir: string;
+/** 引擎构建过 net-server.mjs 时，Core RPC 用例也验证联机分享版；没构建过就验证友好的报错 */
+let netServerReady = false;
 beforeAll(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'aige-share-'));
   playerDir = path.join(tmp, 'ui', 'player');
   await fs.mkdir(playerDir, { recursive: true });
+  const engineServer = path.resolve(__dirname, '../../../packages/cli/dist/net-server.mjs');
+  netServerReady = await fs.stat(engineServer).then(() => true, () => false);
+  if (netServerReady) {
+    await fs.mkdir(path.join(tmp, 'cli', 'dist'), { recursive: true });
+    await fs.copyFile(engineServer, path.join(tmp, 'cli', 'dist', 'net-server.mjs'));
+  }
   await fs.copyFile(PLAYER_HTML, path.join(playerDir, 'index.html'));
   await fs.writeFile(path.join(playerDir, 'player.js'), '// player');
   await fs.writeFile(path.join(playerDir, 'share.js'), '// share page');
@@ -195,8 +203,13 @@ describe('Core RPC', () => {
     const q = await call<{ qr: string }>('share.qr', { url: 'https://example.com' });
     expect(q.qr.startsWith('data:image/png')).toBe(true);
     await expect(call('project.share', { target: 'nope' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    const mp = await call<{ job: { status: string; error: { code: string } } }>('project.share', { target: 'web-multiplayer', wait: 30000 });
-    expect(mp.job.status).toBe('failed');
-    expect(mp.job.error.code).toBe('VALIDATION_FAILED');
+    // 联机功能合并后，引擎构建过 net-server.mjs 的话，Core 的联机分享版应该成功
+    const mp = await call<{ job: { status: string; result?: { outDir: string }; error?: { code: string } } }>('project.share', { target: 'web-multiplayer', wait: 30000 });
+    if (netServerReady) {
+      expect(mp.job.status, JSON.stringify(mp.job)).toBe('done');
+      expect(mp.job.result?.outDir).toContain('web-multiplayer');
+    } else {
+      expect(mp.job.error?.code).toBe('NOT_FOUND');
+    }
   });
 });
