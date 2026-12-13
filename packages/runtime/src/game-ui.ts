@@ -92,9 +92,10 @@ export class GameUI implements UiApi {
     this.screenLayer.className = 'aige-ui-screens';
     this.screenLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     this.root.appendChild(this.screenLayer);
-    // 设备安全区（刘海屏）：用 env(safe-area-inset-*) 量出来
+    // 设备安全区（刘海屏）：用 env(safe-area-inset-*) 量出来；编辑器 / 播放器的设备预览用 CSS 变量 --aige-safe-* 模拟（取两者大的）
     this.safeProbe = document.createElement('div');
-    this.safeProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    const side = (k: string) => 'max(env(safe-area-inset-' + k + ',0px),var(--aige-safe-' + k + ',0px))';
+    this.safeProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:' + ['top', 'right', 'bottom', 'left'].map(side).join(' ');
     this.root.appendChild(this.safeProbe);
     window.addEventListener('keydown', this.screenKeys);
   }
@@ -130,12 +131,20 @@ export class GameUI implements UiApi {
     for (const [n, s] of this.screens) if (s.doc && !names.has(n)) { s.view?.dispose(); s.view = null; s.doc = null; }
   }
 
+  /** 设备安全区（左、上、右、下，CSS 像素）：真机的 env(safe-area-inset-*) 或设备预览模拟的值 */
+  safeInsets(): Vec4 {
+    const cs = getComputedStyle(this.safeProbe);
+    return [parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingRight) || 0, parseFloat(cs.paddingBottom) || 0];
+  }
+
+  /** 改顶部安全区（编辑器设备预览开关时：设备框放在运行工具栏下面，不再需要留 48 像素） */
+  setSafeTop(px: number): void { this.root.style.top = px > 0 ? Math.round(px) + 'px' : ''; }
+
   /** 每帧：同步可见界面（绑定求值、布局、DOM） */
   syncScreens(): void {
     const w = this.root.clientWidth, h = this.root.clientHeight;
     if (!w || !h) return;
-    const cs = getComputedStyle(this.safeProbe);
-    const safe: Vec4 = [parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingRight) || 0, parseFloat(cs.paddingBottom) || 0];
+    const safe = this.safeInsets();
     for (const s of this.screens.values()) {
       if (!s.doc) {
         if (s.st.shown && !s.warned) { s.warned = true; this.o.log?.('warn', 'ui.screen(\'' + s.name + '\')：没有界面文件 ui/' + s.name + '.ui.json'); }

@@ -101,7 +101,7 @@
 | | run_eval | 在游戏沙箱中求值一个只读表达式（M2-1，第 8.3 节） | 否 |
 | | sim_run | 无头模拟：场景、种子、时长、Bot 策略、指标（job） | 否 |
 | 性能 | perf_profile | 在指定档位（可以强制 T0～T3）下按相机路径或 Bot 运行，返回帧时间（平均和 P99）、Draw Call、三角形数、贴图内存、超预算项和造成超标的实体或材质（job） | 否 |
-| 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图；`ui` 参数切到界面模式并截界面画布（第 13 节） | 否 |
+| 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图；`ui` 参数切到界面模式并截界面画布（第 13 节）；`device` / `orientation` 切换设备预览（手机竖屏、横屏、平板，第 15 节） | 否 |
 | | editor_undo | 按 txn 撤销或重做 | 是 |
 | 发布 | project_build | 构建 Web 版静态站点到 build/web/（M4，第 9.2 节） | 否 |
 | | report_export | 导出问题报告 zip：日志、环境、项目摘要，不含资产（M4，第 9.3 节） | 否 |
@@ -677,3 +677,21 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 | sim_run | 2D 场景照常运行（Rapier 2D、帧动画、Tilemap、相机跟随）；图块集随场景发给 Worker |
 
 新增 Core RPC：`project.dimension`、`tileset.get`、`tilemap.get`、`tilemap.edit`。MCP 工具总数 41。
+
+## 15. 设备预览和触屏：editor_view / run_start 的 device（2026-12-13 实现，mobile 车道）
+
+工具数量不变（41 个）。两个工具新增同一组参数（`packages/mcp/src/server.ts` 的 DEVICE_PARAMS）：
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| device | free / 16:9 / 4:3 / 21:9 / iphone-15 / iphone-15-pro-max / iphone-se / android / fold / ipad / ipad-pro | 编辑器视口的设备预览（05 第 3.2 节）；free 恢复铺满。编辑器会记住 |
+| orientation | portrait / landscape | 手机和平板的方向；不传时沿用当前方向，从自由切过来时用项目推荐方向 |
+| touch | boolean | 设备预览里模拟触屏：运行时显示虚拟摇杆和按钮（04 第 9.4 节） |
+| mask（只有 editor_view） | boolean | 圆角、刘海 / 灵动岛遮罩，默认开 |
+
+- editor_view：先切设备再截图，截图按设备比例（例如 iPhone 15 竖屏 590×1280），带遮罩和安全区虚线；返回 `device: { device, orientation, width, height, dpr, safe, touch, mask }`。不传 device 参数时也返回当前设备。不存在的设备返回 MCP_INPUT。
+- run_start（viewport）：先切设备再开始运行，返回 `device`；run_observe 截图同样按设备比例并带遮罩和触屏控件。run_input 注入期间屏蔽触屏值，注入结果不受影响。
+- run_start（window / browser）：播放器地址带 `device`、`orientation`、`touch=1`（04 第 12.2 节），window 模式的窗口按设备比例打开（长边 ≤ 900）。
+- editor_view 的 `ui.preset` 改为字符串：原来的 16:9 / 4:3 / 21:9 / phone-landscape / phone-portrait 之外，可以写 `<设备>:<portrait|landscape>`（例如 iphone-15:portrait），和设备预览同一份设备表。
+- run_observe 的 state 里运行时状态（PlayRuntime.debugState）多了 `touch`：是否显示、每个控件的位置和当前值。
+- 用法示例（agent 验证手机竖屏画面）：`editor_view({ device: "iphone-15", orientation: "portrait" })` → 看截图里 HUD 是否被灵动岛挡住；`run_start({ device: "android", orientation: "landscape", touch: true })` → `run_observe(screenshot=true)`。

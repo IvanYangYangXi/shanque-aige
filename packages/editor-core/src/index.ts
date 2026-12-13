@@ -54,3 +54,5 @@ export async function startCore(o: StartCoreOptions): Promise<CoreServer> {
   if (binding) await saveBinding(root, { port: server.port, token: server.token });
   return server;
 }
+// 设备表（mcp 的 editor_view / run_start 的 device 参数用；mcp 只依赖 editor-core）
+export { DEVICES, deviceView } from '@aige/core';

@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { WebSocket } from 'ws';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest } from '@aige/core';
+import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest, deviceView } from '@aige/core';
 import { CoreError } from '../errors';
 import { atomicWrite } from '../fsutil';
 import type { CoreServer, LogEntry } from '../server';
@@ -61,7 +61,10 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
 
   const playerUrl = (run: string, scene: string, params: Record<string, unknown>, mode: string) =>
     'http://127.0.0.1:' + s.port + '/editor/player/index.html?token=' + s.token + '&scene=' + encodeURIComponent(scene) + '&run=' + run +
-    '&seed=' + (Number(params.seed) || 1) + '&timeScale=' + (Number(params.timeScale) || 1) + '&mode=' + mode + (params.paused === true ? '&paused=1' : '');
+    '&seed=' + (Number(params.seed) || 1) + '&timeScale=' + (Number(params.timeScale) || 1) + '&mode=' + mode + (params.paused === true ? '&paused=1' : '') +
+    // 设备模拟（docs/05 第 3.2 节）：播放器按设备比例留黑边、叠加安全区遮罩
+    (typeof params.device === 'string' && params.device !== 'free' ? '&device=' + encodeURIComponent(params.device) + (params.orientation ? '&orientation=' + encodeURIComponent(String(params.orientation)) : '') : '') +
+    (params.touch === true ? '&touch=1' : '');
 
   const endExternal = async (reason: string) => {
     const e = ext;
@@ -138,7 +141,10 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
         return { running: false, waiting: true, mode, scene, url, run: id, ...scriptInfo, hints: ['把 url 打开到预览面板或浏览器，播放器连上后就开始运行', '打开后用 run_observe(screenshot=true) 截图'] };
       }
       const cur = ext;
-      cur.window = openAppWindow(url, { width: Number(params.width) || 1280, height: Number(params.height) || 720 });
+      // 设备模拟：窗口按设备比例开（长边不超过 900）
+      const dv = typeof params.device === 'string' ? deviceView(params.device, params.orientation === 'portrait' || params.orientation === 'landscape' ? params.orientation : undefined) : null;
+      const dk = dv ? Math.min(1, 900 / Math.max(dv.width, dv.height)) : 1;
+      cur.window = openAppWindow(url, { width: Number(params.width) || (dv ? Math.round(dv.width * dk) : 1280), height: Number(params.height) || (dv ? Math.round(dv.height * dk) : 720) });
       const timeoutMs = Number(params.timeoutMs) || 30000;
       const ok = await Promise.race([cur.ready.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
       if (!ok) {
@@ -227,6 +233,7 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
       engineVersion: ENGINE_VERSION, startScene: p.manifest.startScene, scenes: await p.listScenes(),
       assets: [...p.assets.index.values()].map((a) => ({ guid: a.guid, type: a.type, path: a.path, version: a.version, meta: a.meta })),
       settings, scripts: bundle ? { buildId: bundle.buildId, code: bundle.code, components: bundle.components ?? [] } : null,
+      orientation: p.manifest.orientation ?? 'any',
     };
   }
 

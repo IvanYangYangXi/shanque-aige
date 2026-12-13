@@ -145,7 +145,8 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     if (!rec) { missing.add(guid); warnings.push(from + ' 引用的资产不存在：' + guid); continue; }
     used.set(guid, rec);
     const more = [...(JSON.stringify(rec.meta.materials ?? {}).match(GUID_RE) ?? [])];
-    if (rec.type === 'material') more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
+    // 材质、图块集等 JSON 资产里引用的贴图（2D 图块集的 texture 也要带上，否则手机上打开 2D 模板缺图块）
+    if (rec.type === 'material' || rec.path.endsWith('.json')) more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
@@ -232,6 +233,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     ui: await (async () => { const s = uiDocs(p); await s.ready; return s.all(); })(),
     navmeshes,
     errorReport: o.errorReportUrl ? { url: o.errorReportUrl } : null, builtAt,
+    orientation: p.manifest.orientation ?? 'any',
   };
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');

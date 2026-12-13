@@ -22,6 +22,7 @@ if (existsSync(path.join(OUT, 'scenes'))) for (const f of readdirSync(path.join(
   startScene: 'scenes/hub.scene.json',
   modules: Object.fromEntries(['mod-combat', 'mod-status', 'mod-character', 'mod-ability', 'mod-ai', 'mod-encounter', 'mod-roomgraph', 'mod-reward', 'mod-meta', 'mod-bot'].map((m) => ['@aige/' + m, '0.1.0'])),
   units: { meter: 1, up: '+Y', forward: '-Z' },
+  orientation: 'landscape',
 });
 write('tsconfig.json', { extends: './.aige/tsconfig.base.json' });
 write('gitignore.txt', '.aige/\n');
@@ -40,6 +41,8 @@ write('settings/input.json', {
     choose2: { type: 'button', keys: ['Digit2'] },
     choose3: { type: 'button', keys: ['Digit3'] },
   },
+  // 手机：左下摇杆 + 右下按钮（docs/04 第 13.2.6 节）；三选一卡片直接点
+  touch: {"enabled":"auto","hand":"right","autoHide":true,"opacity":0.55,"controls":[{"type":"stick","action":"move"},{"type":"button","action":"attack","label":"攻击"},{"type":"button","action":"dash","label":"冲刺"},{"type":"button","action":"special","label":"特殊"},{"type":"button","action":"cast","label":"释放"},{"type":"button","action":"interact","label":"互动"}]},
 });
 write('design/workflow.json', { format: 'aige.workflow/1', stage: 'core', stages: { concept: { status: 'done' }, core: { status: 'active' } } });
 

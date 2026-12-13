@@ -370,7 +370,7 @@ export class CoreServer {
     return {
       name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name, root: p.root,
       startScene: p.manifest.startScene, activeScene: p.activeScene, scenes: await p.listScenes(),
-      url: this.url, engineVersion: ENGINE_VERSION,
+      url: this.url, engineVersion: ENGINE_VERSION, orientation: p.manifest.orientation ?? 'any',
     };
   }
 

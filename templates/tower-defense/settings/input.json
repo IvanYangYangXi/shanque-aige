@@ -68,5 +68,32 @@
         "Mouse0"
       ]
     }
+  },
+  "touch": {
+    "enabled": "auto",
+    "hand": "right",
+    "autoHide": true,
+    "opacity": 0.55,
+    "controls": [
+      {
+        "type": "stick",
+        "action": "move"
+      },
+      {
+        "type": "button",
+        "action": "nextWave",
+        "label": "出怪"
+      },
+      {
+        "type": "button",
+        "action": "upgrade",
+        "label": "升级"
+      },
+      {
+        "type": "button",
+        "action": "sell",
+        "label": "出售"
+      }
+    ]
   }
 }

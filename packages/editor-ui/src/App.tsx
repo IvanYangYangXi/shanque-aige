@@ -15,6 +15,7 @@ import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
 import { BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
+import { DeviceInfo, DeviceMenu, handleDeviceKey, useDeviceStage } from './device-preview';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -65,6 +66,7 @@ function Toolbar() {
         <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
       </div>
       {mode === 'scene' && <ViewMenu />}
+      {mode === 'scene' && <DeviceMenu />}
       {mode === 'scene' && <WorldToolbar />}
       {mode === 'scene' && <TwoDToolbar />}
       <ExtMenu />
@@ -106,8 +108,11 @@ function ViewMenu() {
 }
 
 function ViewportView() {
+  const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const mask = useRef<HTMLCanvasElement>(null);
+  useDeviceStage(outer, box, mask);
   const stats = useStore((s) => s.stats);
   const count = useStore((s) => s.doc?.entities.length ?? 0);
   const playing = useStore((s) => s.playing);
@@ -145,8 +150,13 @@ function ViewportView() {
     void A.dropAsset(guid, v.dropPoint(e.clientX, e.clientY), v.entityAt(e.clientX, e.clientY));
   };
   return (
-    <div className="viewport" ref={box} onDragOver={onDragOver} onDrop={onDrop}>
-      <canvas ref={canvas} tabIndex={0} />
+    <div className="viewport" ref={outer} onDragOver={onDragOver} onDrop={onDrop}>
+      {/* 舞台：画布、游戏 UI、触屏控件；设备预览时按设备比例缩放居中（docs/05 第 3.2 节） */}
+      <div className="vp-stage" ref={box}>
+        <canvas ref={canvas} tabIndex={0} />
+        <canvas className="device-mask" ref={mask} />
+      </div>
+      <DeviceInfo />
       <div className="tags">
         <span className="tag">{stats.backend}</span>
         <span className="tag">{stats.fps} fps</span>
@@ -296,6 +306,7 @@ function useShortcuts() {
       if (overlayOpen()) return; // 贴图查看器、对话框、右键菜单打开时由它们自己处理按键
       if (A.viewport()?.cam?.busy) return; // 按住右键飞行时 WASDQE 用来移动相机
       if (handleUiKey(e)) return; // UI 编辑模式：删除、复制粘贴、方向键微调
+      if (!formControl && handleDeviceKey(e)) { e.preventDefault(); return; } // 设备预览：Shift+P 开关、Shift+O 横竖屏
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
       if (formControl && !ctrl) return;

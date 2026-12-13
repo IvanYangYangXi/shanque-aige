@@ -15,5 +15,6 @@
     "meter": 1,
     "up": "+Y",
     "forward": "-Z"
-  }
+  },
+  "orientation": "any"
 }

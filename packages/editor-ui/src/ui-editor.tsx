@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
-  anchorAxes, anchorFromAxes, bindableKeys, fieldsOf, findWidget, getComponentDef, listComponentDefs, makeWidget, newWidgetId, rectToLayout, screenMetrics, walkWidgets,
+  anchorAxes, anchorFromAxes, uiPreviewPresets, bindableKeys, fieldsOf, findWidget, getComponentDef, listComponentDefs, makeWidget, newWidgetId, rectToLayout, screenMetrics, walkWidgets,
   UI_ANCHORS, UI_CONTAINERS, UI_STYLE_FIELDS, UI_TYPE_FIELDS, UI_WIDGET_TYPES,
   type UiAnchor, type UiDoc, type UiEditOp, type UiFieldDef, type UiRect, type UiWidget, type UiWidgetType, type Vec4,
 } from '@aige/core';
@@ -16,13 +16,8 @@ import { get as getMain, toast, useStore } from './store';
 
 // ---------------- 状态 ----------------
 
-export const UI_PRESETS: Record<string, { label: string; size: [number, number]; safe: Vec4 }> = {
-  '16:9': { label: '16:9（1920×1080）', size: [1920, 1080], safe: [0, 0, 0, 0] },
-  '4:3': { label: '4:3（1440×1080）', size: [1440, 1080], safe: [0, 0, 0, 0] },
-  '21:9': { label: '21:9（2520×1080）', size: [2520, 1080], safe: [0, 0, 0, 0] },
-  'phone-landscape': { label: '手机横屏（2532×1170，刘海）', size: [2532, 1170], safe: [141, 0, 141, 63] },
-  'phone-portrait': { label: '手机竖屏（1170×2532，刘海）', size: [1170, 2532], safe: [0, 141, 0, 102] },
-};
+/** 预览分辨率：和视口的设备预览共用 @aige/core 的设备表（devices.ts），手机平板 = 逻辑像素 × DPR */
+export const UI_PRESETS: Record<string, { label: string; size: [number, number]; safe: Vec4 }> = uiPreviewPresets();
 
 export interface ScreenInfo { name: string; path: string; widgets: number; visible: boolean; layer: number; error: string | null }
 interface UiState {

@@ -23,3 +23,5 @@ export * from './runtime-components';
 export * from './anim-graph';
 export * from './services';export * from './ui-doc';
 export * from './two-d';
+export * from './devices';
+export * from './touch';

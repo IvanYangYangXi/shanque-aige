@@ -94,6 +94,7 @@ defineSystem({
 | `time.dt / elapsed / frame` | 游戏时间，不提供真实时间 |
 | `rng.next / range / int / chance / pick / fork(label)` | 由 `run_start` 的 seed 决定；新增一处随机用新的 fork label，不打乱已有序列 |
 | `input.axis2 / axis / held / pressed / released` | 动作名见 `settings/input.json`，不存在时抛错；运行中改 input.json 立即生效 |
+| 触屏（手机） | 不用改脚本：虚拟摇杆和按钮直接驱动 input.json 里的动作（axis2 / button），点画布等于 Mouse0 + 指针位置。要调整按钮就改 input.json 的 `touch.controls`（`{ type: 'stick' \| 'button', action, label?, side?, pos?, size? }`），只绑数字键的动作默认不生成按钮（界面上的快捷栏本身可以点） |
 | `input.pointer() / pointerRay() / pointerGround(y = 0)` | 鼠标：视口像素坐标、从主相机出发的世界射线 `{ origin, dir }`、和水平面 y 的交点（点地面建造 / 点地面移动）。鼠标不在视口里、无头模拟（sim_run）时返回 null，所以要保留键盘操作，Bot 走键盘那套动作。鼠标左键是按键 `Mouse0`，在 input.json 里配成按钮动作（例如 `"place": { "type": "button", "keys": ["Mouse0"] }`） |
 | `events.emit(type, data?) / events.read(type)` | type 写成“模块.事件”，`aige.` 开头留给引擎（例如 `aige.region.enter` / `aige.region.exit`）；每个系统每个事件只读到一次 |
 | `debug.log / info / warn / error / assert / watch / line / sphere` | 日志自动带“文件:行”；watch 的值在 `run_observe` 的 watches 和 `run_eval` 里可读；line / sphere 在截图里可见 |

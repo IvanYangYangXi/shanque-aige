@@ -14,6 +14,11 @@ export interface PlayerQuery {
   forceWebGL: boolean;
   /** run_start mode=window 打开的窗口：停止运行时自己关掉 */
   windowed: boolean;
+  /** 设备模拟（docs/05 第 3.2 节）：?device=iphone-15&orientation=portrait，按设备比例留黑边、叠加安全区遮罩 */
+  device: string | null;
+  orientation: 'portrait' | 'landscape' | null;
+  /** ?touch=1：一直显示触屏控件（桌面浏览器里试手机操作） */
+  touch: boolean;
 }
 
 /** 解析播放器地址参数：带 token 就是 Core 模式，否则是静态模式（Web 构建） */
@@ -30,7 +35,17 @@ export function parsePlayerQuery(search: string): PlayerQuery {
     timeScale: num('timeScale', 1),
     forceWebGL: q.get('backend') === 'webgl2',
     windowed: q.get('mode') === 'window',
+    device: q.get('device') || null,
+    orientation: q.get('orientation') === 'portrait' || q.get('orientation') === 'landscape' ? (q.get('orientation') as 'portrait' | 'landscape') : null,
+    touch: q.get('touch') === '1',
   };
+}
+
+/** 当前方向和推荐方向不一致时要不要提示旋转（any 不提示；接近正方形的屏幕不提示） */
+export function needsRotate(pref: string | undefined, w: number, h: number): boolean {
+  if (pref !== 'landscape' && pref !== 'portrait') return false;
+  if (Math.max(w, h) / Math.max(1, Math.min(w, h)) < 1.15) return false;
+  return (w > h ? 'landscape' : 'portrait') !== pref;
 }
 
 /** 资产 URL：按路径分段编码，带版本参数。base 是资源根（静态模式 'project/'，Core 模式 '/project/'） */

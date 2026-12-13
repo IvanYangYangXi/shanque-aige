@@ -15,3 +15,16 @@ describe('播放器参数', () => {
     expect(bridgeUrl({ protocol: 'http:', host: '127.0.0.1:5000' }, 't')).toBe('ws://127.0.0.1:5000/ws?role=runtime&token=t');
   });
 });
+describe('手机网页（mobile 车道）', () => {
+  it('设备模拟参数和旋转提示', async () => {
+    const { parsePlayerQuery, needsRotate } = await import('../src/source');
+    const q = parsePlayerQuery('?device=iphone-15&orientation=portrait&touch=1');
+    expect([q.device, q.orientation, q.touch]).toEqual(['iphone-15', 'portrait', true]);
+    expect(parsePlayerQuery('').device).toBeNull();
+    expect(needsRotate('landscape', 390, 844)).toBe(true);
+    expect(needsRotate('landscape', 844, 390)).toBe(false);
+    expect(needsRotate('portrait', 844, 390)).toBe(true);
+    expect(needsRotate('any', 390, 844)).toBe(false);
+    expect(needsRotate('landscape', 1000, 950)).toBe(false);
+  });
+});

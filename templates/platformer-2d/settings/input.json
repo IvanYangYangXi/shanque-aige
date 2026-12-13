@@ -32,5 +32,27 @@
         "KeyR"
       ]
     }
+  },
+  "touch": {
+    "enabled": "auto",
+    "hand": "right",
+    "autoHide": true,
+    "opacity": 0.55,
+    "controls": [
+      {
+        "type": "stick",
+        "action": "move"
+      },
+      {
+        "type": "button",
+        "action": "jump",
+        "label": "跳"
+      },
+      {
+        "type": "button",
+        "action": "restart",
+        "label": "重来"
+      }
+    ]
   }
 }
