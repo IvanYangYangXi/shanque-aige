@@ -401,7 +401,7 @@ export class CoreServer {
         const hints: string[] = [];
         if (problems.some((x) => x.kind === 'conflict')) hints.push('存在文件冲突：用 project_resolve_conflict 或在编辑器里选择保留哪一份');
         if (!editors) hints.push('编辑器页面没有打开：把 project_open 返回的 url 打开到预览面板，运行和截图需要它');
-        if (this.editors().some((c) => c.stats?.software)) hints.unshift('编辑器页面在用软件渲染（没有用到显卡，' + String(this.editors().find((c) => c.stats?.software)?.stats?.gpu ?? '') + '），画面会卡：已自动切到低画质编辑。请告诉用户把编辑器地址（project_open 返回的 url）复制到 Edge 或 Chrome 里打开，会流畅很多');
+        if (this.editors().some((c) => c.stats?.software)) hints.unshift('编辑器页面在用软件渲染（没有用到显卡，' + String(this.editors().find((c) => c.stats?.software)?.stats?.gpu ?? '') + '），auto 画质下会自动降画质；用户可以在工具栏「视口 ▾ → 画质」里改成正常画质。要流畅编辑请告诉用户把编辑器地址（project_open 返回的 url）复制到 Edge 或 Chrome 里打开');
         if (st.doc.entities.length <= 3) hints.push('场景几乎是空的：用 scene_edit 摆放物体');
         hints.push('摆放后可用 run_start 运行，再用 run_observe 截图检查');
         const lane = await tablesStatus(p);

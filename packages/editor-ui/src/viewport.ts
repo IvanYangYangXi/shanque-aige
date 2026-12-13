@@ -12,6 +12,7 @@ import { attachWorldTools } from './world-tools';
 import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
 import { currentDevice, useDevice } from './device-preview';
 import { paintDeviceMask } from '@aige/runtime';
+import { GFX_LABEL, LOW_GFX_PIXEL_BUDGET, isGfxMode, loadGfxMode, resolveLowGfx, saveGfxMode, type GfxMode } from './gfx-mode';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -37,8 +38,6 @@ function isShown(o: THREE.Object3D): boolean {
 
 /** 软件渲染器的名字：SwiftShader（Chromium）、llvmpipe / softpipe（Mesa）、Microsoft Basic Render Driver（Windows） */
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render|software rasterizer/i;
-/** 低画质编辑的绘制像素预算。实测 SwiftShader（类哈迪斯 Hub 场景，拖动视角时）：88 万像素 14 fps、25 万 29 fps、16 万约 40 fps */
-const LOW_GFX_PIXEL_BUDGET = 160_000;
 
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
@@ -56,7 +55,11 @@ export class Viewport {
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
   private last = performance.now();
-  /** 低画质编辑：软件渲染时自动开启（降分辨率、关阴影、空闲时按需渲染） */
+  /** 画质模式：auto / normal / low，选择记在 localStorage（gfx-mode.ts） */
+  gfxMode: GfxMode = 'auto';
+  /** 这个页面是否没拿到显卡（软件渲染） */
+  software = false;
+  /** 当前是否处于低画质编辑（auto 时由 software 决定） */
   lowGfx = false;
   /** 低画质编辑的分辨率倍率；0 表示按像素预算自动算 */
   private lowGfxScale = 0;
@@ -106,17 +109,15 @@ export class Viewport {
     (window as unknown as { __aigeAssets?: AssetLibrary }).__aigeAssets = this.assets;
     this.rinfo = rinfo;
     // 软件渲染（页面没拿到显卡，例如某些远程桌面或宿主关闭了硬件加速）：所有绘制都由 CPU 完成，帧率通常只有 10 fps 左右。
-    // 这时切到“低画质编辑”：降低分辨率、关掉阴影、空闲时按需渲染。?gfx=low / ?gfx=normal 可以强制，?pr=0.5 指定分辨率倍率（测试用）
+    // auto 模式这时切到低画质编辑：降低分辨率、关阴影、空闲按需渲染。?gfx=auto|normal|low 可临时强制，?pr=0.5 指定分辨率倍率（测试用）。
     const qs = new URLSearchParams(location.search);
-    const software = SOFTWARE_GPU.test(gpu);
-    this.lowGfx = qs.get('gfx') === 'low' || (software && qs.get('gfx') !== 'normal');
-    if (this.lowGfx) {
-      this.lowGfxScale = Number(qs.get('pr')) || 0;
-      renderer.shadowMap.enabled = false;
-      this.size = { w: 0, h: 0 }; // 下一帧按像素预算重新设置分辨率
-    }
-    set({ stats: { backend, gpu, fps: 0, software, lowGfx: this.lowGfx } });
-    addLocalLog(software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (software ? '。这个页面没有用到显卡（软件渲染），已切到低画质编辑；要流畅编辑请把编辑器地址在 Edge 或 Chrome 里打开' : ''));
+    this.software = SOFTWARE_GPU.test(gpu);
+    const urlMode = qs.get('gfx');
+    this.gfxMode = isGfxMode(urlMode) ? urlMode : loadGfxMode();
+    this.lowGfxScale = Number(qs.get('pr')) || 0;
+    this.applyGfx(false);
+    set({ stats: { backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
+    addLocalLog(this.software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? '。这个页面没有用到显卡（软件渲染），auto 画质下已自动降画质；可以在「视口 ▾ → 画质」里改，或把编辑器地址在 Edge 或 Chrome 里打开' : ''));
 
     this.grid.userData.editorOnly = true;
     (this.grid.material as THREE.Material).depthWrite = false;
@@ -184,6 +185,29 @@ export class Viewport {
 
   /** 编辑视图当前用的相机：2D 模式是正交相机 */
   get viewCam(): THREE.Camera { const t = twoDEditor(); return t && is2D() ? t.camera : this.camera; }
+
+  /** 菜单切换画质：立即生效、记住选择（URL 的 ?gfx= 是临时强制，不写进用户选择） */
+  setGfxMode(mode: GfxMode): void {
+    if (mode === this.gfxMode && this.lowGfx === resolveLowGfx(mode, this.software)) return;
+    this.gfxMode = mode;
+    saveGfxMode(mode);
+    this.applyGfx(true);
+  }
+
+  private applyGfx(notify: boolean): void {
+    if (!this.renderer) return;
+    const low = resolveLowGfx(this.gfxMode, this.software);
+    this.lowGfx = low;
+    this.renderer.shadowMap.enabled = !low;
+    this.size = { w: 0, h: 0 }; // 下一帧按新模式重新设分辨率
+    this.poke();
+    set({ stats: { ...get().stats, software: this.software, lowGfx: low, gfxMode: this.gfxMode } });
+    if (notify) {
+      const msg = '画质：' + GFX_LABEL[this.gfxMode] + (low ? '（低画质编辑：16 万像素预算、关阴影、空闲不重画）' : '（按设备分辨率、开阴影、每帧绘制）');
+      toast(msg);
+      addLocalLog('info', msg);
+    }
+  }
 
   /** 有变化：接下来 0.5 秒每帧重画（低画质编辑的按需渲染） */
   poke(): void { this.busyUntil = performance.now() + 500; }

@@ -13,6 +13,7 @@ import { SpriteAnimEditor } from './sprite-anim-editor';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
+import { GFX_LABEL, GFX_MODES } from './gfx-mode';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
@@ -91,6 +92,9 @@ function Toolbar() {
 function ViewMenu() {
   const vs = useStore((s) => s.viewSettings);
   const gameView = useStore((s) => s.gameView);
+  const gfx = useStore((s) => s.stats.gfxMode ?? 'auto');
+  const lowGfx = useStore((s) => s.stats.lowGfx ?? false);
+  const software = useStore((s) => s.stats.software ?? false);
   const [open, setOpen] = useState(false);
   const item = (label: string, on: boolean, fn: () => void, hint?: string) => (
     <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>
@@ -105,6 +109,13 @@ function ViewMenu() {
         {item('选中描边', vs.outline, () => A.setViewSetting('outline', !vs.outline))}
         {item('网格', vs.grid, () => A.setViewSetting('grid', !vs.grid))}
         {item('编辑器图标（灯光、相机、天光）', vs.icons, () => A.setViewSetting('icons', !vs.icons))}
+        <div className="sep" />
+        <div className="menu-note">画质（记在本机，点了立即生效）：</div>
+        {GFX_MODES.map((m) =>
+          <div key={m} className={'item' + (gfx === m ? ' on' : '')} data-gfx={m} title={m === 'auto' ? '软件渲染时低画质，有显卡时正常画质' : m === 'normal' ? '完整画质；软件渲染下会明显卡' : '16 万像素预算、关阴影、空闲不重画'} onClick={() => { A.viewport()?.setGfxMode(m); setOpen(false); }}>
+            {gfx === m ? '● ' : '○ '}{GFX_LABEL[m]}{m === 'auto' && software ? '（软件渲染 → 低画质）' : ''}
+          </div>)}
+        <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影、空闲不重画）' : '正常（按设备分辨率、开阴影、每帧绘制）'}。想临时强制可给编辑器地址加 ?gfx=normal 或 ?gfx=low（不覆盖这里的选择）。</div>
       </div>}
     </div>
   );
@@ -163,11 +174,9 @@ function ViewportView() {
       <div className="tags">
         <span className="tag">{stats.backend}</span>
         <span className="tag">{stats.fps} fps</span>
-        {stats.software && (
-          <span className="tag warn" title={'这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制。已自动降低分辨率、关掉阴影、空闲时不重画。要流畅编辑，请把编辑器地址在 Edge 或 Chrome 里打开（同一个项目可以同时开多个页面）。'}>
-            软件渲染 · 低画质 <a className="link" onClick={copyEditorUrl}>复制地址到浏览器打开</a>
-          </span>
-        )}
+        <span className={'tag' + (stats.lowGfx ? ' warn' : '')} title={'画质：' + GFX_LABEL[stats.gfxMode ?? 'auto'] + (stats.lowGfx ? '（低画质编辑）' : '（正常画质）') + '。在工具栏「视口 ▾ → 画质」里切换，选择会记住。' + (stats.software ? '这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制，正常画质会明显卡；要流畅编辑请把编辑器地址在 Edge 或 Chrome 里打开。' : '')}>
+          画质：{GFX_LABEL[stats.gfxMode ?? 'auto']}{stats.lowGfx ? ' · 低画质' : ' · 正常'}{stats.software && <> · <a className="link" onClick={copyEditorUrl}>复制地址到浏览器打开</a></>}
+        </span>
         <span className="tag">实体 {count}</span>
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}

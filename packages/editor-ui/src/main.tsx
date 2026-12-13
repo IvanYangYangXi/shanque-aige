@@ -70,7 +70,7 @@ setInterval(() => {
   const gl = v.renderer?.domElement as HTMLCanvasElement | undefined;
   rpc.notify('editor.stats', {
     fps: Math.round((d.length * 1000) / d.reduce((a, b) => a + b, 0)), p50: q(0.5), p99: q(0.99), max: q(1),
-    backend: st.stats.backend, gpu: st.stats.gpu, software: !!st.stats.software, lowGfx: !!st.stats.lowGfx, dpr: devicePixelRatio, canvas: gl ? gl.width + 'x' + gl.height : '',
+    backend: st.stats.backend, gpu: st.stats.gpu, software: !!st.stats.software, lowGfx: !!st.stats.lowGfx, gfxMode: st.stats.gfxMode ?? 'auto', dpr: devicePixelRatio, canvas: gl ? gl.width + 'x' + gl.height : '',
     visible: visible(), playing: st.playing, scene: st.scene, entities: st.doc?.entities.length ?? 0,
     userAgent: navigator.userAgent.slice(0, 200), heapMB: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576),
   });
