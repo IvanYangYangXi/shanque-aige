@@ -4,7 +4,7 @@ import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
@@ -19,6 +19,8 @@ const SHADOW_MAP_SIZE = 2048;
 const SOFTWARE_SHADOW_MAP_SIZE = 512;
 /** 软件渲染下「交互期间」的绘制像素预算：CPU 填充成本与像素数成正比，拖动相机时临时降采样，停下立即恢复完整画质 */
 const INTERACTIVE_PIXEL_BUDGET = 200_000;
+/** 编辑视口 CSM 级数按后端适配：软件渲染少一级，真实显卡 3 级。级数属于后端适配，不是画质档位。 */
+const EDITOR_CSM_CASCADES = { software: 2, gpu: 3 };
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -54,6 +56,8 @@ export class Viewport {
   gizmo!: TransformControls;
   /** 运行时外壳（渲染管线、档位、音频、UI、调试，docs/04 第 7、9 节） */
   playRt: PlayRuntime | null = null;
+  /** 编辑视口的级联阴影控制器（低画质关阴影时销毁；运行时用的是 PlayRuntime 自己的实例） */
+  editorShadows: ShadowController | null = null;
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -199,6 +203,7 @@ export class Viewport {
     this.cam?.dispose();
     this.gizmo?.dispose();
     this.playRt?.stop();
+    this.editorShadows?.dispose();
     this.pipeline?.dispose();
     this.renderer?.dispose();
   }
@@ -219,6 +224,9 @@ export class Viewport {
     const low = resolveLowGfx(this.gfxMode);
     this.lowGfx = low;
     this.renderer.shadowMap.enabled = !low;
+    // 低画质关阴影：把 CSM 代理光一并拆掉，原灯恢复；切回正常画质再建
+    if (low) { this.editorShadows?.dispose(); this.editorShadows = null; }
+    else if (!this.editorShadows) this.editorShadows = new ShadowController(this.view.scene, this.view.root);
     this.size = { w: 0, h: 0 }; // 下一帧按新模式重新设分辨率
     // 切档时直接显示目标档位的完整分辨率，不进入交互期动态分辨率
     this.busyUntil = 0;
@@ -500,10 +508,30 @@ export class Viewport {
     }
     const t2 = twoDEditor();
     if (t2 && is2D()) { this.renderer.render(this.view.scene, t2.camera); return; }
-    this.view.fitShadows(this.camera, this.cam.target);
+    this.updateShadows();
     const s = get();
     if (this.pipeline && s.viewSettings.outline && !s.gameView && this.outlined.length) this.pipeline.render();
     else this.renderer.render(this.view.scene, this.camera);
+  }
+
+  /**
+   * 编辑视口的阴影（docs/04 第 7 节）：和运行时一样用级联阴影，近处精细、远处分级覆盖。
+   * 覆盖距离随「相机到焦点」放大，避免聚焦小物体后拉远时阴影被单张贴图的范围上限裁掉；
+   * 级数按页面拿到的后端适配，贴图边长沿用 shadowMapSize（软件渲染 512²，真实显卡 2048²）。
+   */
+  private updateShadows(): void {
+    if (!this.editorShadows) { this.view.fitShadows(this.camera, this.cam.target); return; }
+    const dist = this.camera.position.distanceTo(this.cam.target);
+    const cfg: ShadowConfig = {
+      cascades: this.software ? EDITOR_CSM_CASCADES.software : EDITOR_CSM_CASCADES.gpu,
+      mapSize: this.view.shadowMapSize,
+      // 焦点在 dist 处，视锥远端更远；2×dist 留足余量，上限就是编辑器相机的 far
+      maxFar: THREE.MathUtils.clamp(dist * 2 + 60, 160, this.camera.far)
+    };
+    this.editorShadows.update(this.camera, cfg, (maxHalf) => this.view.fitShadows(this.camera, this.cam.target, maxHalf));
+    // CSM 只接管第一盏投射阴影的平行光；其余平行光仍走单张自适应阴影，保持原来的每帧调整
+    // （代理光加在 scene 上、不在 view.root 里，fitShadows 不会碰到它）
+    if (this.editorShadows.mode === 'csm') this.view.fitShadows(this.camera, this.cam.target);
   }
 
   private loop = (now: number) => {

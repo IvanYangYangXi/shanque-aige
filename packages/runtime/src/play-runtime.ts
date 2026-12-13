@@ -443,7 +443,7 @@ export class PlayRuntime {
       fitOrthoCamera(camera as THREE.OrthographicCamera, aspect);
       if (s.twoD) s.twoD.camera.aspect = aspect;
     }
-    if (!s.twoD) this.shadows.update(camera, this.settings, (maxHalf) => s.fitShadows(camera, maxHalf));
+    if (!s.twoD) this.shadows.update(camera, this.settings.shadow, (maxHalf) => s.fitShadows(camera, maxHalf));
     this.batcher.sync(s.world!);
     this.batcher.updateLods(camera);
     this.audio.update(camera);

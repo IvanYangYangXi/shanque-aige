@@ -20,3 +20,4 @@ export * from './dom-paint';
 export * from './two-d';
 export * from './touch-controls';
 export * from './device-frame';
+export * from './shadows';

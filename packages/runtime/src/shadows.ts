@@ -1,15 +1,20 @@
-// 平行光阴影（docs/04 第 7 节）：档位 cascades = 1 时用单张阴影贴图，范围随视野自适应（SceneView.fitShadows）；
-// cascades ≥ 2 时用级联阴影（three 的 CSMShadowNode）。CSM 要求光源在世界空间，所以运行时为第一盏投射阴影的平行光
+// 平行光阴影（docs/04 第 7 节）：cascades = 1 时用单张阴影贴图，范围随视野自适应（SceneView.fitShadows）；
+// cascades ≥ 2 时用级联阴影（three 的 CSMShadowNode）。CSM 要求光源在世界空间，所以为第一盏投射阴影的平行光
 // 建一盏世界空间的代理光（颜色、强度、方向每帧从原灯同步），原灯只关掉阴影和光照，不改场景数据。
+// 编辑视口和运行时共用这个控制器（Viewport 与 PlayRuntime 各自建一个实例，SceneView 也是各自的）。
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import type { TierSettings } from './perf';
+
+/** 阴影方案的最小配置：级数、贴图边长、最远覆盖距离。档位配置（TierSettings['shadow']）天然兼容。 */
+export type ShadowConfig = { cascades: number; mapSize: number; maxFar: number };
 
 export class ShadowController {
   private proxy: THREE.DirectionalLight | null = null;
   private source: THREE.DirectionalLight | null = null;
   private csm: CSMShadowNode | null = null;
   private key = '';
+  private projKey = '';
+  private maxFar = 0;
   /** 当前生效的方式：single / csm / none */
   mode: 'single' | 'csm' | 'none' = 'none';
   cascades = 0;
@@ -23,11 +28,18 @@ export class ShadowController {
   }
 
   /** 每帧调用。fitSingle：单张阴影时的自适应函数（SceneView.fitShadows） */
-  update(camera: THREE.Camera, s: TierSettings, fitSingle: (maxHalf: number) => void): void {
+  update(camera: THREE.Camera, cfg: ShadowConfig, fitSingle: (maxHalf: number) => void): void {
     const src = this.findSource();
-    const key = (src?.uuid ?? '') + '|' + s.shadow.cascades + '|' + s.shadow.mapSize + '|' + s.shadow.maxFar + '|' + camera.uuid;
-    if (key !== this.key) { this.key = key; this.rebuild(src, camera, s); }
-    if (this.mode === 'single') { fitSingle(s.shadow.maxFar); return; }
+    // maxFar 不进 key：编辑器拉远相机时它会连续变化，走 setMaxFar 增量更新，不能每帧重建 CSM
+    const key = (src?.uuid ?? '') + '|' + cfg.cascades + '|' + cfg.mapSize + '|' + camera.uuid;
+    if (key !== this.key) { this.key = key; this.rebuild(src, camera, cfg); }
+    this.setMaxFar(cfg.maxFar);
+    // 相机 fov / aspect / near / far 变了要重新分割级联（CSMShadowNode 只在首次 setup 时算一次）
+    const e = camera.projectionMatrix.elements;
+    const pk = e[0] + '|' + e[5] + '|' + e[10] + '|' + e[14];
+    if (pk !== this.projKey) { this.projKey = pk; if (this.csm?.camera) this.csm.updateFrustums(); }
+    this.syncDepth();
+    if (this.mode === 'single') { fitSingle(cfg.maxFar); return; }
     if (this.mode !== 'csm' || !this.proxy || !this.source) return;
     // 同步颜色、强度、方向（原灯朝实体本地 -Y）
     const node = this.source.parent!;
@@ -41,21 +53,42 @@ export class ShadowController {
     this.proxy.target.updateMatrixWorld();
   }
 
+  /** 覆盖距离随相机距离变化：只改 CSM 的分割，不重建光源和节点 */
+  private setMaxFar(far: number): void {
+    if (far === this.maxFar) return;
+    this.maxFar = far;
+    if (this.mode === 'csm' && this.csm) {
+      this.csm.maxFar = far;
+      if (this.csm.camera) this.csm.updateFrustums();
+    }
+  }
+
+  /** 级联越远，光空间包围盒越深，代理光和各级联克隆出来的阴影相机深度要同步放宽 */
+  private syncDepth(): void {
+    if (this.mode !== 'csm' || !this.csm || !this.proxy) return;
+    const far = Math.max(250, this.maxFar * 2);
+    for (const l of [this.proxy, ...this.csm.lights]) {
+      const cam = l.shadow?.camera;
+      if (cam && cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
+    }
+  }
+
   private restoreSource(): void {
     const s = this.source;
     if (s) { s.castShadow = true; s.intensity = s.userData.aigeIntensity ?? s.intensity; delete s.userData.aigeCsmSource; }
     this.source = null;
   }
 
-  private rebuild(src: THREE.DirectionalLight | null, camera: THREE.Camera, s: TierSettings): void {
+  private rebuild(src: THREE.DirectionalLight | null, camera: THREE.Camera, cfg: ShadowConfig): void {
     this.csm?.dispose();
     this.csm = null;
     if (this.proxy) { this.proxy.target.removeFromParent(); this.proxy.removeFromParent(); this.proxy.dispose(); this.proxy = null; }
     this.restoreSource();
     this.cascades = 0;
+    this.maxFar = 0;
     if (!src) { this.mode = 'none'; return; }
-    if (s.shadow.cascades <= 1) {
-      src.shadow.mapSize.set(s.shadow.mapSize, s.shadow.mapSize);
+    if (cfg.cascades <= 1) {
+      src.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
       src.shadow.map?.dispose(); src.shadow.map = null;
       this.mode = 'single';
       this.cascades = 1;
@@ -64,13 +97,13 @@ export class ShadowController {
     const p = new THREE.DirectionalLight(src.color, src.intensity);
     p.name = 'aige-csm-light';
     p.castShadow = true;
-    p.shadow.mapSize.set(s.shadow.mapSize, s.shadow.mapSize);
+    p.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
     // 偏移：CSM 每一级按 (级数 + 1) 倍放大 bias；normalBias 是世界单位，地面斜照时主要靠它消除条纹
     p.shadow.bias = -0.0005;
     p.shadow.normalBias = 0.05;
     p.shadow.camera.near = 1;
-    p.shadow.camera.far = 250;
-    const csm = new CSMShadowNode(p, { cascades: s.shadow.cascades, maxFar: s.shadow.maxFar, mode: 'practical', lightMargin: 60 });
+    p.shadow.camera.far = Math.max(250, cfg.maxFar * 2);
+    const csm = new CSMShadowNode(p, { cascades: cfg.cascades, maxFar: cfg.maxFar, mode: 'practical', lightMargin: 60 });
     csm.fade = true; // 级联之间渐变过渡，避免分界线
     p.shadow.shadowNode = csm;
     this.scene.add(p, p.target);
@@ -82,14 +115,25 @@ export class ShadowController {
     this.proxy = p;
     this.csm = csm;
     this.mode = 'csm';
-    this.cascades = s.shadow.cascades;
+    this.cascades = cfg.cascades;
+    this.maxFar = cfg.maxFar;
     void camera;
+  }
+
+  /** 诊断用：当前方式、级数、最远覆盖距离与分割点（0~1） */
+  info(): { mode: string; cascades: number; maxFar: number; breaks: number[]; cameraFar: number; shadowFar: number; mapSize: number } | null {
+    return {
+      mode: this.mode, cascades: this.cascades, maxFar: this.maxFar,
+      breaks: this.csm ? [...this.csm.breaks] : [], cameraFar: (this.csm?.camera as THREE.PerspectiveCamera | undefined)?.far ?? 0,
+      shadowFar: (this.proxy?.shadow.camera as THREE.OrthographicCamera | undefined)?.far ?? 0, mapSize: this.proxy?.shadow.mapSize.x ?? 0
+    };
   }
 
   dispose(): void {
     this.csm?.dispose();
     if (this.proxy) { this.proxy.target.removeFromParent(); this.proxy.removeFromParent(); this.proxy.dispose(); }
     this.restoreSource();
-    this.proxy = null; this.csm = null; this.key = '';
+    this.proxy = null; this.csm = null; this.key = ''; this.projKey = ''; this.maxFar = 0;
+    this.mode = 'none'; this.cascades = 0;
   }
 }

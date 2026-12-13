@@ -1,0 +1,98 @@
+// 编辑视口级联阴影验收（docs/04 第 7 节）：模拟「选择小物体 → 聚焦 → 拉远」的相机几何，
+// 验证 CSM 的覆盖距离随相机到焦点放大、级数按后端适配、低画质切档能正确拆装代理光。
+// 用法：node tools/e2e-shadow.mjs [--root <项目父目录>] [--headed]
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { values } = parseArgs({ options: { root: { type: 'string' }, headed: { type: 'boolean' }, shots: { type: 'string' } } });
+const root = path.resolve(values.root ?? path.join(engine, '..', 'wt', 'projects-shadow'));
+mkdirSync(root, { recursive: true });
+const name = 'shadow-e2e-' + Date.now();
+const pwDir = 'C:/Users/Administrator/AppData/Roaming/npm/node_modules/playwright/node_modules/playwright-core';
+const { chromium } = createRequire(import.meta.url)(pwDir);
+let failures = 0;
+const check = (ok, msg) => { console.log((ok ? '  ✓ ' : '  ✕ ') + msg); if (!ok) failures++; };
+
+const env = { ...process.env }; delete env.AIGE_PROJECTS_ROOT;
+const transport = new StdioClientTransport({ command: process.execPath, args: [path.join(engine, 'packages/cli/bin/aige.mjs'), 'mcp'], env, stderr: 'ignore' });
+const client = new Client({ name: 'aige-e2e-shadow', version: '0.1.0' });
+await client.connect(transport);
+const call = async (n, args = {}) => { const r = await client.callTool({ name: n, arguments: args }); return JSON.parse(r.content.find((c) => c.type === 'text')?.text ?? '{}'); };
+const created = await call('project_create', { name, dir: root });
+const opened = await call('project_open', { path: path.join(root, name) });
+const url = opened.data?.url;
+if (!created.ok || !url) throw new Error('新建/打开项目失败：' + JSON.stringify(created) + JSON.stringify(opened));
+
+// 需要留截图时造几个会投影的物体，用来肉眼确认 CSM 阴影 pass 真的在工作
+if (values.shots) {
+  const props = [[-8, 2, -6], [6, 3, 4], [0, 2, 10]];
+  const ops = props.map((pos, i) => ({ op: 'create', name: 'ShadowProp_' + i, components: { Transform: { pos, rot: [0, i * 20, 0], scale: [1, 1, 1] }, Primitive: { shape: 'box', size: [3, 4, 3], color: '#e9c46a', roughness: 0.8, castShadow: true } } }));
+  await call('scene_edit', { label: '阴影验收场景', ops });
+}
+
+const browser = await chromium.launch({ channel: 'msedge', headless: !values.headed, args: ['--use-angle=swiftshader', '--disable-features=WebGPU', '--force-device-scale-factor=1'] });
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+await page.goto(url + '&noguide=1');
+await page.waitForSelector('.conn.open', { timeout: 30000 });
+await page.waitForFunction(() => window.__aige?.shadow?.()?.editor?.mode === 'csm', null, { timeout: 15000 });
+const shadow = () => page.evaluate(() => window.__aige.shadow());
+const choose = async (mode) => { await page.getByRole('button', { name: '视口 ▾' }).click(); await page.locator('[data-gfx="' + mode + '"]').click(); await page.waitForTimeout(400); };
+
+console.log('1. 编辑视口用的是级联阴影，不是单张自适应阴影');
+let d = await shadow();
+const g = await page.evaluate(() => window.__aige.gfx());
+check(d.editor.mode === 'csm', '编辑器阴影方式 = csm（不是 single）：' + d.editor.mode);
+check(d.editor.cascades === 2 && g.software === true, '软件渲染按后端适配 2 级：' + d.editor.cascades);
+check(d.editor.mapSize === 512, '阴影贴图沿用后端尺寸 512²：' + d.editor.mapSize);
+check(d.single === null, '原方向光已让位给世界空间代理光（single = null）');
+check(d.runtime === null, '未运行时不创建运行时 CSM');
+
+console.log('2. 聚焦小物体后拉远：覆盖距离随相机到焦点放大，焦点始终在 CSM 覆盖内');
+// 小物体在原点附近，聚焦后 target 固定在包围盒中心；拉远时 target 不动、相机沿视线后退（EditorCamera.dolly）。
+const target = [0, 0.5, 0];
+const dir = [0.45, -0.45, 0.77]; // 视线朝下（相机在焦点的斜上方），与默认 home 视角同侧
+const len = Math.hypot(...dir);
+const u = dir.map((n) => n / len);
+console.log('  dist   覆盖距离 maxFar   分割点 breaks   阴影深度 far   焦点在覆盖内');
+for (const dist of [1.4, 20, 60, 90, 150, 300, 600]) {
+  const pos = target.map((t, i) => t - u[i] * dist);
+  await page.evaluate(({ pos, target }) => window.__aige.world.setCamera(pos, target), { pos, target });
+  await page.waitForTimeout(700); // 相机变化触发 500ms 逐帧重画，CSM 每帧更新
+  if (values.shots) { mkdirSync(values.shots, { recursive: true }); await page.screenshot({ path: path.join(values.shots, 'dist-' + dist + '.png') }); }
+  d = await shadow();
+  const e = d.editor;
+  const ok = e.maxFar >= dist && e.breaks.length === e.cascades && e.breaks[0] > 0 && e.breaks.at(-1) === 1 && e.shadowFar >= e.maxFar;
+  console.log('  ' + String(dist).padStart(5) + String(e.maxFar.toFixed(0)).padStart(14) + '   ' + e.breaks.map((b) => b.toFixed(3)).join(', ').padEnd(20) + String(e.shadowFar.toFixed(0)).padStart(10) + (ok ? '   ✓' : '   ✕'));
+  check(ok, 'dist=' + dist + ' 时 CSM 覆盖完整（maxFar=' + e.maxFar.toFixed(0) + '）');
+}
+
+console.log('3. 画质切档时 CSM 正确拆装（画质档管阴影开关，后端适配管级数）');
+await choose('low');
+d = await shadow();
+check(d.editor === null, '低画质关阴影：CSM 控制器已销毁');
+check(d.single !== null, '原方向光已恢复（single 有值）');
+await choose('normal');
+d = await shadow();
+check(d.editor?.mode === 'csm' && d.single === null, '切回正常画质：CSM 重新建立');
+
+console.log('4. 静止时仍按需渲染，没有因为 CSM 变成每帧重画');
+await page.waitForTimeout(800); // 等切档菜单的 0.5 秒交互期结束，避免把交互期逐帧算进静止帧数
+const draws0 = (await page.evaluate(() => window.__aige.gfx())).draws;
+await page.waitForTimeout(1200);
+const draws1 = (await page.evaluate(() => window.__aige.gfx())).draws;
+check(draws1 - draws0 <= 3, '静止 1.2 秒只画 ' + (draws1 - draws0) + ' 帧');
+check(errors.length === 0, '0 个未捕获错误' + (errors.length ? '：' + errors.slice(0, 2).join(' | ') : ''));
+
+console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过');
+await browser.close();
+await client.close();
+if (failures) process.exitCode = 1;

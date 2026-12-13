@@ -243,6 +243,38 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
     // MSAA 状态读 renderer.samples（three r187）：WebGL2 默认 framebuffer 的 getContextAttributes().antialias 恒为 false，会误判
     return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, msaaSamples: v.renderer?.samples ?? null, renderTimes: v.renderTimes.slice(-180) };
   },
+  /** 阴影覆盖诊断：编辑器单张阴影相机范围 vs 当前视锥；运行时 CSM 档位（docs/04 第 7 节） */
+  shadow: () => {
+    const v = A.viewport();
+    if (!v?.cam) return null;
+    const cam = v.camera;
+    const dist = cam.position.distanceTo(v.cam.target);
+    const halfH = dist * Math.tan((cam.fov * Math.PI) / 360);
+    type ShadowLight = {
+      isDirectionalLight?: boolean; castShadow?: boolean;
+      shadow?: { mapSize: { x: number }; bias: number; normalBias: number; camera: { left: number; right: number; top: number; bottom: number; near: number; far: number } };
+      target: { position: { toArray(): number[] } };
+    };
+    const lights: ShadowLight[] = [];
+    v.view.root.traverse((o) => {
+      const l = o as unknown as ShadowLight;
+      if (l.isDirectionalLight && l.castShadow) lights.push(l);
+    });
+    const light = lights[0];
+    const sc = light?.shadow?.camera;
+    const rt = v.playRt;
+    return {
+      camera: { position: cam.position.toArray(), target: v.cam.target.toArray(), fov: cam.fov, aspect: cam.aspect, dist },
+      frustum: { halfHeight: halfH, halfWidth: halfH * cam.aspect },
+      single: sc && light?.shadow ? {
+        half: sc.right, near: sc.near, far: sc.far, mapSize: light.shadow.mapSize.x,
+        texel: (2 * sc.right) / light.shadow.mapSize.x, bias: light.shadow.bias, normalBias: light.shadow.normalBias,
+        center: light.target.position.toArray()
+      } : null,
+      editor: v.editorShadows?.info() ?? null,
+      runtime: rt ? { tier: rt.tierInfo.tier, mode: rt.shadows?.mode ?? null, cascades: rt.shadows?.cascades ?? null, maxFar: rt.settings.shadow.maxFar, mapSize: rt.settings.shadow.mapSize } : null
+    };
+  },
   world: worldDebug,
   twoD: twoDDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
