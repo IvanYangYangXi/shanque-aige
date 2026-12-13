@@ -1,0 +1,17 @@
+{
+  "name": "@aige/net-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "联机服务器（只在 Node 里运行）：一个进程一个端口，同时提供网页静态文件、WebSocket 和 HTTP 降级通道（docs/15）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aige/core": "workspace:*",
+    "@aige/runtime": "workspace:*",
+    "@aige/sdk": "workspace:*",
+    "@aige/tables": "workspace:*",
+    "ws": "8.23.2"
+  }
+}

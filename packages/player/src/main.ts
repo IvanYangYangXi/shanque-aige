@@ -12,6 +12,9 @@ import { assetUrlFor, bridgeUrl, parsePlayerQuery } from './source';
 import { installMobile } from './mobile';
 import { paintDeviceMask } from '@aige/runtime';
 
+import { bootNet } from './net-ui';
+
+
 type Level = 'log' | 'info' | 'warn' | 'error';
 
 const q = parsePlayerQuery(location.search);
@@ -185,7 +188,10 @@ async function bootStatic(): Promise<void> {
   const doc = parseScene(await fetchText(assetUrlFor(assetBase, { path: rel, version: manifest.builtAt ?? '0' })));
   let scripts: ScriptBundle | null = null;
   try { scripts = await scriptsCode(manifest.scripts); } catch (e) { log('error', '项目脚本加载失败：' + (e as Error).message); }
+  // 联机（docs/15）：game.json 有 multiplayer 时先连服务器加入对局，运行世界建好后挂上收发
+  const net = await bootNet(manifest, (l, msg) => log(l, msg, 'net'), (s) => setStatus(s));
   await startScene(rel, doc, q.seed, q.timeScale, scripts);
+  if (net && rt?.world) net.attach(rt.world);
 }
 
 /** 大场景数据（地形、植被）和导航网格的来源：Core 模式走 Core 的 RPC，Web 构建读 project/ 下的文件（docs/04 第 8 节） */

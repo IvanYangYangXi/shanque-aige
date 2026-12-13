@@ -67,6 +67,7 @@ export function createPhysics2DSystem(R: typeof RAPIER, opts: Physics2DOptions):
   /** 单向平台单独一个碰撞组：角色控制器的移动查询不包含它们（落到平台上由 landOnOneWay 处理），其他刚体和射线照常碰撞 */
   const ONEWAY_GROUPS = (0x0002 << 16) | 0xffff;
   const CC_QUERY_GROUPS = (0x0001 << 16) | 0x0001;
+  const CHARACTER_GROUPS = (0x0004 << 16) | 0xffff;
   const markOneWay = (c: RAPIER.Collider) => { oneWay.add(c.handle); c.setCollisionGroups(ONEWAY_GROUPS); };
 
   function colliderDesc(col: Col2, scale: Vec2): RAPIER.ColliderDesc | null {
@@ -123,6 +124,9 @@ export function createPhysics2DSystem(R: typeof RAPIER, opts: Physics2DOptions):
       if (cc.snapToGround > 0) kcc.enableSnapToGround(cc.snapToGround);
       kcc.setApplyImpulsesToDynamicBodies(true);
       ccs.set(id, { kcc, vy: 0, cfg: cc, grounded: false, dropUntil: -1, lastVx: 0, groundN: null });
+      // 角色之间不互相挡（联机时多个玩家角色重叠出生、互相穿过；docs/15）：角色的碰撞体不在角色移动查询的组里，刚体和射线照常碰到它
+      if (!effCol?.oneWay) collider.setCollisionGroups(CHARACTER_GROUPS);
+
     }
   }
 

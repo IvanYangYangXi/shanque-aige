@@ -1,0 +1,345 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_00000000000000000000000001",
+  "settings": {
+    "camera": "topdown",
+    "background": "#1b2230"
+  },
+  "entities": [
+    {
+      "id": "e_00000000000000000000000001",
+      "name": "Ground",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            -0.1,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            26,
+            0.2,
+            26
+          ],
+          "color": "#3a4a5c",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": false,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000002",
+      "name": "WallN",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.4,
+            -12.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            26,
+            0.8,
+            1
+          ],
+          "color": "#5b6b7f",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000003",
+      "name": "WallS",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0.4,
+            12.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            26,
+            0.8,
+            1
+          ],
+          "color": "#5b6b7f",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000004",
+      "name": "WallW",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            -12.5,
+            0.4,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1,
+            0.8,
+            24
+          ],
+          "color": "#5b6b7f",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000005",
+      "name": "WallE",
+      "parent": null,
+      "tags": [
+        "static"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            12.5,
+            0.4,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Primitive": {
+          "shape": "box",
+          "size": [
+            1,
+            0.8,
+            24
+          ],
+          "color": "#5b6b7f",
+          "roughness": 0.9,
+          "metallic": 0,
+          "castShadow": true,
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000006",
+      "name": "Sun",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            10,
+            0
+          ],
+          "rot": [
+            40,
+            0,
+            25
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Light": {
+          "type": "directional",
+          "color": "#fff4e5",
+          "intensity": 2.5,
+          "range": 0,
+          "angle": 45,
+          "castShadow": true
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000007",
+      "name": "SkyLight",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            6,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "SkyLight": {
+          "mode": "colors",
+          "up": "#b8cdf0",
+          "down": "#4a4540",
+          "east": "#8f9bb0",
+          "west": "#8f9bb0",
+          "south": "#8f9bb0",
+          "north": "#8f9bb0",
+          "texture": null,
+          "intensity": 1,
+          "background": false,
+          "backgroundBlur": 0
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000008",
+      "name": "MainCamera",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            24,
+            15
+          ],
+          "rot": [
+            -58,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera": {
+          "fov": 50,
+          "near": 0.1,
+          "far": 500,
+          "main": true
+        }
+      }
+    },
+    {
+      "id": "e_00000000000000000000000009",
+      "name": "Arena",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Arena": {
+          "gold": 6,
+          "total": 0,
+          "roundTime": 0
+        },
+        "Replicated": {
+          "owner": "",
+          "sync": "Arena.total,Arena.roundTime",
+          "rate": 5,
+          "predict": false,
+          "interest": 0
+        }
+      }
+    }
+  ]
+}

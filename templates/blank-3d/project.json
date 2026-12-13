@@ -16,5 +16,13 @@
     "up": "+Y",
     "forward": "-Z"
   },
-  "orientation": "any"
+  "orientation": "any",
+  "multiplayer": {
+    "enabled": false,
+    "maxPlayers": 4,
+    "avatar": {
+      "speed": 5
+    }
+  }
+
 }

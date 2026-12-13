@@ -255,6 +255,9 @@ importers:
       '@aige/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@aige/net-server':
+        specifier: workspace:*
+        version: link:../net-server
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -362,6 +365,24 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/net-server:
+    dependencies:
+      '@aige/core':
+        specifier: workspace:*
+        version: link:../core
+      '@aige/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@aige/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@aige/tables':
+        specifier: workspace:*
+        version: link:../tables
+      ws:
+        specifier: 8.23.2
+        version: 8.23.2
 
   packages/player:
     dependencies:

@@ -51,6 +51,10 @@ export interface ProjectManifest {
   pixelsPerUnit?: number;
   /** 手机上推荐的屏幕方向（docs/03 第 4.1 节）：landscape 横屏 / portrait 竖屏 / any（默认）。Web 版方向不符时提示旋转，编辑器设备预览默认用它 */
   orientation?: 'landscape' | 'portrait' | 'any';
+
+  /** 联机设置（docs/15）：enabled 后 Web 构建输出联机服务器 */
+  multiplayer?: import('./net/context').NetSettings;
+
 }
 
 export class FormatError extends Error {

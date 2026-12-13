@@ -15,6 +15,7 @@
     "@aige/mcp": "workspace:*",
     "esbuild": "0.28.2",
     "ktx2-encoder": "0.6.0",
-    "oxc-parser": "0.162.0"
+    "oxc-parser": "0.162.0",
+    "@aige/net-server": "workspace:*"
   }
 }

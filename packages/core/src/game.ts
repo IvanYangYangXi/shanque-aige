@@ -45,4 +45,8 @@ export interface GameManifest {
   builtAt?: string;
   /** 推荐的屏幕方向（project.json 的 orientation）：手机上方向不符时提示旋转 */
   orientation?: 'landscape' | 'portrait' | 'any';
+
+  /** 联机设置（docs/15）：有值时播放器连同一地址上的联机服务器（server.mjs），没有值时单机运行 */
+  multiplayer?: import('./net/context').NetSettings | null;
+
 }

@@ -18,5 +18,10 @@
   },
   "dimension": "2d",
   "pixelsPerUnit": 16,
-  "orientation": "landscape"
+  "orientation": "landscape",
+  "multiplayer": {
+    "enabled": false,
+    "maxPlayers": 4
+  }
+
 }

@@ -25,3 +25,6 @@ export * from './services';export * from './ui-doc';
 export * from './two-d';
 export * from './devices';
 export * from './touch';
+
+export * from './net';
+

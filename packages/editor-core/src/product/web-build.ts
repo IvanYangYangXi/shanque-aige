@@ -5,7 +5,8 @@
 // - 生成 index.html 和 game.json。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, parseScene, serializeScene, type GameAsset, type GameManifest } from '@aige/core';
+import { netServerFileFor, writeNetServer } from './net-build';
+import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
@@ -31,6 +32,10 @@ export interface WebBuildOptions {
   resolveProcessed?: (root: string, rec: AssetRecord) => Promise<ProcessedAsset | null>;
   /** 写进 game.json 的错误上报地址（默认不写，即关闭） */
   errorReportUrl?: string | null;
+  /** 联机（docs/15）：true 时输出 server.mjs + package.json；不写时按 project.json 的 multiplayer.enabled */
+  multiplayer?: boolean;
+  /** 联机服务器单文件（默认按 playerDir 找 packages/cli/dist/net-server.mjs） */
+  netServerFile?: string;
 }
 
 export interface WebBuildResult {
@@ -43,6 +48,8 @@ export interface WebBuildResult {
   bytes: number;
   warnings: string[];
   durationMs: number;
+  /** 联机构建：服务器文件和启动方式（没开联机时为 null） */
+  multiplayer?: { server: string; start: string; maxPlayers: number } | null;
 }
 
 /** 配表数据（SDK tables 用）；配表模块没有加载时返回 null */
@@ -148,6 +155,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     // 材质引用贴图；图块集（2D）和其他 JSON 资产引用的贴图也要带上（手机上打开 2D 模板不能缺图块）
     if (rec.type === 'material' || rec.type === 'tileset' || rec.path.endsWith('.json')) more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
 
+
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
@@ -236,17 +244,25 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     errorReport: o.errorReportUrl ? { url: o.errorReportUrl } : null, builtAt,
     orientation: p.manifest.orientation ?? 'any',
   };
+  const mp = o.multiplayer ?? p.manifest.multiplayer?.enabled === true;
+  if (mp) manifest.multiplayer = netSettingsOf({ ...(p.manifest.multiplayer ?? {}), enabled: true });
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');
   await write('index.html', html);
   await copy(path.join(o.playerDir, 'player.js'), 'player.js');
+  let multiplayer: WebBuildResult['multiplayer'] = null;
+  if (mp) {
+    const nb = await writeNetServer(outDir, { name: p.manifest.name, serverFile: o.netServerFile ?? netServerFileFor(o.playerDir), settings: manifest.multiplayer! });
+    files += 2; bytes += nb.bytes;
+    multiplayer = { server: nb.server, start: 'node server.mjs（端口读 PORT 环境变量，默认 8080）', maxPlayers: nb.settings.maxPlayers };
+  }
 
   const excluded = p.assets.index.size - used.size;
   return {
     outDir, entry: path.join(outDir, 'index.html'), scenes,
     assets: { included: used.size, excluded, processed, missing: [...missing] },
     scripts: scripts ? { buildId: scripts.buildId } : null,
-    files, bytes, warnings, durationMs: Date.now() - t0,
+    files, bytes, warnings, durationMs: Date.now() - t0, multiplayer,
   };
 }
 

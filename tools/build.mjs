@@ -38,6 +38,8 @@ const nodeOpts = {
 const navWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/editor-core/src/world/nav-worker.ts')], outfile: r('packages/cli/dist/nav-worker.mjs') };
 // 无头模拟 Worker（docs/04 第 11 节）：Core 的 sim_run 在 worker_threads 里运行（和 aige.mjs 放在同一目录）
 const simWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/sim/src/worker.ts')], outfile: r('packages/cli/dist/sim-worker.mjs') };
+// 联机服务器（docs/15）：单文件，Web 构建开联机时复制成 build/web/server.mjs（不依赖 node_modules，ws 的可选原生加速包不打进去）
+const netServerOpts = { ...nodeOpts, entryPoints: [r('packages/net-server/src/main.ts')], outfile: r('packages/cli/dist/net-server.mjs'), sourcemap: false, minify: true, plugins: [] };
 
 const threeWebgpu = {
   name: 'three-webgpu',
@@ -66,9 +68,9 @@ const playerOpts = {
 };
 
 if (watch) {
-  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts)]);
+  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts)]);
   await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts)]);
 }

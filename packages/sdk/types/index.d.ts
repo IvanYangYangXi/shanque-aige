@@ -101,7 +101,18 @@ export interface Rng {
 /** 只能在系统的 init / update / dispose 里使用 */
 export declare const time: { readonly dt: number; readonly elapsed: number; readonly frame: number };
 export declare const rng: Rng;
+/** 一个玩家的输入（联机：input.of(玩家 ID)） */
+export interface PlayerInput {
+  axis2(action: string): Vec2;
+  axis(action: string): number;
+  held(action: string): boolean;
+  pressed(action: string): boolean;
+  released(action: string): boolean;
+  values(): Record<string, boolean | number | Vec2>;
+}
 export declare const input: {
+  /** 某个玩家的输入：单机总是本地输入；联机服务器上是这个玩家客户端发来的输入；客户端上只有自己的，别人的全为 0 */
+  of(playerId: string | null | undefined): PlayerInput;
   /** [x, y]，长度不超过 1；x 向右为正，y 向上（W）为正 */
   axis2(action: string): Vec2;
   axis(action: string): number;
@@ -440,3 +451,53 @@ export declare const collisions2d: {
   other(e: { a: { id: string }; b: { id: string } }, self: Entity2D): string | null;
 };
 export declare const Joint2D: ComponentType<{ type: 'fixed' | 'revolute' | 'spring' | 'prismatic' | 'rope'; target: string; anchor: Vec2; targetAnchor: Vec2; axis: Vec2; limitsEnabled: boolean; limits: Vec2; length: number; stiffness: number; damping: number; motorSpeed: number; collideConnected: boolean }>;
+
+export declare const CharacterController2D: ComponentType<{ gravity: number; maxFallSpeed: number; maxSlope: number; snapToGround: number; skin: number }>;
+
+// ---- 联机（docs/15）：同一份脚本单机和联机都能跑 ----
+export type NetMode = 'offline' | 'server' | 'client';
+export interface NetPlayer { id: string; name: string; index: number; host: boolean; connected: boolean }
+export interface NetJoinEvent { playerId: string; name: string; index: number; host: boolean }
+export interface NetLeaveEvent { playerId: string; reason: 'left' | 'timeout' | 'kicked' }
+export interface NetMessageEvent<T = unknown> { from: string; data: T }
+/** 玩家加入 / 离开的事件类型（等于 'aige.net.join' / 'aige.net.leave'） */
+export declare const NET_JOIN: 'aige.net.join';
+export declare const NET_LEAVE: 'aige.net.leave';
+/** 网络同步：sync 是逗号分隔的“组件”或“组件.字段”；owner 是玩家 ID（空 = 服务器）；predict：归属玩家的客户端本地预测 */
+export declare const Replicated: ComponentType<{ owner: string; sync: string; rate: number; predict: boolean; interest: number }>;
+type NetEntity = string | Entity;
+export declare const net: {
+  /** offline（单机：编辑器运行、无头模拟、没开联机的网页）/ server / client */
+  readonly mode: NetMode;
+  readonly isServer: boolean;
+  readonly isClient: boolean;
+  readonly isOffline: boolean;
+  /** 服务器或单机为 true：生成 / 销毁实体、加分、判胜负只在 authority 为 true 时做 */
+  readonly authority: boolean;
+  /** 本机玩家 ID（单机为 "local"，服务器为 null） */
+  readonly localPlayer: string | null;
+  /** 房主玩家 ID */
+  readonly host: string | null;
+  players(): NetPlayer[];
+  player(id: string): NetPlayer | null;
+  /** 本系统还没读过的加入事件（单机：开始时有一个 local 玩家加入） */
+  joins(): NetJoinEvent[];
+  /** 本系统还没读过的离开事件（掉线超过重连时限也算） */
+  leaves(): NetLeaveEvent[];
+  /** 这个世界是否推进这个实体：服务器、单机全部；客户端只推进归自己且开了本地预测的 */
+  controls(e: NetEntity): boolean;
+  ownerOf(e: NetEntity): string | null;
+  /** 是否本机玩家的实体（单机：没有归属的也算） */
+  isLocal(e: NetEntity): boolean;
+  /** 归某个玩家的第一个实体 */
+  entityOf(playerId: string): Entity | undefined;
+  /** 设置归属（没有 Replicated 时加上） */
+  setOwner(e: NetEntity, playerId: string | null): void;
+  /** 远程事件：客户端 → 服务器；服务器 → 客户端（to 不写表示所有人）；单机在本地发出 */
+  send(type: string, data?: unknown, to?: string): void;
+  /** 收到的远程事件 { from, data } */
+  messages<T = unknown>(type: string): NetMessageEvent<T>[];
+  /** 客户端网络统计（rtt、corrections、snaps、snapshots、bytesIn…），单机为空对象 */
+  stats(): Record<string, number>;
+};
+

@@ -1,7 +1,8 @@
 // 2D 平台跳跃的玩法（docs/14）：角色跑跳（加速度、土狼时间、跳跃缓冲、松键减速）、单向平台（↓ + 跳 落下）、
 // 收集金币（2D 碰撞事件 aige.collision2d.enter）、摆锤（转轴关节，碰到重生）、巡逻的史莱姆（踩头消灭，碰到重生）、尖刺和掉落重生、终点结算、HUD（ui/hud.ui.json 绑定 var:coins 等）。
 // 手感参数在配表 tables/tuning（改表即时生效）。
-import { camera2d, COLLISION2D_ENTER, defineComponent, defineSystem, events, input, metrics, physics2d, sprites, t, tables, tilemap, ui, type Entity, type World } from '@aige/sdk';
+import { camera2d, COLLISION2D_ENTER, defineComponent, defineSystem, events, input, metrics, net, physics2d, Replicated, sprites, t, tables, tilemap, ui, type Entity, type World } from '@aige/sdk';
+
 
 export const PlayerControl = defineComponent('PlayerControl', {
   vx: t.number(0, { label: '横向速度' }),
@@ -14,6 +15,7 @@ export const PlayerControl = defineComponent('PlayerControl', {
   done: t.bool(false, { label: '已到终点' }),
   spawn: t.vec2([1, 0.5], { label: '重生点', description: '开始时取 SpawnPoint 的位置' }),
   total: t.number(0, { label: '金币总数' }),
+  anim: t.string('idle', { label: '当前动画', description: '联机时同步给其他客户端（他们按这个播放远端角色的动画）' }),
 }, { label: '玩家控制', category: '玩法', description: '读 move / jump 输入，用 physics2d 角色控制器移动。' });
 
 export const Coin = defineComponent('Coin', { value: t.number(1, { label: '分值' }) }, { label: '金币', category: '玩法' });
@@ -47,9 +49,57 @@ function respawn(e: Entity, pc: { vx: number; deaths: number; spawn: [number, nu
   camera2d.shake(0.25, 0.2);
 }
 
-function hud(pc: { coins: number; time: number; deaths: number; total: number }): void {
-  ui.screen('hud').set({ coins: pc.coins, total: pc.total, time: pc.time, deaths: pc.deaths });
+/** HUD：金币是全队合计（单机就是自己的）；到达终点后显示结算 */
+function hud(world: World, pc: { coins: number; time: number; deaths: number; total: number; done: boolean }): void {
+  const team = world.query([PlayerControl]).reduce((s, p) => s + p.get(PlayerControl)!.coins, 0);
+  ui.screen('hud').set({ coins: team, total: pc.total, time: pc.time, deaths: pc.deaths });
+  if (pc.done) ui.screen('hud').set({ ended: true, endText: '到达终点！\n金币 ' + team + ' / ' + pc.total + '　用时 ' + pc.time.toFixed(1) + ' 秒' });
 }
+
+/** 联机同步的内容：位置、朝向、动画名和计分字段（vx、土狼时间这些只在推进它的一端用，不同步） */
+const SYNC = 'Transform,Sprite.flipX,PlayerControl.coins,PlayerControl.deaths,PlayerControl.done,PlayerControl.time,PlayerControl.total,PlayerControl.anim';
+const TINTS = ['#ffffff', '#9ee7ff', '#ffb3d1', '#c9ff9e'];
+
+/** 玩家加入 / 离开（只在服务器和单机上处理；客户端的角色由服务器快照生成） */
+export const PlayersSystem = defineSystem({
+  name: 'players',
+  phase: 'logic',
+  before: ['player'],
+  init(world: World) {
+    // 巡逻的史莱姆由服务器推进，联机时同步位置和朝向给客户端（单机时这个组件不起作用）
+    for (const e of world.query([Patrol])) if (!e.has(Replicated)) e.add(Replicated, { sync: 'Transform,Sprite.flipX', predict: false });
+    const p = world.find('Player');
+    if (p && !p.has(Replicated)) p.add(Replicated, { sync: SYNC });
+  },
+  update({ world }) {
+    const joins = net.joins();
+    const leaves = net.leaves();
+    // 客户端：相机跟随自己的角色
+    if (net.isClient) { const me = world.query([PlayerControl]).find((e) => net.isLocal(e)); if (me) camera2d.follow(me); return; }
+    const base = world.find('Player');
+    if (!base) return;
+    for (const j of joins) {
+      if (net.entityOf(j.playerId)) continue; // 重连：角色还在
+      const free = world.query([PlayerControl]).find((e) => !net.ownerOf(e));
+      if (free) { net.setOwner(free, j.playerId); continue; }
+      // 复制场景里的 Player（换个颜色），从出生点旁边出来
+      const pc = base.get(PlayerControl)!;
+      const comps: Record<string, Record<string, unknown>> = {};
+      for (const c of ['Sprite', 'SpriteAnimator', 'Collider2D', 'CharacterController2D', 'RigidBody2D']) { const v = base.get<Record<string, unknown>>(c); if (v) comps[c] = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
+      comps.Sprite = { ...comps.Sprite, color: TINTS[j.index % TINTS.length] };
+      comps.Transform = { pos: [pc.spawn[0] + 0.6 * (j.index % 4), pc.spawn[1], 0], rot: [0, 0, 0], scale: [1, 1, 1] };
+      comps.PlayerControl = { spawn: pc.spawn, total: pc.total };
+      comps.Replicated = { owner: j.playerId, sync: SYNC };
+      world.spawn({ name: 'Player ' + (j.index + 1), tags: ['player'], components: comps });
+    }
+    for (const l of leaves) {
+      const e = net.entityOf(l.playerId);
+      if (!e) continue;
+      if (e.id === base.id) { net.setOwner(e, null); physics2d.setPosition(e, e.get(PlayerControl)!.spawn); } // 场景里的 Player 留着给下一个加入的人
+      else e.destroy();
+    }
+  },
+});
 
 export const PlayerSystem = defineSystem({
   name: 'player',
@@ -63,18 +113,22 @@ export const PlayerSystem = defineSystem({
       pc.total = world.query([Coin]).length;
     }
   },
-  update({ entities, dt }) {
+  update({ world, entities, dt }) {
     for (const e of entities) {
       const pc = e.get(PlayerControl)!;
       const pos = e.get<{ pos: number[] }>('Transform')!.pos;
-      if (pc.done) { physics2d.move(e, 0, dt); sprites.play(e, 'idle'); continue; }
+      // 联机客户端上别人的角色：位置由服务器快照插值，这里只按同步来的动画名播放
+      if (!net.controls(e)) { sprites.play(e, pc.anim, false); if (net.isLocal(e)) hud(world, pc); continue; }
+      if (net.isLocal(e)) hud(world, pc);
+      if (pc.done) { physics2d.move(e, 0, dt); sprites.play(e, 'idle'); pc.anim = 'idle'; continue; }
+      const inp = input.of(net.ownerOf(e));
       const tu = tune();
       pc.time += dt;
-      const ax = input.axis2('move');
+      const ax = inp.axis2('move');
       const grounded = physics2d.grounded(e);
       pc.vx = approach(pc.vx, ax[0] * tu.runSpeed, (grounded ? tu.accel : tu.airAccel) * dt);
       pc.coyote = grounded ? tu.coyoteTime : Math.max(0, pc.coyote - dt);
-      pc.buffer = input.pressed('jump') ? tu.jumpBuffer : Math.max(0, pc.buffer - dt);
+      pc.buffer = inp.pressed('jump') ? tu.jumpBuffer : Math.max(0, pc.buffer - dt);
       if (pc.buffer > 0 && pc.coyote > 0) {
         const feet = tilemap.cellAt(LEVEL, [pos[0]!, pos[1]! - 0.1]);
         if (ax[1] < -0.5 && tileTagged(feet[0], feet[1], 'platform')) physics2d.dropThrough(e, 0.3);
@@ -82,18 +136,18 @@ export const PlayerSystem = defineSystem({
         pc.buffer = 0; pc.coyote = 0;
       }
       // 松开跳跃键：上升速度打折（短按小跳，长按大跳）
-      if (input.released('jump')) { const v = physics2d.velocity(e); if (v[1] > 0) physics2d.setVelocity(e, [v[0], v[1] * tu.jumpCut]); }
+      if (inp.released('jump')) { const v = physics2d.velocity(e); if (v[1] > 0) physics2d.setVelocity(e, [v[0], v[1] * tu.jumpCut]); }
       const r = physics2d.move(e, pc.vx * dt, dt);
       if (r.wall) pc.vx = 0;
       if (ax[0] !== 0) pc.facing = Math.sign(ax[0]);
       sprites.flip(e, pc.facing < 0);
-      sprites.play(e, !r.grounded ? (r.vy > 0 ? 'jump' : 'fall') : Math.abs(pc.vx) > 0.5 ? 'run' : 'idle');
+      pc.anim = !r.grounded ? (r.vy > 0 ? 'jump' : 'fall') : Math.abs(pc.vx) > 0.5 ? 'run' : 'idle';
+      sprites.play(e, pc.anim);
       // 尖刺（图块标签 hazard）、掉出地图、按 R
       const cell = tilemap.cellAt(LEVEL, [pos[0]!, pos[1]! + 0.2]);
       if (pos[1]! < tu.fallLimit) respawn(e, pc, 'fall');
       else if (tileTagged(cell[0], cell[1], 'hazard')) respawn(e, pc, 'spikes');
-      else if (input.pressed('restart')) respawn(e, pc, 'restart');
-      hud(pc);
+      else if (inp.pressed('restart')) respawn(e, pc, 'restart');
     }
   },
 });
@@ -111,15 +165,17 @@ export const CoinSystem = defineSystem({
   name: 'coins',
   phase: 'post-logic',
   update({ world }) {
+    if (!net.authority) return; // 拾取只在服务器 / 单机上判定，客户端看到的金币消失和计数来自服务器快照
     const hits = events.read<Hit2D>(COLLISION2D_ENTER);
-    const p = world.find('Player');
-    const pc = p?.get(PlayerControl);
-    if (!p || !pc) return;
+    const players = world.query([PlayerControl]);
     for (const h of hits) {
-      const c = otherThanPlayer(world, h, p.id);
+      const p = players.find((x) => h.a.id === x.id || h.b.id === x.id);
+      const pc = p?.get(PlayerControl);
+      const c = p ? otherThanPlayer(world, h, p.id) : undefined;
       const coin = c?.get(Coin);
-      if (!c || !coin) continue;
+      if (!p || !pc || !c || !coin) continue;
       pc.coins += coin.value;
+
       metrics.count('coins');
       events.emit('coin.collected', { coin: c.name, coins: pc.coins });
       world.destroy(c);
@@ -148,9 +204,8 @@ export const PatrolSystem = defineSystem({
   phase: 'logic',
   query: [Patrol],
   update({ world, entities, dt }) {
-    const p = world.find('Player');
-    const pc = p?.get(PlayerControl);
-    const pp = p?.get<{ pos: number[] }>('Transform')?.pos;
+    if (!net.authority) return; // 史莱姆由服务器推进，客户端按快照插值
+    const players = world.query([PlayerControl]);
     for (const e of entities) {
       const pa = e.get(Patrol)!;
       const pos = e.get<{ pos: number[] }>('Transform')!.pos;
@@ -158,16 +213,21 @@ export const PatrolSystem = defineSystem({
       if (pos[0]! > pa.max) { pos[0] = pa.max; pa.dir = -1; }
       if (pos[0]! < pa.min) { pos[0] = pa.min; pa.dir = 1; }
       sprites.flip(e, pa.dir < 0);
-      if (!p || !pc || !pp || pc.done) continue;
-      const dx = pp[0]! - pos[0]!, dy = pp[1]! - pos[1]!;
-      if (Math.abs(dx) > 0.75 || dy < -0.6 || dy > 0.8) continue;
-      // 从上面落下来踩到：消灭并弹起；否则玩家重生
-      if (physics2d.velocity(p)[1] < 0 && dy > 0.3) {
-        physics2d.jump(p, tune().stompBounce);
-        metrics.count('stomps');
-        events.emit('enemy.stomped', { name: e.name });
-        world.destroy(e);
-      } else respawn(p, pc, 'slime');
+      for (const p of players) {
+        const pc = p.get(PlayerControl)!;
+        const pp = p.get<{ pos: number[] }>('Transform')!.pos;
+        if (pc.done) continue;
+        const dx = pp[0]! - pos[0]!, dy = pp[1]! - pos[1]!;
+        if (Math.abs(dx) > 0.75 || dy < -0.6 || dy > 0.8) continue;
+        // 从上面落下来踩到：消灭并弹起；否则玩家重生
+        if (physics2d.velocity(p)[1] < 0 && dy > 0.3) {
+          physics2d.jump(p, tune().stompBounce);
+          metrics.count('stomps');
+          events.emit('enemy.stomped', { name: e.name });
+          world.destroy(e);
+          break;
+        } else respawn(p, pc, 'slime');
+      }
     }
   },
 });
@@ -177,20 +237,27 @@ export const GoalSystem = defineSystem({
   phase: 'post-logic',
   query: [Goal],
   update({ world, entities }) {
-    const p = world.find('Player');
-    const pc = p?.get(PlayerControl);
-    const pp = p?.get<{ pos: number[] }>('Transform')?.pos;
-    if (!p || !pc || !pp || pc.done) return;
-    for (const g of entities) {
-      const gp = g.get<{ pos: number[] }>('Transform')!.pos;
-      if (Math.abs(pp[0]! - gp[0]!) > 0.8 || Math.abs(pp[1]! - gp[1]!) > 2) continue;
-      g.get(Goal)!.reached = true;
-      pc.done = true;
-      pc.vx = 0;
-      ui.screen('hud').set({ ended: true, endText: '到达终点！\n金币 ' + pc.coins + ' / ' + pc.total + '　用时 ' + pc.time.toFixed(1) + ' 秒' });
-      events.emit('level.complete', { coins: pc.coins, time: pc.time, deaths: pc.deaths });
-      metrics.set('time', pc.time);
-      metrics.finish('win', { coins: pc.coins, total: pc.total, time: pc.time, deaths: pc.deaths });
+    if (!net.authority) return;
+    const players = world.query([PlayerControl]);
+    for (const p of players) {
+      const pc = p.get(PlayerControl)!;
+      const pp = p.get<{ pos: number[] }>('Transform')!.pos;
+      if (pc.done || (net.isServer && !net.ownerOf(p))) continue;
+      for (const g of entities) {
+        const gp = g.get<{ pos: number[] }>('Transform')!.pos;
+        if (Math.abs(pp[0]! - gp[0]!) > 0.8 || Math.abs(pp[1]! - gp[1]!) > 2) continue;
+        g.get(Goal)!.reached = true;
+        pc.done = true;
+        pc.vx = 0;
+        hud(world, pc);
+        events.emit('level.complete', { coins: pc.coins, time: pc.time, deaths: pc.deaths });
+        // 所有（有人控制的）角色都到终点才算通关；单机只有一个角色
+        if (players.every((x) => x.get(PlayerControl)!.done || (net.isServer && !net.ownerOf(x)))) {
+          const team = players.reduce((s, x) => s + x.get(PlayerControl)!.coins, 0);
+          metrics.set('time', pc.time);
+          metrics.finish('win', { coins: team, total: pc.total, time: pc.time, deaths: pc.deaths });
+        }
+      }
     }
   },
 });

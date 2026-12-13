@@ -21,10 +21,11 @@ export function registerProductTools(server: McpServer, d: ProductToolDeps): voi
       target: z.enum(['web']).default('web'),
       scenes: z.array(z.string()).optional().describe('要发布的场景（默认 settings/build.json 的 scenes，再没有就是全部场景；起始场景总会带上）'),
       outDir: z.string().optional().describe('输出目录（相对项目根目录，必须在 build/ 下），默认 build/web'),
+      multiplayer: z.boolean().optional().describe('联机版（docs/15）：额外输出 server.mjs + package.json，是一个 Node.js 应用（同一个端口提供网页和联机）。不写时按 project.json 的 multiplayer.enabled'),
     },
   }, d.wrap(async (a) => {
     const r = await (await d.core()).call('project.build', a, 600000);
-    const next = ['用“发布为应用”把 ' + r.outDir + ' 发布成在线链接（静态站点，入口 index.html）', '本机试玩：命令行 aige serve "' + r.outDir + '"'];
+    const next = r.multiplayer ? ['用“发布为应用”把 ' + r.outDir + ' 按 Node.js 应用发布（启动命令 node server.mjs，端口读 PORT）；发布后打开链接会自动建对局，右上角“复制邀请链接”发给好友', '本机试玩联机：命令行 aige serve --multiplayer "' + r.outDir + '"，开两个浏览器窗口打开同一个邀请链接'] : ['用“发布为应用”把 ' + r.outDir + ' 发布成在线链接（静态站点，入口 index.html）', '本机试玩：命令行 aige serve "' + r.outDir + '"'];
     if (!r.scripts) next.push('这次构建不含项目脚本；如果项目有脚本，先 script_check 确认构建成功再重新构建');
     const { warnings, ...data } = r;
     return d.ok(data, next, { warnings });

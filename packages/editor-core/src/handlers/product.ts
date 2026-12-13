@@ -199,6 +199,7 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
         outDir: str(params.outDir),
         scenes: Array.isArray(params.scenes) ? params.scenes.map(String) : undefined,
         errorReportUrl: str(params.errorReportUrl) ?? null,
+        multiplayer: typeof params.multiplayer === 'boolean' ? params.multiplayer : undefined,
       });
       building = job;
       const record = (v: Record<string, unknown>) => atomicWrite(path.join(p.root, LAST_BUILD_FILE), JSON.stringify({ at: new Date().toISOString(), target, ...v }, null, 2) + '\n').catch(() => {});
