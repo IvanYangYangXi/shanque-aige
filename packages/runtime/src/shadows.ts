@@ -63,13 +63,26 @@ export class ShadowController {
     }
   }
 
-  /** 级联越远，光空间包围盒越深，代理光和各级联克隆出来的阴影相机深度要同步放宽 */
+  /**
+   * 级联越远，光空间包围盒越深，代理光和各级联克隆出来的阴影相机深度要同步放宽。
+   * 偏移同样要**按每一级自己的贴图像素**换算，不能用固定值：three 的 shadow 节点把接收点沿世界法线推
+   * normalBias，再把光空间深度加 bias（CSMShadowNode._init 还会把 bias 按级数 ×(i+1)）；绝对值偏大就会把
+   * 阴影推离物体，接触处出现亮边（2026-12-11 修过的漏光问题在 CSM 路径上复发）。
+   * 沿用 SceneView.fitShadows 验证过的换算：normalBias = 1 个 texel，bias = 0.3 个 texel 的归一化深度。
+   */
   private syncDepth(): void {
     if (this.mode !== 'csm' || !this.csm || !this.proxy) return;
     const far = Math.max(250, this.maxFar * 2);
-    for (const l of [this.proxy, ...this.csm.lights]) {
-      const cam = l.shadow?.camera;
-      if (cam && cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
+    const root = this.proxy.shadow.camera;
+    if (root.far !== far) { root.far = far; root.updateProjectionMatrix(); }
+    for (const l of this.csm.lights) {
+      const sh = l.shadow;
+      if (!sh) continue;
+      const cam = sh.camera;
+      if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
+      const texel = (cam.right - cam.left) / sh.mapSize.x;
+      sh.normalBias = texel;
+      sh.bias = -(0.3 * texel) / (cam.far - cam.near);
     }
   }
 
@@ -121,11 +134,20 @@ export class ShadowController {
   }
 
   /** 诊断用：当前方式、级数、最远覆盖距离与分割点（0~1） */
-  info(): { mode: string; cascades: number; maxFar: number; breaks: number[]; cameraFar: number; shadowFar: number; mapSize: number } | null {
+  info(): {
+    mode: string; cascades: number; maxFar: number; breaks: number[]; cameraFar: number; shadowFar: number; mapSize: number;
+    levels: { half: number; texel: number; bias: number; normalBias: number; far: number }[];
+  } | null {
     return {
       mode: this.mode, cascades: this.cascades, maxFar: this.maxFar,
       breaks: this.csm ? [...this.csm.breaks] : [], cameraFar: (this.csm?.camera as THREE.PerspectiveCamera | undefined)?.far ?? 0,
-      shadowFar: (this.proxy?.shadow.camera as THREE.OrthographicCamera | undefined)?.far ?? 0, mapSize: this.proxy?.shadow.mapSize.x ?? 0
+      shadowFar: (this.proxy?.shadow.camera as THREE.OrthographicCamera | undefined)?.far ?? 0, mapSize: this.proxy?.shadow.mapSize.x ?? 0,
+      levels: (this.csm?.lights ?? []).flatMap((l) => {
+        const sh = l.shadow;
+        if (!sh) return [];
+        const cam = sh.camera, texel = (cam.right - cam.left) / sh.mapSize.x;
+        return [{ half: cam.right, texel, bias: sh.bias, normalBias: sh.normalBias, far: cam.far }];
+      })
     };
   }
 

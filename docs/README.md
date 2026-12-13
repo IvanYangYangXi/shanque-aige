@@ -39,6 +39,7 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| v1.10 | 2026-12-13 | 用户实测截图反馈「又出现漏光问题」：CSM 代理光沿用固定 `bias=-0.0005` / `normalBias=0.05`（且被 CSM 按级数放大），在编辑器 512² 下比按 texel 换算的值大 2～4 倍，阴影被推离物体、接触处出现亮边；改为每级按该级 texel 自适应（`normalBias = 1 texel`、`bias = 0.3 texel 的归一化深度`），贴脸特写复核无亮边也无自阴影条纹；`__aige.shadow().editor.levels` 诊断、e2e-shadow 加公式断言；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |
 | v1.9 | 2026-12-13 | 用户反馈「选择一个小物体，聚焦显示后再拉远，远处阴影会消失」：核实不是 CSM 没做好，而是当时编辑视口用单张自适应阴影且 `maxHalf=80` 硬上限；用户选择「编辑器接入 CSM 级联」后，Viewport 与 PlayRuntime 共用 `ShadowController`（各自实例），级数按后端适配（2 / 3 级）、覆盖距离随相机到焦点放大、低画质切档拆装代理光；`__aige.shadow()` 诊断、`tools/e2e-shadow.mjs` 验收；04 §7.0、05 §3.0.3、10 §4.9、12、验收清单 3.6/3.7、README、进度.md 同步 |
 | v1.8 | 2026-12-13 | 用户反馈「正常画质的抗锯齿没了」：撤销软件渲染关 MSAA，固定 `antialias: true`（renderer.samples=4），删建渲染器前的 WebGL2 显卡探针和 `?msaa=` 诊断旋钮；`__aige.gfx()` 改用 `msaaSamples` 字段（原先读 `getContextAttributes().antialias` 恒 false 会误判）；05 §3.0.2、10 §4.9 gfx4、12、验收清单、进度.md 同步；e2e-gfx 断言两档都 samples=4 |
 | v1.7 | 2026-12-13 | 用户确认移除「自动」档：画质只剩正常画质（默认）/ 低画质两档，后端适配完全由引擎按页面实际渲染器决定；05 §3.0.1/3.0.2、验收清单 3.6、README、12、13、aige-guide 同步；e2e-gfx 覆盖两档菜单与 ?gfx=auto 被忽略；Skills 0.13.3 |

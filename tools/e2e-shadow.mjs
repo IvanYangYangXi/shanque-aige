@@ -75,6 +75,16 @@ for (const dist of [1.4, 20, 60, 90, 150, 300, 600]) {
   check(ok, 'dist=' + dist + ' 时 CSM 覆盖完整（maxFar=' + e.maxFar.toFixed(0) + '）');
 }
 
+console.log('2.5 接触偏移按每级 texel 自适应（固定 bias 会把阴影推离物体，接触处漏光）');
+d = await shadow();
+check(d.editor.levels.length === d.editor.cascades, '每一级阴影相机都有诊断数据：' + d.editor.levels.length + ' 级');
+for (const [i, l] of d.editor.levels.entries()) {
+  // SceneView.fitShadows 验证过的换算：normalBias = 1 个 texel，bias = 0.3 个 texel 的归一化深度（near = 1）
+  const expectBias = -(0.3 * l.texel) / (l.far - 1);
+  check(Math.abs(l.normalBias - l.texel) < 1e-6 && Math.abs(l.bias - expectBias) < 1e-8,
+    '级 ' + i + '：texel=' + l.texel.toFixed(4) + '、normalBias=' + l.normalBias.toFixed(4) + '、bias=' + l.bias.toExponential(3));
+}
+
 console.log('3. 画质切档时 CSM 正确拆装（画质档管阴影开关，后端适配管级数）');
 await choose('low');
 d = await shadow();
