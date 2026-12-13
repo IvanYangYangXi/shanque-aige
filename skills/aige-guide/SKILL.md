@@ -37,6 +37,7 @@ agent_created: true
 
    接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
 4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板。
+5. **编辑器打不开时先给用户启动器地址**：用户说编辑器页面“无法连接”、“打不开”、显示“后台已停止”，或问怎么启动后台时，把 `project_open` / `project_status` 返回的 `launcherUrl`（默认 `http://127.0.0.1:7210/?project=<项目目录>`）给用户：在浏览器或预览面板打开，点“启动并打开编辑器”；编辑器页面上的遮罩里直接点“启动后台”也行。**不要**让用户开终端敲命令。自己也可以直接调用 `project_open` 拉起后台，再把 url 打开到预览面板。用户在启动器里点了“停止后台”时，你的下一次工具调用会重新拉起后台，不需要额外操作。
 
 ## 1. 硬规则
 
@@ -75,7 +76,7 @@ agent_created: true
 | VALIDATION_FAILED | 不符合 Schema、引用无效、参数不合法 | 按 `details`（path + reason）逐条修正后重试；整批操作不会部分生效 |
 | CONFLICT | 文件被外部改过，和编辑器里未写盘的改动冲突 | 调用 `project_status` 查看，问用户保留哪一份，再 `project_resolve_conflict(keep="disk" 或 "memory")` |
 | BUSY | 游戏正在运行、同类长任务正在跑、正在构建，或这个项目已有别的 Core 进程 | 运行中先 `run_stop`；长任务用 `job_status` 等它结束（或 `cancel: true`）；别的 Core 进程按 hints 里的编辑器地址打开 |
-| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板后重试；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：请用户确认 AIGE 已安装并启动，然后停止 |
+| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板后重试（页面显示“无法连接”时给用户 `launcherUrl`，见第 0 节第 5 条）；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：请用户确认 AIGE 已安装并启动，然后停止 |
 | CONFIRM_REQUIRED | 破坏性操作缺少 `confirm: true` | 先 `dry_run` 把影响告诉用户，同意后再带 confirm |
 | SCRIPT_ERROR | `run_start` 时脚本有阻止运行的错误（语法、lint error、清单错误） | 按 `details` 的“文件:行”修改，`script_check` 的 errors 为 0 后再 `run_start` |
 | NOT_RUNNING | `run_input`、`run_eval`、`run_control` 需要游戏正在运行 | 先 `run_start` |

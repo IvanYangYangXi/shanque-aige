@@ -29,7 +29,8 @@ const env = { ...process.env, AIGE_USER_DIR: home, AIGE_LAUNCHER_PORT: String(PO
 delete env.AIGE_PROJECTS_ROOT;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
-const check = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✕ ') + msg); if (!cond) failures++; return cond; };
+let passed = 0;
+const check = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✕ ') + msg); if (!cond) failures++; else passed++; return cond; };
 const waitFor = async (fn, ms = 15000, step = 200) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v; } catch { /* 重试 */ } if (Date.now() > end) return null; await sleep(step); } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
@@ -256,5 +257,5 @@ for (const pid of corePids) if (pid && alive(pid)) { try { process.kill(pid); } 
 await sleep(500);
 check(![...corePids].some((pid) => pid && alive(pid)), '测试拉起的 Core 都已结束');
 check(!(await ping()), '启动器随 MCP 退出而关闭');
-console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过');
+console.log(failures ? '\n失败 ' + failures + ' 项（通过 ' + passed + ' 项）' : '\n全部通过（' + passed + ' 项）');
 process.exit(failures ? 1 : 0);

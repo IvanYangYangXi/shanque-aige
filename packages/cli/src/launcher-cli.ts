@@ -1,4 +1,4 @@
-// aige launcher / aige protocol / aige open 的 aige:// 链接（docs/02 第 2.1 节、docs/08 第 1.3 节）。
+// aige launcher / aige protocol / aige open 的 aige:// 链接（docs/02 第 2.1 节、docs/08 第 1.2 节）。
 import { execFile, spawn } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';

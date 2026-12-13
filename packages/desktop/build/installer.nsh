@@ -1,5 +1,5 @@
 ; 安装时把 resources\bin（aige.cmd）加入当前用户的 PATH，卸载时移除（docs/10 M4“注册 aige 命令行”）。
-; 同时注册 aige:// 链接（HKCU\Software\Classes\aige → AIGE.exe "%1"，docs/08 第 1.3 节），卸载时删除；/NOPROTOCOL 跳过。
+; 同时注册 aige:// 链接（HKCU\Software\Classes\aige → AIGE.exe "%1"，docs/08 第 1.2 节），卸载时删除；/NOPROTOCOL 跳过。
 ; 静默安装测试可以加 /NOPATH 跳过：AIGE-Setup-x.y.z.exe /S /NOPATH /D=<目录>
 !include "FileFunc.nsh"
 

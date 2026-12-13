@@ -382,3 +382,4 @@ input.wide { width: 100%; }
 .backend-help code, .backend-card .mono { background: #15171b; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; word-break: break-all; }
 .backend-table td { padding: 2px 10px 2px 0; vertical-align: top; }
 .backend-table td:first-child { color: var(--muted); white-space: nowrap; }
+.backend-card a { color: #8ab4ff; }

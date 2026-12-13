@@ -34,7 +34,8 @@ pnpm check            # 类型检查 + 分层检查 + 测试 + Skills 校验
 # Windows 上可以用 npm 全局目录：node tools/dev-link.mjs --bin "%APPDATA%/npm"
 node tools/dev-link.mjs
 aige new my-game --dir ../projects
-aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开
+aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开（--browser 直接用默认浏览器打开）
+aige launcher --open            # 启动器 http://127.0.0.1:7210/：最近项目、启动 / 停止后台（连接器在运行时自动托管，平时不需要这条命令）
 aige new my-hades --dir ../projects --template roguelike-hades   # 类哈迪斯模板（新建后先让 agent navmesh_bake 地牢和野外两个场景）
 aige new my-td --dir ../projects --template tower-defense        # 塔防模板
 aige build web ../projects/my-game [--serve]   # Web 构建，输出到 <项目>/build/web；--serve 或 aige serve <目录> 本机试玩
@@ -53,6 +54,8 @@ node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe   # 安装版冒烟
 # 以 shanque-aige 为名写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再新开对话
 # 本地插件的连接器连不上（报“连接器 aige 尚未同步到本机”），不能代替这一步，也不要安装本地插件（见 docs/08 第 1.1 节）
 node tools/mcp-install.mjs install   # 不固定项目目录：对话里新建的项目放在当前会话的工作空间目录下
+# 装好以后不再需要终端：编辑器后台停了点页面上的“启动后台”；编辑器地址打不开时打开启动器 http://127.0.0.1:7210/（project_open 返回的 launcherUrl）
+# install 默认注册 aige:// 链接（HKCU，不需要管理员），--no-protocol 跳过；见 docs/08 第 1.2 节
 node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 38 个工具，并显示是否已信任
 
 # （暂不要执行）同步并注册 WorkBuddy 插件，等宿主支持本地插件的连接器后再用
