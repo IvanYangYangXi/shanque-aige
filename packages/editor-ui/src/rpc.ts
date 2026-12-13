@@ -16,6 +16,7 @@ export class Rpc {
   private eventFns = new Set<(e: any) => void>();
   private stateFns = new Set<(s: ConnState) => void>();
   private retry = 500;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   state: ConnState = 'connecting';
 
   constructor(private url: string, private onOpen: () => Promise<void>) {}
@@ -34,9 +35,18 @@ export class Rpc {
       for (const p of this.pending.values()) p.reject(new RpcError('与 Core 的连接已断开', 'EDITOR_UNAVAILABLE'));
       this.pending.clear();
       this.setState('closed');
-      setTimeout(() => this.connect(), this.retry);
+      this.retryTimer = setTimeout(() => { this.retryTimer = null; this.connect(); }, this.retry);
       this.retry = Math.min(this.retry * 2, 5000);
     };
+  }
+
+  /** 断线时立即重连（启动器拉起 Core 之后调用，不等退避计时） */
+  reconnectNow(): void {
+    if (this.state !== 'closed' || !this.retryTimer) return;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retry = 500;
+    this.connect();
   }
 
   private setState(s: ConnState) {

@@ -2,12 +2,14 @@
 // - 起始页：最近项目、按模板新建（首次启动直接选模板，docs/05 第 10 节）、打开文件夹；
 // - 打开项目：用自带的 Node（ELECTRON_RUN_AS_NODE）运行 aige open，复用或拉起 Core，把编辑器地址加载到窗口；
 // - --player <url>：Core 的 run_start(mode=window) 通过它在桌面版里打开独立运行窗口；
+// - 托管启动器（docs/02 第 2.1 节）：拉起 aige launcher --standby --parent-pid，桌面版退出时它跟着退出；
+// - aige://open?project=<目录>（安装器注册到 HKCU\Software\Classes\aige，指向 AIGE.exe "%1"）：打开这个项目；
 // - 崩溃和渲染进程异常写入 ~/.aige/logs。
 import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
-import { addRecent, appendLog, argvValue, cliEntry, defaultProjectsDir, engineHome, listTemplates, nextProjectName, parseEditorUrl, readRecent, userDir } from './engine';
+import { addRecent, aigeLinkProject, appendLog, argvValue, cliEntry, defaultProjectsDir, engineHome, listTemplates, nextProjectName, parseEditorUrl, readRecent, userDir } from './engine';
 
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
 const home = engineHome({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, distDir: __dirname });
@@ -64,6 +66,16 @@ async function openProject(dir: string): Promise<{ url: string }> {
   return { url };
 }
 
+/** 启动器：用自带的 Node 跑 aige launcher --standby（端口已被别的山雀进程托管时待命，对方退出后接手） */
+let launcherChild: ReturnType<typeof spawn> | null = null;
+function startLauncher(): void {
+  if (launcherChild || process.env.AIGE_NO_LAUNCHER === '1') return;
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', AIGE_PLAYER_BROWSER: process.execPath, AIGE_PLAYER_BROWSER_KIND: 'desktop' };
+  launcherChild = spawn(process.execPath, [cliEntry(home), 'launcher', '--standby', '--quiet', '--parent-pid', String(process.pid)], { env, stdio: 'ignore', windowsHide: true });
+  launcherChild.on('exit', () => { launcherChild = null; });
+  app.on('will-quit', () => { try { launcherChild?.kill(); } catch { /* 已退出 */ } });
+}
+
 function openPlayerWindow(url: string): void {
   if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(url)) return; // 只打开本机 Core 的播放器地址
   const win = new BrowserWindow({ width: 1280, height: 720, title: '运行 · 山雀 AIGE', backgroundColor: '#111317', autoHideMenuBar: true, webPreferences: { contextIsolation: true } });
@@ -117,6 +129,8 @@ function buildMenu(): void {
 }
 
 function handleArgv(argv: string[]): boolean {
+  const link = aigeLinkProject(argv);
+  if (link) { void openProject(link).catch((e) => dialog.showErrorBox('打开失败', (e as Error).message)); return true; }
   // second-instance 收到的 argv 里 Chromium 会插入自己的开关，"--player <url>" 两段可能被拆开，所以用 --player=<url>（也兼容两段写法）
   const player = argvValue(argv, '--player', (v) => /^http:\/\/127\.0\.0\.1:\d+\//.test(v));
   if (player) { openPlayerWindow(player); return true; }
@@ -141,6 +155,7 @@ if (!app.requestSingleInstanceLock()) {
       return openProject(path.join(parent, name));
     });
     ipcMain.handle('aige:report', async () => exportReport());
+    startLauncher();
     if (!handleArgv(process.argv)) createStartWindow();
   });
   app.on('window-all-closed', () => app.quit());

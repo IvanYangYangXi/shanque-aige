@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import * as A from './actions';
 import { addLocalLog, get, toast, useStore } from './store';
+import { openBackendStatus, restartBackend } from './backend';
 
 const KEY = 'aige.onboarding.v1';
 
@@ -60,6 +61,9 @@ export function HelpMenu() {
       {open && <div className="menu" onMouseLeave={() => setOpen(false)}>
         <div className="item" onClick={() => { setOpen(false); (window as unknown as { __aigeShowGuide?: () => void }).__aigeShowGuide?.(); }}>新手引导</div>
         <div className="item" onClick={() => { setOpen(false); void exportReport(); }}>导出问题报告…</div>
+        <div className="sep" />
+        <div className="item" onClick={() => { setOpen(false); openBackendStatus(); }}>后台状态…</div>
+        <div className="item" onClick={() => { setOpen(false); const p = get().project; if (p) void restartBackend(p.root); }}>重启后台</div>
         <div className="sep" />
         <div className="menu-note">报告里有日志、环境信息和项目摘要，不含资产文件</div>
       </div>}

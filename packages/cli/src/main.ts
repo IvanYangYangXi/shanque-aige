@@ -5,15 +5,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ENGINE_VERSION } from '@aige/core';
-import { createProject, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
+import { addRecentProject, createProject, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
 import { runProductCommand } from './product';
+import { openInBrowser, parseAigeUrl, runLauncherCommand, runProtocolCommand } from './launcher-cli';
 import { ensureCore, runMcpServer } from '@aige/mcp';
 
 const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
 
 用法：
   aige new <项目名> [--dir <父目录>] [--display-name <显示名>] [--template blank-3d]
-  aige open [项目目录] [--idle-exit 秒]   启动（或复用）编辑器核心，打印编辑器地址
+  aige open [项目目录] [--idle-exit 秒] [--browser]   启动（或复用）编辑器核心，打印编辑器地址（--browser 用默认浏览器打开）
+  aige open --url aige://open?project=<目录>   aige:// 链接的处理命令（启动后台并在浏览器打开编辑器）
+  aige launcher [--port N] [--open]   运行启动器（默认 http://127.0.0.1:7210/，不用终端启动 / 停止项目后台）
+  aige protocol install|uninstall|status   注册 aige:// 链接（Windows，当前用户）
   aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file] [--detach]
   aige status [项目目录]
   aige mcp [--project <目录>] [--projects-root <目录>]
@@ -78,17 +82,23 @@ async function main() {
       if (!existsSync(path.join(home, 'packages', 'editor-ui', 'dist', 'index.html'))) process.stdout.write('警告：编辑器界面还没有构建，请先在 engine 目录执行 pnpm build\n');
       process.stdout.write('[' + new Date().toISOString() + '] AIGE Core 已启动 pid=' + process.pid + '\n编辑器地址：' + server.url + '\n');
       server.onStop = () => process.exit(0);
-      const bye = () => { void server.stop(); };
+      const bye = () => { void server.stop('shutdown'); };
       process.on('SIGINT', bye);
       process.on('SIGTERM', bye);
       return;
     }
     case 'open': {
-      const { values: ov, positionals: op } = parseArgs({ args: rest, allowPositionals: true, options: { 'idle-exit': { type: 'string' } } });
-      const dir = path.resolve(op[0] ?? process.cwd());
-      const c = await ensureCore(dir, { cliPath, idleExitSec: ov['idle-exit'] ? Number(ov['idle-exit']) : 0 });
+      const { values: ov, positionals: op } = parseArgs({ args: rest, allowPositionals: true, options: { 'idle-exit': { type: 'string' }, url: { type: 'string' }, browser: { type: 'boolean' } } });
+      // aige:// 链接（浏览器或资源管理器调起）：只接受含 project.json 的目录，空闲退出用默认值，打开浏览器
+      const link = ov.url !== undefined ? parseAigeUrl(ov.url) : null;
+      if (ov.url !== undefined && !link) throw new CoreError('VALIDATION_FAILED', '不认识的链接：' + ov.url, [], ['格式：aige://open?project=<项目目录>']);
+      const dir = path.resolve(link?.project ?? op[0] ?? process.cwd());
+      if (!existsSync(path.join(dir, 'project.json'))) throw new CoreError('NOT_FOUND', '不是山雀项目（没有 project.json）：' + dir);
+      const c = await ensureCore(dir, { cliPath, idleExitSec: ov['idle-exit'] ? Number(ov['idle-exit']) : link ? undefined : 0 });
+      addRecentProject(dir);
       process.stdout.write('编辑器地址：' + c.session.url + '\n');
       c.close();
+      if (link || ov.browser) openInBrowser(c.session.url);
       return;
     }
     case 'status': {
@@ -103,6 +113,12 @@ async function main() {
       await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : process.env.AIGE_PROJECTS_ROOT ? path.resolve(process.env.AIGE_PROJECTS_ROOT) : undefined, project: values.project, version: ENGINE_VERSION });
       return;
     }
+    case 'launcher':
+      await runLauncherCommand(rest, { cliPath, version: ENGINE_VERSION });
+      return;
+    case 'protocol':
+      await runProtocolCommand(rest, { cliPath, version: ENGINE_VERSION });
+      return;
     case 'build':
     case 'serve':
     case 'report':
