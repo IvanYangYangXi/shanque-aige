@@ -94,7 +94,6 @@ function ViewMenu() {
   const gameView = useStore((s) => s.gameView);
   const gfx = useStore((s) => s.stats.gfxMode ?? DEFAULT_GFX_MODE);
   const lowGfx = useStore((s) => s.stats.lowGfx ?? false);
-  const software = useStore((s) => s.stats.software ?? false);
   const [open, setOpen] = useState(false);
   const item = (label: string, on: boolean, fn: () => void, hint?: string) => (
     <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>
@@ -112,10 +111,10 @@ function ViewMenu() {
         <div className="sep" />
         <div className="menu-note">画质（记在本机，点了立即生效）：</div>
         {GFX_MODES.map((m) =>
-          <div key={m} className={'item' + (gfx === m ? ' on' : '')} data-gfx={m} title={m === 'auto' ? '软件渲染时低画质，有显卡时正常画质' : m === 'normal' ? '按设备分辨率、开阴影' : '16 万像素预算、关阴影'} onClick={() => { A.viewport()?.setGfxMode(m); setOpen(false); }}>
-            {gfx === m ? '● ' : '○ '}{GFX_LABEL[m]}{m === 'auto' && software ? '（软件渲染 → 低画质）' : ''}
+          <div key={m} className={'item' + (gfx === m ? ' on' : '')} data-gfx={m} title={m === 'normal' ? '按设备分辨率、开阴影' : '16 万像素预算、关阴影'} onClick={() => { A.viewport()?.setGfxMode(m); setOpen(false); }}>
+            {gfx === m ? '● ' : '○ '}{GFX_LABEL[m]}
           </div>)}
-        <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影）' : '正常（按设备分辨率、开阴影）'}。静止时不会重复重画，有输入或相机变化才逐帧绘制。想临时强制可给编辑器地址加 ?gfx=low 或 ?gfx=auto（不覆盖这里的选择）。</div>
+        <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影）' : '正常（按设备分辨率、开阴影）'}。静止时不会重复重画，有输入或相机变化才逐帧绘制；软件渲染下的性能适配由引擎按页面实际渲染器自动完成，不在这里选。想临时强制可给编辑器地址加 ?gfx=low（不覆盖这里的选择）。</div>
       </div>}
     </div>
   );

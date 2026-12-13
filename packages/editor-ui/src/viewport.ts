@@ -220,7 +220,7 @@ export class Viewport {
 
   /** 菜单切换画质：立即生效、记住选择（URL 的 ?gfx= 是临时强制，不写进用户选择） */
   setGfxMode(mode: GfxMode): void {
-    if (mode === this.gfxMode && this.lowGfx === resolveLowGfx(mode, this.software)) return;
+    if (mode === this.gfxMode && this.lowGfx === resolveLowGfx(mode)) return;
     this.gfxMode = mode;
     saveGfxMode(mode);
     this.applyGfx(true);
@@ -228,7 +228,7 @@ export class Viewport {
 
   private applyGfx(notify: boolean): void {
     if (!this.renderer) return;
-    const low = resolveLowGfx(this.gfxMode, this.software);
+    const low = resolveLowGfx(this.gfxMode);
     this.lowGfx = low;
     this.renderer.shadowMap.enabled = !low;
     this.size = { w: 0, h: 0 }; // 下一帧按新模式重新设分辨率

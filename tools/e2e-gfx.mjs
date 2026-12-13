@@ -99,16 +99,17 @@ let c = await stats();
 check(c.gfxMode === 'low' && c.lowGfx === true, '刷新后仍是低画质（用户选择优先）');
 check(c.canvas[0] === b.canvas[0], '画布尺寸一致');
 
-console.log('5. 切回正常画质 / 自动档');
+console.log('5. 切回正常画质（菜单只有两档）');
 await choose('normal');
 let d = await stats();
 check(d.gfxMode === 'normal' && d.lowGfx === false, '正常画质档立即生效');
 await page.waitForTimeout(800); // 菜单点击也算输入，等交互期动态分辨率结束
 let d2 = await stats();
 check(d2.canvas[0] === a.canvas[0], '交互期结束后恢复完整分辨率：' + d2.canvas.join('×'));
-await choose('auto');
-let e = await stats();
-check(e.gfxMode === 'auto' && e.lowGfx === true, 'auto 在软件渲染下才降为低画质');
+await page.getByRole('button', { name: '视口 ▾' }).click();
+const items = await page.locator('[data-gfx]').evaluateAll((ns) => ns.map((n) => n.getAttribute('data-gfx')));
+check(JSON.stringify(items) === JSON.stringify(['normal', 'low']), '菜单只有正常画质 / 低画质两档：' + items.join(', '));
+await page.getByRole('button', { name: '视口 ▾' }).click();
 
 console.log('6. URL ?gfx= 只临时强制，不覆盖用户选择');
 await choose('normal');
@@ -117,6 +118,10 @@ await page.waitForSelector('.conn.open', { timeout: 30000 });
 await wait(() => !!window.__aige?.state().stats.gfxMode);
 let f = await stats();
 check(f.lowGfx === true && f.stored === 'normal', '?gfx=low 强制生效，localStorage 仍是 normal');
+await page.goto(url + '&noguide=1&gfx=auto');
+await page.waitForSelector('.conn.open', { timeout: 30000 });
+await wait(() => !!window.__aige?.state().stats.gfxMode);
+check((await stats()).gfxMode === 'normal', '不再有 auto 档：?gfx=auto 被忽略，回到默认正常画质');
 check(errors.length === 0, '编辑器页面 0 个未捕获错误' + (errors.length ? '：' + errors.slice(0, 2).join(' | ') : ''));
 
 await browser.close();

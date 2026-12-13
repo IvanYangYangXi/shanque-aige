@@ -63,7 +63,7 @@ const drag = async (ms) => {
 };
 
 console.log('URL 附加参数：' + (extra || '（默认）'));
-for (const mode of ['normal', 'low', 'auto']) {
+for (const mode of ['normal', 'low']) {
   await choose(mode);
   const st = await info();
   const idle = await sample(2500);
