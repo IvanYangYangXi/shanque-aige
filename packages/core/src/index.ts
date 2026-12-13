@@ -21,4 +21,4 @@ export * from './game';
 export const ENGINE_VERSION = '0.1.0';
 export * from './runtime-components';
 export * from './anim-graph';
-export * from './services';
+export * from './services';export * from './ui-doc';

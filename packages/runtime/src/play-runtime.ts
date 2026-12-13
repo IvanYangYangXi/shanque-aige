@@ -2,7 +2,7 @@
 // 场景切换、Play 调试（暂停、单步、倍速、碰撞体可视化）和性能采集，并把服务注入 services（脚本通过 @aige/sdk 调用）。
 // PlaySession 只负责 World + 物理 + 渲染同步（脚本车道维护）；这里不改它的逻辑，只往 world 里加系统。
 import * as THREE from 'three/webgpu';
-import { defineSystem, provideServices, type EntityData, type PerfApi, type SceneApi, type SceneDoc, type Tier, type Vec3, type World } from '@aige/core';
+import { defineSystem, provideServices, type EntityData, type UiDoc, type PerfApi, type SceneApi, type SceneDoc, type Tier, type Vec3, type World } from '@aige/core';
 import { PlaySession, type PlayOptions } from './play';
 import { initPhysics } from './physics';
 import { RenderStack } from './post';
@@ -40,6 +40,8 @@ export interface PlayRuntimeOptions extends PlayOptions {
   paused?: boolean;
   /** 游戏 UI 的顶部安全区（像素）：编辑器视口里留给运行工具栏，UI 层整体从这里往下排 */
   uiSafeTop?: number;
+  /** 界面文件（ui/*.ui.json）；运行中用 setUiDocs 热重载 */
+  uiDocs?: UiDoc[];
 }
 
 interface AudioSrcData { clip: string | null; bus: 'sfx' | 'music' | 'ui'; volume: number; pitch: number; loop: boolean; autoplay: boolean; spatial: boolean; refDistance: number; maxDistance: number }
@@ -87,7 +89,12 @@ export class PlayRuntime {
     this.profiler = new FrameProfiler(o.renderer.renderer);
     const positionOf = (e: string) => this.positionOf(e);
     this.audio = new AudioEngine({ urlOf: o.assetUrl, positionOf, log: (l, m) => o.log?.(l, m) });
-    this.ui = new GameUI(o.container, { positionOf, urlOf: o.assetUrl, safeTop: o.uiSafeTop });
+    this.ui = new GameUI(o.container, {
+      positionOf, urlOf: o.assetUrl, safeTop: o.uiSafeTop, log: (l, m) => o.log?.(l, m),
+      component: (kind, target, comp) => this.componentOf(kind, target, comp),
+      emit: (type, data) => { const w = this.world; if (w) w.events.emit(type, data, w.time.fixedFrame); },
+    });
+    if (o.uiDocs) this.ui.setScreens(o.uiDocs);
     this.paused = !!o.paused;
     this.save = new IndexedDbSave(o.project);
     // 档位：强制 > 玩家设置 > 保存的自动结果 > 现场检测（再跑 1.5 秒基准）
@@ -131,6 +138,25 @@ export class PlayRuntime {
     for (const r of w.entities.values()) if (r.name === idOrName) return r.id;
     return null;
   }
+
+  private bindCache = new Map<string, string>();
+  /** 界面绑定 entity:<名称或 id> / tag:<标签> 读组件数据（名称 → id 有缓存，实体没了或改名就重新找） */
+  componentOf(kind: 'entity' | 'tag', target: string, comp: string): unknown {
+    const w = this.world;
+    if (!w) return undefined;
+    const key = kind + ':' + target;
+    let id = this.bindCache.get(key);
+    let rec = id ? w.entities.get(id) : undefined;
+    if (rec && (kind === 'entity' ? rec.id !== target && rec.name !== target : !rec.tags.includes(target))) rec = undefined;
+    if (!rec) {
+      rec = kind === 'entity' ? (w.entities.get(target) ?? [...w.entities.values()].find((r) => r.name === target)) : [...w.entities.values()].find((r) => r.tags.includes(target));
+      if (rec) this.bindCache.set(key, rec.id); else this.bindCache.delete(key);
+    }
+    return rec?.components.get(comp);
+  }
+
+  /** 界面文件热重载（保留变量和显示状态） */
+  setUiDocs(docs: UiDoc[]): void { this.ui.setScreens(docs); }
 
   positionOf(e: string): Vec3 | null {
     const id = this.resolve(e);

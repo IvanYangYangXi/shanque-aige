@@ -67,6 +67,8 @@
 | 场景 | scene_query | 按名称、组件、区域、标签查询实体（可以选择返回哪些字段） | 否 |
 | | scene_edit | 批量操作：create、update、delete、reparent、instantiate；作为一个事务提交 | 是 |
 | | scene_manage | 新建、复制、切换场景；新建大场景 | 是 |
+| 界面 | ui_query | 列出游戏界面，或读取一个界面的控件树、绑定和指定分辨率下的布局（第 13 节） | 否 |
+| | ui_edit | 批量 create / update / delete / reparent / move / duplicate / screen，校验后写 `ui/<名字>.ui.json`，一次调用一个事务（第 13 节） | 是 |
 | | terrain_edit | 按区域执行雕刻或绘制操作，或导入高度图 | 是 |
 | | foliage_scatter | 按区域、规则批量布置植被 | 是 |
 | | navmesh_bake | 烘焙导航网格，返回覆盖统计（job） | 是 |
@@ -89,7 +91,7 @@
 | | run_eval | 在游戏沙箱中求值一个只读表达式（M2-1，第 8.3 节） | 否 |
 | | sim_run | 无头模拟：场景、种子、时长、Bot 策略、指标（job） | 否 |
 | 性能 | perf_profile | 在指定档位（可以强制 T0～T3）下按相机路径或 Bot 运行，返回帧时间（平均和 P99）、Draw Call、三角形数、贴图内存、超预算项和造成超标的实体或材质（job） | 否 |
-| 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图 | 否 |
+| 编辑器 | editor_view | 调整视口相机、选中或聚焦实体、截取编辑器截图；`ui` 参数切到界面模式并截界面画布（第 13 节） | 否 |
 | | editor_undo | 按 txn 撤销或重做 | 是 |
 | 发布 | project_build | 构建 Web 版静态站点到 build/web/（M4，第 9.2 节） | 否 |
 | | report_export | 导出问题报告 zip：日志、环境、项目摘要，不含资产（M4，第 9.3 节） | 否 |
@@ -140,6 +142,7 @@ M2-1 已实现（2026-12-13）：新增 script_check、run_input、run_eval（�
 | 批量改配表数值 | table_write（推荐，有校验）或直接编辑 `*.table.json` |
 | 写玩法逻辑 | 编辑 `scripts/**/*.ts` → script_check（errors 为 0）→ scene_edit 把组件加到实体上 → run_start → run_input → run_observe / run_eval；运行中改脚本会自动热重载，不需要重启 |
 | 摆放场景、改场景 | scene_edit（**禁止**手写大段场景 JSON，以免 ID 和引用出错） |
+| 游戏界面（HUD、菜单、对话框） | ui_edit 搭 `ui/<名字>.ui.json`（**禁止**手写大段界面 JSON），ui_query 查结构和布局，editor_view(ui=…) 截图；脚本只 `ui.screen(名字).set / show / hide` 和读 `aige.ui.click` 事件 |
 | 导入资源 | 放进 `assets/_inbox/`，或者调用 asset_import |
 | 验证能不能玩 | run_start → run_input → run_observe；数值平衡用 sim_run |
 | 材质、灯光、性能 | 材质用 material_create / material_edit（有校验、可撤销）；天光和灯光用 scene_edit；`settings/rendering.json` 直接编辑；然后至少对 T0、T1、T3 调用 perf_profile |
@@ -576,3 +579,54 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 - 超预算判断来自渲染车道的 `run.perf`（04 第 9.2 节）：Draw Call、三角形、P99 帧时间（采样 ≥ 60 帧时）、贴图内存，预算按档位取 tiers.md。
 - warnings：T0/T1 不是在 WebGL2 上测的（规范以 WebGL2 为准，编辑器地址加 `&backend=webgl2` 重测）；采样不足 30 帧（页面在后台被暂停）；实际档位和要求的不同（运行中自动降档）。
 - 需要编辑器页面在前台；首次运行的档位自动检测不会覆盖 perf_profile 强制的档位（2026-12-13 修复）。
+
+## 13. 游戏界面：ui_query、ui_edit（2026-12-13 实现，ui 车道）
+
+格式见 03 第 4.8 节。工具写在 `packages/mcp/src/tools/ui.ts`，Core RPC 在 `packages/editor-core/src/handlers/ui.ts`（`uiDoc.list / get / all / edit / delete`、`docs.ui`），文件服务在 `packages/editor-core/src/ui-docs.ts`。工具总数 38 → 40。
+
+### 13.1 ui_query（只读）
+
+| 参数 | 说明 |
+|---|---|
+| screen | 界面名（`hud`）或路径（`ui/hud.ui.json`）；不传时列出全部界面 |
+| resolution | [宽, 高]：再返回这个分辨率下的布局 |
+
+返回：不传 screen 时 `screens: [{ name, path, widgets, visible, layer, ref, error }]`；传 screen 时 `name、path、doc（规范化后的整个文件）、error、issues、bindings: [{ id, prop, expr }]、warnings`（绑定的组件或字段不存在），带 resolution 时加 `layout: { resolution, scale, root: [宽, 高], rects: { 控件 id: [x, y, 宽, 高] } }`（参考像素，相对界面根区域；List 模板里的控件取第 1 项）。
+
+### 13.2 ui_edit
+
+| 参数 | 说明 |
+|---|---|
+| screen | 界面名（必填）；名字用字母、数字、下划线、减号、中文，可以有子目录 |
+| create | 界面不存在时新建（不传时界面不存在返回 NOT_FOUND） |
+| settings | 界面设置 ref / scale / visible / layer / safePadding / vars；新建时作为初始值，已有界面时等于一个 `screen` 操作 |
+| ops | 操作数组，按顺序执行，一批全成功或全不生效 |
+| label | 撤销历史里的说明 |
+| dry_run | 只校验不写盘 |
+| delete_screen + confirm | 删除整个界面文件：不带 confirm 只返回要删的文件，带 confirm 才删（可撤销） |
+
+| op | 字段 | 说明 |
+|---|---|---|
+| create | type、ref?、id?、parent?、index?，其余属性直接写（anchor、pos、size、margin、text、style、bind……；也可以放在 props 里） | parent 是控件 id 或同一批 create 的 ref，不写为根；index 是插入位置。没写的类型字段按 Schema 补默认值 |
+| update | id、set { 点路径: 值 }、unset [点路径] | 例：`"style.color"`、`"bind.value"`（bind 的键可以带点：`"bind.style.color"`）、`"pos"`；值为 null 表示去掉可选项；`set.id` 改 id（同批 ref 跟着改）；不能改 type 和 children |
+| delete | id | 连同子控件 |
+| reparent | id、parent（null 为根）、index? | 不能挂到自己或子控件下，不能挂到非容器下 |
+| move | id、index? / pos? / by? | index 调同级顺序（0 在最底下），pos 设偏移，by 平移（拉伸方向上平移 margin） |
+| duplicate | id、ref?、offset? | 复制（含子控件，全部新 id），放在原控件后面，默认偏移 [20, 20] |
+| screen | set { ref、scale、visible、layer、safePadding、vars、vars.<变量> }、unset [vars.<变量>] | 改界面设置 |
+
+返回 `txn`、`data: { screen, path, created, refs, changed: [{ id, change: created/updated/deleted/moved }], widgets（控件总数） }`、`warnings`（绑定警告；没有变化时“界面没有变化”，不产生事务）。错误：VALIDATION_FAILED（details 的 path 指向 ops[i] 或 widgets[…] 里的字段）、NOT_FOUND（界面或控件不存在）；图片引用的资产不存在或不是贴图也是 VALIDATION_FAILED。
+
+写入和撤销：Core 是唯一写入者，写盘后广播 `uidoc.changed { name, path, doc }`，编辑器画布和运行中的游戏（视口、独立窗口、浏览器）立即热重载；事务是 `custom` 类型（撤销 / 重做就是写回前 / 后的文件内容），editor_undo 可以撤销。agent 或用户直接改文件也会被监听：内容和 Core 最近写过的不同时重新校验、广播，并记一个 source=external 的“外部修改”事务。编辑器“界面”模式里的修改走同一个 `uiDoc.edit`（source=user）。
+
+### 13.3 其他工具的变化
+
+| 工具 | 变化 |
+|---|---|
+| sdk_docs | 新增 topic=`ui`：格式、布局、每种控件的属性表（从 Schema 生成）、绑定、点击事件和脚本示例、ui_edit 操作；topic=sdk 的运行时表加了 `ui.screen` |
+| editor_view | 新增 `ui` 参数：`{ screen?, preset?: "16:9" \| "4:3" \| "21:9" \| "phone-landscape" \| "phone-portrait", select?: [控件 id], guides?, mode?: "ui" \| "scene" }`。切到界面模式、打开界面、设预览分辨率、选中控件；screenshot=true（默认）时返回界面画布截图（预览分辨率，最大边 maxSize）和 `ui: { mode, screen, preset, selection }`。`mode: "scene"` 切回场景模式；不带 ui 但带 select / focus / camera 时也自动切回场景模式 |
+| run_observe | 运行中的截图叠加游戏 UI（DOM 覆盖层按样式画上去，见 04 第 9.3 节）；`state` 里的 ui 快照多了 `screens: [{ name, shown, loaded, vars, texts }]` |
+| project_validate | 新增校验器 `ui`（格式、属性、绑定语法是 error，贴图引用错误是 error，绑定的组件 / 字段不存在是 warning） |
+| project_build | game.json 新增 `ui`（全部能用的界面） |
+
+自测：`node tools/e2e-ui.mjs`（50 项，见 docs/开发报告/ui.md）。

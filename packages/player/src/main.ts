@@ -4,8 +4,8 @@
 // - 静态模式（Web 构建）：读 game.json，资源在 project/ 下。
 import { startDrive, type DriveParams } from '@aige/sim/drive';
 import * as THREE from 'three/webgpu';
-import { DEFAULT_INPUT_CONFIG, parseInputConfig, parseScene, setProjectComponents, type ComponentDef, type GameAsset, type GameManifest, type GameScripts, type InputConfig, type SceneDoc, type Tier } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, frameTimeBrief, fromBase64, handleInputRequest, HttpWorldSource, PlayRuntime, setDefaultWorldSource, type TerrainChunkData, type AssetInfo, type InputRequest, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
+import { DEFAULT_INPUT_CONFIG, parseInputConfig, parseScene, setProjectComponents, type ComponentDef, type GameAsset, type GameManifest, type GameScripts, type InputConfig, type SceneDoc, type Tier, type UiDoc } from '@aige/core';
+import { AssetLibrary, bindKeyboard, createRenderer, paintDom, frameTimeBrief, fromBase64, handleInputRequest, HttpWorldSource, PlayRuntime, setDefaultWorldSource, type TerrainChunkData, type AssetInfo, type InputRequest, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 import { tableStore } from '@aige/tables';
 import { Bridge } from './bridge';
 import { assetUrlFor, bridgeUrl, parsePlayerQuery } from './source';
@@ -117,6 +117,7 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
     onTierChange: (t, reason) => log('info', '性能档位 ' + t + '：' + reason, 'runtime'),
     onSceneLoaded: (s) => { stats.scene = s; },
     paused: startPaused,
+    uiDocs: uiDocList,
   });
   startPaused = false;
   stats.running = true;
@@ -140,6 +141,15 @@ function referencedMaterials(doc: SceneDoc, byGuid: Map<string, GameAsset>): str
   return [...out];
 }
 
+/** 游戏界面（ui/*.ui.json）：Web 构建来自 game.json，Core 模式从 Core 取，改动后热重载 */
+let uiDocList: UiDoc[] = [];
+async function syncUi(): Promise<void> {
+  const r = await bridge?.call<{ docs: UiDoc[] }>('uiDoc.all').catch(() => null);
+  if (!r) return;
+  uiDocList = r.docs;
+  rt?.setUiDocs(uiDocList);
+}
+
 function stopScene(): void {
   if (!rt) return;
   rt.stop();
@@ -154,6 +164,7 @@ async function bootFromCore(scene: string | null, seed = q.seed, timeScale = q.t
   inputConfig = r.input ?? inputFrom(r.manifest);
   installWorldSource();
   await syncTables();
+  await syncUi();
   await startScene(r.scene, r.doc, seed, timeScale, await scriptsCode(r.manifest.scripts));
 }
 
@@ -163,6 +174,7 @@ async function bootStatic(): Promise<void> {
   inputConfig = inputFrom(manifest);
   installWorldSource();
   if (manifest.tables) tableStore().replace(manifest.tables as never);
+  uiDocList = manifest.ui ?? [];
   const rel = q.scene && manifest.scenes.includes(q.scene) ? q.scene : manifest.startScene;
   const doc = parseScene(await fetchText(assetUrlFor(assetBase, { path: rel, version: manifest.builtAt ?? '0' })));
   let scripts: ScriptBundle | null = null;
@@ -268,7 +280,10 @@ function screenshot(maxSize: number): { dataUrl: string; width: number; height: 
   const w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  c.getContext('2d')!.drawImage(src, 0, 0, w, h);
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(src, 0, 0, w, h);
+  // 游戏 UI 是 DOM 覆盖层：截图时画上去
+  if (rt) { const cr = canvas.getBoundingClientRect(); if (cr.width > 0) paintDom(ctx, rt.ui.root, { scale: w / cr.width, originX: cr.left, originY: cr.top }); }
   return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: 'game' };
 }
 
@@ -329,6 +344,7 @@ function registerBridgeHandlers(b: Bridge): void {
   b.onEvent = (e) => {
     if (e.type === 'scripts.built') void syncScripts();
     else if (e.type === 'tables.changed') void syncTables();
+    else if (e.type === 'uidoc.changed') void syncUi();
     else if (e.type === 'input.changed') { inputConfig = e.input as InputConfig; current()?.setInputConfig(inputConfig); }
   };
 }

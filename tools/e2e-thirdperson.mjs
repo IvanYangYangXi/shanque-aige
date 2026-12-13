@@ -115,6 +115,11 @@ try {
   check(sc.ok && sc.data.errors === 0 && sc.data.warnings === 0, 'script_check：errors ' + sc.data?.errors + '、warnings ' + sc.data?.warnings + (sc.data?.diagnostics?.length ? '：' + sc.data.diagnostics.slice(0, 4).map((d) => d.file + ':' + d.line + ' ' + d.message).join('；') : ''));
   check(['ThirdPersonPlayer', 'PlayerState', 'Collectible', 'Goal', 'RunStats'].every((c) => sc.data?.components?.includes(c)), '项目组件：' + sc.data?.components?.join('、'));
   check(['PlayerControl', 'Collect', 'Course'].every((n) => sc.data?.systems?.some((s) => s.name === n)), '系统：' + sc.data?.systems?.map((s) => s.name).join('、'));
+  // HUD：用 ui_edit 搭（和 examples/third-person-demo/ui/hud.ui.json 相同），用时和收集数绑定 Player 的 RunStats
+  const hudDoc = JSON.parse(await fs.readFile(path.join(example, 'ui/hud.ui.json'), 'utf8'));
+  const { widgets: hudWidgets, format: _f, name: _n, ...hudSettings } = hudDoc;
+  const hudEdit = await call('ui_edit', { screen: 'hud', create: true, settings: hudSettings, label: 'HUD：用时、收集数、终点提示', ops: hudWidgets.map(({ type, ...props }) => ({ op: 'create', type, ...props })) });
+  check(hudEdit.ok && hudEdit.data.widgets === hudWidgets.length && (hudEdit.warnings ?? []).length === 0, 'ui_edit 搭 HUD（' + hudWidgets.length + ' 个控件，绑定 entity:Player RunStats.*，0 警告）' + (hudEdit.ok ? '' : '：' + JSON.stringify(hudEdit.error).slice(0, 300)) + (hudEdit.warnings?.length ? JSON.stringify(hudEdit.warnings) : ''));
   const sdk = await call('sdk_docs', { topic: 'sdk' });
   check(sdk.ok && sdk.data.markdown.includes('jump(entity, speed)') && sdk.data.markdown.includes('yaw()'), 'sdk_docs(sdk) 写了 physics.jump 和 camera.yaw');
 
@@ -258,7 +263,7 @@ try {
   console.log('\n项目目录：' + dir + '\n截图：' + path.join(dir, '.aige', 'e2e-thirdperson-*.png'));
 
   if (values.export && !failures) {
-    for (const sub of ['scripts', 'scenes', 'tables', 'settings']) {
+    for (const sub of ['scripts', 'scenes', 'tables', 'settings', 'ui']) {
       await fs.rm(path.join(example, sub), { recursive: true, force: true });
       await fs.cp(path.join(dir, sub), path.join(example, sub), { recursive: true });
     }

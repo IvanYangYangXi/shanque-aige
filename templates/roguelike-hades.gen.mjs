@@ -259,27 +259,98 @@ write('scenes/dungeon.scene.json', scene(id('s'), { camera: 'topdown', backgroun
 // ---------------- 项目脚本示例 ----------------
 write('scripts/game.ts', [
   "// 项目自己的脚本：玩法来自 project.json 引用的模块（@aige/mod-*），这里放这个游戏特有的小逻辑。",
-  "// 例子：HUD（玩家血条、本局金币、局外货币）。可以直接改这个文件，保存后运行中的游戏会热重载。",
-  "import { defineSystem, tables } from '@aige/sdk';",
-  "import * as sdk from '@aige/sdk';",
+  "// 例子：HUD。界面的样子在 ui/hud.ui.json（编辑器“界面”模式或 ui_edit 修改）：血条绑定玩家的 Health，魂晶绑定 MetaProgress；",
+  "// 这里只把需要查表或拼接的文字（角色名、本局深度和金币）设置成界面变量。可以直接改这个文件，保存后运行中的游戏会热重载。",
+  "import { defineSystem, tables, ui } from '@aige/sdk';",
   "",
   "defineSystem({",
   "  name: 'Game.Hud',",
   "  phase: 'post-logic',",
   "  update({ world }) {",
-  "    const ui = (sdk as unknown as { ui?: { bar(id: string, o: object): void; text(id: string, t: string, o?: object): void } }).ui;",
   "    const p = world.findAll({ tag: 'player' })[0];",
-  "    if (!ui || !p) return;",
-  "    const h = p.get<{ current: number; max: number }>('Health');",
-  "    if (h) ui.bar('hp', { value: h.current, max: h.max, color: '#3ddc97', label: Math.ceil(h.current) + ' / ' + h.max, x: 2, y: 94, width: 220 });",
+  "    if (!p) return;",
   "    const run = p.get<{ active: boolean; gold: number; depth: number }>('RunState');",
-  "    const meta = p.get<{ currency: number }>('MetaProgress');",
   "    const hero = tables.get<{ name: string }>('characters', p.get<{ character: string }>('PlayerCharacter')?.character ?? '');",
-  "    ui.text('info', (hero?.name ?? '') + (run?.active ? '  深度 ' + (run.depth + 1) + '  金币 ' + run.gold : '  Hub') + '  魂晶 ' + (meta?.currency ?? 0), { x: 2, y: 3, size: 16, color: '#e6e6e6' });",
+  "    ui.screen('hud').set({ hero: hero?.name ?? '', run: run?.active ? '深度 ' + (run.depth + 1) + '  金币 ' + run.gold : 'Hub' });",
   "  },",
   "});",
   "",
 ].join('\n'));
+// 游戏界面（ui/*.ui.json）：HUD 的血条和文字，绑定玩家组件和脚本设置的变量
+write('ui/hud.ui.json', {
+  "format": "aige.ui/1",
+  "name": "hud",
+  "ref": [
+    1920,
+    1080
+  ],
+  "scale": "height",
+  "visible": true,
+  "layer": 0,
+  "safePadding": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "vars": {
+    "hero": "",
+    "run": "Hub"
+  },
+  "widgets": [
+    {
+      "id": "hp",
+      "name": "血条",
+      "type": "ProgressBar",
+      "anchor": "bottom-left",
+      "pos": [
+        40,
+        -40
+      ],
+      "size": [
+        440,
+        34
+      ],
+      "value": 100,
+      "max": 100,
+      "fill": "#3ddc97",
+      "direction": "ltr",
+      "label": "{value|ceil} / {max}",
+      "bind": {
+        "value": "tag:player Health.current",
+        "max": "tag:player Health.max"
+      },
+      "style": {
+        "bg": "#000000a0",
+        "radius": 6,
+        "borderWidth": 1,
+        "borderColor": "#ffffff59",
+        "fontSize": 20,
+        "align": "center"
+      }
+    },
+    {
+      "id": "info",
+      "name": "信息",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        24
+      ],
+      "size": [
+        1400,
+        44
+      ],
+      "text": "{var:hero}  {var:run}  魂晶 {tag:player MetaProgress.currency}",
+      "wrap": false,
+      "style": {
+        "fontSize": 28,
+        "color": "#e6e6e6"
+      }
+    }
+  ]
+});
 write('scripts/editor/README.md', '项目自己的编辑器扩展放这里（*.ts，import 自 @aige/editor-sdk），编辑器会热加载。见 docs/05 第 8 节。\n');
 write('README.md', [
   '# 类哈迪斯肉鸽模板（roguelike-hades）', '',

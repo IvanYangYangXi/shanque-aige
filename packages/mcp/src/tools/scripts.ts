@@ -81,6 +81,7 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | API | 说明 |
 |---|---|
 | audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at?: Vec3 或实体名 }) → handle.stop() | 音效、音乐；setBusVolume / getBusVolume / stopAll / setMuted |
+| ui.screen('hud').set('gold', 120) / .set({ a, b }) / .get(k) / .show() / .hide() / .toggle() | 游戏界面（ui/<名字>.ui.json，用 ui_edit 搭；控件绑定 var:<变量> 或 entity:<实体> <组件>.<字段>）。按钮、动作栏、卡片、对话框被点击时发事件：events.read<{ screen, id, index? }>('aige.ui.click')。详见 sdk_docs(topic="ui") |
 | ui.bar(id, { value, max, color?, label?, follow? }) / ui.text(id, text, o?) / ui.toast(text, s?) / ui.remove(id) / ui.clear() | 数值条、文字、提示 |
 | ui.actionBar(id, slots, onUse?) / await ui.cards({ options }) / await ui.dialog({ text, buttons? }) | 动作栏、选择卡片、对话框（返回序号） |
 | await save.get(key) / save.set(key, value) / save.delete(key) / save.list() | 存档（Web 版 IndexedDB） |

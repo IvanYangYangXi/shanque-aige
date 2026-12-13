@@ -1,4 +1,5 @@
-// 收集物、终点和计时：第一次操作开始计时，吃完全部收集物后走进终点圈停止计时；HUD 显示用时和收集数。
+// 收集物、终点和计时：第一次操作开始计时，吃完全部收集物后走进终点圈停止计时。
+// HUD 在 ui/hud.ui.json：用时和收集数直接绑定 Player 的 RunStats 组件，这里只设置“用时 / 完成”和终点提示两个变量。
 import { defineComponent, defineSystem, input, t, Transform, events, ui } from '@aige/sdk';
 import { ThirdPersonPlayer } from './player';
 
@@ -64,13 +65,10 @@ defineSystem({
           s.finished = true;
           events.emit('course.finished', { time: Math.round(s.time * 100) / 100, collected: s.collected });
           ui.toast('到达终点！用时 ' + s.time.toFixed(2) + ' 秒', 4);
-        } else if (inside) {
-          ui.text('hud.hint', '还差 ' + (s.total - s.collected) + ' 个收集物', { x: 50, y: 20, size: 20, color: '#ffd166' });
-        } else ui.remove('hud.hint');
+        }
+        ui.screen('hud').set({ hint: inside && !s.finished, remaining: s.total - s.collected });
       }
-      // 左上角留出编辑器运行工具栏的位置（独立运行时没有工具栏）
-      ui.text('hud.time', (s.finished ? '完成 ' : '用时 ') + s.time.toFixed(1) + ' 秒', { x: 3, y: 14, size: 22, align: 'left' });
-      ui.text('hud.count', '收集 ' + s.collected + ' / ' + s.total, { x: 3, y: 20, size: 22, align: 'left', color: '#ffd400' });
+      ui.screen('hud').set('timePrefix', s.finished ? '完成' : '用时');
     }
   },
 });

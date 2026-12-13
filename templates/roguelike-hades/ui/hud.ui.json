@@ -1,0 +1,74 @@
+{
+  "format": "aige.ui/1",
+  "name": "hud",
+  "ref": [
+    1920,
+    1080
+  ],
+  "scale": "height",
+  "visible": true,
+  "layer": 0,
+  "safePadding": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "vars": {
+    "hero": "",
+    "run": "Hub"
+  },
+  "widgets": [
+    {
+      "id": "hp",
+      "name": "血条",
+      "type": "ProgressBar",
+      "anchor": "bottom-left",
+      "pos": [
+        40,
+        -40
+      ],
+      "size": [
+        440,
+        34
+      ],
+      "value": 100,
+      "max": 100,
+      "fill": "#3ddc97",
+      "direction": "ltr",
+      "label": "{value|ceil} / {max}",
+      "bind": {
+        "value": "tag:player Health.current",
+        "max": "tag:player Health.max"
+      },
+      "style": {
+        "bg": "#000000a0",
+        "radius": 6,
+        "borderWidth": 1,
+        "borderColor": "#ffffff59",
+        "fontSize": 20,
+        "align": "center"
+      }
+    },
+    {
+      "id": "info",
+      "name": "信息",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        24
+      ],
+      "size": [
+        1400,
+        44
+      ],
+      "text": "{var:hero}  {var:run}  魂晶 {tag:player MetaProgress.currency}",
+      "wrap": false,
+      "style": {
+        "fontSize": 28,
+        "color": "#e6e6e6"
+      }
+    }
+  ]
+}
