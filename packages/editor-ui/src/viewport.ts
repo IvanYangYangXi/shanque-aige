@@ -1,10 +1,15 @@
 // 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
 import * as THREE from 'three/webgpu';
-import { pass, uniform } from 'three/tsl';
+import { mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
+import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
+import { ssao } from 'three/addons/tsl/display/SSAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
+import { AssetLibrary, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { camSpeedLabel, EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
@@ -72,6 +77,9 @@ export class Viewport {
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
+  /** 后处理结构 key（AO / AA / Bloom / 描边）；参数变化只改 uniform，不重建节点图 */
+  private pipelineKey = '';
+  private aoRadiusUniform: { value: number } | null = null;
   private outlined: THREE.Object3D[] = [];
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
@@ -178,13 +186,7 @@ export class Viewport {
     this.view.scene.add(gizmo.getHelper());
     this.gizmo = gizmo;
 
-    // 选中描边：后处理描边（被遮挡的部分用暗色显示）。没有选中或关闭描边时直接渲染，没有额外开销
-    this.pipeline = new THREE.RenderPipeline(renderer);
-    const scenePass = pass(this.view.scene, this.camera);
-    const ol = outline(this.view.scene, this.camera, { selectedObjects: this.outlined, edgeThickness: uniform(1.0), edgeGlow: uniform(0.0) });
-    const visible = uniform(new THREE.Color('#ffa630'));
-    const hidden = uniform(new THREE.Color('#7a4a10'));
-    this.pipeline.outputNode = ol.visibleEdge.mul(visible).add(ol.hiddenEdge.mul(hidden)).mul(uniform(2.5)).add(scenePass);
+    // 后处理（选中描边 / AO / AA / Bloom）在 syncPipeline() 里按渲染设置组装；全关时直接渲染，没有额外开销
 
     // 运行中、焦点不在输入框里时，键盘鼠标交给游戏的输入动作（settings/input.json）
     const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
@@ -511,6 +513,9 @@ export class Viewport {
    *  这是渲染调度，和画质档位无关：正常画质静止时同样不重画。 */
   private shouldDraw(now: number): boolean {
     if (this.playRt) return true;
+    // 时域 AA 需要连续帧历史；「静止也逐帧渲染」也让动画 / 特效不冻结。二者共用同一个调度条件。
+    const vs = get().viewSettings;
+    if (vs?.continuous || vs?.aa === 'traa') return true;
     if (this.forceDraw) { this.forceDraw = false; return true; }
     this.camera.updateMatrixWorld();
     const camChanged = !this.camera.matrixWorld.equals(this.lastCam) || (twoDEditor()?.version ?? 0) !== this.last2D;
@@ -532,9 +537,68 @@ export class Viewport {
     const t2 = twoDEditor();
     if (t2 && is2D()) { this.renderer.render(this.view.scene, t2.camera); return; }
     this.updateShadows();
-    const s = get();
-    if (this.pipeline && s.viewSettings.outline && !s.gameView && this.outlined.length) this.pipeline.render();
+    this.syncPipeline();
+    if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.view.scene, this.camera);
+  }
+
+  /**
+   * 编辑视口的后处理栈，与运行时 post.ts 同一套 three TSL 节点。
+   * 结构变化（AO 类型 / AA 类型 / Bloom / 是否有选中描边）才重建节点图；AO 半径这类参数只改 uniform。
+   * 全关时 pipeline 为 null，直接 renderer.render，MSAA 4× 与按需渲染都不受影响。
+   */
+  private syncPipeline(): void {
+    const s = get();
+    const vs = s.viewSettings;
+    const wantOutline = !!vs.outline && !s.gameView && this.outlined.length > 0;
+    const key = [vs.ao, vs.aa, vs.bloom, wantOutline].join('|');
+    if (this.aoRadiusUniform) this.aoRadiusUniform.value = vs.ao === 'contact' ? Math.min(0.25, vs.aoRadius) : vs.aoRadius;
+    if (key === this.pipelineKey) return;
+    this.pipelineKey = key;
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    this.aoRadiusUniform = null;
+    if (vs.ao === 'off' && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline) return;
+    const p = new THREE.RenderPipeline(this.renderer);
+    const scenePass = pass(this.view.scene, this.camera);
+    if (vs.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    const sceneColor = scenePass.getTextureNode('output');
+    let color = sceneColor as unknown as ReturnType<typeof vec4>;
+    if (vs.ao !== 'off') {
+      const normalTex = scenePass.getTextureNode('normal');
+      const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
+      let aoValue;
+      if (vs.ao === 'gtao-half' || vs.ao === 'gtao-full') {
+        const aoPass = gtao(scenePass.getTextureNode('depth'), sceneNormal, this.camera);
+        aoPass.resolutionScale = vs.ao === 'gtao-half' ? 0.5 : 1;
+        aoValue = aoPass.getTextureNode().r;
+      } else {
+        // three 没有 ContactShadowsNode：接触阴影用 SSAONode 的短半径遮蔽近似，只补物体根部暗化，
+        // 不投射方向性长阴影，定位是观感补充而非远景阴影解法。
+        const aoPass = ssao(scenePass.getTextureNode('depth'), sceneNormal, this.camera);
+        aoPass.resolutionScale = 0.5;
+        aoPass.intensity.value = vs.ao === 'contact' ? 2.2 : 1;
+        this.aoRadiusUniform = aoPass.radius as unknown as { value: number };
+        aoValue = aoPass.getTextureNode().r;
+      }
+      if (this.aoRadiusUniform) this.aoRadiusUniform.value = vs.ao === 'contact' ? Math.min(0.25, vs.aoRadius) : vs.aoRadius;
+      color = vec4(sceneColor.rgb.mul(aoValue), sceneColor.a);
+    }
+    const b = BLOOM_LEVELS[vs.bloom];
+    if (b) color = color.add(bloom(color, b.strength, b.radius, b.threshold)) as typeof color;
+    if (wantOutline) {
+      const ol = outline(this.view.scene, this.camera, { selectedObjects: this.outlined, edgeThickness: uniform(1.0), edgeGlow: uniform(0.0) });
+      const visible = uniform(new THREE.Color('#ffa630'));
+      const hidden = uniform(new THREE.Color('#7a4a10'));
+      color = color.add(ol.visibleEdge.mul(visible).add(ol.hiddenEdge.mul(hidden)).mul(uniform(2.5))) as typeof color;
+    }
+    if (vs.aa !== 'msaa') {
+      // 后处理抗锯齿要在色调映射和 sRGB 之后做
+      p.outputColorTransform = false;
+      const out = renderOutput(color);
+      p.outputNode = vs.aa === 'fxaa' ? fxaa(out) : smaa(out);
+    } else p.outputNode = color;
+    this.pipeline = p;
   }
 
   /**
