@@ -136,7 +136,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const info = await c.call('project.info');
     addRecentProject(dest, info.displayName);
     return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), shortcut, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）', '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器', '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
+      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）',
+        shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>，或用启动器打开',
+        '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
   }));
 
   server.registerTool('project_open', {
