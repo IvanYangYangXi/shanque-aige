@@ -121,6 +121,17 @@ defineSystem({
 | perf | `perf.tier() / setTier('auto' 或 'T0'～'T3') / onTierChange(cb) / settings()` |
 | navigation | 先 `navmesh_bake`；`navigation.available / findPath / closestPoint / randomPoint / addAgent / moveTo / agent / stop / removeAgent / addObstacle / removeObstacle`；`regions.onEnter / onExit`（RegionVolume） |
 
+**2D**（2D 项目或场景里有 2D 组件时可用；完整说明 `sdk_docs(topic="2d")`）
+
+| 模块 | API |
+|---|---|
+| physics2d | `physics2d.move(e, dx 或 [dx, dy])` → `{ grounded, ceiling, wall, moved, hits, vy }`（配合 CharacterController2D + Collider2D，每个固定步调用一次，传这一步的位移 = 速度 × dt，重力、斜坡、单向平台由引擎处理）；`jump(e, speed)`（跳高 h 对应 speed = √(2·gravity·h)）、`dropThrough(e, 秒)`（↓ + 跳 从单向平台落下）、`grounded / velocity / setVelocity / applyImpulse / setPosition`；查询 `raycast(origin, dir, max?, { exclude })`、`overlapBox / overlapCircle`（Tilemap 的碰撞属于 Tilemap 实体） |
+| sprites | `sprites.play(e, 片段, restart?) / stop / clip / finished / setFrame / flip(e, x?, y?)`；片段在 SpriteAnimator.clips 里；帧事件 `events.read('aige.sprite.event')` → `{ entity, clip, event, frame }`，非循环片段播完 `aige.sprite.end` |
+| tilemap | `tilemap.get(map, x, y, layer?)`（空 = -1）/ `set(map, x, y, tile, layer?)`（-1 擦除，碰撞和画面即时更新）/ `fill / cellAt(map, [x, y]) / cellCenter / tags(map, tile) / find(map, tag)`；图块的标签（hazard、coin……）在图块集里定义，用标签判断，不要写死图块序号 |
+| camera2d | `camera2d.follow(e) / setZoom / zoom / shake(强度, 秒) / position / moveTo`；组件 Camera2D（跟随、死区、范围、像素对齐） |
+
+2D 坐标：XY 平面，+Y 向上；Transform.rot 只用 Z。组件 Sprite、SpriteAnimator、Tilemap、Camera2D、Parallax、RigidBody2D、Collider2D、CharacterController2D 都从 `@aige/sdk` 导出。参考模板 `platformer-2d` 的 `scripts/game.ts`（加速度、土狼时间、跳跃缓冲、松键减速、踩头）。
+
 **指标和 Bot**（无头模拟 `sim_run` 用，详见 `sdk_docs(topic="sdk")` 的“指标和 Bot”一节）
 
 | API | 要点 |

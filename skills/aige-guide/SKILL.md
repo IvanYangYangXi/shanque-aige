@@ -6,7 +6,7 @@ agent_created: true
 
 # 山雀 · 创作向导
 
-山雀是一个 3D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项工作交给其他 4 个技能：aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
+山雀是一个 3D / 2D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项工作交给其他 4 个技能：aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
 
 ## 0. 每次使用前
 
@@ -29,11 +29,14 @@ agent_created: true
 
    | 模板 | 适合 | 带了什么 |
    |---|---|---|
-   | `blank-3d` | 其他所有类型（第三人称、平台跳跃、收集等） | 地面、天光、主相机、默认 input.json |
+   | `blank-3d` | 其他所有 3D 类型（第三人称、3D 平台跳跃、收集等） | 地面、天光、主相机、默认 input.json |
+   | `platformer-2d` | 2D 游戏（横版平台跳跃、2D 动作、像素风） | 2D 项目（`dimension: "2d"`）、Tilemap 关卡和图块集、精灵和帧动画、2D 相机跟随、角色跑跳（单向平台）、金币、巡逻的史莱姆、终点、HUD、手感配表 tuning、Bot（`sim_run` 的 bot.name = "runner"） |
    | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |
    | `tower-defense` | 塔防 | 放置网格、建造 / 升级 / 出售（鼠标点地面或键盘光标）、经济、4 种塔、6 种敌人、10 波配表、塔防 Bot（`sim_run` 的 bot.name = "td"） |
 
    塔防的核心闭环：改 turrets / enemies / waves / economy 表（`table_write`）→ `run_start` → `run_input`（`{ "do": "press", "action": "place", "pointer": [x, 0, z] }` 点地面建造，或 move 光标 + build1～4，nextWave 提前开波）→ `run_eval`（`get('Game','Wallet').gold`、`get('Base','Health').current`、`get('Game','TdGame')`）→ `sim_run`（bot.name = "td"）看胜率和 td.final_wave 分布。加敌人 = enemies 加一行再在 waves 某一波的 groups 里引用；加塔 = turrets 加一行 + Builder.slots 加 id。
+
+   **2D 项目**：用户要做 2D 游戏（横版、像素风、俯视 2D）时用 `platformer-2d` 起步（不是平台跳跃也可以，删掉玩法脚本保留 2D 设置和图块集），不要用 `blank-3d` 摆扁平的 3D 物体。2D 项目在 XY 平面（+X 右、+Y 上，Z 只排序），编辑器打开时是正交 2D 视图；关卡是 Tilemap：改格子用 `tilemap_edit`（一次调用一个可撤销事务），精灵、2D 相机、2D 碰撞体用 `scene_edit` 加组件；格式和 API 先看 `sdk_docs(topic="2d")`。2D 平台跳跃的闭环：`tilemap_edit` 改关卡 → `run_start` → `run_input`（hold move [1,0] + `also: { jump: "hold" }`）→ `run_eval`（`get('Player','PlayerControl')`）→ `sim_run`（bot.name = "runner"）看通关率；调手感改 tuning 表。
 
    接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
 4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板。
@@ -53,6 +56,7 @@ agent_created: true
 | 游戏界面（HUD、暂停菜单、三选一、对话框） | `ui_edit` 搭建和修改 `ui/<名字>.ui.json`（**禁止**手写大段界面 JSON），`ui_query` 看结构和布局，`editor_view(ui={ screen })` 截图检查；脚本只 `ui.screen(名字).set / show / hide` 和读 `aige.ui.click` 事件。流程见 `references/ui.md` |
 | 预制体 | 文件直接写 `prefabs/<名字>.prefab.json`，场景里用 `scene_edit` 的 `instantiate` 放实例（格式见 `sdk_docs(topic="scene_edit")`） |
 | 野外大场景、地形、植被、导航 | `world_manage`、`terrain_edit`、`foliage_scatter`、`navmesh_bake` + `job_status` |
+| 2D 关卡（Tilemap 图块地图） | `tilemap_edit`（set / fill / erase / flood / layer，**禁止**手写 Tilemap 的 rows）；图块集是 `assets/tilesets/*.tileset.json`（格式见 `sdk_docs(topic="2d")`）；`editor_view(camera="2d")` 截图检查 |
 | 导入和管理资源 | 按 aige-assets 技能执行 |
 | 验证能不能玩、调试、无头模拟 | 按 aige-debug-loop 技能执行 |
 | 材质、灯光、后处理、性能 | 按 aige-render-perf 技能执行 |

@@ -630,3 +630,40 @@ warnings：引用了不存在的资产、有脚本但没有 bundle、模型外�
 | project_build | game.json 新增 `ui`（全部能用的界面） |
 
 自测：`node tools/e2e-ui.mjs`（50 项，见 docs/开发报告/ui.md）。
+## 14. 2D：tilemap_edit 和相关变化（2026-12-13 实现，2d 车道）
+
+### 14.1 tilemap_edit
+
+编辑 Tilemap 组件的格子（格式 03 第 4.9 节）。整次调用一个场景编辑事务（editor_undo 可撤销），编辑器和运行中的游戏立即更新。实现：`packages/mcp/src/tools/two-d.ts` → Core RPC `tilemap.edit`（`packages/editor-core/src/handlers/two-d.ts`）。
+
+| 参数 | 说明 |
+|---|---|
+| scene | 场景路径，默认当前场景 |
+| entity | Tilemap 实体的名字或 ID；不写时取场景里第一个 Tilemap |
+| create | 实体不存在时新建：{ name, tileset, pos, cellSize } |
+| tileset / cellSize | 换图块集（必须是 tileset 资产）、改格子尺寸 |
+| ops | 按顺序执行，一批全部成功或全部不生效（最多 20 万格） |
+| label / dry_run | 撤销历史说明；只校验不写盘 |
+
+| op | 参数 | 说明 |
+|---|---|---|
+| set | layer?, cells: [[x, y, 图块], ...] | 逐格设置；图块 -1 或 null 擦除 |
+| fill | layer?, rect: [x0, y0, x1, y1], tile | 矩形填充（含两端），tile -1 擦除 |
+| erase | layer?, rect? / cells? | 擦除矩形或格子；都不写清空整个图层 |
+| flood | layer?, at: [x, y], tile, bound? | 油漆桶：和 at 相连、图块相同的格子；范围是现有格子的包围盒外扩 bound 格（默认 0，最多 64） |
+| layer | action: add / remove / update / move, name, set?: { name, z, collide, visible, tint }, index? | 图层管理 |
+
+返回：{ txn, scene, entity, changedCells, layerChanges, layers: [{ name, z, collide, visible, tiles, bounds }], tileset, tileCount }。错误：图层不存在、图块序号超出图块集 count、坐标不是整数、矩形过大 → VALIDATION_FAILED（details 带 ops[i] 路径）；实体不存在、没有 Tilemap → NOT_FOUND / VALIDATION_FAILED。
+
+### 14.2 其他工具的变化
+
+| 工具 | 变化 |
+|---|---|
+| project_create | 模板 `platformer-2d`（2D 平台跳跃，docs/14） |
+| sdk_docs | topic=`2d`：坐标约定、2D 组件、图块集格式、tilemap_edit 操作、physics2d / sprites / tilemap / camera2d API |
+| scene_edit | 无需改动：2D 组件和其他内置组件一样 create / update（Schema 校验）；Tilemap 的格子建议用 tilemap_edit |
+| editor_view | camera 增加 `2d`（切到正交 2D 视图并显示全部）、`3d`；2D 视图时返回 view2d { center, viewH, pixelsPerUnit } |
+| asset_search | type 增加 `tileset` |
+| sim_run | 2D 场景照常运行（Rapier 2D、帧动画、Tilemap、相机跟随）；图块集随场景发给 Worker |
+
+新增 Core RPC：`project.dimension`、`tileset.get`、`tilemap.get`、`tilemap.edit`。MCP 工具总数 41。
