@@ -45,7 +45,7 @@ export function twoDHandlers(server: { project: ProjectService }): Record<string
       const g = str(params.guid);
       if (!g) throw new CoreError('VALIDATION_FAILED', '缺少 guid');
       const ts = await readTileset(p, g);
-      if (!ts) throw new CoreError('NOT_FOUND', '找不到图块集：' + g, [], ['用 asset_query(type="tileset") 列出图块集']);
+      if (!ts) throw new CoreError('NOT_FOUND', '找不到图块集：' + g, [], ['用 asset_search(type="tileset") 列出图块集']);
       return { guid: g, tileset: ts };
     },
 
@@ -80,7 +80,7 @@ export function twoDHandlers(server: { project: ProjectService }): Record<string
       const tilesetGuid = str(params.tileset) ?? create?.tileset;
       if (tilesetGuid) {
         const rec = p.assets.index.get(tilesetGuid);
-        if (!rec || rec.type !== 'tileset') throw new CoreError('VALIDATION_FAILED', '不是图块集资产：' + tilesetGuid, [], ['用 asset_query(type="tileset") 找图块集 GUID']);
+        if (!rec || rec.type !== 'tileset') throw new CoreError('VALIDATION_FAILED', '不是图块集资产：' + tilesetGuid, [], ['用 asset_search(type="tileset") 找图块集 GUID']);
       }
       const cur = ent ? ({ ...(defaultsOf(getComponentDef('Tilemap')!) as object), ...(ent.components.Tilemap as object) } as { tileset: string | null; cellSize: number[]; layers: TileLayer[] }) : { tileset: null, cellSize: [1, 1], layers: (defaultsOf(getComponentDef('Tilemap')!) as { layers: TileLayer[] }).layers };
       const next = { ...cur };

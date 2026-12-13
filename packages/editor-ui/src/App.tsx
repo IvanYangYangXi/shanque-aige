@@ -8,6 +8,7 @@ import { useStore, set, get, type Tool, toast } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
+import { TwoDToolbar } from './two-d-editor';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
@@ -64,6 +65,7 @@ function Toolbar() {
       </div>
       {mode === 'scene' && <ViewMenu />}
       {mode === 'scene' && <WorldToolbar />}
+      {mode === 'scene' && <TwoDToolbar />}
       <ExtMenu />
       <HelpMenu />
       {mode === 'scene' && <div className="group">

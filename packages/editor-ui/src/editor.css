@@ -369,3 +369,12 @@ input.wide { width: 100%; }
 .ui-color > .color > .mono { display: none; }
 .ui-color { display: grid; grid-template-columns: 34px 1fr; }
 .ui-thumb { display: flex; align-items: center; justify-content: center; font-size: 30px; width: 72px; height: 72px; }
+/* 2D 模式（docs/05 第 13 节）：Tilemap 工具和调色板 */
+.two-d-bar select { max-width: 150px; }
+.tile-menu { min-width: 280px; max-width: 420px; }
+.tile-menu .item.tools { display: flex; gap: 3px; flex-wrap: wrap; }
+.tile-menu .item.tools button { padding: 1px 6px; }
+.tile-palette { display: grid; gap: 2px; padding: 4px 10px 8px; max-height: 260px; overflow: auto; }
+.tile-palette .tile { image-rendering: pixelated; background-repeat: no-repeat; background-color: #0003; outline: 1px solid #0006; cursor: pointer; }
+.tile-palette .tile:hover { outline-color: var(--accent); }
+.tile-palette .tile.on { outline: 2px solid #ffa630; }

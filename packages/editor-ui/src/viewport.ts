@@ -9,6 +9,7 @@ import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 import { attachWorldTools } from './world-tools';
+import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -61,6 +62,7 @@ export class Viewport {
   private busyUntil = 0;
   private lastDrawAt = 0;
   private lastCam = new THREE.Matrix4();
+  private last2D = 0;
   private frames = 0;
   /** 最近的帧间隔（毫秒），给 editor.stats 诊断用 */
   readonly frameTimes: number[] = [];
@@ -154,6 +156,7 @@ export class Viewport {
     this.syncGizmo();
     this.applyViewSettings();
     attachWorldTools(this);
+    attachTwoD(this);
     // 按需渲染用：有输入或数据变化后 0.5 秒内保持每帧绘制
     const poke = () => { this.busyUntil = performance.now() + 500; };
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup'] as const) this.canvas.addEventListener(ev, poke, { passive: true });
@@ -166,6 +169,7 @@ export class Viewport {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     attachWorldTools(null);
+    attachTwoD(null);
     for (const u of this.unsub) u();
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
@@ -174,6 +178,20 @@ export class Viewport {
     this.playRt?.stop();
     this.pipeline?.dispose();
     this.renderer?.dispose();
+  }
+
+  /** 编辑视图当前用的相机：2D 模式是正交相机 */
+  get viewCam(): THREE.Camera { const t = twoDEditor(); return t && is2D() ? t.camera : this.camera; }
+
+  /** 有变化：接下来 0.5 秒每帧重画（低画质编辑的按需渲染） */
+  poke(): void { this.busyUntil = performance.now() + 500; }
+
+  /** 2D / 3D 视图切换后：手柄相机、网格、选中描边 */
+  twoDChanged(): void {
+    if (this.gizmo) this.gizmo.camera = this.viewCam;
+    this.applyViewSettings();
+    this.syncGizmo();
+    this.poke();
   }
 
   // ---------- 场景同步 ----------
@@ -194,7 +212,9 @@ export class Viewport {
   /** 视口设置和游戏视图：网格、编辑器图标、手柄 */
   private applyViewSettings(): void {
     const { viewSettings: vs, gameView } = get();
-    this.grid.visible = vs.grid && !gameView;
+    this.grid.visible = vs.grid && !gameView && !is2D();
+    const t2 = twoDEditor();
+    if (t2) t2.grid.visible = vs.grid && !gameView && is2D();
     this.view.setEditorOnlyVisible(vs.icons && !gameView);
   }
 
@@ -211,7 +231,13 @@ export class Viewport {
     if (!node || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
     this.gizmo.setMode(tool === 'move' ? 'translate' : tool === 'rotate' ? 'rotate' : 'scale');
     this.gizmo.setSpace(space);
-    this.gizmo.setTranslationSnap(null);
+    // 2D：只在 XY 平面移动、绕 Z 旋转，按像素或格子吸附
+    const flat = is2D();
+    this.gizmo.camera = this.viewCam;
+    this.gizmo.showZ = !flat || tool === 'rotate';
+    this.gizmo.showX = !flat || tool !== 'rotate';
+    this.gizmo.showY = !flat || tool !== 'rotate';
+    this.gizmo.setTranslationSnap(flat ? twoDEditor()?.snapStep() ?? null : null);
     this.gizmo.setRotationSnap(15 * DEG);
     if (this.gizmo.object !== node) this.gizmo.attach(node);
   }
@@ -248,7 +274,7 @@ export class Viewport {
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(ndc, this.camera);
+    ray.setFromCamera(ndc, this.viewCam);
     return ray;
   }
 
@@ -259,6 +285,8 @@ export class Viewport {
 
   /** 拖放落点：优先落在物体表面，否则落在 y=0 平面；都没有就放在焦点处 */
   dropPoint(clientX: number, clientY: number): [number, number, number] {
+    const t2 = twoDEditor();
+    if (t2 && is2D()) { const w = t2.worldAt(clientX, clientY); const st = t2.snapStep() ?? 0.01; return [Math.round(w.x / st) * st, Math.round(w.y / st) * st, 0].map((n) => Math.round(n * 10000) / 10000) as [number, number, number]; }
     const ray = this.ray(clientX, clientY);
     const hit = ray.intersectObjects(this.view.pickables().filter((o) => !o.userData.editorOnly), false)[0];
     const p = hit?.point ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
@@ -276,13 +304,21 @@ export class Viewport {
       if (box.isEmpty()) return;
       box.expandByScalar(1);
     }
-    this.cam.frame(box);
+    const t2 = twoDEditor();
+    if (t2 && is2D()) t2.frame(box); else this.cam.frame(box);
   }
 
-  setCameraPreset(preset: 'topdown' | 'top' | 'front' | 'home'): void { this.cam.preset(preset); }
+  setCameraPreset(preset: 'topdown' | 'top' | 'front' | 'home' | '2d' | '3d'): void {
+    const t2 = twoDEditor();
+    if (preset === '2d' || (preset === 'home' && is2D())) { t2?.setEnabled(true); t2?.frameAll(); return; }
+    if (preset === '3d' || is2D()) t2?.setEnabled(false);
+    if (preset !== '3d') this.cam.preset(preset);
+  }
 
   /** 视口中心对着的地面点（新建物体放在这里） */
   groundTarget(): [number, number, number] {
+    const t2 = twoDEditor();
+    if (t2 && is2D()) return [Math.round(t2.center.x), Math.round(t2.center.y), 0];
     const t = this.cam.target;
     return [Math.round(t.x * 2) / 2, 0, Math.round(t.z * 2) / 2];
   }
@@ -341,14 +377,15 @@ export class Viewport {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    twoDEditor()?.resize(w, h);
   }
 
   /** 低画质编辑且没有在运行时，空闲画面不重画（软件渲染下每一帧都很贵） */
   private shouldDraw(now: number): boolean {
     if (!this.lowGfx || this.playRt) return true;
     this.camera.updateMatrixWorld();
-    const camChanged = !this.camera.matrixWorld.equals(this.lastCam);
-    if (camChanged) { this.lastCam.copy(this.camera.matrixWorld); this.busyUntil = now + 500; }
+    const camChanged = !this.camera.matrixWorld.equals(this.lastCam) || (twoDEditor()?.version ?? 0) !== this.last2D;
+    if (camChanged) { this.lastCam.copy(this.camera.matrixWorld); this.last2D = twoDEditor()?.version ?? 0; this.busyUntil = now + 500; }
     return now < this.busyUntil || now - this.lastDrawAt > 1000;
   }
 
@@ -362,6 +399,8 @@ export class Viewport {
       this.playRt.render(this.camera);
       return;
     }
+    const t2 = twoDEditor();
+    if (t2 && is2D()) { this.renderer.render(this.view.scene, t2.camera); return; }
     this.view.fitShadows(this.camera, this.cam.target);
     const s = get();
     if (this.pipeline && s.viewSettings.outline && !s.gameView && this.outlined.length) this.pipeline.render();
@@ -376,6 +415,7 @@ export class Viewport {
     this.last = now;
     this.resize();
     this.cam.update();
+    twoDEditor()?.update(dt);
     this.view.alignSkyIcons();
     // 大场景流式加载：按当前使用的相机位置（运行中是游戏相机，跟随相机优先）
     const play = this.play;

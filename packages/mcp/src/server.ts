@@ -230,7 +230,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       }).optional().describe('UI 编辑模式：{ screen, preset, select, guides }；{ mode: "scene" } 切回场景'),
       select: z.array(z.string()).optional(),
       focus: z.union([z.string(), z.array(z.string())]).optional(),
-      camera: z.enum(['topdown', 'top', 'front', 'home']).optional(),
+      camera: z.enum(['topdown', 'top', 'front', 'home', '2d', '3d']).optional().describe('相机预设；2d：切到正交 2D 视图并显示全部内容（2D 项目默认就是），3d：切回 3D 视图'),
       screenshot: z.boolean().default(true),
       maxSize: z.number().int().min(256).max(2048).optional(),
     },

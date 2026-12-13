@@ -196,7 +196,7 @@ export class View2D {
           pos.set([px, py, 0, px + cw, py, 0, px + cw, py + ch, 0, px, py + ch, 0], j * 12);
           if (ts && texW && texH) {
             const [rx, ry, rw, rh] = tilePixelRect(ts, t);
-            const e = 0.02; // 防止相邻图块渗色
+            const e = 0.1; // 往里缩 0.1 个像素：最近点采样在图块边缘不会取到图集里相邻图块的像素（缝线）
             const u0 = (rx + e) / texW, u1 = (rx + rw - e) / texW, v1 = 1 - (ry + e) / texH, v0 = 1 - (ry + rh - e) / texH;
             uv.set([u0, v0, u1, v0, u1, v1, u0, v1], j * 8);
             tmp.set(1, 1, 1);

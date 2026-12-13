@@ -30,9 +30,9 @@ const slim = (r: Record<string, unknown>) => {
 export function registerAssetTools(server: McpServer, { core, wrap, ok }: AssetToolCtx): void {
   server.registerTool('asset_search', {
     title: '搜索资产',
-    description: '按类型（model / texture / hdri / material / audio）、检查状态（pass / warn / fail / unchecked）、标签、来源、预设筛选，并全文搜索名称、路径、标签、生成提示词。unused=true 只返回没有被场景、配表、预制体、脚本、材质引用的资产。返回 GUID；场景和材质只用 GUID 引用资产。',
+    description: '按类型（model / texture / hdri / material / audio / tileset 图块集）、检查状态（pass / warn / fail / unchecked）、标签、来源、预设筛选，并全文搜索名称、路径、标签、生成提示词。unused=true 只返回没有被场景、配表、预制体、脚本、材质引用的资产。返回 GUID；场景和材质只用 GUID 引用资产。',
     inputSchema: {
-      type: z.enum(['model', 'texture', 'hdri', 'material', 'audio']).optional(),
+      type: z.enum(['model', 'texture', 'hdri', 'material', 'audio', 'tileset']).optional(),
       query: z.string().optional().describe('全文：多个词用空格分开，都要命中'),
       dir: z.string().optional().describe('只搜这个文件夹（含子文件夹），例如 assets/characters'),
       status: z.union([STATUS, z.array(STATUS)]).optional().describe('规范检查状态，例如 "fail" 或 ["warn","fail"]'),

@@ -165,9 +165,9 @@ const ents = [];
 const E = (name, components, extra = {}) => { const e = { id: id('e'), name, parent: null, ...extra, components }; ents.push(e); return e; };
 
 E('主相机', { Transform: T([2, 4, 0]), Camera2D: { height: 12, zoom: 1, follow: 'Player', offset: [0, 1.5], smoothing: 6, deadZone: [2, 1.5], bounded: true, min: [-7, -4], max: [94, 24], pixelSnap: true, main: true } });
-E('远山', { Transform: T([20, -1, -5], [0, 0, 0], [1, 1, 1]), Sprite: sprite(G.hills, { size: [64, 16], pivot: [0.5, 0], sortingLayer: 'background', color: '#d8f0dc' }), Parallax: { factor: [0.3, 0.6] } }, { folder: '背景' });
-E('远山2', { Transform: T([84, -1, -5]), Sprite: sprite(G.hills, { size: [64, 16], pivot: [0.5, 0], sortingLayer: 'background', color: '#d8f0dc', flipX: true }), Parallax: { factor: [0.3, 0.6] } }, { folder: '背景' });
-for (const [i, [x, y, s]] of [[0, [4, 9, 2]], [1, [22, 11, 3]], [2, [45, 8, 2]], [3, [66, 10, 3]], [4, [88, 9, 2]]].map(([i, v]) => [i, v])) E('云' + (i + 1), { Transform: T([x, y, -4], [0, 0, 0], [s, s, 1]), Sprite: sprite(G.cloud, { pivot: [0.5, 0.5], sortingLayer: 'background', order: 1, opacity: 1 }), Parallax: { factor: [0.15, 0.4] } }, { folder: '背景' });
+E('远山', { Transform: T([20, -1, -5], [0, 0, 0], [1, 1, 1]), Sprite: sprite(G.hills, { size: [44, 9], pivot: [0.5, 0], sortingLayer: 'background', color: '#d8f0dc' }), Parallax: { factor: [0.3, 0.6] } }, { folder: '背景' });
+E('远山2', { Transform: T([84, -1, -5]), Sprite: sprite(G.hills, { size: [44, 9], pivot: [0.5, 0], sortingLayer: 'background', color: '#d8f0dc', flipX: true }), Parallax: { factor: [0.3, 0.6] } }, { folder: '背景' });
+for (const [i, [x, y, s]] of [[0, [4, 9, 2]], [1, [22, 11, 3]], [2, [45, 8, 2]], [3, [66, 10, 3]], [4, [88, 9, 2]]].map(([i, v]) => [i, v])) E('云' + (i + 1), { Transform: T([x, y, -4], [0, 0, 0], [s, s, 1]), Sprite: sprite(G.cloud, { size: [2, 1], pivot: [0.5, 0.5], sortingLayer: 'background', order: 1, opacity: 1 }), Parallax: { factor: [0.15, 0.4] } }, { folder: '背景' });
 E('Level', { Transform: T([0, 0, 0]), Tilemap: { tileset: G.tileset, cellSize: [1, 1], layers: [
   { name: 'ground', z: 0, collide: true, visible: true, tint: '#ffffff', rows: rows(ground) },
   { name: 'walls', z: 0, collide: true, visible: true, tint: '#ffffff', rows: rows(walls) },
@@ -175,7 +175,7 @@ E('Level', { Transform: T([0, 0, 0]), Tilemap: { tileset: G.tileset, cellSize: [
 ] } });
 E('Player', {
   Transform: T([1, 0, 1]),
-  Sprite: sprite(G.player, { grid: [4, 2], sortingLayer: 'front' }),
+  Sprite: sprite(G.player, { grid: [4, 2], size: [1, 1], sortingLayer: 'front' }),
   SpriteAnimator: clips([
     { name: 'idle', frames: [0, 1], fps: 3, loop: true, events: [] },
     { name: 'run', frames: [2, 3, 4, 5], fps: 12, loop: true, events: [{ frame: 1, name: 'step' }, { frame: 3, name: 'step' }] },
@@ -189,8 +189,8 @@ E('Player', {
 E('出生点', { Transform: T([1, 0.5, 0]), SpawnPoint: { name: 'start' } });
 const coinAt = [[5, 0.6], [6, 0.6], [7, 0.6], [12.5, 2.2], [22, 2.6], [31, 3.6], [32, 3.6], [37, 0.6], [43, 0.6], [47.5, 2.4], [57.5, 3.6], [63, 2.6], [65, 2.6], [72, 4.4], [80, 0.6], [82, 0.6]];
 coinAt.forEach(([x, y], i) => E('Coin' + (i + 1), { Transform: T([x, y, 0.5]), Sprite: sprite(G.coin, { grid: [4, 1], pivot: [0.5, 0.5], size: [0.75, 0.75], order: 2 }), SpriteAnimator: clips([{ name: 'spin', frames: [0, 1, 2, 3], fps: 8, loop: true, events: [] }]), Coin: { value: 1 } }, { folder: '收集物', tags: ['coin'] }));
-[[36, 34, 44, 2.2], [78, 76, 86, 2.6]].forEach(([x, a, b, s], i) => E('Slime' + (i + 1), { Transform: T([x, 0, 0.8]), Sprite: sprite(G.slime, { grid: [2, 1] }), SpriteAnimator: clips([{ name: 'wobble', frames: [0, 1], fps: 4, loop: true, events: [] }]), Patrol: { min: a, max: b, speed: s, dir: 1 } }, { folder: '敌人', tags: ['hazard'] }));
-E('Goal', { Transform: T([88, 0, 0.2]), Sprite: sprite(G.flag, { grid: [2, 1] }), SpriteAnimator: clips([{ name: 'wave', frames: [0, 1], fps: 3, loop: true, events: [] }]), Goal: { reached: false } }, { tags: ['goal'] });
+[[36, 34, 44, 2.2], [78, 76, 86, 2.6]].forEach(([x, a, b, s], i) => E('Slime' + (i + 1), { Transform: T([x, 0, 0.8]), Sprite: sprite(G.slime, { grid: [2, 1], size: [1, 1] }), SpriteAnimator: clips([{ name: 'wobble', frames: [0, 1], fps: 4, loop: true, events: [] }]), Patrol: { min: a, max: b, speed: s, dir: 1 } }, { folder: '敌人', tags: ['hazard'] }));
+E('Goal', { Transform: T([88, 0, 0.2]), Sprite: sprite(G.flag, { grid: [2, 1], size: [1, 2] }), SpriteAnimator: clips([{ name: 'wave', frames: [0, 1], fps: 3, loop: true, events: [] }]), Goal: { reached: false } }, { tags: ['goal'] });
 
 if (existsSync(path.join(OUT, 'scenes'))) rmSync(path.join(OUT, 'scenes'), { recursive: true });
 write('scenes/main.scene.json', { format: 'aige.scene/1', id: id('s'), settings: { background: '#7ec8f0', outlinerFolders: ['背景', '收集物', '敌人'] }, entities: ents });
