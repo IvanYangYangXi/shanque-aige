@@ -1,2 +1,5 @@
 build/
 .aige/
+打开山雀编辑器.lnk
+打开山雀编辑器.command
+打开山雀编辑器.sh

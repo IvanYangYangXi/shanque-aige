@@ -6,7 +6,7 @@ import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
 import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
-import { EditorCamera } from './camera';
+import { camSpeedLabel, EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 import { attachWorldTools } from './world-tools';
 import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
@@ -145,7 +145,7 @@ export class Viewport {
     this.nearShadowOverride = Number.isFinite(near) && qs.has('nearshadow') ? near : 0;
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
-    set({ stats: { backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
+    set({ stats: { ...get().stats, backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
     addLocalLog(this.software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? '。这个页面没有用到显卡（软件渲染），阴影贴图已按后端能力降到 ' + shadowSize + '²；画质可在「视口 ▾ → 画质」里改' : ''));
 
     this.grid.userData.editorOnly = true;
@@ -154,7 +154,12 @@ export class Viewport {
 
     this.cam = new EditorCamera(this.camera, this.canvas);
     this.cam.set(new THREE.Vector3(0, 14, 14), new THREE.Vector3(0, 0, 0));
-    this.cam.onSpeedChange = (s) => toast('飞行速度 ' + (s < 10 ? s.toFixed(1) : Math.round(s)) + ' m/s');
+    // 菜单和状态栏都显示当前飞行速度；滚轮调速给一次提示，拖动滑块不刷屏
+    set({ stats: { ...get().stats, camSpeed: this.cam.speed } });
+    this.cam.onSpeedChange = (s, source) => {
+      set({ stats: { ...get().stats, camSpeed: s } });
+      if (source === 'wheel') toast('飞行速度 ' + camSpeedLabel(s) + ' m/s');
+    };
 
     const gizmo = new TransformControls(this.camera, this.canvas);
     gizmo.setSize(0.9);

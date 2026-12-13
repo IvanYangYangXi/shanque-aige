@@ -11,6 +11,7 @@ export * from './project';
 export * from './server';
 export * from './session';
 export * from './create';
+export * from './shortcut';
 export * from './fsutil';
 export * from './binding';
 export * from './assets';

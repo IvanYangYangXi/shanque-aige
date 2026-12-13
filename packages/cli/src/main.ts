@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ENGINE_VERSION } from '@aige/core';
-import { addRecentProject, createProject, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
+import { addRecentProject, createProject, createProjectShortcut, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
 import { runProductCommand } from './product';
 import { runShareCommand } from './share-cli';
 import { openInBrowser, parseAigeUrl, runLauncherCommand, runProtocolCommand } from './launcher-cli';
@@ -58,7 +58,8 @@ async function main() {
       const name = positionals[0];
       if (!name) throw new CoreError('VALIDATION_FAILED', '缺少项目名：aige new <项目名>');
       const dest = await createProject({ templateDir: path.join(home, 'templates', values.template!), dest: path.join(values.dir ? path.resolve(values.dir) : process.cwd(), name), name, displayName: values['display-name'] });
-      process.stdout.write('已创建：' + dest + '\n下一步：aige open ' + dest + '\n');
+      const shortcut = await createProjectShortcut({ projectDir: dest, cliPath });
+      process.stdout.write('已创建：' + dest + '\n' + (shortcut ? '快捷方式：' + shortcut + '（双击启动后台并打开编辑器）\n' : '') + '下一步：aige open ' + dest + '\n');
       return;
     }
     case 'core': {

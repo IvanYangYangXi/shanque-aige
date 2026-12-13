@@ -4,7 +4,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { addRecentProject, CoreError, createProject, DEVICES, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
 import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
@@ -130,12 +130,13 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   }, wrap(async (a) => {
     const dest = path.join(parentDirFor(a.dir), a.name);
     await createProject({ templateDir: path.join(o.engineHome, 'templates', a.template), dest, name: a.name, displayName: a.displayName });
+    const shortcut = await createProjectShortcut({ projectDir: dest, cliPath: o.cliPath });
     current = dest;
     const c = await core();
     const info = await c.call('project.info');
     addRecentProject(dest, info.displayName);
-    return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）', '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
+    return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), shortcut, scenes: info.scenes, activeScene: info.activeScene },
+      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）', '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器', '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
   }));
 
   server.registerTool('project_open', {

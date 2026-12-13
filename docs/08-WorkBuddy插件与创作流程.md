@@ -59,6 +59,21 @@ plugin-workbuddy/aige/
 - aige:// 链接：`node tools/mcp-install.mjs install` 默认执行 `aige protocol install`，只写当前用户的 `HKCU\Software\Classes\aige`（不需要管理员），命令是 `"<node>" "<引擎>/packages/cli/dist/aige.mjs" open --url "%1"`；桌面版安装器注册 `"AIGE.exe" "%1"`（`/NOPROTOCOL` 跳过），卸载时删除。手动管理：`aige protocol install | uninstall | status`。
 - 只在没有 WorkBuddy 时才需要命令行：`aige launcher --open` 运行启动器并打开页面，`aige open <目录> --browser` 直接打开编辑器。
 
+### 1.3 项目目录里的「打开山雀编辑器」快捷方式（2026-12-13 傍晚）
+
+**新建项目**（`project_create` 或 `aige new`）时在项目根目录生成一个可直接双击的快捷方式，等价于在终端执行 `aige open <项目目录> --browser`：启动（或复用）这个项目自己的 Core，再用默认浏览器打开编辑器地址。它和启动器、aige:// 链接是三条并列的入口，**不依赖注册表或 `aige://` 协议**，本机安全策略禁止 `reg.exe` 时也能用。
+
+| 平台 | 文件 | 目标 |
+|---|---|---|
+| Windows | `打开山雀编辑器.lnk` | 安装版 `resources/bin/aige.cmd`（自带 `ELECTRON_RUN_AS_NODE=1`）或开发版当前 `node.exe` + `packages/cli/dist/aige.mjs`；参数是 `open --browser "<项目目录>"` |
+| macOS | `打开山雀编辑器.command` | 可执行脚本（`chmod 755`），同样调用 `aige.mjs open --browser` |
+| Linux | `打开山雀编辑器.sh` | 同上 |
+
+- `.lnk` 用 `WScript.Shell` COM 生成（`-EncodedCommand` 传 UTF-16LE 脚本，中文路径和嵌套引号不会出错），工作目录设为项目目录，图标取运行时 exe（`AIGE.exe,0` 或 `node.exe,0`），描述写明用途。
+- `project_create` 返回值多一个 `shortcut` 字段（失败为 `null`），hints 提示可以双击；`aige new` 在输出里打印「快捷方式：…」。
+- 快捷方式里含本机绝对路径，模板的 `gitignore.txt` 已把三个文件名写进项目 `.gitignore`，不进 Git。
+- 只在新建时生成；打开已有项目不会补建。回归：`packages/editor-core/test/shortcut.test.ts`（命令与文件）、`tools/e2e-shortcut.mjs`（真实 MCP 创建、读回 .lnk 属性、按 .lnk 命令启动后台、`aige new` 同样生成）。
+
 ## 2. 端到端链路
 
 ```

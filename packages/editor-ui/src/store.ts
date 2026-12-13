@@ -68,7 +68,8 @@ interface State {
   logs: LogEntry[];
   problems: Problem[];
   playing: boolean;
-  stats: { backend: string; gpu: string; fps: number; software?: boolean; lowGfx?: boolean; gfxMode?: 'normal' | 'low' };
+  /** camSpeed：编辑器相机飞行速度（m/s），视口初始化后按 localStorage 的 aige.flySpeed 覆盖 */
+  stats: { backend: string; gpu: string; fps: number; camSpeed: number; software?: boolean; lowGfx?: boolean; gfxMode?: 'normal' | 'low' };
   toast: { text: string; at: number } | null;
   narrowTab: 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
   bottomTab: 'assets' | 'history' | 'logs' | 'problems' | 'tables' | 'workflow' | `ext:${string}`;
@@ -115,7 +116,7 @@ export const useStore = create<State>(() => ({
   logs: [],
   problems: [],
   playing: false,
-  stats: { backend: '…', gpu: '', fps: 0 },
+  stats: { backend: '…', gpu: '', fps: 0, camSpeed: 6 },
   toast: null,
   narrowTab: 'hierarchy',
   bottomTab: 'assets',

@@ -299,6 +299,12 @@ table.grid td.bad, select.bad { background: #4a2020; outline: 1px solid var(--er
 .preview-canvas { width: 100%; height: 100%; display: block; border-radius: 4px; cursor: grab; }
 .uv-canvas { position: absolute; right: 8px; bottom: 8px; width: 200px; height: 200px; border: 1px solid var(--line); background: #15171b; }
 input.wide { width: 100%; }
+/* 视口菜单里的相机移动速度（05 第 3.0.4 节）：对数刻度滑块 + 步进/重置 */
+.menu .cam-speed { display: flex; align-items: center; gap: 5px; padding: 3px 12px; }
+.cam-speed input[type=range] { flex: 1; min-width: 110px; margin: 0; padding: 0; }
+.cam-speed .mono { min-width: 30px; text-align: right; }
+.cam-speed button { padding: 1px 6px; }
+
 /* 大场景工具（world-tools.tsx） */
 .world-menu { min-width: 260px; }
 .world-menu .item button { margin-right: 4px; }

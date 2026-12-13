@@ -7,19 +7,36 @@ const DEG = Math.PI / 180;
 const MAX_PITCH = 89 * DEG;
 const FLY_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 
+/** 飞行速度（米/秒）的范围和默认值，记在 localStorage 的 aige.flySpeed（docs/05 第 3.0.4 节） */
+export const CAM_SPEED_MIN = 0.25;
+export const CAM_SPEED_MAX = 400;
+export const CAM_SPEED_DEFAULT = 6;
+/** 滑块用对数刻度：0～1000 均匀映射到 CAM_SPEED_MIN～CAM_SPEED_MAX，慢速段也能精细调 */
+export const CAM_SPEED_SLIDER_MAX = 1000;
+const SPEED_RATIO = Math.log(CAM_SPEED_MAX / CAM_SPEED_MIN);
+export const camSpeedFromSlider = (t: number): number => CAM_SPEED_MIN * Math.exp(SPEED_RATIO * THREE.MathUtils.clamp(t, 0, CAM_SPEED_SLIDER_MAX) / CAM_SPEED_SLIDER_MAX);
+export const camSpeedToSlider = (s: number): number => CAM_SPEED_SLIDER_MAX * Math.log(THREE.MathUtils.clamp(s, CAM_SPEED_MIN, CAM_SPEED_MAX) / CAM_SPEED_MIN) / SPEED_RATIO;
+export const camSpeedLabel = (s: number): string => s < 10 ? s.toFixed(1) : String(Math.round(s));
+/** 本地记忆的值无效时回落到默认速度 */
+export function loadCamSpeed(): number {
+  const n = Number(localStorage.getItem('aige.flySpeed'));
+  return Number.isFinite(n) && n > 0 ? THREE.MathUtils.clamp(n, CAM_SPEED_MIN, CAM_SPEED_MAX) : CAM_SPEED_DEFAULT;
+}
+
 type DragMode = 'look' | 'pan' | 'orbit' | 'dolly';
 
 export class EditorCamera {
   readonly target = new THREE.Vector3();
-  /** 飞行速度（米/秒），记在本地 */
-  speed = Number(localStorage.getItem('aige.flySpeed')) || 6;
+  /** 飞行速度（米/秒），记在本地；只作用于按住右键时的 WASDQE 飞行 */
+  speed = loadCamSpeed();
   /** 正在按住的飞行键 → 上次结算的时间（ms） */
   private keys = new Map<string, number>();
   /** 已经松开但还没结算的按住时长（秒）：位移按按键实际按住的时间计算，和帧率无关 */
   private pendingKeys = new Map<string, number>();
   private drag: { mode: DragMode; pointerId: number; button: number } | null = null;
   private shift = false;
-  onSpeedChange: ((speed: number) => void) | null = null;
+  /** source=wheel 是按住右键时滚轮调速，ui 是菜单里的滑块/按钮；两者都记在本地 */
+  onSpeedChange: ((speed: number, source: 'wheel' | 'ui') => void) | null = null;
   onChange: (() => void) | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly dom: HTMLElement) {
@@ -50,6 +67,16 @@ export class EditorCamera {
   get busy(): boolean { return this.drag !== null; }
 
   private distance(): number { return Math.max(this.camera.position.distanceTo(this.target), 0.05); }
+
+  /** 设置飞行速度：夹紧到 0.25～400 m/s、写进 localStorage、通知界面。返回实际生效的值 */
+  setSpeed(value: number, source: 'wheel' | 'ui' = 'ui'): number {
+    const next = THREE.MathUtils.clamp(value, CAM_SPEED_MIN, CAM_SPEED_MAX);
+    if (!Number.isFinite(next) || next === this.speed) return this.speed;
+    this.speed = next;
+    localStorage.setItem('aige.flySpeed', String(next));
+    this.onSpeedChange?.(next, source);
+    return next;
+  }
 
   lookAt(target: THREE.Vector3): void {
     this.target.copy(target);
@@ -107,9 +134,7 @@ export class EditorCamera {
     if (this.disabled) return;
     e.preventDefault();
     if (this.flying) {
-      this.speed = THREE.MathUtils.clamp(this.speed * (e.deltaY < 0 ? 1.25 : 0.8), 0.25, 400);
-      localStorage.setItem('aige.flySpeed', String(this.speed));
-      this.onSpeedChange?.(this.speed);
+      this.setSpeed(this.speed * (e.deltaY < 0 ? 1.25 : 0.8), 'wheel');
       return;
     }
     this.dolly(Math.pow(1.0015, e.deltaY));

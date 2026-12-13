@@ -19,6 +19,7 @@ import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
 import { BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
 import { DeviceInfo, DeviceMenu, handleDeviceKey, useDeviceStage } from './device-preview';
+import { CAM_SPEED_DEFAULT, CAM_SPEED_SLIDER_MAX, camSpeedFromSlider, camSpeedLabel, camSpeedToSlider } from './camera';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -94,7 +95,9 @@ function ViewMenu() {
   const gameView = useStore((s) => s.gameView);
   const gfx = useStore((s) => s.stats.gfxMode ?? DEFAULT_GFX_MODE);
   const lowGfx = useStore((s) => s.stats.lowGfx ?? false);
+  const camSpeed = useStore((s) => s.stats.camSpeed);
   const [open, setOpen] = useState(false);
+  const setCamSpeed = (v: number) => A.viewport()?.cam.setSpeed(v);
   const item = (label: string, on: boolean, fn: () => void, hint?: string) => (
     <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>
   );
@@ -108,6 +111,18 @@ function ViewMenu() {
         {item('选中描边', vs.outline, () => A.setViewSetting('outline', !vs.outline))}
         {item('网格', vs.grid, () => A.setViewSetting('grid', !vs.grid))}
         {item('编辑器图标（灯光、相机、天光）', vs.icons, () => A.setViewSetting('icons', !vs.icons))}
+        <div className="sep" />
+        <div className="sep" />
+        <div className="menu-note">相机移动速度（m/s，记在本机，立即生效）：</div>
+        <div className="cam-speed" data-cam-speed={camSpeedLabel(camSpeed)}>
+          <button data-cam-step="down" title="减速 ×0.8" onClick={() => setCamSpeed(camSpeed * 0.8)}>−</button>
+          <input type="range" min={0} max={CAM_SPEED_SLIDER_MAX} step={1} value={Math.round(camSpeedToSlider(camSpeed))}
+            title="对数刻度 0.25～400 m/s" aria-label="相机移动速度" onChange={(e) => setCamSpeed(camSpeedFromSlider(Number(e.target.value)))} />
+          <span className="mono" data-cam-value>{camSpeedLabel(camSpeed)}</span>
+          <button data-cam-step="up" title="加速 ×1.25" onClick={() => setCamSpeed(camSpeed * 1.25)}>+</button>
+          <button data-cam-reset title="恢复默认 6 m/s" onClick={() => setCamSpeed(CAM_SPEED_DEFAULT)}>重置</button>
+        </div>
+        <div className="menu-note">只影响按住右键的 WASDQE 飞行（Shift 临时 ×3），中键平移和滚轮推拉不受影响；按住右键时滚轮也能调速。</div>
         <div className="sep" />
         <div className="menu-note">画质（记在本机，点了立即生效）：</div>
         {GFX_MODES.map((m) =>
@@ -176,6 +191,7 @@ function ViewportView() {
         <span className={'tag' + (stats.lowGfx ? ' warn' : '')} title={'画质：' + GFX_LABEL[stats.gfxMode ?? DEFAULT_GFX_MODE] + (stats.lowGfx ? '（低画质编辑）' : '（正常画质）') + '。在工具栏「视口 ▾ → 画质」里切换，选择会记住。' + (stats.software ? '这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制，阴影贴图已按后端能力降尺寸。' : '')}>
           画质：{GFX_LABEL[stats.gfxMode ?? DEFAULT_GFX_MODE]}{stats.lowGfx ? ' · 低画质' : ' · 正常'}
         </span>
+        <span className="tag" data-cam-tag title="编辑器相机飞行速度（按住右键 + WASDQE，Shift 临时 ×3）。在「视口 ▾ → 相机移动速度」里调整，或按住右键时滚轮调速；记在本机。">相机 {camSpeedLabel(stats.camSpeed)} m/s</span>
         <span className="tag">实体 {count}</span>
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}

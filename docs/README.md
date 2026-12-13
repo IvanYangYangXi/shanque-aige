@@ -39,6 +39,7 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| v1.13 | 2026-12-13 | 用户要求「增加编辑器相机移动速度控制」「新建项目目录下增加快捷图标」：05 §3.0.4 相机速度（对数滑块 0.25～400 m/s、±/重置、状态栏常显、`aige.flySpeed` 记忆、只作用于右键 WASDQE 飞行）；03 §3 / 08 §1.3 项目快捷方式（`createProjectShortcut()`、Windows `.lnk`、模板 gitignore、CLI/MCP 返回值）；新增 `tools/e2e-camspeed.mjs`、`tools/e2e-shortcut.mjs`、`shortcut.test.ts`；验收清单 3.8、根 README、进度.md 同步 |
 | v1.12 | 2026-12-13 | 用户第三张截图「还是有亮线」：决定性对照 `?nb=0&sb=0` 零偏置亮线仍在、`?shadow=1024` 变细、`?shadow=2048` 基本消失，确认主因是**第一级阴影贴图 texel 太大**（512² 铺 67m，texel 0.1317m），不是偏置；`ShadowConfig` 加 `nearMapSize`，软件渲染只把第一级提到 2048²（texel 0.0329m）、其余级仍 512²，`syncDepth` 按每级实际 mapSize 算偏移，加 `?nearshadow=` 旋钮；`__aige.shadow().editor.levels` 增 mapSize、e2e-shadow 加第一级 texel ≤ 0.05m 断言；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |
 | v1.11 | 2026-12-13 | 用户刷新后反馈「底边亮线还在」：第一轮按 texel 自适应（`1 / 0.3`）系数仍偏大（CSM 第一级 texel 0.1317 是单张近距 texel 约 0.016 的 8 倍）；用 `?nb` / `?sb` 在用户实际相机下扫 5 组系数截图对比，取 `normalBias = 0.25 texel`、`bias = 0.1 texel 的归一化深度`，近距贴脸与 300m 远距均无亮线、无自阴影条纹；e2e-shadow 公式断言同步；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |
 | v1.10 | 2026-12-13 | 用户实测截图反馈「又出现漏光问题」：CSM 代理光沿用固定 `bias=-0.0005` / `normalBias=0.05`（且被 CSM 按级数放大），在编辑器 512² 下比按 texel 换算的值大 2～4 倍，阴影被推离物体、接触处出现亮边；改为每级按该级 texel 自适应（`normalBias = 1 texel`、`bias = 0.3 texel 的归一化深度`），贴脸特写复核无亮边也无自阴影条纹；`__aige.shadow().editor.levels` 诊断、e2e-shadow 加公式断言；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |

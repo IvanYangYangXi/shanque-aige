@@ -33,7 +33,7 @@ pnpm check            # 类型检查 + 分层检查 + 测试 + Skills 校验
 # 插件的 MCP 用 `aige mcp` 启动，aige 必须在 PATH 里；~/.local/bin 不在 PATH 时用 --bin 指到已在 PATH 的目录，
 # Windows 上可以用 npm 全局目录：node tools/dev-link.mjs --bin "%APPDATA%/npm"
 node tools/dev-link.mjs
-aige new my-game --dir ../projects
+aige new my-game --dir ../projects   # 项目目录里会生成「打开山雀编辑器」快捷方式，双击即可启动后台并打开编辑器
 aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开（--browser 直接用默认浏览器打开）
 aige launcher --open            # 启动器 http://127.0.0.1:7210/：最近项目、启动 / 停止后台（连接器在运行时自动托管，平时不需要这条命令）
 aige new my-hades --dir ../projects --template roguelike-hades   # 类哈迪斯模板（新建后先让 agent navmesh_bake 地牢和野外两个场景）
@@ -113,4 +113,5 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
   - 帧率口径：状态栏是呈现帧率，受 60Hz 垂直同步限制；实测真实显卡（nvidia/ampere）页面 `software:false`、3 级 CSM 2048²、静止 / 拖动 60/60 fps，`renderOnce` JS 耗时 P50 0.1～0.9ms，掉帧来自光栅化阶段（`tools/prof-gpu.mjs`）；SwiftShader 下正常画质静止 59 / 拖动 49 fps
   - 文档新增 [15-多人联机](docs/15-多人联机.md)、[16-分享与发布](docs/16-分享与发布.md)；**协作进度总览在 [docs/开发报告/进度.md](docs/开发报告/进度.md)**（当前状态、待办、维护规则、车道分支表、变更日志，随 git 提交），子代理规则在 [开发约定.md](docs/开发报告/开发约定.md)；功能提交已 push 到 origin/main
   - 发布 / 上传 / 送审、小程序业务域名、小红书 CSP、联机托管 WebSocket、aige:// 注册：见 docs/16 和 docs/10 第 4.9 节
-- 未完成：PoC-3（集显和手机真机帧率）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节
+- **2026-12-13 傍晚（用户反馈「增加编辑器相机移动速度控制」「新建项目目录下增加快捷图标」）**：`视口 ▾ → 相机移动速度`（对数滑块 0.25～400 m/s、± 步进、重置、状态栏常显、记在本机）和项目根目录的「打开山雀编辑器」快捷方式（Windows `.lnk`，CLI `new` / MCP `project_create` 生成）。回归：`tools/e2e-camspeed.mjs`、`tools/e2e-shortcut.mjs`、`pnpm check`。细节见 [05 第 3.0.4 节](docs/05-编辑器.md)、[08 第 1.3 节](docs/08-WorkBuddy插件与创作流程.md)、[验收清单 3.8](docs/验收清单.md)
+- 未完成：PoC-3（集显和手机真机帧率）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天与傍晚新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节
