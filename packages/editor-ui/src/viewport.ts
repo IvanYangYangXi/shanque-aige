@@ -12,7 +12,13 @@ import { attachWorldTools } from './world-tools';
 import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
 import { currentDevice, useDevice } from './device-preview';
 import { paintDeviceMask } from '@aige/runtime';
-import { GFX_LABEL, LOW_GFX_PIXEL_BUDGET, isGfxMode, loadGfxMode, resolveLowGfx, saveGfxMode, type GfxMode } from './gfx-mode';
+import { DEFAULT_GFX_MODE, GFX_LABEL, LOW_GFX_PIXEL_BUDGET, isGfxMode, loadGfxMode, resolveLowGfx, saveGfxMode, type GfxMode } from './gfx-mode';
+
+/** 有显卡时的阴影贴图边长；CPU 软件渲染下 2048² 的阴影 pass 比主画布还贵，降到 512²（16 倍像素减少） */
+const SHADOW_MAP_SIZE = 2048;
+const SOFTWARE_SHADOW_MAP_SIZE = 512;
+/** 软件渲染下「交互期间」的绘制像素预算：CPU 填充成本与像素数成正比，拖动相机时临时降采样，停下立即恢复完整画质 */
+const INTERACTIVE_PIXEL_BUDGET = 200_000;
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
@@ -39,6 +45,18 @@ function isShown(o: THREE.Object3D): boolean {
 /** 软件渲染器的名字：SwiftShader（Chromium）、llvmpipe / softpipe（Mesa）、Microsoft Basic Render Driver（Windows） */
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render|software rasterizer/i;
 
+/** 创建渲染器之前先探一次显卡名：MSAA 是 WebGL 上下文的创建参数，建完就改不了。
+ *  软件渲染下 MSAA 4× 会把填充成本再翻几倍，实测空场景拖动视角 21 → 34 fps，配合动态分辨率可达 60 fps。 */
+function probeSoftwareGpu(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return SOFTWARE_GPU.test(name);
+  } catch { return false; }
+}
+
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
   readonly assets: AssetLibrary;
@@ -55,14 +73,18 @@ export class Viewport {
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
   private last = performance.now();
-  /** 画质模式：auto / normal / low，选择记在 localStorage（gfx-mode.ts） */
-  gfxMode: GfxMode = 'auto';
+  /** 画质模式：normal / auto / low，默认正常画质，选择记在 localStorage（gfx-mode.ts） */
+  gfxMode: GfxMode = DEFAULT_GFX_MODE;
   /** 这个页面是否没拿到显卡（软件渲染） */
   software = false;
   /** 当前是否处于低画质编辑（auto 时由 software 决定） */
   lowGfx = false;
   /** 低画质编辑的分辨率倍率；0 表示按像素预算自动算 */
   private lowGfxScale = 0;
+  /** 当前已设到 renderer 的像素比（动态分辨率用） */
+  private appliedRatio = 0;
+  /** 分辨率或画质变了：下一帧必须重画一次 */
+  private forceDraw = false;
   /** 按需渲染：到这个时间之前每帧都画；之后只在相机变化、数据变化或每秒一次时画 */
   private busyUntil = 0;
   private lastDrawAt = 0;
@@ -71,6 +93,10 @@ export class Viewport {
   private frames = 0;
   /** 最近的帧间隔（毫秒），给 editor.stats 诊断用 */
   readonly frameTimes: number[] = [];
+  /** 累计绘制帧数（诊断按需渲染是否生效） */
+  draws = 0;
+  /** 每次 renderOnce 的 JS 耗时（毫秒）：区分「JS 逻辑慢」和「浏览器合成 / 光栅化慢」 */
+  readonly renderTimes: number[] = [];
   private fpsAt = performance.now();
   private size = { w: 0, h: 0 };
   private prevEntities = new Map<string, EntityData>();
@@ -98,7 +124,8 @@ export class Viewport {
   async init(): Promise<void> {
     // ?backend=webgl2 强制 WebGL2（验证 T0/T1 档位的渲染路径）
     const forceWebGL = new URLSearchParams(location.search).get('backend') === 'webgl2';
-    const rinfo = await createRenderer(this.canvas, { forceWebGL });
+    const softProbe = probeSoftwareGpu();
+    const rinfo = await createRenderer(this.canvas, { forceWebGL, antialias: !softProbe });
     const { renderer, backend, gpu } = rinfo;
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
@@ -108,16 +135,19 @@ export class Viewport {
     if (tier === 'T0' || tier === 'T1' || tier === 'T2' || tier === 'T3') this.assets.setTier(tier);
     (window as unknown as { __aigeAssets?: AssetLibrary }).__aigeAssets = this.assets;
     this.rinfo = rinfo;
-    // 软件渲染（页面没拿到显卡，例如某些远程桌面或宿主关闭了硬件加速）：所有绘制都由 CPU 完成，帧率通常只有 10 fps 左右。
-    // auto 模式这时切到低画质编辑：降低分辨率、关阴影、空闲按需渲染。?gfx=auto|normal|low 可临时强制，?pr=0.5 指定分辨率倍率（测试用）。
+    // 软件渲染（页面没拿到显卡，例如某些远程桌面或宿主关闭了硬件加速）：所有绘制都由 CPU 完成。
+    // 画质档位只管绘制精度和阴影；阴影贴图按后端能力选尺寸，空闲按需渲染对所有档位生效。
+    // ?gfx=normal|auto|low 可临时强制，?pr=0.5 指定低画质分辨率倍率，?shadow=512 指定阴影贴图边长（测试用）。
     const qs = new URLSearchParams(location.search);
-    this.software = SOFTWARE_GPU.test(gpu);
+    this.software = SOFTWARE_GPU.test(gpu) || softProbe;
     const urlMode = qs.get('gfx');
     this.gfxMode = isGfxMode(urlMode) ? urlMode : loadGfxMode();
+    const shadowSize = Number(qs.get('shadow')) || (this.software ? SOFTWARE_SHADOW_MAP_SIZE : SHADOW_MAP_SIZE);
+    this.view.setShadowMapSize(shadowSize);
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
     set({ stats: { backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
-    addLocalLog(this.software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? '。这个页面没有用到显卡（软件渲染），auto 画质下已自动降画质；可以在「视口 ▾ → 画质」里改，或把编辑器地址在 Edge 或 Chrome 里打开' : ''));
+    addLocalLog(this.software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? '。这个页面没有用到显卡（软件渲染），阴影贴图已按后端能力降到 ' + shadowSize + '²；画质可在「视口 ▾ → 画质」里改' : ''));
 
     this.grid.userData.editorOnly = true;
     (this.grid.material as THREE.Material).depthWrite = false;
@@ -160,11 +190,13 @@ export class Viewport {
     this.applyViewSettings();
     attachWorldTools(this);
     attachTwoD(this);
-    // 按需渲染用：有输入或数据变化后 0.5 秒内保持每帧绘制
+    // 按需渲染用：有输入或「画面相关」数据变化后 0.5 秒内保持每帧绘制。
+    // 只看白名单：stats.fps 每秒刷新、toast / logs / watches 都是诊断或覆盖层数据，不能让空闲视口一直重画。
     const poke = () => { this.busyUntil = performance.now() + 500; };
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup'] as const) this.canvas.addEventListener(ev, poke, { passive: true });
     window.addEventListener('keydown', poke, { passive: true });
-    this.unsub.push(useStore.subscribe(poke));
+    const RENDER_KEYS = ['doc', 'scene', 'project', 'selection', 'tool', 'space', 'playing', 'gameView', 'viewSettings', 'assets', 'componentsVersion'] as const;
+    this.unsub.push(useStore.subscribe((s, prev) => { if (RENDER_KEYS.some((k) => s[k] !== prev[k])) poke(); }));
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -200,16 +232,18 @@ export class Viewport {
     this.lowGfx = low;
     this.renderer.shadowMap.enabled = !low;
     this.size = { w: 0, h: 0 }; // 下一帧按新模式重新设分辨率
-    this.poke();
+    // 切档时直接显示目标档位的完整分辨率，不进入交互期动态分辨率
+    this.busyUntil = 0;
+    this.forceDraw = true;
     set({ stats: { ...get().stats, software: this.software, lowGfx: low, gfxMode: this.gfxMode } });
     if (notify) {
-      const msg = '画质：' + GFX_LABEL[this.gfxMode] + (low ? '（低画质编辑：16 万像素预算、关阴影、空闲不重画）' : '（按设备分辨率、开阴影、每帧绘制）');
+      const msg = '画质：' + GFX_LABEL[this.gfxMode] + (low ? '（低画质编辑：16 万像素预算、关阴影）' : '（按设备分辨率、开阴影）');
       toast(msg);
       addLocalLog('info', msg);
     }
   }
 
-  /** 有变化：接下来 0.5 秒每帧重画（低画质编辑的按需渲染） */
+  /** 有变化：接下来 0.5 秒每帧重画（编辑视图的按需渲染，和画质档位无关） */
   poke(): void { this.busyUntil = performance.now() + 500; }
 
   /** 2D / 3D 视图切换后：手柄相机、网格、选中描边 */
@@ -371,6 +405,8 @@ export class Viewport {
       // 设备预览：按设备 DPR（再受档位上限约束）；软件渲染时仍守低画质的像素预算
       devicePixelRatio: () => this.deviceDpr(),
       pixelBudget: () => (this.lowGfx ? LOW_GFX_PIXEL_BUDGET : null),
+      // 运行时阴影贴图：软件渲染下按后端能力封顶（TIER_SETTINGS 的档位值不变）
+      shadowMapSizeCap: this.software ? SOFTWARE_SHADOW_MAP_SIZE : undefined,
       simulateTouch: !!currentDevice() && useDevice.getState().touch,
       paused: opts.paused,
       uiDocs: opts.uiDocs,
@@ -385,6 +421,8 @@ export class Viewport {
     this.playRt.stop();
     this.playRt = null;
     this.size = { w: 0, h: 0 };
+    this.appliedRatio = 0;
+    this.forceDraw = true;
     this.cam.noFly = false;
     set({ playing: false });
     this.syncGizmo();
@@ -400,6 +438,7 @@ export class Viewport {
   /** 设备预览换了设备或外框大小变了：下一帧重新设分辨率；运行中同步像素比、UI 顶部安全区、模拟触屏 */
   deviceChanged(): void {
     this.size = { w: 0, h: 0 };
+    this.appliedRatio = 0;
     this.poke();
     const rt = this.playRt;
     if (rt) {
@@ -418,11 +457,6 @@ export class Viewport {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     if (w === this.size.w && h === this.size.h) return;
     this.size = { w, h };
-    if (this.lowGfx) {
-      // 软件渲染的耗时和像素数成正比：把绘制分辨率限制在预算内（预算内不降，最低 0.35 倍）
-      const auto = Math.max(0.35, Math.min(Math.min(this.deviceDpr(), 1), Math.sqrt(LOW_GFX_PIXEL_BUDGET / (w * h))));
-      this.renderer.setPixelRatio(this.lowGfxScale || auto);
-    } else if (!this.playRt) this.renderer.setPixelRatio(this.deviceDpr());
     this.playRt?.refreshPixelRatio();
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -430,9 +464,35 @@ export class Viewport {
     twoDEditor()?.resize(w, h);
   }
 
-  /** 低画质编辑且没有在运行时，空闲画面不重画（软件渲染下每一帧都很贵） */
+  /** 编辑视图的目标像素比。画质档位管持久精度；这里只做「交互期间」的临时调度，静止后恢复完整画质。 */
+  private targetRatio(): number {
+    const w = Math.max(1, this.size.w), h = Math.max(1, this.size.h);
+    if (this.lowGfx) {
+      // 低画质档：把绘制分辨率限制在预算内（预算内不降，最低 0.35 倍）
+      return this.lowGfxScale || Math.max(0.35, Math.min(Math.min(this.deviceDpr(), 1), Math.sqrt(LOW_GFX_PIXEL_BUDGET / (w * h))));
+    }
+    const base = this.deviceDpr();
+    if (!this.software || performance.now() >= this.busyUntil) return base;
+    // 软件渲染交互期间：CPU 填充成本与像素数成正比，临时压到预算内；停下（busyUntil 到期）立即恢复
+    return Math.max(0.5, Math.min(base, Math.sqrt(INTERACTIVE_PIXEL_BUDGET / (w * h))));
+  }
+
+  /** 目标像素比变了才动 renderer；返回是否变化（变化后必须重画一次） */
+  private syncRatio(): boolean {
+    if (this.playRt) return false;
+    const r = this.targetRatio();
+    if (Math.abs(r - this.appliedRatio) < 0.001) return false;
+    this.appliedRatio = r;
+    this.renderer.setPixelRatio(r);
+    this.renderer.setSize(this.size.w, this.size.h, false);
+    return true;
+  }
+
+  /** 编辑视图空闲画面不重画（每一帧都由 CPU/GPU 全量绘制，静止时纯浪费）；运行中照常每帧画。
+   *  这是渲染调度，和画质档位无关：正常画质静止时同样不重画。 */
   private shouldDraw(now: number): boolean {
-    if (!this.lowGfx || this.playRt) return true;
+    if (this.playRt) return true;
+    if (this.forceDraw) { this.forceDraw = false; return true; }
     this.camera.updateMatrixWorld();
     const camChanged = !this.camera.matrixWorld.equals(this.lastCam) || (twoDEditor()?.version ?? 0) !== this.last2D;
     if (camChanged) { this.lastCam.copy(this.camera.matrixWorld); this.last2D = twoDEditor()?.version ?? 0; this.busyUntil = now + 500; }
@@ -440,6 +500,7 @@ export class Viewport {
   }
 
   private renderOnce(): void {
+    this.draws++;
     if (this.playRt) {
       const camera = this.playRt.activeCamera(this.camera);
       if (camera instanceof THREE.PerspectiveCamera && camera !== this.camera) {
@@ -464,6 +525,7 @@ export class Viewport {
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     this.resize();
+    if (this.syncRatio()) this.forceDraw = true;
     this.cam.update();
     twoDEditor()?.update(dt);
     this.view.alignSkyIcons();
@@ -481,7 +543,13 @@ export class Viewport {
         if (JSON.stringify(w.watches) !== JSON.stringify(get().watches)) set({ watches: { ...w.watches } });
       }
     }
-    if (this.shouldDraw(now)) { this.renderOnce(); this.lastDrawAt = now; }
+    if (this.shouldDraw(now)) {
+      const t0 = performance.now();
+      this.renderOnce();
+      this.renderTimes.push(performance.now() - t0);
+      if (this.renderTimes.length > 600) this.renderTimes.splice(0, this.renderTimes.length - 600);
+      this.lastDrawAt = now;
+    }
     this.frames++;
     if (now - this.fpsAt >= 1000) {
       const fps = Math.round((this.frames * 1000) / (now - this.fpsAt));

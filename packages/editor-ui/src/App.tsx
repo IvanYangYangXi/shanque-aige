@@ -4,7 +4,7 @@ import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './pa
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
 import { ContextMenu, Dialog, overlayOpen } from './overlays';
-import { useStore, set, get, type Tool, toast } from './store';
+import { useStore, set, get, type Tool } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
@@ -13,7 +13,7 @@ import { SpriteAnimEditor } from './sprite-anim-editor';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
-import { GFX_LABEL, GFX_MODES } from './gfx-mode';
+import { DEFAULT_GFX_MODE, GFX_LABEL, GFX_MODES } from './gfx-mode';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
@@ -92,7 +92,7 @@ function Toolbar() {
 function ViewMenu() {
   const vs = useStore((s) => s.viewSettings);
   const gameView = useStore((s) => s.gameView);
-  const gfx = useStore((s) => s.stats.gfxMode ?? 'auto');
+  const gfx = useStore((s) => s.stats.gfxMode ?? DEFAULT_GFX_MODE);
   const lowGfx = useStore((s) => s.stats.lowGfx ?? false);
   const software = useStore((s) => s.stats.software ?? false);
   const [open, setOpen] = useState(false);
@@ -112,10 +112,10 @@ function ViewMenu() {
         <div className="sep" />
         <div className="menu-note">画质（记在本机，点了立即生效）：</div>
         {GFX_MODES.map((m) =>
-          <div key={m} className={'item' + (gfx === m ? ' on' : '')} data-gfx={m} title={m === 'auto' ? '软件渲染时低画质，有显卡时正常画质' : m === 'normal' ? '完整画质；软件渲染下会明显卡' : '16 万像素预算、关阴影、空闲不重画'} onClick={() => { A.viewport()?.setGfxMode(m); setOpen(false); }}>
+          <div key={m} className={'item' + (gfx === m ? ' on' : '')} data-gfx={m} title={m === 'auto' ? '软件渲染时低画质，有显卡时正常画质' : m === 'normal' ? '按设备分辨率、开阴影' : '16 万像素预算、关阴影'} onClick={() => { A.viewport()?.setGfxMode(m); setOpen(false); }}>
             {gfx === m ? '● ' : '○ '}{GFX_LABEL[m]}{m === 'auto' && software ? '（软件渲染 → 低画质）' : ''}
           </div>)}
-        <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影、空闲不重画）' : '正常（按设备分辨率、开阴影、每帧绘制）'}。想临时强制可给编辑器地址加 ?gfx=normal 或 ?gfx=low（不覆盖这里的选择）。</div>
+        <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影）' : '正常（按设备分辨率、开阴影）'}。静止时不会重复重画，有输入或相机变化才逐帧绘制。想临时强制可给编辑器地址加 ?gfx=low 或 ?gfx=auto（不覆盖这里的选择）。</div>
       </div>}
     </div>
   );
@@ -173,9 +173,9 @@ function ViewportView() {
       <DeviceInfo />
       <div className="tags">
         <span className="tag">{stats.backend}</span>
-        <span className="tag">{stats.fps} fps</span>
-        <span className={'tag' + (stats.lowGfx ? ' warn' : '')} title={'画质：' + GFX_LABEL[stats.gfxMode ?? 'auto'] + (stats.lowGfx ? '（低画质编辑）' : '（正常画质）') + '。在工具栏「视口 ▾ → 画质」里切换，选择会记住。' + (stats.software ? '这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制，正常画质会明显卡；要流畅编辑请把编辑器地址在 Edge 或 Chrome 里打开。' : '')}>
-          画质：{GFX_LABEL[stats.gfxMode ?? 'auto']}{stats.lowGfx ? ' · 低画质' : ' · 正常'}{stats.software && <> · <a className="link" onClick={copyEditorUrl}>复制地址到浏览器打开</a></>}
+        <span className="tag" title="呈现帧率（页面 requestAnimationFrame 的频率），受显示器刷新率和垂直同步限制：60Hz 屏最多 60 fps，不代表渲染能力上限。光栅化跟不上时会掉到 30 / 20 fps">帧率 {stats.fps}</span>
+        <span className={'tag' + (stats.lowGfx ? ' warn' : '')} title={'画质：' + GFX_LABEL[stats.gfxMode ?? DEFAULT_GFX_MODE] + (stats.lowGfx ? '（低画质编辑）' : '（正常画质）') + '。在工具栏「视口 ▾ → 画质」里切换，选择会记住。' + (stats.software ? '这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制，阴影贴图已按后端能力降尺寸。' : '')}>
+          画质：{GFX_LABEL[stats.gfxMode ?? DEFAULT_GFX_MODE]}{stats.lowGfx ? ' · 低画质' : ' · 正常'}
         </span>
         <span className="tag">实体 {count}</span>
         {playing && <span className="tag playing">运行中</span>}
@@ -347,12 +347,6 @@ function useShortcuts() {
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, []);
-}
-
-/** 软件渲染提示：复制编辑器地址（带 token），粘贴到 Edge / Chrome 打开 */
-function copyEditorUrl(): void {
-  const url = location.href;
-  navigator.clipboard?.writeText(url).then(() => toast('编辑器地址已复制，粘贴到 Edge 或 Chrome 的地址栏打开'), () => toast('复制失败，请手动复制：' + url));
 }
 
 /** 中间区域：3D 视口一直挂着（运行中的游戏不中断），界面模式时界面画布盖在上面 */

@@ -313,7 +313,6 @@ input.wide { width: 100%; }
 .guide-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }
 /* 软件渲染提示 */
 .tag.warn { border-color: var(--warn, #d9a23a); color: #ffd98a; }
-.tag .link { color: #9cd0ff; cursor: pointer; margin-left: 6px; text-decoration: underline; pointer-events: auto; }
 
 /* ---------------- UI 编辑模式（ui-editor.tsx，docs/05 第 6.4 节） ---------------- */
 .center { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }

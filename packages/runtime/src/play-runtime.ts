@@ -347,7 +347,10 @@ export class PlayRuntime {
   refreshPixelRatio(): void { this.applyPixelRatio(this.governor.scale); }
 
   private applyTier(t: Tier, reason: string, persist: boolean, initial = false): void {
-    this.settings = TIER_SETTINGS[t];
+    const base = TIER_SETTINGS[t];
+    const cap = this.o.shadowMapSizeCap;
+    // 软件渲染：档位里的 2048 / 4096 阴影贴图是给显卡定的，CPU 渲染按后端能力封顶（不改 TIER_SETTINGS）
+    this.settings = cap ? { ...base, shadow: { ...base.shadow, mapSize: Math.min(base.shadow.mapSize, cap) } } : base;
     this.tierInfo.tier = t;
     if (this.governor.settings.tier !== t) this.governor.setTier(this.settings);
     this.applyPixelRatio(this.governor.scale);

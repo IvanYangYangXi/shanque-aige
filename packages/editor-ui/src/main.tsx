@@ -15,6 +15,7 @@ import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputC
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 import { backendConnected, backendExiting } from './backend';
 import { applyDeviceParams, deviceInfo } from './device-preview';
+import { DEFAULT_GFX_MODE } from './gfx-mode';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
 const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'> = {
@@ -70,7 +71,7 @@ setInterval(() => {
   const gl = v.renderer?.domElement as HTMLCanvasElement | undefined;
   rpc.notify('editor.stats', {
     fps: Math.round((d.length * 1000) / d.reduce((a, b) => a + b, 0)), p50: q(0.5), p99: q(0.99), max: q(1),
-    backend: st.stats.backend, gpu: st.stats.gpu, software: !!st.stats.software, lowGfx: !!st.stats.lowGfx, gfxMode: st.stats.gfxMode ?? 'auto', dpr: devicePixelRatio, canvas: gl ? gl.width + 'x' + gl.height : '',
+    backend: st.stats.backend, gpu: st.stats.gpu, software: !!st.stats.software, lowGfx: !!st.stats.lowGfx, gfxMode: st.stats.gfxMode ?? DEFAULT_GFX_MODE, dpr: devicePixelRatio, canvas: gl ? gl.width + 'x' + gl.height : '',
     visible: visible(), playing: st.playing, scene: st.scene, entities: st.doc?.entities.length ?? 0,
     userAgent: navigator.userAgent.slice(0, 200), heapMB: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576),
   });
@@ -235,6 +236,13 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   ui: () => uiDebug(),
   /** 设备预览和触屏控件（测试用） */
   device: () => ({ ...deviceInfo(), stage: (() => { const r = A.viewport()?.container.getBoundingClientRect(); return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; })(), canvas: (() => { const c = A.viewport()?.renderer?.domElement; return c ? [c.width, c.height] : null; })(), touch: A.viewport()?.playRt?.touch.state() ?? null, uiSafe: A.viewport()?.playRt?.ui.safeInsets() ?? null, uiTop: A.viewport()?.playRt?.ui.root.style.top ?? null, pixelRatio: A.viewport()?.renderer?.getPixelRatio() ?? null, input: A.viewport()?.play?.world?.input.values() ?? null }),
+  /** 画质与渲染调度诊断：档位、软件渲染、阴影贴图边长、累计绘制帧数 */
+  gfx: () => {
+    const v = A.viewport();
+    if (!v) return null;
+    const gl = (v.renderer?.backend as { gl?: WebGL2RenderingContext })?.gl;
+    return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, antialias: gl?.getContextAttributes()?.antialias ?? null, renderTimes: v.renderTimes.slice(-180) };
+  },
   world: worldDebug,
   twoD: twoDDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },

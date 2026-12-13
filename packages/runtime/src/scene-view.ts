@@ -68,6 +68,8 @@ export interface SceneViewOptions {
   onError?: (msg: string) => void;
   /** 大场景的地形/植被/导航数据来源；不传时用 setDefaultWorldSource 注册的 */
   worldSource?: WorldDataSource;
+  /** 平行光阴影贴图边长（默认 2048）。CPU 软件渲染下 2048² 的阴影 pass 比主画布还贵，编辑器会传 512 */
+  shadowMapSize?: number;
 }
 
 /**
@@ -118,12 +120,15 @@ export class SceneView {
   private pending = new Set<Promise<unknown>>();
   /** 编辑器图标（灯光、相机、天光）是否可见 */
   private editorOnlyVisible = true;
+  /** 平行光阴影贴图边长：新建灯和 setShadowMapSize 都用它 */
+  private shadowMapSizeValue = 2048;
   /** 大场景的流式加载器（普通场景为 null） */
   world: WorldStreamer | null = null;
   /** 2D：精灵、Tilemap、正交相机 */
   readonly twoD: View2D;
 
   constructor(readonly opts: SceneViewOptions = {}) {
+    this.shadowMapSizeValue = Math.max(256, opts.shadowMapSize ?? 2048);
     this.twoD = new View2D({ assets: opts.assets, editor: opts.editor, track: (p) => this.track(p), onError: opts.onError, rebuild: (id) => { const n = this.nodes.get(id); if (n) this.rebuildAttachments(n); } });
     this.root.name = 'aige-root';
     this.scene.add(this.root);
@@ -350,7 +355,7 @@ export class SceneView {
         d.target.position.set(0, -10, 0);
         out.push(d.target);
         d.castShadow = l.castShadow;
-        d.shadow.mapSize.set(2048, 2048);
+        d.shadow.mapSize.set(this.shadowMapSizeValue, this.shadowMapSizeValue);
         const cam = d.shadow.camera;
         // 范围和偏移由 fitShadows 每帧按视野设置
         cam.left = cam.bottom = -25; cam.right = cam.top = 25; cam.near = 0.5; cam.far = 80;
@@ -479,6 +484,23 @@ export class SceneView {
     let found: THREE.PerspectiveCamera | null = null;
     this.root.traverse((o) => { if (!found && o.userData.attachment === 'camera' && o.userData.main) found = o as THREE.PerspectiveCamera; });
     return found;
+  }
+
+  /** 当前阴影贴图边长（诊断用） */
+  get shadowMapSize(): number { return this.shadowMapSizeValue; }
+
+  /** 改阴影贴图边长：已有灯立即换掉旧贴图，之后新建的灯用新值（编辑器按渲染后端调整） */
+  setShadowMapSize(size: number): void {
+    const n = Math.max(256, Math.round(size));
+    if (n === this.shadowMapSizeValue) return;
+    this.shadowMapSizeValue = n;
+    this.root.traverse((o) => {
+      const l = o as THREE.DirectionalLight;
+      if (!l.isDirectionalLight) return;
+      l.shadow.mapSize.set(n, n);
+      l.shadow.map?.dispose();
+      l.shadow.map = null;
+    });
   }
 
   /** 可以点选的对象：自己和所有上级都可见 */

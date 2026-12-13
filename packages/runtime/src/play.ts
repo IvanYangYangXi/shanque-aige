@@ -23,6 +23,8 @@ export interface PlayOptions {
   scripts?: ScriptBundle | null;
   /** settings/input.json */
   input?: InputConfig;
+  /** 阴影贴图边长上限（软件渲染时按后端能力封顶）；不传时完全按档位 */
+  shadowMapSizeCap?: number;
   /** 脚本报错、debug 日志（由 Core 映射成“文件:行”） */
   scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>;
 }
@@ -50,7 +52,7 @@ export class PlaySession {
   twoD: TwoDRuntime | null = null;
 
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
-    this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m) });
+    this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m), shadowMapSize: opts.shadowMapSizeCap });
     this.timeScale = opts.timeScale ?? 1;
   }
 

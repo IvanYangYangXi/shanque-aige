@@ -1,5 +1,6 @@
-// 画质切换自测（docs/05 第 3.0 节）：Edge 用 SwiftShader 模拟软件渲染，走真实 MCP 新建项目并打开编辑器，
-// 验证 auto / normal / low 三档在「视口 ▾ → 画质」里可切、立即生效、记住选择，URL ?gfx= 只临时强制。
+// 画质与渲染调度自测（docs/05 第 3.0 节）：Edge 用 SwiftShader 模拟软件渲染，走真实 MCP 新建项目并打开编辑器。
+// 验证：默认正常画质；三档可切且立即生效并记住；编辑视图静止时按需渲染（与画质档位无关）；
+// 软件渲染下阴影贴图按后端能力降尺寸；不再有「复制地址到浏览器打开」提示；URL ?gfx= 只临时强制。
 // 用法：node tools/e2e-gfx.mjs [--root <项目父目录>] [--headed]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -36,45 +37,80 @@ const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
-const stats = () => page.evaluate(() => { const s = window.__aige.state().stats, d = window.__aige.device(); return { gfxMode: s.gfxMode, lowGfx: s.lowGfx, software: s.software, gpu: s.gpu, canvas: d.canvas, ratio: d.pixelRatio, stored: localStorage.getItem('aige.gfx') }; });
+const stats = () => page.evaluate(() => {
+  const s = window.__aige.state().stats, d = window.__aige.device(), g = window.__aige.gfx();
+  return { gfxMode: s.gfxMode, lowGfx: s.lowGfx, software: s.software, gpu: s.gpu, canvas: d.canvas, ratio: d.pixelRatio, stored: localStorage.getItem('aige.gfx'), shadowMapSize: g?.shadowMapSize, draws: g?.draws, antialias: g?.antialias };
+});
 const wait = async (fn) => { await page.waitForFunction(fn, null, { timeout: 15000 }); };
 const choose = async (mode) => { await page.getByRole('button', { name: '视口 ▾' }).click(); await page.locator('[data-gfx="' + mode + '"]').click(); await page.waitForTimeout(300); };
+const moveMouse = async () => {
+  const box = await page.locator('canvas').first().boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  for (let i = 0; i < 12; i++) { await page.mouse.move(x + i * 3, y + i * 2); await page.waitForTimeout(30); }
+};
 
 await page.goto(url + '&noguide=1');
 await page.waitForSelector('.conn.open', { timeout: 30000 });
-await wait(() => !!window.__aige?.state().stats.gfxMode);
+await wait(() => !!window.__aige?.state().stats.gfxMode && !!window.__aige?.gfx());
+await page.waitForTimeout(600);
 
-console.log('1. 默认（软件渲染 → 自动低画质）');
+console.log('1. 默认正常画质（不因为软件渲染自动降级）');
 let a = await stats();
-check(a.gfxMode === 'auto' && a.software === true && a.lowGfx === true, 'auto 模式检测到软件渲染并自动低画质：' + a.gpu);
-check(a.canvas[0] * a.canvas[1] <= 160000 * 1.05, '画布在 16 万像素预算内：' + a.canvas.join('×'));
+check(a.gfxMode === 'normal' && a.software === true && a.lowGfx === false, '默认 normal / 软件渲染下仍不是低画质：' + a.gpu);
+check(a.canvas[0] * a.canvas[1] > 160000 * 2, '画布按设备分辨率：' + a.canvas.join('×'));
+check(a.shadowMapSize === 512, '软件渲染下阴影贴图降到 512²（有显卡时 2048²）：' + a.shadowMapSize);
+check(a.antialias === false, '软件渲染下关掉 MSAA 4× 抗锯齿（有显卡时保留）');
 check(await page.locator('.tag', { hasText: '画质：' }).count() === 1, '状态栏显示当前画质');
+check(await page.getByText('复制地址到浏览器打开').count() === 0, '不再提示「复制地址到浏览器打开」');
 
-console.log('2. 菜单切到正常画质（立即生效）');
-await choose('normal');
+console.log('2. 正常画质静止时按需渲染（不每帧重画）');
+await page.waitForTimeout(1100);
+const idle0 = (await stats()).draws;
+await page.waitForTimeout(1200);
+const idle1 = (await stats()).draws;
+check(idle1 - idle0 <= 3, '静止 1.2 秒只画 ' + (idle1 - idle0) + ' 帧（保底每秒一次）');
+const busyRatio = await (async () => {
+  const box = await page.locator('canvas').first().boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  for (let i = 0; i < 6; i++) { await page.mouse.move(x + i * 3, y + i * 2); await page.waitForTimeout(30); }
+  return (await stats()).ratio;
+})();
+check(busyRatio < a.ratio * 0.8, '交互期间动态分辨率临时降采样：' + a.ratio + ' → ' + busyRatio);
+await moveMouse();
+const moved = (await stats()).draws;
+check(moved - idle1 >= 5, '有输入后恢复逐帧绘制：+' + (moved - idle1) + ' 帧');
+await page.waitForTimeout(900);
+const rested = await stats();
+check(Math.abs(rested.ratio - a.ratio) < 0.01, '停下后立即恢复完整分辨率：' + rested.ratio);
+
+console.log('3. 菜单切到低画质（立即生效）');
+await choose('low');
 let b = await stats();
-check(b.gfxMode === 'normal' && b.lowGfx === false, 'stats 变为 normal / lowGfx=false');
-check(b.canvas[0] * b.canvas[1] > a.canvas[0] * a.canvas[1] * 2, '画布分辨率恢复：' + a.canvas.join('×') + ' → ' + b.canvas.join('×'));
-check(b.ratio > a.ratio, 'renderer 的 pixelRatio 提高：' + a.ratio + ' → ' + b.ratio);
-check(b.stored === 'normal', '选择写入 localStorage');
+check(b.gfxMode === 'low' && b.lowGfx === true, 'stats 变为 low / lowGfx=true');
+check(b.canvas[0] * b.canvas[1] <= 160000 * 1.05, '画布降到 16 万像素预算内：' + a.canvas.join('×') + ' → ' + b.canvas.join('×'));
+check(b.ratio < a.ratio, 'renderer 的 pixelRatio 降低：' + a.ratio + ' → ' + b.ratio);
+check(b.stored === 'low', '选择写入 localStorage');
 
-console.log('3. 刷新后记住选择（软件渲染下不再自动降画质）');
+console.log('4. 刷新后记住选择');
 await page.reload();
 await page.waitForSelector('.conn.open', { timeout: 30000 });
 await wait(() => !!window.__aige?.state().stats.gfxMode);
 let c = await stats();
-check(c.gfxMode === 'normal' && c.software === true && c.lowGfx === false, '刷新后仍是正常画质（用户选择优先）');
+check(c.gfxMode === 'low' && c.lowGfx === true, '刷新后仍是低画质（用户选择优先）');
 check(c.canvas[0] === b.canvas[0], '画布尺寸一致');
 
-console.log('4. 切到低画质 / 切回自动');
-await choose('low');
+console.log('5. 切回正常画质 / 自动档');
+await choose('normal');
 let d = await stats();
-check(d.gfxMode === 'low' && d.lowGfx === true && d.canvas[0] < c.canvas[0], '手动低画质立即生效：' + d.canvas.join('×'));
+check(d.gfxMode === 'normal' && d.lowGfx === false, '正常画质档立即生效');
+await page.waitForTimeout(800); // 菜单点击也算输入，等交互期动态分辨率结束
+let d2 = await stats();
+check(d2.canvas[0] === a.canvas[0], '交互期结束后恢复完整分辨率：' + d2.canvas.join('×'));
 await choose('auto');
 let e = await stats();
-check(e.gfxMode === 'auto' && e.lowGfx === true, 'auto 在软件渲染下回到低画质');
+check(e.gfxMode === 'auto' && e.lowGfx === true, 'auto 在软件渲染下才降为低画质');
 
-console.log('5. URL ?gfx= 只临时强制，不覆盖用户选择');
+console.log('6. URL ?gfx= 只临时强制，不覆盖用户选择');
 await choose('normal');
 await page.goto(url + '&noguide=1&gfx=low');
 await page.waitForSelector('.conn.open', { timeout: 30000 });
