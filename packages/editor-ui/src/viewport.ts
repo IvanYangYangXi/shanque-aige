@@ -65,7 +65,10 @@ export class Viewport {
   /** 内容驱动覆盖：可投影实体的世界空间包围盒，按 doc / 组件版本缓存，交互期每帧重算（Gizmo 拖动跟着变） */
   private casterDoc: unknown = null;
   private casterVer = -1;
-  private casterBox: THREE.Box3 | null = null;
+  private casterBoxes: THREE.Box3[] = [];
+  /** ?nocontent=1 关闭内容驱动覆盖，回到按相机几何算 maxFar；?noclip=1 只定 maxFar 不收紧阴影相机（A/B 旋钮） */
+  private contentDriven = true;
+  private clipDriven = true;
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -147,6 +150,9 @@ export class Viewport {
     const nb = Number(qs.get('nb')), sb = Number(qs.get('sb')), near = Number(qs.get('nearshadow'));
     this.biasScales = { nb: Number.isFinite(nb) && qs.has('nb') ? nb : 0.25, sb: Number.isFinite(sb) && qs.has('sb') ? sb : 0.1 };
     this.nearShadowOverride = Number.isFinite(near) && qs.has('nearshadow') ? near : 0;
+    this.contentDriven = qs.get('nocontent') !== '1';
+    // 横向收紧与 three 的 CSM 光矩阵配合会让阴影整体消失（画面 A/B 已确认），默认只按内容定 maxFar；?clip=1 可开实验
+    this.clipDriven = qs.get('clip') === '1';
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
     set({ stats: { ...get().stats, backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
@@ -536,35 +542,57 @@ export class Viewport {
    * 覆盖距离随「相机到焦点」放大，避免聚焦小物体后拉远时阴影被单张贴图的范围上限裁掉；
    * 级数按页面拿到的后端适配，贴图边长沿用 shadowMapSize（软件渲染 512²，真实显卡 2048²）。
    */
-  /** 可投影实体的世界包围盒：阴影覆盖范围由场景内容决定，不由相机 far=4000 的空视锥决定 */
-  private contentBounds(): THREE.Box3 | null {
+  /** 每个可投影实体一个世界包围盒：阴影覆盖范围由场景内容决定，不由相机 far=4000 的空视锥决定 */
+  private casterBounds(): THREE.Box3[] {
     const s = get();
     const active = performance.now() < this.busyUntil;
-    if (!active && this.casterDoc === s.doc && this.casterVer === s.componentsVersion) return this.casterBox;
-    const box = new THREE.Box3();
+    if (!active && this.casterDoc === s.doc && this.casterVer === s.componentsVersion) return this.casterBoxes;
+    const boxes: THREE.Box3[] = [];
     this.view.root.updateMatrixWorld(true);
     this.view.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.castShadow && m.visible) box.expandByObject(m);
+      if (!m.isMesh || !m.castShadow || !m.visible) return;
+      const b = new THREE.Box3().expandByObject(m);
+      if (!b.isEmpty()) boxes.push(b);
     });
     this.casterDoc = s.doc;
     this.casterVer = s.componentsVersion;
-    this.casterBox = box.isEmpty() ? null : box;
-    return this.casterBox;
+    this.casterBoxes = boxes;
+    return boxes;
+  }
+
+  /** 内容框在相机空间的最远深度（-z）：CSM 的分割硬边界是 min(camera.far, maxFar)，超出的物体没有阴影 */
+  private contentDepth(boxes: THREE.Box3[]): number {
+    if (!boxes.length) return 0;
+    this.camera.updateMatrixWorld();
+    const inv = this.camera.matrixWorldInverse;
+    let d = 0;
+    for (const b of boxes) {
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        d = Math.max(d, -new THREE.Vector3(x, y, z).applyMatrix4(inv).z);
+      }
+    }
+    return d;
   }
 
   private updateShadows(): void {
     if (!this.editorShadows) { this.view.fitShadows(this.camera, this.cam.target); return; }
     const dist = this.camera.position.distanceTo(this.cam.target);
-    this.editorShadows.setContentBox(this.contentBounds());
+    const boxes = this.contentDriven ? this.casterBounds() : [];
+    this.editorShadows.setClipEnabled(this.clipDriven);
+    this.editorShadows.setCasterBoxes(boxes);
+    // 覆盖距离 = max(焦点余量, 内容最远深度)：只看 2×dist 时，焦点后方更远的物体会落在 CSM 分割之外
+    const dFar = this.contentDriven ? this.contentDepth(boxes) : 0;
     const cfg: ShadowConfig = {
       cascades: this.software ? EDITOR_CSM_CASCADES.software : EDITOR_CSM_CASCADES.gpu,
       mapSize: this.view.shadowMapSize,
       // 第一级管接触处：软件渲染下 512² 铺 67m 时 texel 0.1317m，物体底边会露出一条受光地面（亮线）。
       // 只把近处那一级提到 2048²（texel 0.0329m），其余级仍 512²，精度够了又不整片拉高阴影 pass 成本。
       nearMapSize: this.nearShadowOverride || (this.software ? Math.max(this.view.shadowMapSize, 2048) : undefined),
-      // 焦点在 dist 处，视锥远端更远；2×dist 留足余量，上限就是编辑器相机的 far
-      maxFar: THREE.MathUtils.clamp(dist * 2 + 60, 160, this.camera.far)
+      // 有内容时覆盖就贴合内容最远端（+8m 余量），不再叠 2×dist 的经验余量：
+      // 那个余量会把 maxFar 拉得远超内容，级 1 贴图 texel 随相机距离线性膨胀，远处又投不出阴影。
+      // 无内容（空场景）才回退到按焦点距离，避免阴影相机压成点。
+      maxFar: THREE.MathUtils.clamp(dFar > 0 ? dFar + 8 : dist * 2 + 60, 160, this.camera.far)
     };
     this.editorShadows.update(this.camera, cfg, (maxHalf) => this.view.fitShadows(this.camera, this.cam.target, maxHalf));
     // CSM 只接管第一盏投射阴影的平行光；其余平行光仍走单张自适应阴影，保持原来的每帧调整

@@ -23,7 +23,11 @@ export class ShadowController {
   /** 第一级（近处）阴影贴图边长；低分辨率后端用它补接触处的采样精度，其余级仍用 cfg.mapSize */
   private nearMapSize = 0;
   private baseMapSize = 0;
-  /** 可投影内容的世界空间包围盒（编辑器按场景实体算）；null = 不做内容裁剪，沿用 CSM 的视锥范围 */
+  /** 每个可投影实体的世界包围盒：每级按深度范围筛选后收紧阴影相机（内容驱动覆盖） */
+  private casterBoxes: THREE.Box3[] = [];
+  /** ?noclip=1 只按内容定 maxFar、不收紧每级阴影相机（A/B 旋钮） */
+  private clipEnabled = true;
+  /** 合并后的内容框，只用于诊断 */
   private contentBox: THREE.Box3 | null = null;
   /** 当前生效的方式：single / csm / none */
   mode: 'single' | 'csm' | 'none' = 'none';
@@ -50,7 +54,7 @@ export class ShadowController {
     const e = camera.projectionMatrix.elements;
     const pk = e[0] + '|' + e[5] + '|' + e[10] + '|' + e[14];
     if (pk !== this.projKey) { this.projKey = pk; if (this.csm?.camera) this.csm.updateFrustums(); }
-    this.syncDepth();
+    this.syncDepth(camera);
     if (this.mode === 'single') { fitSingle(cfg.maxFar); return; }
     if (this.mode !== 'csm' || !this.proxy || !this.source) return;
     // 同步颜色、强度、方向（原灯朝实体本地 -Y）
@@ -76,8 +80,15 @@ export class ShadowController {
    * three 的 _updateShadowBounds() 按每级视锥对角线铺正交阴影相机，相机 far=4000 而场景只有几百米时，
    * 最后一级 texel 会线性膨胀到十几米，远处物体投不出阴影。只收紧、不扩张，也不需要增加级数。
    */
-  setContentBox(box: THREE.Box3 | null): void {
-    this.contentBox = box && !box.isEmpty() ? box.clone() : null;
+  setClipEnabled(v: boolean): void { this.clipEnabled = v; }
+
+  setCasterBoxes(boxes: THREE.Box3[]): void {
+    this.casterBoxes = boxes.map((b) => b.clone());
+    this.contentBox = null;
+    for (const b of this.casterBoxes) {
+      if (!this.contentBox) this.contentBox = b.clone();
+      else this.contentBox.union(b);
+    }
   }
 
   /** 覆盖距离随相机距离变化：只改 CSM 的分割，不重建光源和节点 */
@@ -97,7 +108,7 @@ export class ShadowController {
    * 阴影推离物体，接触处出现亮边（2026-12-11 修过的漏光问题在 CSM 路径上复发）。
    * 沿用 SceneView.fitShadows 验证过的换算：normalBias = 1 个 texel，bias = 0.3 个 texel 的归一化深度。
    */
-  private syncDepth(): void {
+  private syncDepth(camera: THREE.Camera): void {
     if (this.mode !== 'csm' || !this.csm || !this.proxy) return;
     const far = Math.max(250, this.maxFar * 2);
     const root = this.proxy.shadow.camera;
@@ -112,7 +123,7 @@ export class ShadowController {
       if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
     }
     // 收紧每级阴影相机到内容范围，再按收紧后的实际 texel 算偏移（顺序不能反）
-    this.clipToContent();
+    this.clipToContent(camera);
     for (const l of this.csm.lights) {
       const sh = l.shadow;
       if (!sh) continue;
@@ -124,46 +135,59 @@ export class ShadowController {
   }
 
   /**
-   * 把每级正交阴影相机收紧到「该级 CSM 视锥 ∩ 内容包围盒」。
-   * 光空间坐标按 three 的 _updateLightMatrices 同一套：lookAt(光源位置, target, up) 的逆矩阵 = world→camera，
-   * 得到内容 8 角点的相机空间 XY，与当前 left/right/top/bottom 求交。只收紧不扩张，且保持方形与 texel 一致
-   * （CSM 的 _updateLightMatrices 用 texelWidth/texelHeight 做对齐，左右不对称会引起闪烁）。
+   * 把每级正交阴影相机收紧到「该级视锥 ∩ 该级深度范围内的可投影实体」。
+   * 先按每级的 CSM 分割深度筛实体（跨级的大物体会同时进相邻两级），再按 three 的 _updateLightMatrices
+   * 同一套光空间矩阵：lookAt(光源位置, target, up) 的逆矩阵 = world→camera，取角点 XY 与当前边界求交。
+   * 只收紧不扩张，保持方形与 texel 一致（CSM 用 texelWidth/texelHeight 做对齐，左右不对称会引起闪烁）。
    */
-  private clipToContent(): void {
-    const box = this.contentBox;
-    if (!box || !this.csm) return;
-    const min = box.min, max = box.max;
-    const corners: THREE.Vector3[] = [];
-    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new THREE.Vector3(x, y, z));
+  private clipToContent(camera: THREE.Camera): void {
+    if (!this.clipEnabled || !this.casterBoxes.length || !this.csm) return;
+    const cam = (this.csm.camera as THREE.Camera | undefined) ?? camera;
+    const worldToCam = new THREE.Matrix4().copy(cam.matrixWorld).invert();
+    const splitFar = Math.min((cam as THREE.PerspectiveCamera).far, this.maxFar);
+    const boxes = this.casterBoxes.map((b) => {
+      const corners: THREE.Vector3[] = [], depths: number[] = [];
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const w = new THREE.Vector3(x, y, z);
+        corners.push(w);
+        depths.push(-w.clone().applyMatrix4(worldToCam).z);
+      }
+      return { corners, near: Math.min(...depths), far: Math.max(...depths) };
+    });
     const up = new THREE.Vector3(0, 1, 0);
-    for (const l of this.csm.lights) {
+    for (const [i, l] of this.csm.lights.entries()) {
       const sh = l.shadow;
       if (!sh) continue;
-      const cam = sh.camera as THREE.OrthographicCamera;
+      const prev = (this.csm.breaks[i - 1] ?? 0) * splitFar;
+      const cur = (this.csm.breaks[i] ?? 1) * splitFar;
+      const picked = boxes.filter((b) => b.far >= prev && b.near <= cur);
+      if (!picked.length) continue; // 该级没有内容就保留原视锥范围
+      const shadowCam = sh.camera as THREE.OrthographicCamera;
       l.updateMatrixWorld();
       l.target.updateMatrixWorld();
       const eye = new THREE.Vector3().setFromMatrixPosition(l.matrixWorld);
       const tgt = new THREE.Vector3().setFromMatrixPosition(l.target.matrixWorld);
-      const worldToCam = new THREE.Matrix4().lookAt(eye, tgt, up).invert();
+      const worldToLight = new THREE.Matrix4().lookAt(eye, tgt, up).invert();
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const c of corners) {
-        const v = c.clone().applyMatrix4(worldToCam);
+      for (const b of picked) for (const c of b.corners) {
+        const v = c.clone().applyMatrix4(worldToLight);
         minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
         minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
       }
-      const curHalf = (cam.right - cam.left) / 2;
+      const curHalf = (shadowCam.right - shadowCam.left) / 2;
       if (curHalf <= 0) continue;
       // 2 个 texel 余量防止接触处被裁；下限 2m 避免极小内容把阴影相机压成点
       const pad = 2 * (2 * curHalf) / sh.mapSize.x;
       const need = Math.max(2, Math.max(maxX - minX, maxY - minY) / 2 + pad);
       const half = Math.min(curHalf, need);
-      // 中心可以平移，但新范围不许超出原视锥范围（不引入原本没覆盖的区域）
-      const cx = THREE.MathUtils.clamp((minX + maxX) / 2, -curHalf + half, curHalf - half);
-      const cy = THREE.MathUtils.clamp((minY + maxY) / 2, -curHalf + half, curHalf - half);
+      // 窗口中心直接对内容中心：光位置由 three 按未收紧的全视锥算，内容中心可能离它很远，
+      // clamp 到原窗口内会把内容整个排到窗口外（表现为近处阴影也消失）。
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
       const left = cx - half, right = cx + half, bottom = cy - half, top = cy + half;
-      if (Math.abs(cam.left - left) < 1e-4 && Math.abs(cam.right - right) < 1e-4) continue;
-      cam.left = left; cam.right = right; cam.bottom = bottom; cam.top = top;
-      cam.updateProjectionMatrix();
+      if (Math.abs(shadowCam.left - left) < 1e-4 && Math.abs(shadowCam.right - right) < 1e-4) continue;
+      shadowCam.left = left; shadowCam.right = right; shadowCam.bottom = bottom; shadowCam.top = top;
+      shadowCam.updateProjectionMatrix();
     }
   }
 
@@ -198,7 +222,9 @@ export class ShadowController {
     p.shadow.camera.near = 1;
     p.shadow.camera.far = Math.max(250, cfg.maxFar * 2);
     const csm = new CSMShadowNode(p, { cascades: cfg.cascades, maxFar: cfg.maxFar, mode: 'practical', lightMargin: 60 });
-    csm.fade = true; // 级联之间渐变过渡，避免分界线
+    // fade 的最后一级在归一化深度接近 1 时把阴影渐隐到 0；编辑器场景内容稀疏时，远处物体正好落在
+    // 这段渐隐区，表现为「远处阴影消失」。关闭后级联边界是硬切，但覆盖完整，接触处精度由 nearMapSize 保证。
+    csm.fade = false;
     p.shadow.shadowNode = csm;
     this.scene.add(p, p.target);
     src.userData.aigeIntensity = src.intensity;
@@ -217,11 +243,11 @@ export class ShadowController {
   /** 诊断用：当前方式、级数、最远覆盖距离与分割点（0~1） */
   info(): {
     mode: string; cascades: number; maxFar: number; breaks: number[]; cameraFar: number; shadowFar: number; mapSize: number;
-    contentBox: { min: number[]; max: number[] } | null;
+    fade: boolean; contentBox: { min: number[]; max: number[] } | null;
     levels: { half: number; texel: number; mapSize: number; bias: number; normalBias: number; far: number }[];
   } | null {
     return {
-      mode: this.mode, cascades: this.cascades, maxFar: this.maxFar,
+      mode: this.mode, cascades: this.cascades, maxFar: this.maxFar, fade: this.csm?.fade ?? false,
       contentBox: this.contentBox ? { min: this.contentBox.min.toArray(), max: this.contentBox.max.toArray() } : null,
       breaks: this.csm ? [...this.csm.breaks] : [], cameraFar: (this.csm?.camera as THREE.PerspectiveCamera | undefined)?.far ?? 0,
       shadowFar: (this.proxy?.shadow.camera as THREE.OrthographicCamera | undefined)?.far ?? 0, mapSize: this.proxy?.shadow.mapSize.x ?? 0,

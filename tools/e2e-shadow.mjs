@@ -60,6 +60,7 @@ check(lv.length === 2 && lv[0].mapSize === 2048 && lv[1].mapSize === 512,
 check(lv[0].texel <= 0.05, '第一级 texel ' + lv[0].texel.toFixed(4) + 'm ≤ 0.05m（接触处不露亮线）');
 // 内容驱动覆盖：阴影范围按可投影实体 AABB 收紧，而不是按相机 far=4000 的空视锥
 check(d.editor.contentBox !== null, '内容驱动覆盖：已算出可投影实体 AABB');
+check(d.editor.fade === false, 'CSM 末端渐隐已关闭（否则场景最远物体会落在渐隐区，表现为远处阴影消失）');
 check(lv.at(-1).texel <= 2, '最远级 texel ' + lv.at(-1).texel.toFixed(4) + 'm ≤ 2m（内容裁剪，不随空视锥膨胀）');
 
 console.log('2. 聚焦小物体后拉远：覆盖距离随相机到焦点放大，焦点始终在 CSM 覆盖内');
@@ -80,6 +81,15 @@ for (const dist of [1.4, 20, 60, 90, 150, 300, 600]) {
   console.log('  ' + String(dist).padStart(5) + String(e.maxFar.toFixed(0)).padStart(14) + '   ' + e.breaks.map((b) => b.toFixed(3)).join(', ').padEnd(20) + String(e.shadowFar.toFixed(0)).padStart(10) + (ok ? '   ✓' : '   ✕'));
   check(ok, 'dist=' + dist + ' 时 CSM 覆盖完整（maxFar=' + e.maxFar.toFixed(0) + '）');
   check(e.levels.at(-1).texel <= 2, 'dist=' + dist + ' 时最远级 texel ' + e.levels.at(-1).texel.toFixed(4) + 'm ≤ 2m（不随相机 far 膨胀）');
+  // CSM 的分割硬边界是 min(camera.far, maxFar)：内容框最远深度超出去就完全不参与任何级联
+  const camPos = d.camera.position, camTarget = d.camera.target;
+  const view = camTarget.map((v, i) => v - camPos[i]), viewLen = Math.hypot(...view), vk = view.map((v) => v / viewLen);
+  let dFar = 0;
+  for (const x of [e.contentBox.min[0], e.contentBox.max[0]])
+    for (const y of [e.contentBox.min[1], e.contentBox.max[1]])
+      for (const z of [e.contentBox.min[2], e.contentBox.max[2]])
+        dFar = Math.max(dFar, (x - camPos[0]) * vk[0] + (y - camPos[1]) * vk[1] + (z - camPos[2]) * vk[2]);
+  check(e.maxFar >= dFar, 'dist=' + dist + ' 时 maxFar ' + e.maxFar.toFixed(0) + ' ≥ 内容最远深度 ' + dFar.toFixed(0) + '（远处物体在分割内）');
 }
 
 console.log('2.5 接触偏移按每级 texel 自适应（固定 bias 会把阴影推离物体，接触处漏光）');
