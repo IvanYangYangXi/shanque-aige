@@ -241,7 +241,7 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
     const v = A.viewport();
     if (!v) return null;
     // MSAA 状态读 renderer.samples（three r187）：WebGL2 默认 framebuffer 的 getContextAttributes().antialias 恒为 false，会误判
-    return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, msaaSamples: v.renderer?.samples ?? null, renderTimes: v.renderTimes.slice(-180) };
+    return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, msaaSamples: v.renderer?.samples ?? null, pipelineKey: v.pipelineKey, renderTimes: v.renderTimes.slice(-180) };
   },
   /** 阴影覆盖诊断：编辑器单张阴影相机范围 vs 当前视锥；运行时 CSM 档位（docs/04 第 7 节） */
   shadow: () => {

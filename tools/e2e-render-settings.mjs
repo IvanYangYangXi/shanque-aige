@@ -54,13 +54,35 @@ let after = await page.evaluate(() => window.__aige.gfx().draws);
 check(after - before <= 3, '静止 1.2 秒只画 ' + (after - before) + ' 帧');
 check((await settings()).ao === undefined || (await settings()).ao === 'off', '默认没有 AO 设置或为 off');
 
-console.log('2. 环境遮蔽：GTAO（优先）→ SSAO → 接触阴影 → 关闭，逐项无报错');
-for (const v of ['gtao-half', 'gtao-full', 'ssao', 'contact', 'off']) {
+console.log('2. 环境遮蔽：GTAO（优先）→ SSAO → 关闭，逐项无报错');
+for (const v of ['gtao-half', 'gtao-full', 'ssao', 'off']) {
   const n = errors.length;
   await choose('ao', v);
   check((await settings()).ao === v, '切到 ' + v + ' 并写入 localStorage');
   check(errors.length === n, v + ' 渲染无报错：' + (errors.slice(n).join(' | ') || '无'));
 }
+
+console.log('2.5 接触阴影与 AO 共存（不再是互斥选项）、GTAO 降噪开关');
+const toggle = async (label) => { await menu(); await page.locator('.menu .item.check').filter({ hasText: label }).locator('input').click(); await page.waitForTimeout(600); };
+const pipeline = () => page.evaluate(() => window.__aige.gfx().pipelineKey.split('|'));
+await choose('ao', 'gtao-half');
+let n0 = errors.length;
+await toggle('接触阴影');
+check((await settings()).contact === true, '接触阴影开关写入 localStorage');
+let parts = await pipeline();
+check(parts[0] === 'gtao-half' && parts[4] === 'true',
+  'GTAO 与接触阴影同时在后处理栈里：' + parts.join('|'));
+check(errors.length === n0, '两者叠加渲染无报错：' + (errors.slice(n0).join(' | ') || '无'));
+await toggle('GTAO 降噪');
+parts = await pipeline();
+check((await settings()).aoDenoise === false && parts[5] === 'false', '降噪可单独关闭（软件渲染下省开销）');
+await toggle('GTAO 降噪');
+await choose('ao', 'off');
+parts = await pipeline();
+check(parts[0] === 'off' && parts[4] === 'true', '接触阴影也能单独开（AO 关闭时）');
+check(errors.length === n0, '接触阴影单独渲染无报错');
+await toggle('接触阴影');
+await choose('ao', 'gtao-half');
 
 console.log('3. 抗锯齿与 Bloom');
 for (const v of ['fxaa', 'smaa', 'traa', 'msaa']) {
@@ -70,7 +92,8 @@ for (const v of ['fxaa', 'smaa', 'traa', 'msaa']) {
   const samples = await page.evaluate(() => window.__aige.gfx().msaaSamples);
   check(samples === (v === 'traa' ? 0 : 4), 'AA ' + v + ' 时 MSAA samples = ' + samples + '（TRAA 与 MSAA 互斥，切回复原）');
 }
-// 时域 AA 需要连续帧历史，静止也应逐帧绘制
+// 时域 AA 需要连续帧历史，静止也应逐帧绘制；先把重的 AO 关掉，单独测 TRAA 调度（软件渲染下两者叠加拿不到 10 fps）
+await choose('ao', 'off');
 await choose('aa', 'traa');
 const d0 = await page.evaluate(() => window.__aige.gfx().draws);
 await page.waitForTimeout(1000);
@@ -78,6 +101,7 @@ const d1 = await page.evaluate(() => window.__aige.gfx().draws);
 // 只需证明「连续渲染」而非每秒 1 帧兜底；SwiftShader 下 velocity MRT + 时域累积本身较重（实测约 16 fps）
 check(d1 - d0 >= 10, 'TRAA 静止仍连续渲染：1 秒画 ' + (d1 - d0) + ' 帧（软件渲染下时域累积较重）');
 await choose('aa', 'msaa');
+await choose('ao', 'gtao-half');
 for (const v of ['low', 'mid', 'high', 'off']) {
   const n = errors.length;
   await choose('bloom', v);

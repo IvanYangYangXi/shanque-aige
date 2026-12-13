@@ -17,8 +17,8 @@ export interface AssetRecord {
   artifacts?: import('@aige/core').AssetArtifacts;
 }
 
-/** 环境遮蔽：编辑视口后处理可选方案（GTAO 优先，SSAO / 接触阴影同族，三者互斥） */
-export type AoMode = 'off' | 'gtao-half' | 'gtao-full' | 'ssao' | 'contact';
+/** 环境遮蔽：编辑视口后处理可选方案（GTAO 优先，SSAO 为低成本同族；接触阴影是独立开关，可叠加） */
+export type AoMode = 'off' | 'gtao-half' | 'gtao-full' | 'ssao';
 /** 抗锯齿：msaa 是渲染器自带的 4×（画质档位不变），fxaa/smaa 为后处理，traa 为时域累积 */
 export type AaMode = 'msaa' | 'fxaa' | 'smaa' | 'traa';
 export type BloomMode = 'off' | 'low' | 'mid' | 'high';
@@ -30,6 +30,10 @@ export type BloomMode = 'off' | 'low' | 'mid' | 'high';
 export interface ViewSettings {
   outline: boolean; grid: boolean; icons: boolean;
   ao: AoMode; aa: AaMode; bloom: BloomMode;
+  /** 接触阴影：和 AO 叠加而不是互斥（短半径 SSAO 只补物体根部暗化） */
+  contact: boolean;
+  /** GTAO 空间降噪（DenoiseNode，去掉原始 horizon 采样的噪点；软件渲染下开销明显，可关） */
+  aoDenoise: boolean;
   /** 静止也逐帧渲染（时域 AA 开启时自动强制生效，保证动画 / 特效 / 历史帧不冻结） */
   continuous: boolean;
   /** SSAO / 接触阴影的世界空间采样半径（米） */
@@ -60,7 +64,7 @@ export interface ViewerRequest {
 const loadViewSettings = (): ViewSettings => {
   const def: ViewSettings = {
     outline: localStorage.getItem('aige.showOutline') !== '0', grid: true, icons: true,
-    ao: 'off', aa: 'msaa', bloom: 'off', continuous: false, aoRadius: 0.5
+    ao: 'off', aa: 'msaa', bloom: 'off', contact: false, aoDenoise: true, continuous: false, aoRadius: 0.5
   };
   try { return { ...def, ...JSON.parse(localStorage.getItem('aige.viewSettings') ?? '{}') }; } catch { return def; }
 };

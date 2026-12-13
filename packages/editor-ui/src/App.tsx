@@ -136,8 +136,9 @@ function ViewMenu() {
           <select aria-label="环境遮蔽" value={vs.ao} onChange={(e) => A.setViewSetting('ao', e.target.value as AoMode)}>
             <option value="off">关闭</option><option value="gtao-half">GTAO 半分辨率</option>
             <option value="gtao-full">GTAO 全分辨率</option><option value="ssao">SSAO</option>
-            <option value="contact">接触阴影</option>
           </select></label>
+        {item('接触阴影（可与 AO 叠加）', vs.contact, () => A.setViewSetting('contact', !vs.contact))}
+        {item('GTAO 降噪（去斜面噪点）', vs.aoDenoise, () => A.setViewSetting('aoDenoise', !vs.aoDenoise))}
         <label className="item" data-render="aa"><span>抗锯齿</span>
           <select aria-label="抗锯齿" value={vs.aa} onChange={(e) => A.setViewSetting('aa', e.target.value as AaMode)}>
             <option value="msaa">MSAA 4×（默认）</option><option value="fxaa">FXAA</option>
@@ -151,7 +152,7 @@ function ViewMenu() {
           <input type="range" min={0.1} max={4} step={0.1} value={vs.aoRadius} aria-label="AO 半径"
             onChange={(e) => A.setViewSetting('aoRadius', Number(e.target.value))} /></label>
         {item('静止也逐帧渲染', vs.continuous, () => A.setViewSetting('continuous', !vs.continuous), '时域 AA 自动开')}
-        <div className="menu-note">时域 AA 需要连续帧历史，开启后自动逐帧渲染，动画与特效也不会冻结。软件渲染（SwiftShader）下 GTAO 半分辨率交互期实测约 14 fps（全关时 47），只在需要看效果时开。AO 半径只作用于 SSAO / 接触阴影。</div>
+        <div className="menu-note">时域 AA 需要连续帧历史，开启后自动逐帧渲染，动画与特效也不会冻结。接触阴影用短半径 SSAO 只补物体根部暗化，和 GTAO / SSAO 相乘叠加，不是互斥选项。GTAO 原始 horizon 采样有噪点，降噪用 three 的 DenoiseNode（软件渲染下开销明显：贴脸视角约 15 → 7 fps，只在需要看效果时开）。软件渲染（SwiftShader）下 GTAO 半分辨率交互期实测约 14 fps（全关时 47）。AO 半径只作用于 SSAO / 接触阴影。</div>
       </div>}
     </div>
   );

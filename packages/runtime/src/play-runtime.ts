@@ -332,7 +332,7 @@ export class PlayRuntime {
     // 2D 场景不用 GTAO（阴影在 render 里跳过）
     const twoD = !!this.session?.twoD;
     // 档位 taa 已由 post.ts 的 TRAANode 打通，不再降级成 smaa
-    return { ao: twoD ? 'off' as const : s.ao, bloom: s.bloom, aa: s.aa, outline: this.hasHighlight };
+    return { ao: twoD ? 'off' as const : s.ao, bloom: s.bloom, aa: s.aa, outline: this.hasHighlight, contact: !twoD && s.shadow.contact };
   }
 
   private applyPixelRatio(scale: number): void {

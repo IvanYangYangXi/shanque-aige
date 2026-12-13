@@ -4,6 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, float, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, time, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
+import { ssao } from 'three/addons/tsl/display/SSAONode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -11,7 +13,7 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { BLOOM_LEVELS, type TierSettings } from './perf';
 
-export interface PostFeatures { ao: TierSettings['ao']; bloom: TierSettings['bloom']; aa: TierSettings['aa'] | 'off'; outline: boolean }
+export interface PostFeatures { ao: TierSettings['ao']; bloom: TierSettings['bloom']; aa: TierSettings['aa'] | 'off'; outline: boolean; contact: boolean }
 
 /** 运行时后处理栈。档位、相机或是否有高亮变化时重建节点图（结构变化才重建，参数变化只改 uniform） */
 export class RenderStack {
@@ -23,37 +25,54 @@ export class RenderStack {
   readonly highlightPulse = uniform(0);
   private key = '';
   private camera: THREE.Camera | null = null;
-  features: PostFeatures = { ao: 'off', bloom: 'off', aa: 'off', outline: false };
+  features: PostFeatures = { ao: 'off', bloom: 'off', aa: 'off', outline: false, contact: false };
   /** 关闭整个后处理（调试或最低配） */
   enabled = true;
 
   constructor(readonly renderer: THREE.WebGPURenderer, readonly scene: THREE.Scene) {}
 
   configure(camera: THREE.Camera, f: PostFeatures): void {
-    const key = [camera.uuid, f.ao, f.bloom, f.aa, f.outline].join('|');
+    const key = [camera.uuid, f.ao, f.bloom, f.aa, f.outline, f.contact].join('|');
     if (key === this.key && this.pipeline) return;
     this.key = key;
     this.camera = camera;
     this.features = { ...f };
     this.pipeline?.dispose();
     this.pipeline = null;
-    if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline) return;
+    if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline && !f.contact) return;
     const p = new THREE.RenderPipeline(this.renderer);
     const scenePass = pass(this.scene, camera);
     const needVelocity = f.aa === 'taa';
     // velocity MRT 给时域 AA 做重投影；AO 另需 normal MRT。之前 taa 会静默落到 smaa，这里真正打通档位。
-    if (f.ao !== 'off' && needVelocity) scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
-    else if (f.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    const wantAo = f.ao !== 'off' || f.contact;
+    if (wantAo && needVelocity) scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+    else if (wantAo) scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
     else if (needVelocity) scenePass.setMRT(mrt({ output, velocity }));
     const sceneColor = scenePass.getTextureNode('output');
     let color = sceneColor as unknown as ReturnType<typeof vec4>;
-    if (f.ao !== 'off') {
+    if (wantAo) {
       const normalTex = scenePass.getTextureNode('normal');
       const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
-      const aoPass = gtao(scenePass.getTextureNode('depth'), sceneNormal, camera);
-      aoPass.resolutionScale = f.ao === 'half' ? 0.5 : 1;
-      const aoValue = aoPass.getTextureNode().r;
-      color = vec4(sceneColor.rgb.mul(aoValue), sceneColor.a);
+      const depthTex = scenePass.getTextureNode('depth');
+      const aoValues: unknown[] = [];
+      if (f.ao !== 'off') {
+        const aoPass = gtao(depthTex, sceneNormal, camera);
+        aoPass.resolutionScale = f.ao === 'half' ? 0.5 : 1;
+        // 时域 AA 开着时用 GTAO 的时域抖动（three 要求配合 TRAANode），空间降噪同时兜底
+        aoPass.useTemporalFiltering = f.aa === 'taa';
+        // GTAONode 原始 horizon 采样没有空间降噪，斜面和地面会有密集噪点；DenoiseNode 是 three 给的专用降噪
+        const den = denoise(aoPass.getTextureNode(), depthTex, sceneNormal, camera) as unknown as { r: unknown };
+        aoValues.push(den.r);
+      }
+      // 接触阴影与 AO 相乘叠加，不是互斥档位：短半径 + 高强度 SSAO 只补物体根部暗化，全分辨率避免远处物体竖条纹
+      if (f.contact) {
+        const contactPass = ssao(depthTex, sceneNormal, camera);
+        contactPass.resolutionScale = 1;
+        contactPass.radius.value = 0.25;
+        contactPass.intensity.value = 2.2;
+        aoValues.push(contactPass.getTextureNode().r);
+      }
+      for (const ao of aoValues) color = vec4(color.rgb.mul(ao as never), color.a);
     }
     const b = BLOOM_LEVELS[f.bloom];
     if (b) color = color.add(bloom(color, b.strength, b.radius, b.threshold)) as typeof color;
