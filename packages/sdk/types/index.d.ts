@@ -275,7 +275,22 @@ export interface ActionSlot { key?: string; label: string; icon?: string; cooldo
 export interface CardOption { title: string; text?: string; icon?: string; tag?: string; color?: string }
 export interface DialogOptions { title?: string; speaker?: string; text: string; portrait?: string; buttons?: string[] }
 export interface TextOptions { x?: number; y?: number; size?: number; color?: string; align?: 'left' | 'center' | 'right'; follow?: string }
+/** 游戏界面（ui/<名字>.ui.json）的句柄：控件用 var:<变量> 绑定变量；按钮等被点击时发 'aige.ui.click' 事件 { screen, id, index?, item? }（用 events.read 读） */
+export interface UiScreen {
+  readonly name: string;
+  set(key: string, value: unknown): UiScreen;
+  set(values: Record<string, unknown>): UiScreen;
+  get<T = unknown>(key: string): T | undefined;
+  show(): UiScreen;
+  hide(): UiScreen;
+  toggle(on?: boolean): UiScreen;
+  isVisible(): boolean;
+}
+/** aige.ui.click 事件的数据 */
+export interface UiClickEvent { screen: string; id: string; index?: number; item?: unknown }
 export declare const ui: {
+  /** 取界面句柄，例如 ui.screen('hud').set('gold', 120)；ui.screen('pause').show() */
+  screen(name: string): UiScreen;
   bar(id: string, o: BarOptions): void;
   actionBar(id: string, slots: ActionSlot[], onUse?: (index: number) => void): void;
   cards(o: { title?: string; options: CardOption[] }): Promise<number>;

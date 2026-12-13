@@ -12,6 +12,7 @@ import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { HelpMenu, WelcomeGuide } from './onboarding';
+import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -37,34 +38,39 @@ function Toolbar() {
   const conn = useStore((s) => s.conn);
   const project = useStore((s) => s.project);
   const [menu, setMenu] = useState(false);
+  const mode = useUi((s) => s.mode);
   return (
     <div className="toolbar">
       <span className="brand" title={project?.root}>山雀 · {project?.displayName ?? '…'}</span>
+      <div className="group mode-switch">
+        <button className={mode === 'scene' ? 'on' : ''} title="场景编辑（3D 视口）" onClick={() => setMode('scene')}>场景</button>
+        <button className={mode === 'ui' ? 'on' : ''} title="游戏界面编辑（ui/*.ui.json：HUD、菜单、对话框）" onClick={() => setMode('ui')}>界面</button>
+      </div>
       <SceneSwitcher />
-      <div className="group">
+      {mode === 'scene' && <div className="group">
         {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
         <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
-      </div>
-      <div className="group menu-wrap">
+      </div>}
+      {mode === 'scene' && <div className="group menu-wrap">
         <button onClick={() => setMenu(!menu)}>+ 新建</button>
         {menu && <div className="menu" onMouseLeave={() => setMenu(false)}>
           {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['empty', '空实体']] as const).map(([k, l]) =>
             <div key={k} className="item" onClick={() => { setMenu(false); void A.createEntity(k); }}>{l}</div>)}
         </div>}
-      </div>
+      </div>}
       <div className="group">
         <button title="撤销（Ctrl+Z）" onClick={() => A.undo()}>撤销</button>
         <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
       </div>
-      <ViewMenu />
-      <WorldToolbar />
+      {mode === 'scene' && <ViewMenu />}
+      {mode === 'scene' && <WorldToolbar />}
       <ExtMenu />
       <HelpMenu />
-      <div className="group">
+      {mode === 'scene' && <div className="group">
         <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
         <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
         <button title="聚焦选中（F）" onClick={() => A.viewport()?.focus()}>聚焦</button>
-      </div>
+      </div>}
       <div className="group">
         <button className={'play' + (playing ? ' on' : '')} title="开始/停止运行（Ctrl+P）" onClick={() => A.togglePlay()}>{playing ? '■ 停止' : '▶ 运行'}</button>
       </div>
@@ -290,6 +296,8 @@ function BottomTabs() {
 
 function NarrowPanels() {
   const tab = useStore((s) => s.narrowTab);
+  const mode = useUi((s) => s.mode);
+  if (mode === 'ui') return <div className="narrow-panels"><div className="tabs">{([['hierarchy', '控件和层级'], ['details', '属性']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ narrowTab: k })}>{l}</button>)}</div><div className="tab-body">{tab === 'details' ? <UiProps /> : <UiLeft />}</div></div>;
   const tabs = [['hierarchy', '大纲'], ['details', 'Details'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
   return (
     <div className="narrow-panels">
@@ -309,6 +317,7 @@ function useShortcuts() {
       if (textInput) return;
       if (overlayOpen()) return; // 贴图查看器、对话框、右键菜单打开时由它们自己处理按键
       if (A.viewport()?.cam?.busy) return; // 按住右键飞行时 WASDQE 用来移动相机
+      if (handleUiKey(e)) return; // UI 编辑模式：删除、复制粘贴、方向键微调
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
       if (formControl && !ctrl) return;
@@ -344,22 +353,29 @@ function copyEditorUrl(): void {
   navigator.clipboard?.writeText(url).then(() => toast('编辑器地址已复制，粘贴到 Edge 或 Chrome 的地址栏打开'), () => toast('复制失败，请手动复制：' + url));
 }
 
+/** 中间区域：3D 视口一直挂着（运行中的游戏不中断），界面模式时界面画布盖在上面 */
+function Center() {
+  const mode = useUi((s) => s.mode);
+  return <div className="center">{<ViewportView />}{mode === 'ui' && <UiCanvas />}</div>;
+}
+
 export function App() {
   const narrow = useNarrow();
+  const mode = useUi((s) => s.mode);
   useShortcuts();
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<ViewportView /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
+    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<Center /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
       <OfflineBanner />
       {overlay}
       <Toolbar />
       <div className="main">
-        <aside className="left"><Hierarchy /></aside>
-        <ViewportView />
-        <aside className="right"><RightPanel /></aside>
+        <aside className="left">{mode === 'ui' ? <UiLeft /> : <Hierarchy />}</aside>
+        <Center />
+        <aside className="right">{mode === 'ui' ? <UiProps /> : <RightPanel />}</aside>
       </div>
       <BottomTabs />
       <ImageViewer />

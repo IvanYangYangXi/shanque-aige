@@ -15,3 +15,5 @@ export * from './play-runtime';
 export * from './perf';
 export * from './profiler';
 export * from './remote-play';
+export * from './ui-screen';
+export * from './dom-paint';

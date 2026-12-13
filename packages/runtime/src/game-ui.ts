@@ -1,7 +1,8 @@
 // 游戏 UI（docs/04 第 9 节）：盖在画布上的 DOM 覆盖层 + HUD 基础组件——数值条（血条）、动作栏、选择卡片、对话框、文字、提示。
 // 脚本通过 @aige/sdk 的 ui 调用；HudBar 组件由 hudBarSystem 自动同步。运行停止时整个覆盖层移除。
 import * as THREE from 'three/webgpu';
-import { defineSystem, type ActionSlot, type BarOptions, type CardOption, type DialogOptions, type SystemDef, type TextOptions, type UiApi, type Vec3 } from '@aige/core';
+import { defineSystem, makeUiScreen, UI_CLICK_EVENT, type ActionSlot, type BarOptions, type BindingContext, type CardOption, type DialogOptions, type SystemDef, type TextOptions, type UiApi, type UiDoc, type UiScreen, type Vec3, type Vec4 } from '@aige/core';
+import { ScreenView } from './ui-screen';
 
 const CSS = `
 .aige-ui{position:absolute;inset:0;pointer-events:none;overflow:hidden;font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif;color:#f2f2f2;z-index:5;user-select:none}
@@ -45,7 +46,14 @@ export interface GameUiOptions {
   urlOf?: (guid: string) => string | null;
   /** 顶部安全区（像素，默认 0）：编辑器视口里是运行工具栏的高度。UI 层从这里往下排，x / y 百分比按剩下的区域算 */
   safeTop?: number;
+  /** 界面文件里 entity: / tag: 绑定读组件数据 */
+  component?: BindingContext['component'];
+  /** 界面控件被点击：发 aige.ui.click 事件给脚本 */
+  emit?: (type: string, data: unknown) => void;
+  log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
 }
+
+interface ScreenEntry { name: string; doc: UiDoc | null; view: ScreenView | null; st: { vars: Record<string, unknown>; shown: boolean }; handle: UiScreen; warned?: boolean }
 
 /** 编辑器视口里运行工具栏（暂停 / 单步 / 倍速）占用的高度（像素）：top 8 + 高 34 + 6 像素间距 */
 export const EDITOR_UI_SAFE_TOP = 48;
@@ -57,6 +65,16 @@ export class GameUI implements UiApi {
   private modals = new Set<HTMLElement>();
   /** 计数：测试和调试面板用 */
   stats = { bars: 0, actionBars: 0, cards: 0, dialogs: 0, texts: 0 };
+  /** 界面文件（ui/*.ui.json）：名字 → 状态 */
+  private screens = new Map<string, ScreenEntry>();
+  private screenLayer: HTMLDivElement;
+  private safeProbe: HTMLDivElement;
+  private screenKeys = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const list = [...this.screens.values()].filter((s) => s.st.shown && s.view).sort((a, b) => (b.doc?.layer ?? 0) - (a.doc?.layer ?? 0));
+    for (const s of list) if (s.view!.key(e.key)) return;
+  };
 
   constructor(readonly container: HTMLElement, readonly o: GameUiOptions) {
     if (!document.getElementById('aige-ui-css')) {
@@ -70,6 +88,73 @@ export class GameUI implements UiApi {
     if (o.safeTop && o.safeTop > 0) this.root.style.top = Math.round(o.safeTop) + 'px';
     if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
     container.appendChild(this.root);
+    this.screenLayer = document.createElement('div');
+    this.screenLayer.className = 'aige-ui-screens';
+    this.screenLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    this.root.appendChild(this.screenLayer);
+    // 设备安全区（刘海屏）：用 env(safe-area-inset-*) 量出来
+    this.safeProbe = document.createElement('div');
+    this.safeProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    this.root.appendChild(this.safeProbe);
+    window.addEventListener('keydown', this.screenKeys);
+  }
+
+  // ---------------- 界面文件（ui/*.ui.json） ----------------
+
+  private entry(name: string): ScreenEntry {
+    let s = this.screens.get(name);
+    if (!s) {
+      const st = { vars: {} as Record<string, unknown>, shown: false };
+      s = { name, doc: null, view: null, st, handle: makeUiScreen(name, st) };
+      this.screens.set(name, s);
+    }
+    return s;
+  }
+
+  /** 取界面句柄；界面文件还没加载时先记下变量和显示状态 */
+  screen(name: string): UiScreen {
+    return this.entry(String(name)).handle;
+  }
+
+  /** 装入或热重载界面文件：保留变量和显示状态；文件里没有了的界面移除 */
+  setScreens(docs: UiDoc[]): void {
+    const names = new Set(docs.map((d) => d.name));
+    for (const d of docs) {
+      const s = this.entry(d.name);
+      const first = !s.doc;
+      for (const [k, v] of Object.entries(d.vars ?? {})) if (!(k in s.st.vars)) s.st.vars[k] = JSON.parse(JSON.stringify(v));
+      if (first && !s.handle.isVisible()) s.st.shown = s.st.shown || d.visible;
+      s.doc = d;
+      if (s.view) s.view.setDoc(d);
+    }
+    for (const [n, s] of this.screens) if (s.doc && !names.has(n)) { s.view?.dispose(); s.view = null; s.doc = null; }
+  }
+
+  /** 每帧：同步可见界面（绑定求值、布局、DOM） */
+  syncScreens(): void {
+    const w = this.root.clientWidth, h = this.root.clientHeight;
+    if (!w || !h) return;
+    const cs = getComputedStyle(this.safeProbe);
+    const safe: Vec4 = [parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingRight) || 0, parseFloat(cs.paddingBottom) || 0];
+    for (const s of this.screens.values()) {
+      if (!s.doc) {
+        if (s.st.shown && !s.warned) { s.warned = true; this.o.log?.('warn', 'ui.screen(\'' + s.name + '\')：没有界面文件 ui/' + s.name + '.ui.json'); }
+        continue;
+      }
+      if (!s.st.shown) { if (s.view) s.view.el.style.display = 'none'; continue; }
+      if (!s.view) {
+        s.view = new ScreenView(s.doc, { urlOf: this.o.urlOf, component: this.o.component, onClick: (id, extra) => this.o.emit?.(UI_CLICK_EVENT, { screen: s.name, id, ...extra }) }, s.st.vars);
+        this.screenLayer.appendChild(s.view.el);
+      }
+      s.view.el.style.display = '';
+      s.view.el.style.zIndex = String(s.doc.layer);
+      try { s.view.sync(w, h, safe); } catch (e) { if (!s.warned) { s.warned = true; this.o.log?.('error', '界面 ' + s.name + ' 渲染出错：' + ((e as Error).message ?? e)); } }
+    }
+  }
+
+  /** 界面状态（run_observe state、测试用） */
+  screenStates(): { name: string; shown: boolean; loaded: boolean; vars: Record<string, unknown>; texts: string[] }[] {
+    return [...this.screens.values()].map((s) => ({ name: s.name, shown: s.st.shown, loaded: !!s.doc, vars: JSON.parse(JSON.stringify(s.st.vars)), texts: s.st.shown && s.view ? s.view.texts() : [] }));
   }
 
   private icon(v: string | undefined): string {
@@ -182,6 +267,7 @@ export class GameUI implements UiApi {
 
   /** 每帧：跟随实体的元素按相机投影定位；在相机背后时隐藏 */
   update(camera: THREE.Camera | null, extraHeight: (id: string) => number = () => 0): void {
+    this.syncScreens();
     if (!camera) return;
     const w = this.root.clientWidth, h = this.root.clientHeight;
     const v = new THREE.Vector3();
@@ -197,12 +283,15 @@ export class GameUI implements UiApi {
     }
   }
 
-  snapshot(): { items: { id: string; kind: string; text: string }[]; modals: number; stats: GameUI['stats'] } {
-    return { items: [...this.items].map(([id, it]) => ({ id, kind: it.el.className, text: it.el.textContent ?? '' })), modals: this.modals.size, stats: { ...this.stats } };
+  snapshot(): { items: { id: string; kind: string; text: string }[]; modals: number; stats: GameUI['stats']; screens: ReturnType<GameUI['screenStates']> } {
+    return { items: [...this.items].map(([id, it]) => ({ id, kind: it.el.className, text: it.el.textContent ?? '' })), modals: this.modals.size, stats: { ...this.stats }, screens: this.screenStates() };
   }
 
   dispose(): void {
     this.clear();
+    window.removeEventListener('keydown', this.screenKeys);
+    for (const s of this.screens.values()) s.view?.dispose();
+    this.screens.clear();
     this.root.remove();
   }
 }

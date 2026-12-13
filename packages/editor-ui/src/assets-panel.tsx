@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ASSET_TYPE_LABEL, listMaterialFeatures, MATERIAL_PARAMS_DEF, TEXTURE_SLOTS, type AssetType, type MaterialDoc, type TextureSlot } from '@aige/core';
 import * as A from './actions';
+import { newScreen, openScreen, setMode, useUi } from './ui-editor';
+import { UI_DIR } from '@aige/core';
 import { FieldEditor, NumberInput } from './panels';
 import { useStore, type AssetRecord } from './store';
 import { openMenu } from './overlays';
@@ -170,6 +172,7 @@ function FolderTile({ dir, selected, onSelect, menu }: { dir: string; selected: 
 
 export function AssetBrowser() {
   const assets = useStore((s) => s.assets);
+  const uiScreens = useUi((s) => s.screens);
   const folders = useStore((s) => s.folders);
   const dir = useStore((s) => s.assetDir);
   const sel = useStore((s) => s.assetSel);
@@ -238,6 +241,7 @@ export function AssetBrowser() {
         <button onClick={() => { setImportDir(dir); file.current?.click(); }}>导入…</button>
         <button onClick={() => A.newFolder(dir)}>新建文件夹</button>
         <button onClick={() => A.createMaterial('NewMaterial', dir)}>新建材质</button>
+        <button title="新建游戏界面 ui/<名字>.ui.json，在“界面”模式里编辑" onClick={() => void newScreen()}>新建界面</button>
         <span className="muted">{importing ? '导入中…' : (subdirs.length ? subdirs.length + ' 个文件夹 · ' : '') + list.length + ' 个资源'}</span>
         <input ref={file} type="file" multiple hidden onChange={(e) => {
           const fs = [...(e.target.files ?? [])]; e.target.value = '';
@@ -248,10 +252,22 @@ export function AssetBrowser() {
       <div className="asset-body">
         <div className="folder-tree" onContextMenu={(e) => { if (e.target === e.currentTarget) openMenu(e, [{ label: '新建文件夹…', onClick: () => A.newFolder('assets') }]); }}>
           {['assets', 'materials'].map((r) => <FolderNode key={r} dir={r} depth={0} children={children} expanded={expanded} toggle={toggle} menu={fmenu} />)}
+          <div className={'row' + (dir === UI_DIR ? ' sel' : '')} title="游戏界面（ui/*.ui.json）：双击界面在“界面”模式里打开" onClick={() => A.openFolder(UI_DIR)}><span className="icon">🖥</span><span className="name">ui（游戏界面 {uiScreens.length}）</span></div>
         </div>
         <div ref={grid} tabIndex={0} className={'asset-grid' + (gridTarget.over ? ' drop' : '')} {...gridTarget.props}
           onClick={(e) => { if (e.target === e.currentTarget) { A.selectAsset(null); setSelFolder(null); } }}
           onContextMenu={(e) => { if (e.target !== e.currentTarget) return; const m = folderMenu(dir, file, setImportDir); openMenu(e, [...m.slice(1, 4), 'sep', m[6]!, m[7]!]); }}>
+          {dir === UI_DIR && !searching && <>
+            {uiScreens.length === 0 && <div className="empty">还没有游戏界面。点「新建界面」，或者在 WorkBuddy 里说「做一个显示血量和金币的 HUD」。</div>}
+            {uiScreens.map((s) => (
+              <div key={s.name} className={'tile' + (s.error ? ' bad' : '')} title={s.path + (s.error ? '\n问题：' + s.error : '') + '\n双击在“界面”模式里打开'} onDoubleClick={() => { setMode('ui'); void openScreen(s.name); }}
+                onContextMenu={(e) => openMenu(e, [{ label: '在界面模式里打开', onClick: () => { setMode('ui'); void openScreen(s.name); } }, { label: '复制路径', onClick: () => void A.copyText(s.path, '路径') }])}>
+                <span className="thumb-wrap"><span className="thumb ui-thumb">🖥</span></span>
+                <span className="tile-name">{s.name}</span>
+                <span className="tile-type">界面 · {s.widgets} 个控件{s.visible ? '' : ' · 开局隐藏'}</span>
+              </div>
+            ))}
+          </>}
           {!searching && dir === 'assets' && list.length === 0 && subdirs.length === 0 && <div className="empty">还没有资源。把 fbx / glb / gltf / obj、png / jpg、hdr / exr 拖进来即可导入（可以拖整个文件夹）。</div>}
           {searching && list.length === 0 && <div className="empty">当前文件夹（含子文件夹）里没有匹配的资源</div>}
           <BatchBar guids={[...multi]} clear={() => setMulti(new Set())} />

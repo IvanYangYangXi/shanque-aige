@@ -3,8 +3,8 @@ import * as THREE from 'three/webgpu';
 import { pass, uniform } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
-import type { EntityData, SceneDoc } from '@aige/core';
-import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
+import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
+import { AssetLibrary, bindKeyboard, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
@@ -288,7 +288,7 @@ export class Viewport {
   }
 
   // ---------- Play ----------
-  async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>, opts: { paused?: boolean } = {}): Promise<void> {
+  async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>, opts: { paused?: boolean; uiDocs?: UiDoc[] } = {}): Promise<void> {
     const doc = get().doc;
     if (!doc) throw new Error('场景还没有加载');
     this.stopPlay();
@@ -306,6 +306,7 @@ export class Viewport {
       // 游戏 UI 避开顶部的运行工具栏（暂停 / 单步 / 倍速）
       uiSafeTop: EDITOR_UI_SAFE_TOP,
       paused: opts.paused,
+      uiDocs: opts.uiDocs,
     });
     this.cam.noFly = true;
     this.canvas.focus();
@@ -411,7 +412,10 @@ export class Viewport {
     const w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    c.getContext('2d')!.drawImage(src, 0, 0, w, h);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(src, 0, 0, w, h);
+    // 运行中：把游戏 UI（DOM 覆盖层）也画上去，截图里能看到 HUD
+    if (this.playRt) { const cr = this.canvas.getBoundingClientRect(); if (cr.width > 0) paintDom(ctx, this.playRt.ui.root, { scale: w / cr.width, originX: cr.left, originY: cr.top }); }
     helper.visible = vis;
     return { dataUrl: c.toDataURL('image/png'), width: w, height: h, view: this.play ? 'game' : 'editor' };
   }

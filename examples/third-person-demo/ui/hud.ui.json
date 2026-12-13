@@ -1,0 +1,89 @@
+{
+  "format": "aige.ui/1",
+  "name": "hud",
+  "ref": [
+    1920,
+    1080
+  ],
+  "scale": "height",
+  "visible": true,
+  "layer": 0,
+  "safePadding": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "vars": {
+    "timePrefix": "用时",
+    "hint": false,
+    "remaining": 0
+  },
+  "widgets": [
+    {
+      "id": "time",
+      "name": "用时",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        48,
+        40
+      ],
+      "size": [
+        560,
+        56
+      ],
+      "text": "{var:timePrefix} {entity:Player RunStats.time|fixed1} 秒",
+      "wrap": false,
+      "style": {
+        "fontSize": 40,
+        "bold": true
+      }
+    },
+    {
+      "id": "count",
+      "name": "收集数",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        48,
+        100
+      ],
+      "size": [
+        560,
+        56
+      ],
+      "text": "收集 {entity:Player RunStats.collected} / {entity:Player RunStats.total}",
+      "wrap": false,
+      "style": {
+        "fontSize": 40,
+        "bold": true,
+        "color": "#ffd400"
+      }
+    },
+    {
+      "id": "hint",
+      "name": "终点提示",
+      "type": "Text",
+      "anchor": "top",
+      "pos": [
+        0,
+        200
+      ],
+      "size": [
+        900,
+        52
+      ],
+      "text": "还差 {var:remaining} 个收集物",
+      "wrap": false,
+      "bind": {
+        "visible": "var:hint"
+      },
+      "style": {
+        "fontSize": 36,
+        "color": "#ffd166",
+        "align": "center"
+      }
+    }
+  ]
+}

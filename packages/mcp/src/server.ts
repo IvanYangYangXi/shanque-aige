@@ -16,6 +16,7 @@ import { registerWorldTools } from './tools/world';
 import { registerRenderTools } from './tools/render';
 import { registerProductTools } from './tools/product';
 import { registerPerfTools, registerSimTools } from './tools/sim';
+import { registerUiTools } from './tools/ui';
 
 export interface McpOptions {
   engineHome: string;
@@ -217,8 +218,15 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('editor_view', {
     title: '编辑器视图',
-    description: '调整编辑器视口：选中实体、聚焦实体、切换相机预设（topdown 2.5D 俯视 / top 正上方 / front 前方 / home 归位），可选截取编辑器截图（不含变换手柄）。需要编辑器页面已打开。',
+    description: '调整编辑器视口：选中实体、聚焦实体、切换相机预设（topdown 2.5D 俯视 / top 正上方 / front 前方 / home 归位），可选截取编辑器截图（不含变换手柄）。传 ui 时切到 UI 编辑模式：打开 ui.screen 界面、按 ui.preset 预览分辨率（16:9 / 4:3 / 21:9 / phone-landscape / phone-portrait）、可选中控件 ui.select，截图是界面画布（含锚点和安全区参考线时 ui.guides=true）；ui.mode="scene" 切回场景视口。需要编辑器页面已打开。',
     inputSchema: {
+      ui: z.object({
+        screen: z.string().optional(),
+        preset: z.enum(['16:9', '4:3', '21:9', 'phone-landscape', 'phone-portrait']).optional(),
+        select: z.array(z.string()).optional(),
+        guides: z.boolean().optional(),
+        mode: z.enum(['ui', 'scene']).optional(),
+      }).optional().describe('UI 编辑模式：{ screen, preset, select, guides }；{ mode: "scene" } 切回场景'),
       select: z.array(z.string()).optional(),
       focus: z.union([z.string(), z.array(z.string())]).optional(),
       camera: z.enum(['topdown', 'top', 'front', 'home']).optional(),
@@ -304,8 +312,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 文档 ----------------
   server.registerTool('sdk_docs', {
     title: 'SDK 文档',
-    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug、配表 tables、运行时 audio / ui / save / physics / scene / animation / camera / perf、寻路 navigation 和区域 regions）、lint 禁止项和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）。',
-    inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials']).default('components') },
+    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug、配表 tables、运行时 audio / ui / save / physics / scene / animation / camera / perf、寻路 navigation 和区域 regions）、lint 禁止项和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）；ui：游戏界面格式（ui/*.ui.json）、控件属性、数据绑定、点击事件和 ui_edit 操作。',
+    inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials', 'ui']).default('components') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
     if (a.topic === 'scene_edit') return ok({ markdown: SCENE_EDIT_DOC });
@@ -315,6 +323,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       return ok({ markdown: SDK_DOC + '\n## 当前项目的输入动作（settings/input.json）\n| 动作 | 类型 | 按键 |\n|---|---|---|\n' + actions.join('\n') + '\n' });
     }
     if (a.topic === 'materials') return ok(await (await core()).call('docs.materials'));
+    if (a.topic === 'ui') return ok(await (await core()).call('docs.ui'), ['用 ui_edit 搭界面，ui_query 查看结构和布局']);
     return ok(await (await core()).call('docs.components'));
   }));
 
@@ -329,6 +338,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerProductTools(server, { core, ok, wrap });
   registerSimTools(server, { core, wrap, ok });
   registerPerfTools(server, { core, wrap, ok });
+  registerUiTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。

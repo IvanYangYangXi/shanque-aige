@@ -26,6 +26,7 @@ import { worldHandlers } from './handlers/world';
 import { renderHandlers } from './handlers/render';
 import { editorExtHandlers } from './handlers/editor-ext';
 import { withProductMethods } from './handlers/product';
+import { uiHandlers } from './handlers/ui';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -544,6 +545,7 @@ export class CoreServer {
       ...simHandlers(this),
       ...perfHandlers(this),
       ...editorExtHandlers(this),
+      ...uiHandlers(this),
     };
   }
 }

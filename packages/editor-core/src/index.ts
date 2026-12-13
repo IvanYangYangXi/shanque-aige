@@ -25,6 +25,7 @@ export { DEFAULT_PRESETS, DEFAULT_RULES, inferPreset, mergeConfig, type PresetCo
 export { searchAssets, unusedAssets } from './handlers/assets';
 export { exportPack, importPack, PACK_FORMAT } from './pipeline/pack';
 export * from './jobs';
+export * from './ui-docs';
 export * from './product/logs';
 export * from './product/report';
 export * from './product/web-build';

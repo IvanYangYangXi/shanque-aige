@@ -1,0 +1,126 @@
+{
+  "format": "aige.ui/1",
+  "name": "hud",
+  "ref": [
+    1920,
+    1080
+  ],
+  "scale": "height",
+  "visible": true,
+  "layer": 0,
+  "safePadding": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "vars": {
+    "gold": 0,
+    "lives": "-",
+    "wave": 0,
+    "waves": 0,
+    "phase": "",
+    "tip": "",
+    "build": [],
+    "ended": false,
+    "endText": "",
+    "endColor": "#3ddc97"
+  },
+  "widgets": [
+    {
+      "id": "top",
+      "name": "顶部状态",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        64
+      ],
+      "size": [
+        1600,
+        48
+      ],
+      "text": "金币 {var:gold}    生命 {var:lives}    波次 {var:wave} / {var:waves}    {var:phase}",
+      "wrap": false,
+      "style": {
+        "fontSize": 32,
+        "color": "#f1faee",
+        "bold": true
+      }
+    },
+    {
+      "id": "tip",
+      "name": "光标提示",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        118
+      ],
+      "size": [
+        1600,
+        40
+      ],
+      "text": "{var:tip}",
+      "wrap": false,
+      "style": {
+        "fontSize": 26,
+        "color": "#ffd166"
+      }
+    },
+    {
+      "id": "build",
+      "name": "建造栏",
+      "type": "ActionBar",
+      "anchor": "bottom",
+      "pos": [
+        0,
+        -24
+      ],
+      "size": [
+        800,
+        110
+      ],
+      "slots": [
+        {
+          "key": "1",
+          "label": "箭塔 50"
+        },
+        {
+          "key": "2",
+          "label": "炮塔 80"
+        }
+      ],
+      "slotSize": 96,
+      "gap": 12,
+      "bind": {
+        "slots": "var:build"
+      }
+    },
+    {
+      "id": "end",
+      "name": "胜负",
+      "type": "Text",
+      "anchor": "center",
+      "pos": [
+        0,
+        -120
+      ],
+      "size": [
+        1400,
+        100
+      ],
+      "text": "{var:endText}",
+      "wrap": false,
+      "bind": {
+        "visible": "var:ended",
+        "style.color": "var:endColor"
+      },
+      "style": {
+        "fontSize": 64,
+        "bold": true,
+        "align": "center"
+      }
+    }
+  ]
+}

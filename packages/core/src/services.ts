@@ -30,7 +30,23 @@ export interface ActionSlot { key?: string; label: string; icon?: string; /** �
 export interface CardOption { title: string; text?: string; icon?: string; tag?: string; color?: string }
 export interface DialogOptions { title?: string; speaker?: string; text: string; portrait?: string; buttons?: string[] }
 export interface TextOptions { x?: number; y?: number; size?: number; color?: string; align?: 'left' | 'center' | 'right'; follow?: string }
+/** 一个游戏界面（ui/<名字>.ui.json）的句柄：设置变量（控件用 var:<变量> 绑定）、显示和隐藏 */
+export interface UiScreen {
+  readonly name: string;
+  /** 设置变量；也可以一次传一个对象 set({ gold: 120, level: 3 })。值要能 JSON 序列化 */
+  set(key: string, value: unknown): UiScreen;
+  set(values: Record<string, unknown>): UiScreen;
+  get<T = unknown>(key: string): T | undefined;
+  show(): UiScreen;
+  hide(): UiScreen;
+  /** 不传参数时切换 */
+  toggle(on?: boolean): UiScreen;
+  isVisible(): boolean;
+}
+
 export interface UiApi {
+  /** 取界面句柄（ui/<名字>.ui.json，名字不带 .ui.json）。按钮等控件被点击时发 aige.ui.click 事件：{ screen, id, index?, item? } */
+  screen(name: string): UiScreen;
   /** 屏幕或跟随实体的数值条（血条、进度条）；同一个 id 再次调用就是更新 */
   bar(id: string, o: BarOptions): void;
   /** 底部动作栏（快捷键、图标、冷却遮罩、数量）；点击或按下 key 时回调 */
@@ -119,6 +135,35 @@ export interface RuntimeServices {
 }
 
 const noop = () => {};
+
+/** 界面句柄的内存实现：无头模拟里没有画面，变量和显示状态照样记下来（脚本可以 get 回来），点击事件不会出现 */
+export function makeUiScreen(name: string, st: { vars: Record<string, unknown>; shown: boolean }, onChange?: () => void): UiScreen {
+  const h: UiScreen = {
+    name,
+    set(k: string | Record<string, unknown>, v?: unknown) {
+      const entries = typeof k === 'string' ? [[k, v] as const] : Object.entries(k ?? {});
+      for (const [key, val] of entries) {
+        if (typeof key !== 'string' || !key) throw new Error('ui.screen(' + name + ').set 的变量名必须是非空字符串');
+        let copy: unknown;
+        try { copy = val === undefined ? undefined : JSON.parse(JSON.stringify(val)); } catch { throw new Error('ui.screen(' + name + ').set 的值必须能 JSON 序列化（' + key + '）'); }
+        if (copy === undefined) delete st.vars[key]; else st.vars[key] = copy;
+      }
+      onChange?.();
+      return h;
+    },
+    get: <T>(k: string) => st.vars[k] as T | undefined,
+    show() { st.shown = true; onChange?.(); return h; },
+    hide() { st.shown = false; onChange?.(); return h; },
+    toggle(on?: boolean) { st.shown = on ?? !st.shown; onChange?.(); return h; },
+    isVisible: () => st.shown,
+  } as UiScreen;
+  return h;
+}
+
+function headlessScreens(): (name: string) => UiScreen {
+  const map = new Map<string, UiScreen>();
+  return (name: string) => map.get(name) ?? map.set(name, makeUiScreen(name, { vars: {}, shown: false })).get(name)!;
+}
 let soundSeq = 0;
 
 /** 无头默认实现 */
@@ -133,7 +178,7 @@ export function headlessServices(): RuntimeServices {
       play: () => ({ id: ++soundSeq, stop: noop, setVolume: noop, playing: false }),
       stopAll: noop, setBusVolume: (b, v) => { bus[b] = v; }, getBusVolume: (b) => bus[b], setMuted: noop,
     },
-    ui: { bar: noop, actionBar: noop, cards: async () => 0, dialog: async () => 0, text: noop, toast: noop, remove: noop, clear: noop },
+    ui: { screen: headlessScreens(), bar: noop, actionBar: noop, cards: async () => 0, dialog: async () => 0, text: noop, toast: noop, remove: noop, clear: noop },
     save: {
       get: async <T>(k: string) => (mem.has(k) ? (JSON.parse(mem.get(k)!) as T) : undefined),
       set: async (k, v) => { mem.set(k, JSON.stringify(v)); },

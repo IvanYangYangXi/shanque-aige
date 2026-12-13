@@ -9,7 +9,8 @@ import { registerPerfDriveHandlers } from './perf-drive';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
 import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
-import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig } from '@aige/core';
+import { onUiDocChanged, refreshScreens, setMode, uiDebug, uiModeActive, uiScreenshot, uiView } from './ui-editor';
+import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig, type UiDoc } from '@aige/core';
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
@@ -87,6 +88,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
+  await refreshScreens().catch(() => {});
   await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
   // 编辑器扩展（docs/05 第 8 节）
   await loadExtensions().catch((e) => addLocalLog('warn', '加载编辑器扩展失败：' + (e as Error).message));
@@ -123,6 +125,7 @@ rpc.onEvent((e) => {
       break;
     case 'editorExt.built': void loadExtensions(); break;
     case 'input.changed': A.viewport()?.play?.setInputConfig(e.input as InputConfig); break;
+    case 'uidoc.changed': onUiDocChanged(e as { name?: string | null; doc?: UiDoc | null }); break;
     case 'log': addRemoteLog(e.entry as LogEntry); break;
     default: onWorldEvent(e as { type: string });
   }
@@ -135,7 +138,10 @@ rpc.handle('ui.run', async (p: { action: 'start' | 'stop'; scene?: string; seed?
   if (p.action === 'stop') { v.stopPlay(); return { running: false }; }
   if (p.scene && p.scene !== get().scene) { await rpc.call('scene.setActive', { scene: p.scene }); await A.loadScene(p.scene); }
   if (p.scripts) registerComponents(p.scripts.components);
-  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents, { paused: p.paused === true });
+  // 游戏界面（ui/*.ui.json）：运行时装入，之后 uidoc.changed 热重载
+  const ui = await rpc.call<{ docs: UiDoc[] }>('uiDoc.all').catch(() => ({ docs: [] as UiDoc[] }));
+  if (uiModeActive()) setMode('scene');
+  await v.startPlay(p.seed ?? 1, p.timeScale ?? 1, p.scripts ?? null, p.input, scriptEvents, { paused: p.paused === true, uiDocs: ui.docs });
   await nextFrames(3);
   return { running: true, paused: !!v.playRt?.paused, frame: v.play?.world?.time.fixedFrame ?? 0 };
 });
@@ -164,9 +170,15 @@ rpc.handle('ui.state', async (p: { ids?: string[]; names?: string[]; components?
   return v.snapshot(p ?? {});
 });
 
-rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; camera?: 'topdown' | 'top' | 'front' | 'home'; screenshot?: boolean; maxSize?: number }) => {
+rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; camera?: 'topdown' | 'top' | 'front' | 'home'; screenshot?: boolean; maxSize?: number; ui?: Parameters<typeof uiView>[0] }) => {
   const v = A.viewport();
   if (!v?.renderer) throw new Error('视口还没有初始化');
+  // UI 编辑模式（editor_view 的 ui 参数）：切模式、开界面、预览分辨率，截图是界面画布
+  if (p.ui) {
+    const r = await uiView(p.ui);
+    await nextFrames(4);
+    if (r.mode === 'ui') return { ui: r, screenshot: p.screenshot ? uiScreenshot(p.maxSize ?? 1280) : undefined };
+  } else if (uiModeActive() && (p.select || p.focus || p.camera)) setMode('scene');
   if (p.select) A.select(p.select);
   if (p.camera) v.setCameraPreset(p.camera);
   if (p.focus) v.focus(Array.isArray(p.focus) ? p.focus : [p.focus]);
@@ -206,6 +218,7 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
 // 调试和自动化测试用：读取状态、把实体换算成屏幕坐标（不提供修改能力）
 (window as unknown as { __aige: unknown }).__aige = {
   state: () => get(),
+  ui: () => uiDebug(),
   world: worldDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
   /** 运行中 debug.line / debug.sphere 的数量 */

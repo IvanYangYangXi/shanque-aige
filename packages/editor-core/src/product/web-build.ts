@@ -10,6 +10,7 @@ import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
 import { tablesExt } from '../tables-ext';
+import { uiDocs } from '../ui-docs';
 
 const GUID_RE = /\ba_[0-9A-HJKMNP-TV-Z]{26}\b/g;
 
@@ -228,6 +229,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     format: GAME_MANIFEST_FORMAT, name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name,
     engineVersion: ENGINE_VERSION, startScene: p.manifest.startScene, scenes, assets, settings, scripts,
     tables: await allTableRows(p),
+    ui: await (async () => { const s = uiDocs(p); await s.ready; return s.all(); })(),
     navmeshes,
     errorReport: o.errorReportUrl ? { url: o.errorReportUrl } : null, builtAt,
   };
