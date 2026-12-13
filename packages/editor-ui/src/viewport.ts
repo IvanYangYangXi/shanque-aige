@@ -1,6 +1,6 @@
 // 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
 import * as THREE from 'three/webgpu';
-import { mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
+import { convertToTexture, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
@@ -8,6 +8,7 @@ import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
 import { AssetLibrary, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
@@ -553,6 +554,10 @@ export class Viewport {
     const wantOutline = !!vs.outline && !s.gameView && this.outlined.length > 0;
     const key = [vs.ao, vs.aa, vs.bloom, wantOutline].join('|');
     if (this.aoRadiusUniform) this.aoRadiusUniform.value = vs.ao === 'contact' ? Math.min(0.25, vs.aoRadius) : vs.aoRadius;
+    // three 的 TRAANode 明确要求 MSAA 必须关闭；切回其它 AA 立刻恢复 4×（画质档位与后端适配不变）
+    const r = this.renderer as unknown as { _samples: number };
+    const samples = vs.aa === 'traa' ? 0 : 4;
+    if (r._samples !== samples) r._samples = samples;
     if (key === this.pipelineKey) return;
     this.pipelineKey = key;
     this.pipeline?.dispose();
@@ -561,7 +566,11 @@ export class Viewport {
     if (vs.ao === 'off' && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline) return;
     const p = new THREE.RenderPipeline(this.renderer);
     const scenePass = pass(this.view.scene, this.camera);
-    if (vs.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    const needVelocity = vs.aa === 'traa';
+    // velocity MRT 给 TRAA 做时域重投影；AO 另需 normal MRT，两者可同时挂
+    if (vs.ao !== 'off' && needVelocity) scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+    else if (vs.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    else if (needVelocity) scenePass.setMRT(mrt({ output, velocity }));
     const sceneColor = scenePass.getTextureNode('output');
     let color = sceneColor as unknown as ReturnType<typeof vec4>;
     if (vs.ao !== 'off') {
@@ -592,7 +601,11 @@ export class Viewport {
       const hidden = uniform(new THREE.Color('#7a4a10'));
       color = color.add(ol.visibleEdge.mul(visible).add(ol.hiddenEdge.mul(hidden)).mul(uniform(2.5))) as typeof color;
     }
-    if (vs.aa !== 'msaa') {
+    if (vs.aa === 'traa') {
+      // 时域重投影：beauty 用最终颜色（含 AO / Bloom / 描边），depth 与 velocity 来自同一 scenePass 的 MRT。
+      // 依赖连续帧历史，shouldDraw() 已按 aa==='traa' 强制逐帧。
+      p.outputNode = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), this.camera);
+    } else if (vs.aa !== 'msaa') {
       // 后处理抗锯齿要在色调映射和 sRGB 之后做
       p.outputColorTransform = false;
       const out = renderOutput(color);

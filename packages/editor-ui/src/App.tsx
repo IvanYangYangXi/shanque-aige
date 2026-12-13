@@ -141,7 +141,7 @@ function ViewMenu() {
         <label className="item" data-render="aa"><span>抗锯齿</span>
           <select aria-label="抗锯齿" value={vs.aa} onChange={(e) => A.setViewSetting('aa', e.target.value as AaMode)}>
             <option value="msaa">MSAA 4×（默认）</option><option value="fxaa">FXAA</option>
-            <option value="smaa">SMAA</option><option value="traa" disabled>TRAA 时域（接入中，需与 MSAA 互斥）</option>
+            <option value="smaa">SMAA</option><option value="traa">TRAA 时域（临时关 MSAA）</option>
           </select></label>
         <label className="item" data-render="bloom"><span>Bloom</span>
           <select aria-label="Bloom" value={vs.bloom} onChange={(e) => A.setViewSetting('bloom', e.target.value as BloomMode)}>

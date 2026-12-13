@@ -2,12 +2,13 @@
 // ACES 色调映射在渲染器上设置（renderer.ts），由管线最后的 renderOutput 统一做色调映射和 sRGB 转换。
 // 级联阴影（CSM）见 shadows.ts。WebGPU 和 WebGL2 走同一套节点。
 import * as THREE from 'three/webgpu';
-import { float, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, time, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
+import { convertToTexture, float, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, time, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { BLOOM_LEVELS, type TierSettings } from './perf';
 
 export interface PostFeatures { ao: TierSettings['ao']; bloom: TierSettings['bloom']; aa: TierSettings['aa'] | 'off'; outline: boolean }
@@ -39,7 +40,11 @@ export class RenderStack {
     if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline) return;
     const p = new THREE.RenderPipeline(this.renderer);
     const scenePass = pass(this.scene, camera);
-    if (f.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    const needVelocity = f.aa === 'taa';
+    // velocity MRT 给时域 AA 做重投影；AO 另需 normal MRT。之前 taa 会静默落到 smaa，这里真正打通档位。
+    if (f.ao !== 'off' && needVelocity) scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+    else if (f.ao !== 'off') scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+    else if (needVelocity) scenePass.setMRT(mrt({ output, velocity }));
     const sceneColor = scenePass.getTextureNode('output');
     let color = sceneColor as unknown as ReturnType<typeof vec4>;
     if (f.ao !== 'off') {
@@ -59,7 +64,10 @@ export class RenderStack {
       const edge = ol.visibleEdge.mul(this.highlightColor).add(ol.hiddenEdge.mul(this.highlightColor).mul(0.35)).mul(2.5).mul(k);
       color = vec4(color.rgb.add(edge), color.a);
     }
-    if (f.aa !== 'off') {
+    if (f.aa === 'taa') {
+      // T3 档位的时域 AA：three 要求关闭 MSAA，运行时档位由 play-runtime 按 tier 处理。
+      p.outputNode = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera);
+    } else if (f.aa !== 'off') {
       // 抗锯齿要在色调映射和 sRGB 之后做
       p.outputColorTransform = false;
       const out = renderOutput(color);

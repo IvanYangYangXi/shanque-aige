@@ -63,11 +63,21 @@ for (const v of ['gtao-half', 'gtao-full', 'ssao', 'contact', 'off']) {
 }
 
 console.log('3. 抗锯齿与 Bloom');
-for (const v of ['fxaa', 'smaa', 'msaa']) {
+for (const v of ['fxaa', 'smaa', 'traa', 'msaa']) {
   const n = errors.length;
   await choose('aa', v);
-  check((await settings()).aa === v && errors.length === n, 'AA ' + v + ' 生效且无报错');
+  check((await settings()).aa === v && errors.length === n, 'AA ' + v + ' 生效且无报错：' + (errors.slice(n).join(' | ') || '无'));
+  const samples = await page.evaluate(() => window.__aige.gfx().msaaSamples);
+  check(samples === (v === 'traa' ? 0 : 4), 'AA ' + v + ' 时 MSAA samples = ' + samples + '（TRAA 与 MSAA 互斥，切回复原）');
 }
+// 时域 AA 需要连续帧历史，静止也应逐帧绘制
+await choose('aa', 'traa');
+const d0 = await page.evaluate(() => window.__aige.gfx().draws);
+await page.waitForTimeout(1000);
+const d1 = await page.evaluate(() => window.__aige.gfx().draws);
+// 只需证明「连续渲染」而非每秒 1 帧兜底；SwiftShader 下 velocity MRT + 时域累积本身较重（实测约 16 fps）
+check(d1 - d0 >= 10, 'TRAA 静止仍连续渲染：1 秒画 ' + (d1 - d0) + ' 帧（软件渲染下时域累积较重）');
+await choose('aa', 'msaa');
 for (const v of ['low', 'mid', 'high', 'off']) {
   const n = errors.length;
   await choose('bloom', v);

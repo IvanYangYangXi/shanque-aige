@@ -39,6 +39,7 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| v1.14 | 2026-12-13 | 用户两张截图「远处阴影还是有问题」+ 渲染车道收尾：核实是 CSM 深度硬边界（`min(camera.far,maxFar)`）而非 texel，`maxFar` 改为内容最远深度 +8m、关闭 `fade`、默认关闭会让阴影整体消失的横向收紧（留 `?clip=1`）；编辑视口接入 GTAO / SSAO / 接触阴影 / FXAA / SMAA / Bloom 与 TRAA（`TRAANode` + velocity MRT，按用户确认开 TRAA 时临时关 MSAA），运行时 T3 档位 `aa:'taa'` 打通、不再降级 smaa；连续渲染做成通用条件；新增 `tools/e2e-render-settings.mjs`，e2e-shadow 加 fade / maxFar ≥ 内容最远深度断言；Skills 升 0.13.4（tiers.md 同步）；04/05/10/12/13/08、README、验收清单、进度.md 同步 |
 | v1.13 | 2026-12-13 | 用户要求「增加编辑器相机移动速度控制」「新建项目目录下增加快捷图标」：05 §3.0.4 相机速度（对数滑块 0.25～400 m/s、±/重置、状态栏常显、`aige.flySpeed` 记忆、只作用于右键 WASDQE 飞行）；03 §3 / 08 §1.3 项目快捷方式（`createProjectShortcut()`、Windows `.lnk`、模板 gitignore、CLI/MCP 返回值）；新增 `tools/e2e-camspeed.mjs`、`tools/e2e-shortcut.mjs`、`shortcut.test.ts`；验收清单 3.8、根 README、进度.md 同步 |
 | v1.12 | 2026-12-13 | 用户第三张截图「还是有亮线」：决定性对照 `?nb=0&sb=0` 零偏置亮线仍在、`?shadow=1024` 变细、`?shadow=2048` 基本消失，确认主因是**第一级阴影贴图 texel 太大**（512² 铺 67m，texel 0.1317m），不是偏置；`ShadowConfig` 加 `nearMapSize`，软件渲染只把第一级提到 2048²（texel 0.0329m）、其余级仍 512²，`syncDepth` 按每级实际 mapSize 算偏移，加 `?nearshadow=` 旋钮；`__aige.shadow().editor.levels` 增 mapSize、e2e-shadow 加第一级 texel ≤ 0.05m 断言；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |
 | v1.11 | 2026-12-13 | 用户刷新后反馈「底边亮线还在」：第一轮按 texel 自适应（`1 / 0.3`）系数仍偏大（CSM 第一级 texel 0.1317 是单张近距 texel 约 0.016 的 8 倍）；用 `?nb` / `?sb` 在用户实际相机下扫 5 组系数截图对比，取 `normalBias = 0.25 texel`、`bias = 0.1 texel 的归一化深度`，近距贴脸与 300m 远距均无亮线、无自阴影条纹；e2e-shadow 公式断言同步；04 §7.0、05 §3.0.3、10 §4.9、README、验收清单 3.6/3.7、进度.md 同步 |

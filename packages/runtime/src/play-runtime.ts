@@ -331,7 +331,8 @@ export class PlayRuntime {
     const s = this.settings;
     // 2D 场景不用 GTAO（阴影在 render 里跳过）
     const twoD = !!this.session?.twoD;
-    return { ao: twoD ? 'off' as const : s.ao, bloom: s.bloom, aa: s.aa === 'taa' ? 'smaa' as const : s.aa, outline: this.hasHighlight };
+    // 档位 taa 已由 post.ts 的 TRAANode 打通，不再降级成 smaa
+    return { ao: twoD ? 'off' as const : s.ao, bloom: s.bloom, aa: s.aa, outline: this.hasHighlight };
   }
 
   private applyPixelRatio(scale: number): void {
@@ -451,7 +452,12 @@ export class PlayRuntime {
     this.touch.update();
     this.updateHighlights();
     this.debug.update(this.R, s.physics?.rapier() ?? null, (c) => s.physics?.ownerOf(c) ?? null, s.world);
-    this.stack.configure(camera, this.features());
+    const features = this.features();
+    // three 的 TRAANode 明确要求关闭 MSAA；T3 档位的 taa 生效时临时关，切档或退出运行后由编辑视口恢复 4×
+    const rr = this.o.renderer.renderer as unknown as { _samples: number };
+    const samples = features.aa === 'taa' ? 0 : 4;
+    if (rr._samples !== samples) rr._samples = samples;
+    this.stack.configure(camera, features);
     this.stack.render();
     this.profiler.renderTime(performance.now() - t0);
     return camera;
