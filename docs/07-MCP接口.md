@@ -55,6 +55,16 @@
 
 自测：`node tools/e2e-projectdir.mjs`（按 WorkBuddy 的配置启动，11 项）。
 
+### 2.2 启动器地址 launcherUrl（2026-12-13，launcher 车道）
+
+| 工具 | 变化 |
+|---|---|
+| project_create、project_open | 返回里多了 `launcherUrl`（`http://127.0.0.1:7210/?project=<项目目录>`），并把项目登记到最近项目（`~/.aige/recent-projects.json`）；hints 提醒把它告诉用户：编辑器页面打不开或显示“后台已停止”时打开它，点“启动并打开编辑器”，不需要终端 |
+| project_status | 返回里多了 `launcherUrl`；没有编辑器页面连着（`editors` = 0）时 hints 第二条给出启动器地址 |
+
+- 启动器由 `aige mcp` 进程顺带托管（多个 MCP 进程只有一个托管，托管者退出后其他的接手），设计见 02 第 2.1 节。
+- 用户在启动器或编辑器里点了“停止后台”后，MCP 的 5 秒守护不再自动拉起 Core；agent 的下一次工具调用会按需拉起。
+
 ## 3. 工具清单（v0.1）
 
 | 分组 | 工具 | 用途 | 写操作 |

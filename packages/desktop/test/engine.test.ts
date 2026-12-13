@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { addRecent, argvValue, cliShimCmd, listTemplates, nextProjectName, parseEditorUrl, readRecent } from '../src/engine';
+import { addRecent, aigeLinkProject, argvValue, cliShimCmd, listTemplates, nextProjectName, parseEditorUrl, readRecent } from '../src/engine';
 
 describe('桌面版主进程逻辑', () => {
   it('模板列表来自引擎的 templates/', () => {
@@ -41,5 +41,15 @@ describe('桌面版主进程逻辑', () => {
   });
   it('解析 aige open 的编辑器地址', () => {
     expect(parseEditorUrl('编辑器地址：http://127.0.0.1:5123/editor/?token=x\n')).toBe('http://127.0.0.1:5123/editor/?token=x');
+  });
+});
+
+describe('桌面版 aige:// 链接', () => {
+  it('从命令行参数里取 aige://open?project= 的项目目录（目录里要有 project.json）', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'aige-desk-'));
+    await fs.writeFile(path.join(tmp, 'project.json'), '{}');
+    expect(aigeLinkProject(['AIGE.exe', '--allow-file-access', 'aige://open?project=' + encodeURIComponent(tmp)])).toBe(path.resolve(tmp));
+    expect(aigeLinkProject(['AIGE.exe', 'aige://open?project=' + encodeURIComponent(os.tmpdir())])).toBeNull();
+    expect(aigeLinkProject(['AIGE.exe', '--project', tmp])).toBeNull();
   });
 });

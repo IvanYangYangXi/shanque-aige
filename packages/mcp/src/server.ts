@@ -4,7 +4,8 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { CoreError, createProject } from '@aige/editor-core';
+import { addRecentProject, CoreError, createProject, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
 import { registerScriptTools, SDK_DOC } from './tools/scripts';
@@ -60,6 +61,12 @@ function splitShot(shot: { dataUrl?: string } | undefined, root: string): Conten
 export async function runMcpServer(o: McpOptions): Promise<void> {
   let current: string | null = o.project ? path.resolve(o.project) : null;
   let client: CoreClient | null = null;
+
+  // 启动器（docs/02 第 2.1 节）：每个 aige mcp 都尝试托管，占不到端口就每 5 秒重试（托管者退出后接手）。AIGE_NO_LAUNCHER=1 关闭。
+  const launcherHost = process.env.AIGE_NO_LAUNCHER === '1' ? null : hostLauncher({ cliPath: o.cliPath, host: 'mcp', version: o.version, log: (m) => process.stderr.write('[aige-mcp] ' + m + '\n') });
+  const launcherPort = (): number => { try { return launcherHost?.launcher.port ?? loadLauncherConfig().port; } catch { return 7210; } };
+  const launcherFor = (dir: string) => launcherUrl(launcherPort(), dir);
+  process.stdin.once('close', () => launcherHost?.stop());
 
   const core = async (): Promise<CoreClient> => {
     if (!current) throw new CoreError('NOT_FOUND', '还没有打开项目', [], ['先调用 project_create 新建，或 project_open 打开已有项目']);
@@ -117,8 +124,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     current = dest;
     const c = await core();
     const info = await c.call('project.info');
-    return ok({ path: dest, url: info.url, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）', '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件']);
+    addRecentProject(dest, info.displayName);
+    return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), scenes: info.scenes, activeScene: info.activeScene },
+      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）', '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
   }));
 
   server.registerTool('project_open', {
@@ -136,7 +144,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     }
     current = dir;
     const info = await (await core()).call('project.info');
-    return ok({ path: dir, url: info.url, scenes: info.scenes, activeScene: info.activeScene }, ['把 url 打开到 WorkBuddy 预览面板', '调用 project_status 查看当前状态']);
+    addRecentProject(dir, info.displayName);
+    return ok({ path: dir, url: info.url, launcherUrl: launcherFor(dir), scenes: info.scenes, activeScene: info.activeScene }, ['把 url 打开到 WorkBuddy 预览面板', '调用 project_status 查看当前状态', '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));
 
   server.registerTool('project_status', {
@@ -148,6 +157,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const s = await (await core()).call('project.status');
     const hints = s.hints as string[];
     delete s.hints;
+    s.launcherUrl = launcherFor(current!);
+    // 编辑器页面没连上：可能是页面显示“无法连接”（Core 重启前打开的旧标签）或用户关掉了，给出不用终端的恢复办法
+    if (!s.editors) hints.splice(Math.min(1, hints.length), 0, '编辑器页面打不开（显示无法连接或“后台已停止”）时，把启动器地址 ' + s.launcherUrl + ' 给用户：在浏览器或预览面板打开，点“启动并打开编辑器”');
     return ok(s, hints);
   }));
 
@@ -348,6 +360,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     reviving = true;
     try {
       if (!(await coreAlive(current))) {
+        // 用户在启动器或编辑器里主动停止的不自动拉起（下一次工具调用会按需拉起）；重启由启动器自己完成
+        const last = readLastExit(current);
+        if (last && (last.reason === 'stopped' || (last.reason === 'restart' && Date.now() - Date.parse(last.at) < 20000))) return;
         process.stderr.write('[aige-mcp] Core 不在运行，重新拉起：' + current + '\n');
         client?.close();
         client = null;

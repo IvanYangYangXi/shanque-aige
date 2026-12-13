@@ -369,3 +369,17 @@ input.wide { width: 100%; }
 .ui-color > .color > .mono { display: none; }
 .ui-color { display: grid; grid-template-columns: 34px 1fr; }
 .ui-thumb { display: flex; align-items: center; justify-content: center; font-size: 30px; width: 72px; height: 72px; }
+/* 后台断线遮罩和后台状态（backend.tsx，docs/05 第 12 节） */
+.backend-down { position: fixed; inset: 0; z-index: 200; background: #0b0c0fcc; display: flex; align-items: center; justify-content: center; user-select: text; }
+.backend-down.soft { background: #0b0c0f88; }
+.backend-card { width: min(560px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; box-shadow: 0 12px 32px #000c; display: flex; flex-direction: column; gap: 6px; }
+.backend-title { font-size: 14px; font-weight: 600; }
+.backend-reason { color: #ffcf9a; }
+.backend-err { color: #ffb4b4; }
+.backend-actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.backend-actions button.primary { padding: 4px 14px; }
+.backend-help ol { margin: 4px 0 0; padding-left: 20px; }
+.backend-help code, .backend-card .mono { background: #15171b; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; word-break: break-all; }
+.backend-table td { padding: 2px 10px 2px 0; vertical-align: top; }
+.backend-table td:first-child { color: var(--muted); white-space: nowrap; }
+.backend-card a { color: #8ab4ff; }

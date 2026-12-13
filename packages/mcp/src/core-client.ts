@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import WebSocket from 'ws';
-import { CoreError, probeSession, readSession, type SessionInfo } from '@aige/editor-core';
+import { CoreError, loadLauncherConfig, probeSession, readSession, type SessionInfo } from '@aige/editor-core';
 
 export interface CoreCallError { code: string; message: string; details: { path: string; reason: string }[]; hints: string[] }
 
@@ -54,16 +54,22 @@ export class CoreClient {
 export interface EnsureOptions {
   /** 用来拉起 Core 的命令行入口（aige.mjs） */
   cliPath: string;
+  /** 空闲退出秒数；不传用 ~/.aige/launcher.json 的 idleExitSec（默认 900） */
   idleExitSec?: number;
   timeoutMs?: number;
 }
 
 /** 确保项目的 Core 在运行并返回连接。 */
 export async function ensureCore(projectDir: string, o: EnsureOptions): Promise<CoreClient> {
+  return CoreClient.connect((await ensureCoreSession(projectDir, o)).session);
+}
+
+/** 确保项目的 Core 在运行（不连接），返回会话信息和是否复用了已有的 Core。启动器用。 */
+export async function ensureCoreSession(projectDir: string, o: EnsureOptions): Promise<{ session: SessionInfo; reused: boolean }> {
   const root = path.resolve(projectDir);
-  let s = await readSession(root);
-  if (!s || !(await probeSession(s))) s = await launchCore(root, o);
-  return CoreClient.connect(s);
+  const s = await readSession(root);
+  if (s && (await probeSession(s))) return { session: s, reused: true };
+  return { session: await launchCore(root, o), reused: false };
 }
 
 /** 当前 Core 是否在运行（不连接、不拉起）。 */
@@ -78,7 +84,9 @@ export async function coreAlive(projectDir: string): Promise<boolean> {
  */
 async function launchCore(root: string, o: EnsureOptions): Promise<SessionInfo> {
   const t0 = Date.now();
-  const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(o.idleExitSec ?? 900), '--log-file', '--detach'], {
+  let idle = o.idleExitSec;
+  if (idle === undefined) { try { idle = loadLauncherConfig().idleExitSec; } catch { idle = 900; } }
+  const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(idle), '--log-file', '--detach'], {
     detached: true, stdio: 'ignore', windowsHide: true,
   });
   child.unref();

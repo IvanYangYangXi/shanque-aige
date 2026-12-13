@@ -27,6 +27,8 @@ import { renderHandlers } from './handlers/render';
 import { editorExtHandlers } from './handlers/editor-ext';
 import { withProductMethods } from './handlers/product';
 import { uiHandlers } from './handlers/ui';
+import { launcherHandlers } from './handlers/launcher';
+import { clearLastExit, writeLastExit, type CoreExitReason } from './launcher-config';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -98,6 +100,10 @@ export class CoreServer {
   private methods: Record<string, Method>;
   private stopped = false;
   onStop: (() => void) | null = null;
+  /** 启动时间（core.info 显示运行时长） */
+  readonly startedAt = new Date().toISOString();
+  /** 退出原因（stop 时设置；编辑器页面断线遮罩显示它） */
+  exitReason: CoreExitReason | null = null;
   /** 长任务（烘焙、模拟、性能测试、批量导入），docs/07 第 2 节 */
   readonly jobs = new JobManager();
 
@@ -140,6 +146,7 @@ export class CoreServer {
     }
     this.port = (this.http.address() as { port: number }).port;
     this.project.startWatching();
+    if (this.opts.writeSessionFile !== false) clearLastExit(this.project.root);
     await this.scripts.start();
     if (this.opts.writeSessionFile !== false) {
       const s: SessionInfo = { format: SESSION_FORMAT, pid: this.pid, port: this.port, token: this.token, url: this.url, project: this.project.root, engineVersion: ENGINE_VERSION, startedAt: new Date().toISOString() };
@@ -148,12 +155,16 @@ export class CoreServer {
     this.armIdle();
   }
 
-  async stop(): Promise<void> {
+  /** 停止 Core。reason：idle 空闲退出、stopped 被停止（启动器 / 命令）、restart 重启、shutdown 收到结束信号。退出前通知页面原因。 */
+  async stop(reason: CoreExitReason = 'stopped'): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    this.exitReason = reason;
     this.jobs.cancelAll();
     if (this.idleTimer) clearTimeout(this.idleTimer);
-    for (const c of this.clients) c.ws.close(1001, 'core stopping');
+    this.broadcast({ type: 'core.exit', reason, pid: this.pid } as unknown as CoreEvent);
+    if (this.opts.writeSessionFile !== false) writeLastExit(this.project.root, reason, this.pid);
+    for (const c of this.clients) c.ws.close(1001, 'core ' + reason);
     await this.scripts.stop();
     await this.project.close();
     await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
@@ -166,7 +177,7 @@ export class CoreServer {
     if (!this.opts.idleExitSec) return;
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.clients.size > 0) return;
-    this.idleTimer = setTimeout(() => { void this.stop(); }, this.opts.idleExitSec * 1000);
+    this.idleTimer = setTimeout(() => { void this.stop('idle'); }, this.opts.idleExitSec * 1000);
   }
 
   private authorized(req: http.IncomingMessage, u: URL): boolean {
@@ -365,7 +376,7 @@ export class CoreServer {
   private buildMethods(): Record<string, Method> {
     const base = this.baseMethods();
     // 脚本闭环（docs/07 第 8 节）：新增 script.check / run.input / run.eval，并增强 run.start / run.observe / project.status / docs
-    return { ...base, ...scriptHandlers(this, base) };
+    return { ...base, ...scriptHandlers(this, base), ...launcherHandlers(this, base) };
   }
 
   private baseMethods(): Record<string, Method> {
@@ -537,7 +548,11 @@ export class CoreServer {
         this.running = params.running ? { scene: String(params.scene ?? p.activeScene), since: new Date().toISOString() } : null;
         return null;
       },
-      'core.shutdown': async () => { setTimeout(() => { void this.stop(); }, 50); return { stopping: true }; },
+      'core.shutdown': async (params) => {
+        const reason: CoreExitReason = params.reason === 'restart' ? 'restart' : params.reason === 'idle' ? 'idle' : 'stopped';
+        setTimeout(() => { void this.stop(reason); }, 50);
+        return { stopping: true, reason };
+      },
       ...tablesHandlers(this),
       ...jobHandlers(this),
       ...worldHandlers(this),

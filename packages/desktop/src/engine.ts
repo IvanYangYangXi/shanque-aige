@@ -98,6 +98,20 @@ export function argvValue(argv: string[], name: string, ok: (v: string) => boole
   return argv.slice(i + 1).find(ok) ?? null;
 }
 
+/** 命令行参数里的 aige://open?project=<目录> 链接（系统按注册表把链接作为参数传给 AIGE.exe） */
+export function aigeLinkProject(argv: string[]): string | null {
+  for (const a of argv) {
+    if (!/^aige:/i.test(a)) continue;
+    try {
+      const u = new URL(a);
+      const action = (u.hostname || u.pathname.replace(/^\/+|\/+$/g, '')).toLowerCase();
+      const p = u.searchParams.get('project');
+      if (action === 'open' && p && existsSync(path.join(p, 'project.json'))) return path.resolve(p);
+    } catch { /* 不是合法链接 */ }
+  }
+  return null;
+}
+
 /** 从 aige open 的输出里取编辑器地址 */
 export function parseEditorUrl(stdout: string): string | null {
   return /编辑器地址：(\S+)/.exec(stdout)?.[1] ?? null;

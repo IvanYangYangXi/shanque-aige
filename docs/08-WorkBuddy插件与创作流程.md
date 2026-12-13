@@ -41,7 +41,23 @@ plugin-workbuddy/aige/
 - 项目放在哪：连接器配置不固定项目目录，agent 新建项目时把 `dir` 设为当前会话的工作空间目录，项目在 WorkBuddy 工作空间里直接可见；会话没有工作空间时 agent 先问用户（07 第 2.1 节）。`--projects-root` 只给自动化测试用，`status` 发现配置里固定了项目目录时会提示重新 install。
 - 卸载：`node tools/mcp-install.mjs uninstall`。
 - 会话里缺少山雀工具时，aige-guide 技能会按上面的步骤引导（技能 0.3.0 起）。
+- install 默认同时注册 aige:// 链接（见 1.2），加 `--no-protocol` 跳过；uninstall 时如果 aige:// 指向本引擎也一起删除；status 会显示注册情况。
 - 插件方式保留源码，但**现阶段不要安装本地插件**：它的连接器卡片点了只会报错，容易误导。已经装了的在插件市场里卸载即可，不影响自定义连接器。等宿主支持本地插件的连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
+
+### 1.2 不用终端启动后台：启动器和 aige:// 链接（2026-12-13，launcher 车道）
+
+装好连接器以后，用户**不需要再打开终端**：
+
+| 场景 | 怎么做 |
+|---|---|
+| 编辑器页面显示“后台已停止” | 点遮罩里的“启动后台”，页面自动重连 |
+| 编辑器地址打不开（“无法连接”，例如第二天打开预览面板里的旧标签） | 打开启动器 `http://127.0.0.1:7210/`（project_open 返回的 `launcherUrl`），在最近项目里点“启动并打开编辑器” |
+| 想关掉后台 | 启动器里点“停止后台”（或编辑器“帮助 → 重启后台”重启） |
+| 启动器也打不开 | 启动器由 WorkBuddy 里的山雀连接器托管：在 WorkBuddy 对话里说“打开山雀项目 xxx”即可；或点 `aige://open?project=<目录>` 链接（安装时注册）；桌面版运行时也托管启动器 |
+
+- 启动器只监听本机，只接受本机页面调用（校验 Host、Origin 和 token），设计见 02 第 2.1 节；编辑器侧见 05 第 12 节。
+- aige:// 链接：`node tools/mcp-install.mjs install` 默认执行 `aige protocol install`，只写当前用户的 `HKCU\Software\Classes\aige`（不需要管理员），命令是 `"<node>" "<引擎>/packages/cli/dist/aige.mjs" open --url "%1"`；桌面版安装器注册 `"AIGE.exe" "%1"`（`/NOPROTOCOL` 跳过），卸载时删除。手动管理：`aige protocol install | uninstall | status`。
+- 只在没有 WorkBuddy 时才需要命令行：`aige launcher --open` 运行启动器并打开页面，`aige open <目录> --browser` 直接打开编辑器。
 
 ## 2. 端到端链路
 

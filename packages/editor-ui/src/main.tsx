@@ -12,6 +12,7 @@ import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
 import { onUiDocChanged, refreshScreens, setMode, uiDebug, uiModeActive, uiScreenshot, uiView } from './ui-editor';
 import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig, type UiDoc } from '@aige/core';
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
+import { backendConnected, backendExiting } from './backend';
 
 // ---- 脚本（docs/04 第 13 节）：项目组件进 Details；运行中热重载 ----
 const scriptEvents: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'> = {
@@ -75,7 +76,9 @@ setInterval(() => {
 
 let connectedOnce = false;
 const rpc = new Rpc(wsUrl, async () => {
-  await rpc.call('hello', { role: 'editor', activeAt, visible: visible(), name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
+  const hello = await rpc.call('hello', { role: 'editor', activeAt, visible: visible(), name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
+  // 启动器地址和 token（Core 停了以后“启动后台”按钮用它）
+  backendConnected(hello ?? {}, () => rpc.reconnectNow());
   const reconnect = connectedOnce;
   connectedOnce = true;
   if (reconnect) {
@@ -104,6 +107,7 @@ setLogSink((level, msg, source) => rpc.notify('runtime.log', { level, msg, sourc
 
 rpc.onEvent((e) => {
   switch (e.type) {
+    case 'core.exit': backendExiting(e.reason); break;
     case 'scene.changed':
       applySceneChanged(e as SceneChangedEvent);
       if (e.source === 'ai' || e.source === 'external') toast(e.label);

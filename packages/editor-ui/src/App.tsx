@@ -13,6 +13,7 @@ import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
+import { BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
 
 function useNarrow() {
   const q = '(max-width: 899px)';
@@ -74,7 +75,7 @@ function Toolbar() {
       <div className="group">
         <button className={'play' + (playing ? ' on' : '')} title="开始/停止运行（Ctrl+P）" onClick={() => A.togglePlay()}>{playing ? '■ 停止' : '▶ 运行'}</button>
       </div>
-      <span className={'conn ' + conn}>{conn === 'open' ? '已连接' : conn === 'connecting' ? '连接中…' : '已断开，重连中…'}</span>
+      <span className={'conn ' + conn} title="后台状态（点开查看、重启后台）" style={{ cursor: 'pointer' }} onClick={openBackendStatus}>{conn === 'open' ? '已连接' : conn === 'connecting' ? '连接中…' : '后台已断开'}</span>
     </div>
   );
 }
@@ -175,31 +176,6 @@ function WatchBar() {
     <div className="watch-bar" title="脚本里 debug.watch(key, value) 的最新值">
       <div className="muted">监视</div>
       {keys.slice(0, 20).map((k) => <div key={k} className="mono"><span className="muted">{k}</span> = {JSON.stringify(watches[k])?.slice(0, 80)}</div>)}
-    </div>
-  );
-}
-
-/** 连不上 Core 超过 3 秒时显示：说明原因和恢复方法，恢复后自动消失 */
-function OfflineBanner() {
-  const since = useStore((s) => s.disconnectedAt);
-  const project = useStore((s) => s.project);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (since === null) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [since]);
-  if (since === null || Date.now() - since < 3000) return null;
-  const secs = Math.round((Date.now() - since) / 1000);
-  return (
-    <div className="offline">
-      <div className="offline-title">连不上编辑器核心（已 {secs} 秒），正在自动重连…</div>
-      <div>编辑器核心进程没有在运行。已写盘的修改不会丢，核心恢复后这个页面会自动重新连上。</div>
-      <div>恢复方法（任选一种）：</div>
-      <ol>
-        <li>在 WorkBuddy 对话里说：「打开 {project?.name ?? '这个'} 项目」（需要已启用“山雀-AI游戏编辑器”插件）</li>
-        <li>在终端运行：<code>aige open "{project?.root ?? '<项目目录>'}"</code></li>
-      </ol>
     </div>
   );
 }
@@ -366,10 +342,10 @@ export function App() {
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><OfflineBanner />{overlay}<Center /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
+    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><NarrowPanels /><ImageViewer /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
-      <OfflineBanner />
+      <BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />
       {overlay}
       <Toolbar />
       <div className="main">
