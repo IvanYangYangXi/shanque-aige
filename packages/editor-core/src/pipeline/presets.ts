@@ -45,11 +45,12 @@ export const DEFAULT_PRESETS: Record<string, PresetDef> = {
   tile: { label: '地块', types: ['model'], dir: 'assets/tiles', import: { pivot: 'bottom-corner', normalize: { mode: 'fit', value: 1 }, lod: [1], texture: { maxSize: 1024 } } },
   foliage: { label: '植被', types: ['model'], dir: 'assets/foliage', import: { pivot: 'bottom-center', lod: [1, 0.5, 0.25], texture: { maxSize: 1024 } } },
   sprite: { label: '精灵图', types: ['texture'], dir: 'assets/sprites', import: { texture: { maxSize: 2048, compress: 'ktx2-etc1s' } } },
+  pixel: { label: '像素风贴图', types: ['texture'], dir: 'assets/sprites', import: { texture: { maxSize: 2048, compress: 'none', filter: 'nearest' } } },
   ui: { label: '界面图', types: ['texture'], dir: 'assets/ui', import: { texture: { maxSize: 2048, compress: 'ktx2-etc1s' } } },
 };
 
 export const DEFAULT_RULES: RulesFile = {
-  prefixes: { 'ch_': 'character', 'char_': 'character', 'chr_': 'character', 'bld_': 'building', 'building_': 'building', 'prop_': 'prop', 'tile_': 'tile', 'fol_': 'foliage', 'tree_': 'foliage', 'grass_': 'foliage', 'spr_': 'sprite', 'sprite_': 'sprite', 'ui_': 'ui' },
+  prefixes: { 'ch_': 'character', 'char_': 'character', 'chr_': 'character', 'bld_': 'building', 'building_': 'building', 'prop_': 'prop', 'tile_': 'tile', 'fol_': 'foliage', 'tree_': 'foliage', 'grass_': 'foliage', 'spr_': 'sprite', 'sprite_': 'sprite', 'px_': 'pixel', 'pixel_': 'pixel', 'ui_': 'ui' },
   rules: {
     default: { maxFaces: 100000, maxBones: 150, maxMaterials: 16, maxTextureSize: 4096 },
     character: { maxFaces: 20000, maxBones: 75, maxMaterials: 8, maxTextureSize: 2048 },

@@ -1,0 +1,3 @@
+[
+{"id":"default","runSpeed":7,"accel":60,"airAccel":40,"jumpSpeed":14,"jumpCut":0.45,"coyoteTime":0.1,"jumpBuffer":0.12,"stompBounce":10,"fallLimit":-8}
+]

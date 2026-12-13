@@ -3,7 +3,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
-  ASSET_TYPE_DIR, assetTypeOf, DEFAULT_MODEL_IMPORT, META_FORMAT, newId, normalizeMaterial, toFileText,
+  ASSET_TYPE_DIR, assetTypeOf, parseTileset, DEFAULT_MODEL_IMPORT, META_FORMAT, newId, normalizeMaterial, toFileText,
   type AssetArtifacts, type AssetMeta, type AssetType, type MaterialDoc,
 } from '@aige/core';
 import { AssetPipeline } from './pipeline/pipeline';
@@ -61,6 +61,9 @@ export class AssetService {
   warnings: string[] = [];
   /** 后台处理：规范检查、meta 补充、产物（docs/06 第 3、4 节） */
   readonly pipeline: AssetPipeline;
+
+  /** 新导入贴图的默认导入设置（2D 项目：nearest、不压缩）；null 表示按引擎默认 */
+  textureDefaults: { filter?: 'linear' | 'nearest'; compress?: 'ktx2-etc1s' | 'ktx2-uastc' | 'none' } | null = null;
 
   constructor(readonly root: string, private emit: (c: AssetsChanged) => void) {
     this.pipeline = new AssetPipeline(root, this);
@@ -136,6 +139,8 @@ export class AssetService {
     if (!meta) {
       meta = { format: META_FORMAT, guid: newId('a'), type, tags: [], source: source ?? { kind: 'imported', originalName: path.basename(rel), at: new Date().toISOString() } };
       if (type === 'model') meta.import = { ...DEFAULT_MODEL_IMPORT };
+      // 2D 项目：贴图默认 nearest 过滤、不压缩（像素风，docs/06 第 3 节）
+      if (type === 'texture' && this.textureDefaults && !init?.import?.texture && !init?.preset) meta.import = { texture: { ...this.textureDefaults } };
       if (init?.preset) meta.preset = init.preset;
       if (init?.import) meta.import = { ...(meta.import ?? {}), ...init.import };
       if (init?.tags?.length) meta.tags = [...init.tags];
@@ -162,6 +167,12 @@ export class AssetService {
         rec.preview = { baseColor: n.doc.params.baseColor, metallic: n.doc.params.metallic, roughness: n.doc.params.roughness };
         if (n.issues.length) rec.problems = n.issues.map((i) => i.path + '：' + i.reason);
       } catch (e) { rec.problems = ['不是合法 JSON：' + (e as Error).message]; }
+    } else if (type === 'tileset') {
+      const text = (await readTextIfExists(this.abs(rel))) ?? '';
+      rec.version = sha1(text).slice(0, 12);
+      const issues: { path: string; reason: string }[] = [];
+      parseTileset(text, issues);
+      if (issues.length) rec.problems = issues.map((i) => (i.path || '文件') + '：' + i.reason);
     } else {
       rec.version = st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36);
     }

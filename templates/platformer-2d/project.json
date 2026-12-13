@@ -1,0 +1,21 @@
+{
+  "format": "aige.project/1",
+  "name": "platformer-2d",
+  "displayName": "2D 平台跳跃",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "platformer-2d",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/main.scene.json",
+  "modules": {},
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  },
+  "dimension": "2d",
+  "pixelsPerUnit": 16
+}

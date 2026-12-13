@@ -1,0 +1,36 @@
+{
+  "format": "aige.input/1",
+  "actions": {
+    "move": {
+      "type": "axis2",
+      "keys": [
+        {
+          "up": "KeyW",
+          "down": "KeyS",
+          "left": "KeyA",
+          "right": "KeyD"
+        },
+        {
+          "up": "ArrowUp",
+          "down": "ArrowDown",
+          "left": "ArrowLeft",
+          "right": "ArrowRight"
+        }
+      ]
+    },
+    "jump": {
+      "type": "button",
+      "keys": [
+        "Space",
+        "KeyK",
+        "KeyZ"
+      ]
+    },
+    "restart": {
+      "type": "button",
+      "keys": [
+        "KeyR"
+      ]
+    }
+  }
+}

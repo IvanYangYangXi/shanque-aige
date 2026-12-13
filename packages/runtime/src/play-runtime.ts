@@ -18,6 +18,7 @@ import { PhysicsDebugDraw } from './physics-debug';
 import { FrameProfiler, type PerfReport } from './profiler';
 import { detectTier, loadStoredTier, PerfGovernor, saveStoredTier, TIER_SETTINGS, TIERS, type StoredTier, type TierSettings } from './perf';
 import type { RendererInfo } from './renderer';
+import { fitOrthoCamera } from './two-d/view2d';
 
 export interface PlayRuntimeOptions extends PlayOptions {
   renderer: RendererInfo;
@@ -317,7 +318,9 @@ export class PlayRuntime {
   // ---------------- 档位 ----------------
   private features() {
     const s = this.settings;
-    return { ao: s.ao, bloom: s.bloom, aa: s.aa === 'taa' ? 'smaa' as const : s.aa, outline: this.hasHighlight };
+    // 2D 场景不用 GTAO（阴影在 render 里跳过）
+    const twoD = !!this.session?.twoD;
+    return { ao: twoD ? 'off' as const : s.ao, bloom: s.bloom, aa: s.aa === 'taa' ? 'smaa' as const : s.aa, outline: this.hasHighlight };
   }
 
   private applyPixelRatio(scale: number): void {
@@ -413,7 +416,13 @@ export class PlayRuntime {
     const s = this.session;
     const camera = this.activeCamera(fallback);
     const t0 = performance.now();
-    this.shadows.update(camera, this.settings, (maxHalf) => s.fitShadows(camera, maxHalf));
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      const size = this.o.renderer.renderer.getSize(new THREE.Vector2());
+      const aspect = size.x / Math.max(1, size.y);
+      fitOrthoCamera(camera as THREE.OrthographicCamera, aspect);
+      if (s.twoD) s.twoD.camera.aspect = aspect;
+    }
+    if (!s.twoD) this.shadows.update(camera, this.settings, (maxHalf) => s.fitShadows(camera, maxHalf));
     this.batcher.sync(s.world!);
     this.batcher.updateLods(camera);
     this.audio.update(camera);

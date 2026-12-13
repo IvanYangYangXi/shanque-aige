@@ -8,6 +8,7 @@ import { CoreError, type ErrorDetail } from '../errors';
 import { atomicWrite } from '../fsutil';
 import { tablesExt } from '../tables-ext';
 import { worldStore } from './world';
+import { tilesetsForScene } from './two-d';
 import type { CoreServer, Method } from '../server';
 
 const workerFile = (() => { try { return path.join(path.dirname(fileURLToPath(import.meta.url)), 'sim-worker.mjs'); } catch { return ''; } })();
@@ -98,6 +99,7 @@ export function simHandlers(server: CoreServer): Record<string, Method> {
         tables: ext.tables.allRows() as SimBatchSpec['tables'],
         navmesh: navmesh ? new Uint8Array(navmesh) : null,
         terrain,
+        tilesets: await tilesetsForScene(p, doc),
         duration: Number(params.duration ?? 120),
         bot: isObj(params.bot) ? { name: String(params.bot.name), params: isObj(params.bot.params) ? params.bot.params : {} } : null,
         end: Array.isArray(params.end) ? (params.end as EndRule[]) : [],

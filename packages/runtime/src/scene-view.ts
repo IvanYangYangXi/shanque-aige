@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
+import { View2D } from './two-d/view2d';
 import { getDefaultWorldSource, makeRegionGizmo, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
@@ -119,8 +120,11 @@ export class SceneView {
   private editorOnlyVisible = true;
   /** 大场景的流式加载器（普通场景为 null） */
   world: WorldStreamer | null = null;
+  /** 2D：精灵、Tilemap、正交相机 */
+  readonly twoD: View2D;
 
   constructor(readonly opts: SceneViewOptions = {}) {
+    this.twoD = new View2D({ assets: opts.assets, editor: opts.editor, track: (p) => this.track(p), onError: opts.onError, rebuild: (id) => { const n = this.nodes.get(id); if (n) this.rebuildAttachments(n); } });
     this.root.name = 'aige-root';
     this.scene.add(this.root);
     this.scene.background = this.bgColor.clone();
@@ -201,6 +205,7 @@ export class SceneView {
     for (const child of [...n.node.children]) if (child.userData.entityId && child.userData.entityId !== id) { this.root.add(child); child.userData.wantParent = id; }
     n.node.removeFromParent();
     this.nodes.delete(id);
+    this.twoD.forget(id);
     this.updateEnvironment();
   }
 
@@ -233,7 +238,11 @@ export class SceneView {
     const id = n.id;
     for (const c of [...n.node.children]) if (!c.userData.entityId) { c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
     n.bounds = undefined;
+    this.twoD.forget(id);
     const comps = n.components;
+    if (comps.Sprite) n.node.add(this.twoD.makeSprite(id, comps.Sprite));
+    if (comps.Tilemap) n.node.add(this.twoD.makeTilemap(id, comps.Tilemap));
+    if (comps.Camera2D) { n.node.add(this.twoD.makeCamera(id, comps.Camera2D)); if (this.opts.editor) n.node.add(this.makeIcon('camera', id)); }
     const prim = comps.Primitive as PrimitiveData | undefined;
     if (prim) n.node.add(this.makePrimitive(prim, id));
     const model = comps.Model as ModelData | undefined;
@@ -521,6 +530,7 @@ export class SceneView {
   dispose(): void {
     this.world?.dispose();
     this.world = null;
+    this.twoD.dispose();
     for (const g of this.geoCache.values()) g.dispose();
     for (const m of this.matCache.values()) m.dispose();
     this.geoCache.clear();

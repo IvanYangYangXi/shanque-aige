@@ -1,5 +1,8 @@
 // 组件 Schema：一份定义同时驱动序列化、Details 面板、MCP 参数校验和组件文档（docs/04 第 3 节）。
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'entityRef' | 'vec3list';
+import { normalizeTileLayers, type TileLayer } from './two-d/tilemap';
+import { normalizeSpriteClips, normalizeVec2List, type SpriteClip } from './two-d/fields';
+
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'entityRef' | 'vec3list' | 'vec2list' | 'tilelayers' | 'spriteclips';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -57,6 +60,12 @@ export const t = {
   entityRef: (o: FieldOptions = {}) => new Field<string | null>({ kind: 'entityRef', default: null, ...o }),
   /** 点列表 [[x, y, z], ...]（样条控制点、多边形区域顶点） */
   vec3List: (def: Vec3[] = [], o: FieldOptions = {}) => new Field<Vec3[]>({ kind: 'vec3list', default: def, ...o }),
+  /** 2D 点列表 [[x, y], ...]（多边形碰撞体顶点） */
+  vec2List: (def: Vec2[] = [], o: FieldOptions = {}) => new Field<Vec2[]>({ kind: 'vec2list', default: def, ...o }),
+  /** Tilemap 图层（稀疏格子，docs/03 第 4.9 节） */
+  tileLayers: (def: TileLayer[] = [], o: FieldOptions = {}) => new Field<TileLayer[]>({ kind: 'tilelayers', default: def, ...o }),
+  /** 帧动画片段 */
+  spriteClips: (def: SpriteClip[] = [], o: FieldOptions = {}) => new Field<SpriteClip[]>({ kind: 'spriteclips', default: def, ...o }),
 };
 
 export interface ComponentMeta {
@@ -221,6 +230,9 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
       if (def.max !== undefined && value.length > def.max) issues.push({ path, reason: '最多 ' + def.max + ' 个点' });
       return value.map((p) => [p[0], p[1], p[2]]);
     }
+    case 'vec2list': return normalizeVec2List(value, path, issues, def.max);
+    case 'tilelayers': return normalizeTileLayers(value, path, issues);
+    case 'spriteclips': return normalizeSpriteClips(value, path, issues);
     case 'assetMap': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) { issues.push({ path, reason: '必须是对象：{ 名称: 资产 GUID }' }); return {}; }
       const out: Record<string, string> = {};

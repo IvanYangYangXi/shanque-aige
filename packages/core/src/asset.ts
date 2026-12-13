@@ -1,7 +1,7 @@
 // 资产类型与 meta 格式（docs/06）。
 export const META_FORMAT = 'aige.meta/1';
 
-export type AssetType = 'model' | 'texture' | 'hdri' | 'material' | 'audio';
+export type AssetType = 'model' | 'texture' | 'hdri' | 'material' | 'audio' | 'tileset';
 
 const EXT: Record<string, AssetType> = {
   '.glb': 'model', '.gltf': 'model', '.fbx': 'model', '.obj': 'model',
@@ -14,14 +14,15 @@ const EXT: Record<string, AssetType> = {
 export function assetTypeOf(file: string): AssetType | null {
   const lower = file.toLowerCase();
   if (lower.endsWith('.material.json')) return 'material';
+  if (lower.endsWith('.tileset.json')) return 'tileset';
   const dot = lower.lastIndexOf('.');
   return dot < 0 ? null : EXT[lower.slice(dot)] ?? null;
 }
 
-export const ASSET_TYPE_LABEL: Record<AssetType, string> = { model: '模型', texture: '贴图', hdri: '环境贴图', material: '材质', audio: '音频' };
+export const ASSET_TYPE_LABEL: Record<AssetType, string> = { model: '模型', texture: '贴图', hdri: '环境贴图', material: '材质', audio: '音频', tileset: '图块集' };
 
 /** 资产按类型默认放在哪个目录 */
-export const ASSET_TYPE_DIR: Record<AssetType, string> = { model: 'assets/models', texture: 'assets/textures', hdri: 'assets/hdri', material: 'materials', audio: 'assets/audio' };
+export const ASSET_TYPE_DIR: Record<AssetType, string> = { model: 'assets/models', texture: 'assets/textures', hdri: 'assets/hdri', material: 'materials', audio: 'assets/audio', tileset: 'assets/tilesets' };
 
 export type PivotMode = 'bottom-center' | 'center' | 'origin' | 'bottom-corner';
 
@@ -40,7 +41,7 @@ export interface ModelImport {
   /** 产物设置：LOD 比例（1 = 原始网格），例如 [1, 0.5, 0.2] */
   lod?: number[];
   /** 贴图：最大尺寸和压缩方式 */
-  texture?: { maxSize?: number; compress?: 'ktx2-etc1s' | 'ktx2-uastc' | 'none'; normalMap?: boolean };
+  texture?: { maxSize?: number; compress?: 'ktx2-etc1s' | 'ktx2-uastc' | 'none'; normalMap?: boolean; /** 采样：linear（默认）或 nearest（像素风，2D 项目的贴图默认 nearest、不压缩） */ filter?: 'linear' | 'nearest' };
 }
 
 /** 规范检查的一项结果（docs/06 第 4 节） */

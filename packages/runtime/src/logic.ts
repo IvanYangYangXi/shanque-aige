@@ -7,4 +7,4 @@ export * from './evaluate';
 export * from './camera-state';
 export { NavRuntime, initNavigation } from './world/nav';
 export { createRegionSystem } from './world/regions';
-export { heightfieldDesc } from './world/heightfield';
+export { heightfieldDesc } from './world/heightfield';export * from './two-d/logic';
