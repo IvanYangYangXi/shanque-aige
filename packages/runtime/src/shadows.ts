@@ -15,6 +15,11 @@ export class ShadowController {
   private key = '';
   private projKey = '';
   private maxFar = 0;
+  /** 接触偏移系数：normalBias = nbScale × texel，bias = -(sbScale × texel)/(far-near)。?nb / ?sb 可临时覆盖做 A/B */
+  // 0.25 / 0.1 是按用户实际相机做 5 组 A/B 后的值：1 / 0.3 会在物体底边留下细亮边（接触漏光），
+  // 0.25 / 0.1 既消掉亮线，又保留足够偏移避免自阴影条纹（近距贴脸与 300m 远距都复核过）。
+  private nbScale = 0.25;
+  private sbScale = 0.1;
   /** 当前生效的方式：single / csm / none */
   mode: 'single' | 'csm' | 'none' = 'none';
   cascades = 0;
@@ -53,6 +58,12 @@ export class ShadowController {
     this.proxy.target.updateMatrixWorld();
   }
 
+  /** 接触偏移系数（A/B 用，默认按 texel 自适应） */
+  setBiasScales(nb: number, sb: number): void {
+    this.nbScale = Math.max(0, nb);
+    this.sbScale = Math.max(0, sb);
+  }
+
   /** 覆盖距离随相机距离变化：只改 CSM 的分割，不重建光源和节点 */
   private setMaxFar(far: number): void {
     if (far === this.maxFar) return;
@@ -81,8 +92,8 @@ export class ShadowController {
       const cam = sh.camera;
       if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
       const texel = (cam.right - cam.left) / sh.mapSize.x;
-      sh.normalBias = texel;
-      sh.bias = -(0.3 * texel) / (cam.far - cam.near);
+      sh.normalBias = this.nbScale * texel;
+      sh.bias = -(this.sbScale * texel) / (cam.far - cam.near);
     }
   }
 

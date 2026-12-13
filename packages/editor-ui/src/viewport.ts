@@ -58,6 +58,8 @@ export class Viewport {
   playRt: PlayRuntime | null = null;
   /** 编辑视口的级联阴影控制器（低画质关阴影时销毁；运行时用的是 PlayRuntime 自己的实例） */
   editorShadows: ShadowController | null = null;
+  /** 接触偏移系数：?nb / ?sb 可临时覆盖做 A/B，默认 normalBias=0.25 texel、bias=0.1 texel 的归一化深度 */
+  private biasScales = { nb: 0.25, sb: 0.1 };
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -136,6 +138,8 @@ export class Viewport {
     this.gfxMode = isGfxMode(urlMode) ? urlMode : loadGfxMode();
     const shadowSize = Number(qs.get('shadow')) || (this.software ? SOFTWARE_SHADOW_MAP_SIZE : SHADOW_MAP_SIZE);
     this.view.setShadowMapSize(shadowSize);
+    const nb = Number(qs.get('nb')), sb = Number(qs.get('sb'));
+    this.biasScales = { nb: Number.isFinite(nb) && qs.has('nb') ? nb : 0.25, sb: Number.isFinite(sb) && qs.has('sb') ? sb : 0.1 };
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
     set({ stats: { backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
@@ -227,6 +231,7 @@ export class Viewport {
     // 低画质关阴影：把 CSM 代理光一并拆掉，原灯恢复；切回正常画质再建
     if (low) { this.editorShadows?.dispose(); this.editorShadows = null; }
     else if (!this.editorShadows) this.editorShadows = new ShadowController(this.view.scene, this.view.root);
+    this.editorShadows?.setBiasScales(this.biasScales.nb, this.biasScales.sb);
     this.size = { w: 0, h: 0 }; // 下一帧按新模式重新设分辨率
     // 切档时直接显示目标档位的完整分辨率，不进入交互期动态分辨率
     this.busyUntil = 0;

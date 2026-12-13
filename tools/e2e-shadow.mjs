@@ -79,9 +79,9 @@ console.log('2.5 接触偏移按每级 texel 自适应（固定 bias 会把阴�
 d = await shadow();
 check(d.editor.levels.length === d.editor.cascades, '每一级阴影相机都有诊断数据：' + d.editor.levels.length + ' 级');
 for (const [i, l] of d.editor.levels.entries()) {
-  // SceneView.fitShadows 验证过的换算：normalBias = 1 个 texel，bias = 0.3 个 texel 的归一化深度（near = 1）
-  const expectBias = -(0.3 * l.texel) / (l.far - 1);
-  check(Math.abs(l.normalBias - l.texel) < 1e-6 && Math.abs(l.bias - expectBias) < 1e-8,
+  // 按 texel 自适应的接触偏移：normalBias = 0.25 texel，bias = 0.1 texel 的归一化深度（near = 1）
+  const expectBias = -(0.1 * l.texel) / (l.far - 1);
+  check(Math.abs(l.normalBias - 0.25 * l.texel) < 1e-6 && Math.abs(l.bias - expectBias) < 1e-8,
     '级 ' + i + '：texel=' + l.texel.toFixed(4) + '、normalBias=' + l.normalBias.toFixed(4) + '、bias=' + l.bias.toExponential(3));
 }
 
