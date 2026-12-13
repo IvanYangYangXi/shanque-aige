@@ -96,8 +96,10 @@ export async function newScreen(): Promise<void> {
 }
 
 /** Core 推来的 uidoc.changed：刷新列表、当前界面；运行中的游戏热重载 */
-export function onUiDocChanged(e: { name?: string | null; doc?: UiDoc | null }): void {
+export function onUiDocChanged(e: { name?: string | null; doc?: UiDoc | null; source?: string; label?: string }): void {
   void refreshScreens();
+  // AI 的修改和撤销重做在界面模式里提示一下（撤销历史里 AI 的修改单独标出）
+  if (uiModeActive() && e.label && e.source !== 'user') toast(e.label);
   if (e.name && e.name === getUi().open) {
     if (e.doc) {
       const ids = new Set<string>();

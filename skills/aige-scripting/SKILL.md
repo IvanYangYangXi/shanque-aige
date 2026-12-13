@@ -111,7 +111,8 @@ defineSystem({
 | 模块 | API |
 |---|---|
 | audio | `audio.play(clipGuid, { bus?, volume?, pitch?, loop?, at? })` → handle.stop()；`stopAll / setBusVolume / getBusVolume / setMuted`；组件 AudioSource |
-| ui | `ui.bar(id, { value, max, ... }) / text(id, 文字, { x, y })（x、y 是百分比）/ toast / remove / clear / actionBar(id, slots, onUse?)`；`await ui.cards({ options })`、`await ui.dialog({ text, buttons? })` 返回序号；组件 HudBar。**安全区**：编辑器视口里运行时顶部有调试栏，游戏 UI 层整体从顶部 48 像素开始，百分比按剩下的区域算，所以 HUD 不会被挡住；独立运行和发布后没有这 48 像素。HUD 顶部留 2%～5% 的边距即可，不要为了避开调试栏把文字放到 y = 15% 以下 |
+| ui（界面文件） | 界面的样子在 `ui/<名字>.ui.json`（用 `ui_edit` 搭，见 aige-guide 的 references/ui.md）。脚本只做两件事：`ui.screen('hud').set('gold', 120)` / `.set({ a, b })` / `.get(k)` / `.show()` / `.hide()` / `.toggle()`；读点击 `for (const e of events.read<{ screen: string; id: string; index?: number }>('aige.ui.click')) { if (e.screen === 'hud' && e.id === 'pauseBtn') … }`（Button、ActionBar 格子和快捷键、Cards、Dialog 按钮都发这个事件）。组件字段能直接绑定（`entity:Player Health.current`）就不要每帧 set。值必须能 JSON 序列化；无头模拟里是空实现，不报错 |
+| ui（代码式，旧） | `ui.bar(id, { value, max, ... }) / text(id, 文字, { x, y })（x、y 是百分比）/ toast / remove / clear / actionBar(id, slots, onUse?)`；`await ui.cards({ options })`、`await ui.dialog({ text, buttons? })` 返回序号；组件 HudBar。**安全区**：编辑器视口里运行时顶部有调试栏，游戏 UI 层整体从顶部 48 像素开始，百分比按剩下的区域算，所以 HUD 不会被挡住；独立运行和发布后没有这 48 像素。HUD 顶部留 2%～5% 的边距即可，不要为了避开调试栏把文字放到 y = 15% 以下 |
 | save | `await save.get(key) / set / delete / list`（Web 版 IndexedDB） |
 | physics | `physics.raycast / overlapSphere / overlapBox / move(entity, delta) / jump(entity, speed) / setPosition`；move 配合 CharacterController 组件，每个固定步只调用一次，返回 `{ grounded, moved, hits }`；`jump` 把竖直速度设成 speed（米/秒），跳跃高度 h 对应 speed = √(2·gravity·h)（gravity 取 CharacterController.gravity），着地判断用上一次 move 返回的 grounded |
 | scene | `scene.current() / await scene.load(path, { spawn?, keep? }) / teleport(entity, spawnName 或坐标) / onLoaded(cb)`；组件 SpawnPoint、Portal |

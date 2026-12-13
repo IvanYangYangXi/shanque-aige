@@ -123,20 +123,20 @@ export class UiDocService {
   }
 
   /** 写文件（null 删除）并广播 */
-  private async write(rel: string, name: string, text: string | null): Promise<void> {
+  private async write(rel: string, name: string, text: string | null, info: { source?: string; label?: string } = {}): Promise<void> {
     const list = this.own.get(rel) ?? [];
     list.push(text);
     this.own.set(rel, list.slice(-8));
     if (text === null) { await fs.rm(this.abs(rel), { force: true }); this.entries.delete(name); }
     else { await atomicWrite(this.abs(rel), text); this.setText(rel, name, text); }
     this.publishProblems();
-    this.project.emitEvent({ type: 'uidoc.changed', name, path: rel, doc: this.entries.get(name)?.doc ?? null });
+    this.project.emitEvent({ type: 'uidoc.changed', name, path: rel, doc: this.entries.get(name)?.doc ?? null, ...info });
   }
 
   private pushTxn(label: string, source: TxnSource | 'external', rel: string, name: string, before: string | null, after: string | null, count: number): string {
     const txn = this.project.history.push({
       label: source === 'ai' ? 'AI：' + label : label, source, scene: '', changes: [],
-      custom: { undo: () => this.write(rel, name, before), redo: () => this.write(rel, name, after), count },
+      custom: { undo: () => this.write(rel, name, before, { source: 'undo', label: '撤销：' + label }), redo: () => this.write(rel, name, after, { source: 'redo', label: '重做：' + label }), count },
     });
     this.project.emitEvent({ type: 'history.changed' });
     return txn.id;
@@ -180,7 +180,7 @@ export class UiDocService {
     if (!created && after === cur!.text) return { txn: null, screen: name, path: rel, created, refs, changed: [], warnings: ['界面没有变化', ...warn], doc };
     const label = o.label ?? (created ? '新建界面 ' + name : '编辑界面 ' + name + '（' + changed.length + ' 个控件）');
     const before = cur?.text ?? null;
-    await this.write(rel, name, after);
+    await this.write(rel, name, after, { source, label: source === 'ai' ? 'AI：' + label : label });
     const txn = this.pushTxn(label, source, rel, name, before, after, Math.max(1, changed.length));
     return { txn, screen: name, path: rel, created, refs, changed, warnings: warn, doc };
   }

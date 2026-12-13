@@ -50,6 +50,7 @@ agent_created: true
 | 写玩法逻辑 | 编辑 `scripts/**/*.ts`，按 aige-scripting 技能执行 |
 | 摆放场景、改场景 | `scene_edit`（**禁止**手写大段场景 JSON）；查询用 `scene_query` |
 | 新建、复制、改名、删除、切换场景 | `scene_manage` |
+| 游戏界面（HUD、暂停菜单、三选一、对话框） | `ui_edit` 搭建和修改 `ui/<名字>.ui.json`（**禁止**手写大段界面 JSON），`ui_query` 看结构和布局，`editor_view(ui={ screen })` 截图检查；脚本只 `ui.screen(名字).set / show / hide` 和读 `aige.ui.click` 事件。流程见 `references/ui.md` |
 | 预制体 | 文件直接写 `prefabs/<名字>.prefab.json`，场景里用 `scene_edit` 的 `instantiate` 放实例（格式见 `sdk_docs(topic="scene_edit")`） |
 | 野外大场景、地形、植被、导航 | `world_manage`、`terrain_edit`、`foliage_scatter`、`navmesh_bake` + `job_status` |
 | 导入和管理资源 | 按 aige-assets 技能执行 |
@@ -97,6 +98,7 @@ agent_created: true
 | 7 发布 ship | Web 构建和链接 | 构建 0 错误、包体 ≤ 预算、链接能打开（人工） |
 
 - 进入某个阶段时，先读 `references/stages.md` 里对应的章节，按其中的步骤和完成标准执行。
+- 要做或改游戏界面时，先读 `references/ui.md`（格式、绑定、事件、验收步骤）。
 - 检查项（`workflow.checks`，每项有 id、label、manual、status、detail）的 status：pass / fail / unavailable（检查器没有接入或条件不具备）/ pending（manual=true 的人工项还没确认）。人工项和 unavailable 项：先问用户，用户同意后 `workflow_update(action="confirm", check=<检查项 id>)`（用户明确说过不用确认时按第 1 节的例外处理）。
 - 推进：当前阶段检查全部 pass 后 `workflow_update(action="advance")`；确实要带着未通过项推进时加 `force: true` 和 `reason`。跳过、回退、跳转用 `skip` / `back` / `goto`，都必须写 `reason`。
 - 阶段状态保存在 `design/workflow.json`，换对话不会丢；每次 `workflow_update` 都可撤销。

@@ -125,7 +125,7 @@ rpc.onEvent((e) => {
       break;
     case 'editorExt.built': void loadExtensions(); break;
     case 'input.changed': A.viewport()?.play?.setInputConfig(e.input as InputConfig); break;
-    case 'uidoc.changed': onUiDocChanged(e as { name?: string | null; doc?: UiDoc | null }); break;
+    case 'uidoc.changed': onUiDocChanged(e as { name?: string | null; doc?: UiDoc | null; source?: string; label?: string }); break;
     case 'log': addRemoteLog(e.entry as LogEntry); break;
     default: onWorldEvent(e as { type: string });
   }
