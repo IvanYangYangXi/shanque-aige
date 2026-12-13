@@ -12,7 +12,8 @@
     "@aige/runtime": "workspace:*",
     "@aige/tables": "workspace:*",
     "three": "0.187.0",
-    "@aige/sim": "workspace:*"
+    "@aige/sim": "workspace:*",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "@types/three": "0.187.0"

@@ -15,6 +15,7 @@ import type { CoreServer, LogEntry } from '../server';
 import { ErrorLog } from '../product/logs';
 import { exportReport } from '../product/report';
 import { buildWeb, getScriptBundle } from '../product/web-build';
+import { keepShareFiles } from '../product/share';
 import { openAppWindow, type AppWindow } from '../product/window';
 import { prepareScriptsForRun } from './scripts';
 
@@ -193,6 +194,8 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
         outDir: str(params.outDir),
         scenes: Array.isArray(params.scenes) ? params.scenes.map(String) : undefined,
         errorReportUrl: str(params.errorReportUrl) ?? null,
+        // project_share 重建 build/share/* 时保留根目录下的分享文件（随后重写）
+        keep: params.keepShareFiles === true ? keepShareFiles : undefined,
       });
       building = job;
       const record = (v: Record<string, unknown>) => atomicWrite(path.join(p.root, LAST_BUILD_FILE), JSON.stringify({ at: new Date().toISOString(), target, ...v }, null, 2) + '\n').catch(() => {});

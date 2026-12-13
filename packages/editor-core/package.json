@@ -16,6 +16,7 @@
     "@aige/scripting": "workspace:*",
     "@aige/sdk": "workspace:*",
     "@aige/tables": "workspace:*",
-    "@aige/sim": "workspace:*"
+    "@aige/sim": "workspace:*",
+    "qrcode-generator": "2.0.4"
   }
 }

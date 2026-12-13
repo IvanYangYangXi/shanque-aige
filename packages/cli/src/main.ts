@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { ENGINE_VERSION } from '@aige/core';
 import { addRecentProject, createProject, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
 import { runProductCommand } from './product';
+import { runShareCommand } from './share-cli';
 import { openInBrowser, parseAigeUrl, runLauncherCommand, runProtocolCommand } from './launcher-cli';
 import { ensureCore, runMcpServer } from '@aige/mcp';
 
@@ -24,6 +25,7 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige build web [项目目录] [--out <目录>] [--scene <场景>]... [--serve]
   aige serve <目录> [--port N]      本机静态服务（试玩 Web 构建）
   aige report [项目目录] [--note <描述>] [--upload]   导出问题报告（zip，不含资产）
+  aige share <web|web-multiplayer|wechat-link|wechat-miniprogram|xiaohongshu> [项目目录] [--url <已发布的链接>]   生成分享产物（不发布）
   aige version
 `;
 
@@ -123,6 +125,9 @@ async function main() {
     case 'serve':
     case 'report':
       await runProductCommand(cmd, rest, { home, cliPath });
+      return;
+    case 'share':
+      await runShareCommand(rest, { home, cliPath });
       return;
     case 'version':
     case '--version':

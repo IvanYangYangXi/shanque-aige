@@ -65,10 +65,16 @@ const playerOpts = {
   plugins: [threeWebgpu, { name: 'copy-player', setup(b) { b.onEnd(() => { mkdirSync(playerDist, { recursive: true }); cpSync(r('packages/player/index.html'), path.join(playerDist, 'index.html')); }); } }],
 };
 
+// 分享版网页的两个小脚本（docs/16）：share-shim.js（微信适配、音频解锁）、share.js（分享页二维码），project_share 从这里复制
+const shareOpts = {
+  entryPoints: { 'share-shim': r('packages/player/src/share-shim.ts'), share: r('packages/player/src/share-page.ts') },
+  outdir: playerDist, bundle: true, platform: 'browser', format: 'iife', target: 'chrome90', minify: !watch, logLevel: 'info',
+};
+
 if (watch) {
-  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts)]);
+  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(shareOpts)]);
   await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(shareOpts)]);
 }

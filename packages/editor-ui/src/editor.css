@@ -392,3 +392,30 @@ input.wide { width: 100%; }
 .tile-palette .tile { image-rendering: pixelated; background-repeat: no-repeat; background-color: #0003; outline: 1px solid #0006; cursor: pointer; }
 .tile-palette .tile:hover { outline-color: var(--accent); }
 .tile-palette .tile.on { outline: 2px solid #ffa630; }
+
+/* 分享对话框（share-dialog.tsx，docs/16 第 5 节） */
+.share-back { z-index: 60; }
+.modal.share-dialog { width: min(720px, 94vw); max-height: 92vh; overflow: auto; background: #1b1e23; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.share-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+.share-target { display: flex; gap: 6px; align-items: flex-start; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; cursor: pointer; line-height: 1.5; }
+.share-target.on { border-color: var(--accent); background: var(--accent-weak); }
+.share-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.share-fields label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+.share-fields label:last-child { grid-column: 1 / -1; }
+.share-fields input { color: var(--text); padding: 4px 6px; }
+.share-actions { display: flex; align-items: center; gap: 8px; }
+.share-actions .primary { padding: 4px 16px; }
+.share-progress { width: 160px; height: 6px; background: #15171b; border-radius: 3px; overflow: hidden; }
+.share-progress span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.share-err { color: var(--err); }
+.share-result { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.share-row { display: flex; align-items: center; gap: 8px; }
+.share-path { flex: 1; word-break: break-all; }
+.share-checks div.ok { color: var(--ok); }
+.share-checks div.bad { color: var(--warn); }
+.share-warn { color: var(--warn); font-size: 11px; }
+.share-qrs { display: flex; gap: 16px; flex-wrap: wrap; }
+.share-qr { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.share-qr img { width: 160px; height: 160px; background: #fff; border-radius: 4px; image-rendering: pixelated; }
+.share-steps ol { margin: 4px 0 0; padding-left: 20px; }
+.share-say .share-quote { flex: 1; color: var(--ai); }

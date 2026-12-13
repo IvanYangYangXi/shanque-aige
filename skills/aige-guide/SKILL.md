@@ -63,6 +63,7 @@ agent_created: true
 | 材质、灯光、后处理、性能 | 按 aige-render-perf 技能执行 |
 | 推进或回退阶段、人工确认检查项 | `workflow_update`（**禁止**手改 `design/workflow.json`） |
 | 构建 Web 版 | `project_build` |
+| 分享给好友（网页链接、微信转发、微信小程序、小红书小工具、联机版） | 按 aige-share 技能执行（`project_share`；发布和上传都要用户当轮确认） |
 | 用户遇到崩溃或报错要反馈 | `report_export`（不含资产文件） |
 
 - 每完成一步都调用 `project_status`，再按 `hints.next` 继续。

@@ -2,3 +2,4 @@
 // 所以单独成包（editor-core 不直接依赖 three，见 tools/check-layers.mjs）。
 export * from './model';
 export * from './media';
+export * from './image-ops';

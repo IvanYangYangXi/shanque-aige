@@ -302,6 +302,9 @@ importers:
       ktx2-encoder:
         specifier: 0.6.0
         version: 0.6.0
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       recast-navigation:
         specifier: 0.44.0
         version: 0.44.0
@@ -377,6 +380,9 @@ importers:
       '@aige/tables':
         specifier: workspace:*
         version: link:../tables
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       three:
         specifier: 0.187.0
         version: 0.187.0
@@ -2372,6 +2378,9 @@ packages:
   pvutils@1.2.0:
     resolution: {integrity: sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg==}
     engines: {node: '>=16.0.0'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   qs@6.17.2:
     resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
@@ -4647,6 +4656,8 @@ snapshots:
       tslib: 2.9.1
 
   pvutils@1.2.0: {}
+
+  qrcode-generator@2.0.4: {}
 
   qs@6.17.2:
     dependencies:
