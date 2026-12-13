@@ -53,8 +53,10 @@ export class View2D {
   readonly cameras = new Map<string, THREE.OrthographicCamera>();
   /** 精灵合批（SceneView 把 batcher.root 加进场景，渲染前调用 updateBatches） */
   readonly batcher = new SpriteBatcher();
+  /** 新建的 View2D 是否合批（对比测试用；默认开） */
+  static batchingDefault = true;
   /** 关掉时每个精灵自己画（对比测试用） */
-  batching = true;
+  batching = View2D.batchingDefault;
   private selected = new Set<string>();
   private hiddenMat = new THREE.MeshBasicNodeMaterial({ visible: false, side: THREE.DoubleSide });
   constructor(private host: View2DHost) {}

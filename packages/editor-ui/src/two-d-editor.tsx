@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
 import { applyTileEdits, cellRandom, defaultsOf, getComponentDef, getTwoDBackend, pickWeighted, TileGrid, type SpriteClip, type TileEditOp, type TileLayer, type TilesetDoc } from '@aige/core';
-import { setPixelsPerUnit, spriteData } from '@aige/runtime';
+import { setPixelsPerUnit, spriteData, View2D } from '@aige/runtime';
+import { openSpriteAnimEditor } from './sprite-anim-editor';
 import * as A from './actions';
 import type { Rpc } from './rpc';
 import { addLocalLog, get as getEditor, toast, useStore } from './store';
@@ -500,9 +501,13 @@ export const twoDDebug = {
   /** 世界坐标 → 页面坐标（测试里用 Playwright 在视口拖动） */
   toClient: (x: number, y: number) => { if (!editor) return null; const r = editor.v.canvas.getBoundingClientRect(); const a = r.width / r.height; return [r.left + ((x - editor.center.x) / (editor.viewH * a) + 0.5) * r.width, r.top + (0.5 - (y - editor.center.y) / editor.viewH) * r.height]; },
   sprites: () => A.viewport()?.view.twoD.sprites.size ?? 0,
+  /** 打开某个实体的动画片段编辑器 */
+  openAnim: (id: string | null) => openSpriteAnimEditor(id),
+  /** 选中实体（和点选一样） */
+  select: (ids: string[]) => A.select(ids),
   /** 精灵合批统计（编辑视图 / 运行中） */
   batches: () => ({ editor: A.viewport()?.view.twoD.batcher.stats ?? null, play: A.viewport()?.play?.view.twoD.batcher.stats ?? null }),
-  setBatching: (on: boolean) => { A.viewport()?.view.twoD.setBatching(on); A.viewport()?.play?.view.twoD.setBatching(on); A.viewport()?.poke(); },
+  setBatching: (on: boolean) => { View2D.batchingDefault = on; A.viewport()?.view.twoD.setBatching(on); A.viewport()?.play?.view.twoD.setBatching(on); A.viewport()?.poke(); },
   tilemaps: () => [...(A.viewport()?.view.twoD.tilemaps.values() ?? [])].map((t) => ({ tiles: t.grid.count(), meshes: t.group.children.length, textured: !!t.tex })),
   /** 运行中：脚本同款 tilemap.set / physics2d.raycast（验证运行中改图块即时更新碰撞和画面） */
   playSetTile: (map: string, x: number, y: number, tile: number, layer?: string) => getTwoDBackend()?.tilemap.set(map, x, y, tile, layer) ?? null,

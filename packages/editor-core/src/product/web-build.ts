@@ -1,5 +1,5 @@
 // aige build web（docs/04 第 12 节）：输出静态站点到 build/web/。
-// - 只带用到的资产：从要发布的场景、配表、预制体里找资产 GUID，再沿材质贴图、模型默认材质递归；
+// - 只带用到的资产：从要发布的场景、配表、预制体里找资产 GUID，再沿材质贴图、图块集贴图、模型默认材质递归；
 // - 资产优先用 .aige/cache 里处理过的产物（findProcessedAsset），没有时用源文件；
 // - 打包运行时播放器（packages/player 的构建产物）和项目脚本 bundle（getScriptBundle，找不到时跳过并警告）；
 // - 生成 index.html 和 game.json。
@@ -145,7 +145,8 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     if (!rec) { missing.add(guid); warnings.push(from + ' 引用的资产不存在：' + guid); continue; }
     used.set(guid, rec);
     const more = [...(JSON.stringify(rec.meta.materials ?? {}).match(GUID_RE) ?? [])];
-    if (rec.type === 'material') more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
+    // 材质引用贴图；图块集（2D）引用它的贴图
+    if (rec.type === 'material' || rec.type === 'tileset') more.push(...((await fs.readFile(path.join(root, rec.path), 'utf8').catch(() => '')).match(GUID_RE) ?? []));
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
