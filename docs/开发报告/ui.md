@@ -30,6 +30,7 @@
 | e2e-thirdperson | 47 项全部通过（新增 ui_edit 搭 HUD 一项；“完成 x.x 秒”“收集 5 / 5”来自绑定） |
 | e2e-hades | 86 项全部通过 |
 | e2e-render | 86 项全部通过（代码式 ui.* 和 HudBar 没回退） |
+| e2e-polish、e2e-scripts | 31 项、58 项全部通过（HUD 安全区规则、脚本闭环没回退） |
 
 截图（本机）：`wt/projects-ui/ui-e2e-*/.aige/e2e-ui-editor.png`（界面画布）、`e2e-ui-editor-4x3.png`、`e2e-ui-run.png`（运行中，暂停界面盖在 HUD 上）。
 
