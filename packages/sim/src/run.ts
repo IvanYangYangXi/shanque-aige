@@ -2,7 +2,8 @@
 // 一个线程同一时间只能跑一局（@aige/sdk 的模块级对象绑定在当前世界上）；并行用 Worker 池（pool.ts）。
 import { clearRegionListeners, defineSystem, headlessServices, metricsOf, provideServices, setNavigationBackend, World, type BotDef, type InputConfig, type SceneApi, type SceneDoc, type UiApi, type Vec3, type WorldSettings } from '@aige/core';
 import { TerrainChunk } from '@aige/core';
-import { createPhysicsSystem, createRegionSystem, heightfieldDesc, initPhysics, NavRuntime, ScriptHost, type ScriptBundle } from '@aige/runtime/logic';
+import { attach2D, createPhysicsSystem, createRegionSystem, heightfieldDesc, initPhysics, NavRuntime, ScriptHost, type ScriptBundle } from '@aige/runtime/logic';
+import type { TilesetDoc } from '@aige/core';
 import { tableStore } from '@aige/tables';
 import { BotRunner } from './bot';
 import { resolveBot } from './strategies';
@@ -52,6 +53,8 @@ export interface SimBatchSpec {
   terrain?: { settings: WorldSettings; chunks: Array<{ key: string; heights: Uint16Array }> } | null;
   /** 导航网格（navmesh_bake 的 TileCache） */
   navmesh?: Uint8Array | null;
+  /** 2D：场景里 Tilemap 用到的图块集（GUID → 内容），每格的碰撞类型 */
+  tilesets?: Record<string, TilesetDoc>;
   /** 每局最长游戏秒数 */
   duration: number;
   bot?: BotSpec | null;
@@ -133,6 +136,8 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
   clearRegionListeners();
   const agents = nav;
   world.addSystem(createRegionSystem((id) => !!agents?.agentState(id)));
+  // 2D：Rapier 2D、帧动画、Tilemap、2D 相机跟随（场景里有 2D 组件时）
+  const twoD = await attach2D(world, { doc: spec.scene, tilesets: (g) => (g ? spec.tilesets?.[g] : undefined), gravity: spec.gravity ? -spec.gravity[1] : undefined, log: (l, m) => log(l, m) });
 
   let host: ScriptHost | null = null;
   if (spec.scripts) {
@@ -256,6 +261,7 @@ export async function runOnce(spec: SimBatchSpec, seed: number, opts: RunOptions
   bot?.detach();
   restoreServices();
   try { world.dispose(); } catch { /* 释放出错不影响结果 */ }
+  twoD?.dispose();
   host?.dispose();
   if (nav) { setNavigationBackend(null); nav.dispose(); }
   clearRegionListeners();

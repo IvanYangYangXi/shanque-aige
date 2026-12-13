@@ -1,0 +1,58 @@
+{
+  "format": "aige.table-schema/1",
+  "title": "手感参数",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "runSpeed": {
+      "type": "number",
+      "minimum": 0,
+      "title": "跑速（米/秒）"
+    },
+    "accel": {
+      "type": "number",
+      "minimum": 0,
+      "title": "地面加速度（米/秒²）"
+    },
+    "airAccel": {
+      "type": "number",
+      "minimum": 0,
+      "title": "空中加速度（米/秒²）"
+    },
+    "jumpSpeed": {
+      "type": "number",
+      "minimum": 0,
+      "title": "起跳速度（米/秒）"
+    },
+    "jumpCut": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "title": "松开跳跃键时保留的上升速度比例"
+    },
+    "coyoteTime": {
+      "type": "number",
+      "minimum": 0,
+      "title": "离开平台后还能起跳的时间（秒）"
+    },
+    "jumpBuffer": {
+      "type": "number",
+      "minimum": 0,
+      "title": "落地前提前按跳的缓冲（秒）"
+    },
+    "stompBounce": {
+      "type": "number",
+      "minimum": 0,
+      "title": "踩敌人后弹起速度（米/秒）"
+    },
+    "fallLimit": {
+      "type": "number",
+      "title": "掉到这个高度以下就重生（米）"
+    }
+  },
+  "required": [
+    "runSpeed",
+    "jumpSpeed"
+  ]
+}

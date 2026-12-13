@@ -90,6 +90,7 @@ export class ProjectService {
     this.manifest = manifest;
     this.activeScene = manifest.startScene;
     this.assets = new AssetService(root, (c) => this.emit({ type: 'assets.changed', ...c }));
+    if (manifest.dimension === '2d') this.assets.textureDefaults = { filter: 'nearest', compress: 'none' };
   }
 
   static async open(root: string): Promise<ProjectService> {

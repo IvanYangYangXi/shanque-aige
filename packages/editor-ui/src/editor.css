@@ -383,3 +383,12 @@ input.wide { width: 100%; }
 .backend-table td { padding: 2px 10px 2px 0; vertical-align: top; }
 .backend-table td:first-child { color: var(--muted); white-space: nowrap; }
 .backend-card a { color: #8ab4ff; }
+/* 2D 模式（docs/05 第 13 节）：Tilemap 工具和调色板 */
+.two-d-bar select { max-width: 150px; }
+.tile-menu { min-width: 280px; max-width: 420px; }
+.tile-menu .item.tools { display: flex; gap: 3px; flex-wrap: wrap; }
+.tile-menu .item.tools button { padding: 1px 6px; }
+.tile-palette { display: grid; gap: 2px; padding: 4px 10px 8px; max-height: 260px; overflow: auto; }
+.tile-palette .tile { image-rendering: pixelated; background-repeat: no-repeat; background-color: #0003; outline: 1px solid #0006; cursor: pointer; }
+.tile-palette .tile:hover { outline-color: var(--accent); }
+.tile-palette .tile.on { outline: 2px solid #ffa630; }

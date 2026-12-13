@@ -9,6 +9,7 @@ import { registerPerfDriveHandlers } from './perf-drive';
 import { hex, slotTextures } from './model-util';
 import { addLocalLog, addRemoteLog, applySceneChanged, get, set, setLogSink, toast, type LogEntry, type SceneChangedEvent } from './store';
 import { installWorldSource, onWorldEvent, worldDebug } from './world-tools';
+import { installTwoD, onProjectOpened, twoDDebug } from './two-d-editor';
 import { onUiDocChanged, refreshScreens, setMode, uiDebug, uiModeActive, uiScreenshot, uiView } from './ui-editor';
 import { fillSceneDefaults, setProjectComponents, type ComponentDef, type InputConfig, type UiDoc } from '@aige/core';
 import { handleInputRequest, type InputRequest, type ScriptBundle, type ScriptHostCallbacks } from '@aige/runtime';
@@ -91,6 +92,7 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.loadProject(reconnect);
   await A.refreshHistory();
   await A.refreshStatus();
+  await onProjectOpened();
   await refreshScreens().catch(() => {});
   await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
   // 编辑器扩展（docs/05 第 8 节）
@@ -99,6 +101,7 @@ const rpc = new Rpc(wsUrl, async () => {
 });
 A.bindRpc(rpc);
 installWorldSource(rpc);
+installTwoD(rpc);
 registerPlayDebugHandlers(rpc);
 registerExtRpc();
 registerPerfDriveHandlers(rpc);
@@ -120,7 +123,7 @@ rpc.onEvent((e) => {
       if (e.dirs || e.added.length || e.removed.length || e.changed.length) void A.refreshFolders();
       break;
     }
-    case 'project.changed': void A.loadProject(); break;
+    case 'project.changed': void A.loadProject().then(() => onProjectOpened()); break;
     case 'problem':
     case 'problem.resolved': void A.refreshStatus(); break;
     case 'scripts.built':
@@ -189,7 +192,8 @@ rpc.handle('ui.view', async (p: { select?: string[]; focus?: string | string[]; 
   await nextFrames(2);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const camera = { position: v.camera.position.toArray().map(r2), target: v.cam.target.toArray().map(r2), flySpeed: r2(v.cam.speed) };
-  return { selection: get().selection, camera, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
+  const v2 = twoDDebug.state().enabled ? { view2d: { ...twoDDebug.view(), pixelsPerUnit: twoDDebug.state().ppu } } : {};
+  return { selection: get().selection, camera, ...v2, screenshot: p.screenshot ? v.screenshot(p.maxSize ?? 1280) : undefined };
 });
 
 rpc.handle('ui.modelInfo', async (p: { guid: string }) => {
@@ -224,6 +228,7 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   state: () => get(),
   ui: () => uiDebug(),
   world: worldDebug,
+  twoD: twoDDebug,
   camera: () => { const v = A.viewport(); return v?.cam ? { position: v.camera.position.toArray(), target: v.cam.target.toArray(), speed: v.cam.speed, flying: v.cam.flying } : null; },
   /** 运行中 debug.line / debug.sphere 的数量 */
   debugDrawCount: () => A.viewport()?.play?.debugDraw.count ?? null,

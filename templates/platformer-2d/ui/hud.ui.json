@@ -1,0 +1,167 @@
+{
+  "format": "aige.ui/1",
+  "name": "hud",
+  "ref": [
+    1920,
+    1080
+  ],
+  "scale": "height",
+  "visible": true,
+  "layer": 0,
+  "safePadding": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "vars": {
+    "coins": 0,
+    "total": 16,
+    "time": 0,
+    "deaths": 0,
+    "ended": false,
+    "endText": ""
+  },
+  "widgets": [
+    {
+      "id": "coins",
+      "name": "金币",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        30
+      ],
+      "size": [
+        600,
+        60
+      ],
+      "text": "金币 {var:coins} / {var:total}",
+      "wrap": false,
+      "style": {
+        "fontSize": 44,
+        "color": "#ffd54f",
+        "bold": true
+      }
+    },
+    {
+      "id": "time",
+      "name": "计时",
+      "type": "Text",
+      "anchor": "top-right",
+      "pos": [
+        -40,
+        30
+      ],
+      "size": [
+        500,
+        60
+      ],
+      "text": "{var:time|fixed1} 秒",
+      "wrap": false,
+      "style": {
+        "fontSize": 40,
+        "align": "right",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "id": "deaths",
+      "name": "失误",
+      "type": "Text",
+      "anchor": "top-left",
+      "pos": [
+        40,
+        90
+      ],
+      "size": [
+        600,
+        50
+      ],
+      "text": "失误 {var:deaths}",
+      "wrap": false,
+      "style": {
+        "fontSize": 30,
+        "color": "#e3f2fd"
+      }
+    },
+    {
+      "id": "help",
+      "name": "操作说明",
+      "type": "Text",
+      "anchor": "bottom",
+      "pos": [
+        0,
+        -24
+      ],
+      "size": [
+        1400,
+        44
+      ],
+      "text": "← → 移动　空格跳跃（↓+空格 从木板落下）　R 重来",
+      "wrap": false,
+      "style": {
+        "fontSize": 28,
+        "align": "center",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "id": "end",
+      "name": "结算",
+      "type": "Panel",
+      "anchor": "center",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        900,
+        260
+      ],
+      "style": {
+        "bg": "#000000aa",
+        "radius": 16
+      },
+      "bind": {
+        "visible": "var:ended"
+      },
+      "layout": "none",
+      "gap": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "align": "center",
+      "justify": "center",
+      "columns": 1,
+      "clip": false,
+      "children": [
+        {
+          "id": "endText",
+          "type": "Text",
+          "anchor": "center",
+          "pos": [
+            0,
+            0
+          ],
+          "size": [
+            860,
+            200
+          ],
+          "text": "{var:endText}",
+          "wrap": true,
+          "style": {
+            "fontSize": 52,
+            "align": "center",
+            "valign": "middle",
+            "color": "#ffffff",
+            "bold": true
+          }
+        }
+      ]
+    }
+  ]
+}

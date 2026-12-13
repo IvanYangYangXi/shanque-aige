@@ -17,7 +17,7 @@ import { cachedThumb, modelThumb, thumbKey } from './thumbnails';
 import { AssetList, BatchBar, EMPTY_FILTER, FilterBar, matchFilter, matchText, PipelineSection, useUnused, VBadge, type AssetFilter } from './asset-extras';
 
 export const ASSET_MIME = 'application/x-aige-asset';
-const ICON: Record<AssetType, string> = { model: '▣', texture: '▦', hdri: '◐', material: '●', audio: '♪' };
+const ICON: Record<AssetType, string> = { model: '▣', texture: '▦', hdri: '◐', material: '●', audio: '♪', tileset: '▤' };
 const isImage = (a: AssetRecord) => a.type === 'texture' || (a.type === 'hdri' && /\.(png|jpe?g|webp)$/i.test(a.path));
 
 function ModelThumb({ a, size }: { a: AssetRecord; size: number }) {

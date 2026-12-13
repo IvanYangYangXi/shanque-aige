@@ -29,6 +29,7 @@ import { withProductMethods } from './handlers/product';
 import { uiHandlers } from './handlers/ui';
 import { launcherHandlers } from './handlers/launcher';
 import { clearLastExit, writeLastExit, type CoreExitReason } from './launcher-config';
+import { twoDHandlers } from './handlers/two-d';
 
 export type ClientRole = 'editor' | 'mcp' | 'runtime' | 'tool';
 
@@ -561,6 +562,7 @@ export class CoreServer {
       ...perfHandlers(this),
       ...editorExtHandlers(this),
       ...uiHandlers(this),
+      ...twoDHandlers(this),
     };
   }
 }

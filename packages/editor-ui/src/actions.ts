@@ -7,6 +7,7 @@ import { canvasToPngBlob, loadImage, textureToCanvas } from './texture-util';
 import { ask } from './overlays';
 import { assetUrl } from './viewport';
 import type { Texture } from 'three/webgpu';
+import { is2D } from './two-d-editor';
 import type { Viewport } from './viewport';
 
 let rpc: Rpc;
@@ -219,8 +220,18 @@ export async function dropAsset(guid: string, point: [number, number, number], t
     const sky = doc?.entities.find((e) => e.components.SkyLight);
     if (sky) await edit('天光使用 ' + a.name, [{ op: 'update', id: sky.id, set: { 'components.SkyLight.mode': 'texture', 'components.SkyLight.texture': guid } }]);
     else await edit('新建天光 ' + a.name, [{ op: 'create', name: 'SkyLight', components: { Transform: { pos: [0, 6, 0] }, SkyLight: { mode: 'texture', texture: guid } } }]);
+  } else if (a.type === 'texture' && is2D()) {
+    // 2D：贴图拖进视口 = 新建精灵（轴心在底边中点，尺寸按像素 / pixelsPerUnit 自动计算）
+    const name = a.name.replace(/\.[^.]+$/, '');
+    const r = await edit('放置精灵 ' + name, [{ op: 'create', ref: 'n', name, components: { Transform: { pos: point }, Sprite: { texture: guid, pivot: [0.5, 0] } } }]);
+    if (r?.refs.n) select([r.refs.n]);
+  } else if (a.type === 'tileset') {
+    const name = a.name.replace(/\.tileset\.json$/, '');
+    const tm = targetEntity && doc?.entities.find((e) => e.id === targetEntity && e.components.Tilemap);
+    if (tm) await edit('Tilemap 换图块集 ' + name, [{ op: 'update', id: tm.id, set: { 'components.Tilemap.tileset': guid } }]);
+    else { const r = await edit('新建 Tilemap ' + name, [{ op: 'create', ref: 'n', name: 'Tilemap', components: { Transform: { pos: [Math.round(point[0]), Math.round(point[1]), 0] }, Tilemap: { tileset: guid } } }]); if (r?.refs.n) select([r.refs.n]); }
   } else if (a.type === 'texture') {
-    toast('贴图请拖到材质的贴图槽，或在资源属性里选择');
+    toast('贴图请拖到材质的贴图槽，或在资源属性里选择（2D 视图里拖进视口会新建精灵）');
   } else {
     toast('这类资源还不能放进场景');
   }

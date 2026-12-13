@@ -1,0 +1,2039 @@
+{
+  "format": "aige.scene/1",
+  "id": "s_000000000000000000000006VZ",
+  "settings": {
+    "background": "#7ec8f0",
+    "outlinerFolders": [
+      "背景",
+      "收集物",
+      "敌人"
+    ]
+  },
+  "entities": [
+    {
+      "id": "e_000000000000000000000006V1",
+      "name": "主相机",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            2,
+            4,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera2D": {
+          "height": 12,
+          "zoom": 1,
+          "follow": "Player",
+          "offset": [
+            0,
+            1.5
+          ],
+          "smoothing": 6,
+          "deadZone": [
+            2,
+            1.5
+          ],
+          "bounded": true,
+          "min": [
+            -7,
+            -4
+          ],
+          "max": [
+            94,
+            24
+          ],
+          "pixelSnap": true,
+          "main": true
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V2",
+      "name": "远山",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            20,
+            -1,
+            -5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TY",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            44,
+            9
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#d8f0dc",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 0
+        },
+        "Parallax": {
+          "factor": [
+            0.3,
+            0.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V3",
+      "name": "远山2",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            84,
+            -1,
+            -5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TY",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            44,
+            9
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#d8f0dc",
+          "opacity": 1,
+          "flipX": true,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 0
+        },
+        "Parallax": {
+          "factor": [
+            0.3,
+            0.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V4",
+      "name": "云1",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            4,
+            9,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2,
+            2,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TZ",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            2,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 1
+        },
+        "Parallax": {
+          "factor": [
+            0.15,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V5",
+      "name": "云2",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            22,
+            11,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3,
+            3,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TZ",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            2,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 1
+        },
+        "Parallax": {
+          "factor": [
+            0.15,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V6",
+      "name": "云3",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            45,
+            8,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2,
+            2,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TZ",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            2,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 1
+        },
+        "Parallax": {
+          "factor": [
+            0.15,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V7",
+      "name": "云4",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            66,
+            10,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3,
+            3,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TZ",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            2,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 1
+        },
+        "Parallax": {
+          "factor": [
+            0.15,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V8",
+      "name": "云5",
+      "parent": null,
+      "folder": "背景",
+      "components": {
+        "Transform": {
+          "pos": [
+            88,
+            9,
+            -4
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2,
+            2,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TZ",
+          "grid": [
+            1,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            2,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "background",
+          "order": 1
+        },
+        "Parallax": {
+          "factor": [
+            0.15,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006V9",
+      "name": "Level",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Tilemap": {
+          "tileset": "a_000000000000000000000006V0",
+          "cellSize": [
+            1,
+            1
+          ],
+          "layers": [
+            {
+              "name": "ground",
+              "z": 0,
+              "collide": true,
+              "visible": true,
+              "tint": "#ffffff",
+              "rows": {
+                "y2": "30: 4 4 4 4",
+                "y1": "57: 11 11 11 11 11 11 11 11 11 11 11 11 11 11",
+                "y0": "12: 11 11 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11 11 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
+                "y-1": "-6: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 . . . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 5 5 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+                "y-2": "-6: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 1 1 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
+                "y-3": "-6: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 8 1 1 1 1 1 1 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
+                "y-4": "-6: 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 . . . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8"
+              }
+            },
+            {
+              "name": "walls",
+              "z": 0,
+              "collide": true,
+              "visible": true,
+              "tint": "#ffffff",
+              "rows": {
+                "y8": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y7": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y6": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y5": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y4": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y3": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y2": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y1": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y0": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y-1": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y-2": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y-3": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2",
+                "y-4": "-7: 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2"
+              }
+            },
+            {
+              "name": "deco",
+              "z": -0.5,
+              "collide": false,
+              "visible": true,
+              "tint": "#ffffff",
+              "rows": {
+                "y2": "62: 6 . . . 7",
+                "y0": "-3: 6 . . . . . 7 . . . . . 10 . . . . . . . 6 . . . . . . . . . 7 . . . . . . . . . . . . 6 . . . . . . . . . . . 7 . . . . . . . . . . . . . . . . . . . . . . . . . 6 . . . . 7"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VA",
+      "name": "Player",
+      "parent": null,
+      "tags": [
+        "player"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            1,
+            0,
+            1
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TT",
+          "grid": [
+            4,
+            2
+          ],
+          "frame": 0,
+          "size": [
+            1,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "front",
+          "order": 0
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "idle",
+              "frames": [
+                0,
+                1
+              ],
+              "fps": 3,
+              "loop": true,
+              "events": []
+            },
+            {
+              "name": "run",
+              "frames": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "fps": 12,
+              "loop": true,
+              "events": [
+                {
+                  "frame": 1,
+                  "name": "step"
+                },
+                {
+                  "frame": 3,
+                  "name": "step"
+                }
+              ]
+            },
+            {
+              "name": "jump",
+              "frames": [
+                6
+              ],
+              "fps": 1,
+              "loop": false,
+              "events": []
+            },
+            {
+              "name": "fall",
+              "frames": [
+                7
+              ],
+              "fps": 1,
+              "loop": false,
+              "events": []
+            }
+          ],
+          "clip": "idle",
+          "playing": true,
+          "speed": 1
+        },
+        "Collider2D": {
+          "shape": "box",
+          "size": [
+            0.7,
+            0.85
+          ],
+          "offset": [
+            0,
+            0.425
+          ],
+          "points": [],
+          "friction": 0,
+          "restitution": 0,
+          "sensor": false,
+          "oneWay": false
+        },
+        "CharacterController2D": {
+          "gravity": 38,
+          "maxFallSpeed": 22,
+          "maxSlope": 46,
+          "snapToGround": 0.15,
+          "skin": 0.02
+        },
+        "PlayerControl": {}
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VB",
+      "name": "出生点",
+      "parent": null,
+      "components": {
+        "Transform": {
+          "pos": [
+            1,
+            0.5,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "SpawnPoint": {
+          "name": "start"
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VC",
+      "name": "Coin1",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            5,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VD",
+      "name": "Coin2",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            6,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VE",
+      "name": "Coin3",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            7,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VF",
+      "name": "Coin4",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            12.5,
+            2.2,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VG",
+      "name": "Coin5",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            22,
+            2.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VH",
+      "name": "Coin6",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            31,
+            3.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VJ",
+      "name": "Coin7",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            32,
+            3.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VK",
+      "name": "Coin8",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            37,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VM",
+      "name": "Coin9",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            43,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VN",
+      "name": "Coin10",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            47.5,
+            2.4,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VP",
+      "name": "Coin11",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            57.5,
+            3.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VQ",
+      "name": "Coin12",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            63,
+            2.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VR",
+      "name": "Coin13",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            65,
+            2.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VS",
+      "name": "Coin14",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            72,
+            4.4,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VT",
+      "name": "Coin15",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            80,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VV",
+      "name": "Coin16",
+      "parent": null,
+      "folder": "收集物",
+      "tags": [
+        "coin"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            82,
+            0.6,
+            0.5
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TV",
+          "grid": [
+            4,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            0.75,
+            0.75
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 2
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "spin",
+              "frames": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "fps": 8,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "spin",
+          "playing": true,
+          "speed": 1
+        },
+        "Coin": {
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VW",
+      "name": "Slime1",
+      "parent": null,
+      "folder": "敌人",
+      "tags": [
+        "hazard"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            36,
+            0,
+            0.8
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TW",
+          "grid": [
+            2,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            1,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 0
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "wobble",
+              "frames": [
+                0,
+                1
+              ],
+              "fps": 4,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "wobble",
+          "playing": true,
+          "speed": 1
+        },
+        "Patrol": {
+          "min": 34,
+          "max": 44,
+          "speed": 2.2,
+          "dir": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VX",
+      "name": "Slime2",
+      "parent": null,
+      "folder": "敌人",
+      "tags": [
+        "hazard"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            78,
+            0,
+            0.8
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TW",
+          "grid": [
+            2,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            1,
+            1
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 0
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "wobble",
+              "frames": [
+                0,
+                1
+              ],
+              "fps": 4,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "wobble",
+          "playing": true,
+          "speed": 1
+        },
+        "Patrol": {
+          "min": 76,
+          "max": 86,
+          "speed": 2.6,
+          "dir": 1
+        }
+      }
+    },
+    {
+      "id": "e_000000000000000000000006VY",
+      "name": "Goal",
+      "parent": null,
+      "tags": [
+        "goal"
+      ],
+      "components": {
+        "Transform": {
+          "pos": [
+            88,
+            0,
+            0.2
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Sprite": {
+          "texture": "a_000000000000000000000006TX",
+          "grid": [
+            2,
+            1
+          ],
+          "frame": 0,
+          "size": [
+            1,
+            2
+          ],
+          "pivot": [
+            0.5,
+            0
+          ],
+          "color": "#ffffff",
+          "opacity": 1,
+          "flipX": false,
+          "flipY": false,
+          "sortingLayer": "default",
+          "order": 0
+        },
+        "SpriteAnimator": {
+          "clips": [
+            {
+              "name": "wave",
+              "frames": [
+                0,
+                1
+              ],
+              "fps": 3,
+              "loop": true,
+              "events": []
+            }
+          ],
+          "clip": "wave",
+          "playing": true,
+          "speed": 1
+        },
+        "Goal": {
+          "reached": false
+        }
+      }
+    }
+  ]
+}

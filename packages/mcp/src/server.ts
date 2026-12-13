@@ -18,6 +18,7 @@ import { registerRenderTools } from './tools/render';
 import { registerProductTools } from './tools/product';
 import { registerPerfTools, registerSimTools } from './tools/sim';
 import { registerUiTools } from './tools/ui';
+import { registerTwoDTools, TWO_D_DOC } from './tools/two-d';
 
 export interface McpOptions {
   engineHome: string;
@@ -241,7 +242,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       }).optional().describe('UI 编辑模式：{ screen, preset, select, guides }；{ mode: "scene" } 切回场景'),
       select: z.array(z.string()).optional(),
       focus: z.union([z.string(), z.array(z.string())]).optional(),
-      camera: z.enum(['topdown', 'top', 'front', 'home']).optional(),
+      camera: z.enum(['topdown', 'top', 'front', 'home', '2d', '3d']).optional().describe('相机预设；2d：切到正交 2D 视图并显示全部内容（2D 项目默认就是），3d：切回 3D 视图'),
       screenshot: z.boolean().default(true),
       maxSize: z.number().int().min(256).max(2048).optional(),
     },
@@ -324,11 +325,12 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 文档 ----------------
   server.registerTool('sdk_docs', {
     title: 'SDK 文档',
-    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug、配表 tables、运行时 audio / ui / save / physics / scene / animation / camera / perf、寻路 navigation 和区域 regions）、lint 禁止项和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）；ui：游戏界面格式（ui/*.ui.json）、控件属性、数据绑定、点击事件和 ui_edit 操作。',
-    inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials', 'ui']).default('components') },
+    description: '查询文档。topic=sdk：脚本 API（defineComponent / defineSystem / world / time / rng / input / events / debug、配表 tables、运行时 audio / ui / save / physics / scene / animation / camera / perf、寻路 navigation 和区域 regions）、lint 禁止项和当前项目 input.json 里的动作；components：全部组件的字段（含项目脚本定义的组件，带来源文件）；scene_edit：场景编辑操作格式；materials：材质格式、贴图槽、透明模式和材质特性（菲涅尔描边等）；ui：游戏界面格式（ui/*.ui.json）、控件属性、数据绑定、点击事件和 ui_edit 操作；2d：2D 项目（坐标约定、精灵 / 帧动画 / Tilemap / 2D 相机 / 2D 物理组件、图块集格式、tilemap_edit 操作、physics2d / sprites / tilemap / camera2d 脚本 API）。',
+    inputSchema: { topic: z.enum(['sdk', 'components', 'scene_edit', 'materials', 'ui', '2d']).default('components') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
     if (a.topic === 'scene_edit') return ok({ markdown: SCENE_EDIT_DOC });
+    if (a.topic === '2d') return ok({ markdown: TWO_D_DOC }, ['改 Tilemap 用 tilemap_edit', '精灵、相机、碰撞体用 scene_edit 加组件']);
     if (a.topic === 'sdk') {
       const r = await (await core()).call('docs.input');
       const actions = Object.entries(r.input.actions as Record<string, { type: string; keys: unknown[] }>).map(([k, v]) => '| ' + k + ' | ' + v.type + ' | ' + JSON.stringify(v.keys) + ' |');
@@ -351,6 +353,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   registerSimTools(server, { core, wrap, ok });
   registerPerfTools(server, { core, wrap, ok });
   registerUiTools(server, { core, ok, wrap });
+  registerTwoDTools(server, { core, ok, wrap });
 
   // 守护：本会话打开过项目后，每 5 秒检查一次 Core，被杀掉就按原来的端口和 token 重新拉起，
   // 预览面板里的编辑器页面会自动重连。

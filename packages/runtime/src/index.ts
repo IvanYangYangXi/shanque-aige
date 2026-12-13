@@ -17,3 +17,4 @@ export * from './profiler';
 export * from './remote-play';
 export * from './ui-screen';
 export * from './dom-paint';
+export * from './two-d';

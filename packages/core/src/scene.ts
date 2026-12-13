@@ -45,6 +45,10 @@ export interface ProjectManifest {
   startScene: string;
   modules?: Record<string, string>;
   units?: { meter: number; up: string; forward: string };
+  /** 2d：XY 平面（+Y 上、+X 右，Z 只排序），编辑器默认正交 2D 视图；默认 3d（docs/03 第 4.1 节） */
+  dimension?: '2d' | '3d';
+  /** 2D 项目：1 米多少像素（默认 32），决定精灵的自动尺寸、像素对齐和网格吸附 */
+  pixelsPerUnit?: number;
 }
 
 export class FormatError extends Error {

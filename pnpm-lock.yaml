@@ -393,6 +393,9 @@ importers:
       '@aige/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@dimforge/rapier2d-compat':
+        specifier: 0.21.0
+        version: 0.21.0
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
@@ -456,6 +459,9 @@ importers:
         version: link:../core
 
 packages:
+
+  '@dimforge/rapier2d-compat@0.21.0':
+    resolution: {integrity: sha512-cMStLQZbY5D/ajAPjOwTwoYuAJAungTYB45MNFEa5B+LGaMiZfxLwjHsfpxH5B0sDa+gkmcQFJJKiHNKnlpMnA==}
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
@@ -2859,6 +2865,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@dimforge/rapier2d-compat@0.21.0': {}
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 

@@ -364,3 +364,65 @@ export declare const CharacterController: ComponentType<{ maxSlope: number; step
 export declare const SpawnPoint: ComponentType<{ name: string }>;
 export declare const Portal: ComponentType<{ targetScene: string; spawn: string; radius: number; triggerTag: string }>;
 export declare const HudBar: ComponentType<{ value: number; max: number; color: string; width: number; offset: number; label: string; hideWhenFull: boolean }>;
+// ---------------- 2D（docs/04 第 15 节） ----------------
+export interface RayHit2D { entity: string | null; point: Vec2; normal: Vec2; distance: number }
+export interface QueryFilter2D { exclude?: string[]; sensors?: boolean }
+export interface MoveResult2D { grounded: boolean; ceiling: boolean; /** -1 左墙、1 右墙、0 没有 */ wall: -1 | 0 | 1; moved: Vec2; hits: string[]; vy: number }
+type Entity2D = string | { id: string };
+export declare const physics2d: {
+  raycast(origin: Vec2, dir: Vec2, maxDistance?: number, filter?: QueryFilter2D): RayHit2D | null;
+  overlapBox(center: Vec2, halfExtents: Vec2, filter?: QueryFilter2D): string[];
+  overlapCircle(center: Vec2, radius: number, filter?: QueryFilter2D): string[];
+  /** 2D 角色控制器移动（需要 CharacterController2D + Collider2D）：delta 是这一步的期望位移（数字表示只横向），重力、斜坡、单向平台由引擎处理 */
+  move(e: Entity2D, delta: Vec2 | number, dt?: number): MoveResult2D;
+  /** 起跳：竖直速度设为 speed（米/秒） */
+  jump(e: Entity2D, speed: number): boolean;
+  /** 从脚下的单向平台落下（默认 0.25 秒内不和单向平台碰撞） */
+  dropThrough(e: Entity2D, seconds?: number): void;
+  grounded(e: Entity2D): boolean;
+  velocity(e: Entity2D): Vec2;
+  setVelocity(e: Entity2D, v: Vec2): void;
+  applyImpulse(e: Entity2D, impulse: Vec2): void;
+  setPosition(e: Entity2D, pos: Vec2): void;
+};
+export declare const sprites: {
+  /** 播放 SpriteAnimator 的片段；restart=false 时正在播的同名片段不重来 */
+  play(e: Entity2D, clip: string, restart?: boolean): boolean;
+  stop(e: Entity2D): void;
+  clip(e: Entity2D): string | null;
+  finished(e: Entity2D): boolean;
+  setFrame(e: Entity2D, frame: number): void;
+  flip(e: Entity2D, x?: boolean, y?: boolean): void;
+};
+export declare const tilemap: {
+  /** 图块序号，空格子 -1；layer 不写取第一个图层 */
+  get(e: Entity2D, x: number, y: number, layer?: string | number): number;
+  /** 设置图块（-1 擦除），碰撞和画面马上更新 */
+  set(e: Entity2D, x: number, y: number, tile: number, layer?: string | number): boolean;
+  fill(e: Entity2D, rect: [number, number, number, number], tile: number, layer?: string | number): number;
+  cellAt(e: Entity2D, pos: Vec2): Vec2;
+  cellCenter(e: Entity2D, cell: Vec2): Vec2;
+  tags(e: Entity2D, tile: number): string[];
+  find(e: Entity2D, tag: string, layer?: string | number): [number, number, number][];
+};
+export declare const camera2d: {
+  follow(target: Entity2D | null): void;
+  zoom(): number;
+  setZoom(z: number): void;
+  shake(strength: number, seconds: number): void;
+  position(): Vec2;
+  moveTo(p: Vec2): void;
+};
+/** 帧事件 { entity, name, clip, event, frame } 和片段播完 { entity, name, clip } 的事件类型 */
+export declare const SPRITE_EVENT: 'aige.sprite.event';
+export declare const SPRITE_END_EVENT: 'aige.sprite.end';
+export interface SpriteClip { name: string; frames: number[]; fps: number; loop: boolean; events: { frame: number; name: string }[] }
+export interface TileLayer { name: string; z: number; collide: boolean; visible: boolean; tint: string; rows: Record<string, string> }
+export declare const Sprite: ComponentType<{ texture: string | null; grid: Vec2; frame: number; size: Vec2; pivot: Vec2; color: string; opacity: number; flipX: boolean; flipY: boolean; sortingLayer: 'background' | 'back' | 'default' | 'front' | 'foreground'; order: number }>;
+export declare const SpriteAnimator: ComponentType<{ clips: SpriteClip[]; clip: string; playing: boolean; speed: number }>;
+export declare const Tilemap: ComponentType<{ tileset: string | null; cellSize: Vec2; layers: TileLayer[] }>;
+export declare const Camera2D: ComponentType<{ height: number; zoom: number; follow: string; offset: Vec2; smoothing: number; deadZone: Vec2; bounded: boolean; min: Vec2; max: Vec2; pixelSnap: boolean; main: boolean }>;
+export declare const Parallax: ComponentType<{ factor: Vec2 }>;
+export declare const RigidBody2D: ComponentType<{ type: 'fixed' | 'dynamic' | 'kinematic'; mass: number; linearDamping: number; gravityScale: number; lockRotation: boolean; ccd: boolean }>;
+export declare const Collider2D: ComponentType<{ shape: 'box' | 'circle' | 'capsule' | 'polygon'; size: Vec2; offset: Vec2; points: Vec2[]; friction: number; restitution: number; sensor: boolean; oneWay: boolean }>;
+export declare const CharacterController2D: ComponentType<{ gravity: number; maxFallSpeed: number; maxSlope: number; snapToGround: number; skin: number }>;

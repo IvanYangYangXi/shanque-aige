@@ -1,0 +1,19 @@
+{
+  "format": "aige.meta/1",
+  "guid": "a_000000000000000000000006TX",
+  "type": "texture",
+  "preset": "pixel",
+  "import": {
+    "texture": {
+      "maxSize": 2048,
+      "compress": "none",
+      "filter": "nearest"
+    }
+  },
+  "tags": [],
+  "source": {
+    "kind": "created",
+    "tool": "platformer-2d.gen.mjs",
+    "at": "2026-12-13T00:00:00+08:00"
+  }
+}

@@ -9,6 +9,9 @@ import { createPhysicsSystem, initPhysics, type PhysicsSystem } from './physics'
 import { SceneView } from './scene-view';
 import type { AssetLibrary } from './assets';
 import { attachWorldRuntime, type WorldRuntime } from './world/attach';
+import { attach2D, type TwoDRuntime } from './two-d/attach';
+import { preloadTilesets, tilesetNow } from './two-d/tilesets';
+import { render2DSystem } from './two-d/play2d';
 
 export interface PlayOptions {
   seed?: number;
@@ -43,6 +46,8 @@ export class PlaySession {
   private startedAt = 0;
   /** 大场景：地形碰撞、导航、区域检测 */
   worldRuntime: WorldRuntime | null = null;
+  /** 2D 运行时（场景里有 2D 组件时）：Rapier 2D、帧动画、Tilemap、2D 相机 */
+  twoD: TwoDRuntime | null = null;
 
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
     this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m) });
@@ -59,6 +64,8 @@ export class PlaySession {
     s.physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
     world.addSystem(s.physics);
     s.worldRuntime = await attachWorldRuntime(s.view, world, R, s.physics.rapier, opts.log);
+    await preloadTilesets(opts.assets, s.doc);
+    s.twoD = await attach2D(world, { doc: s.doc, tilesets: (g) => tilesetNow(opts.assets, g), gravity: opts.gravity ? -opts.gravity[1] : undefined, log: opts.log });
     // 运行中 spawn / destroy：画面在本帧 render-sync 出现 / 消失；spawn 出来的实体本步不生成刚体（只给警告）
     const spawned: EntityRecord[] = [];
     world.onSpawn.push((r) => spawned.push(r));
@@ -78,6 +85,7 @@ export class PlaySession {
         s.debugDraw.prune(world.time.elapsed);
       },
     }));
+    if (s.twoD) world.addSystem(render2DSystem(s.view, s.twoD));
     s.world = world;
     if (opts.scripts) {
       s.scripts = new ScriptHost(world, {
@@ -204,6 +212,8 @@ export class PlaySession {
     this.driver = null;
     this.worldRuntime?.dispose();
     this.worldRuntime = null;
+    this.twoD?.dispose();
+    this.twoD = null;
     this.world?.dispose();
     this.scripts?.dispose();
     this.scripts = null;

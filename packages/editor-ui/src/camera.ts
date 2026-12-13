@@ -63,8 +63,11 @@ export class EditorCamera {
   }
 
   // ---------------- 指针 ----------------
+  /** 2D 视图时关掉（平移缩放由 2D 视图自己处理） */
+  disabled = false;
+
   private onDown = (e: PointerEvent) => {
-    if (this.drag) return;
+    if (this.drag || this.disabled) return;
     let mode: DragMode | null = null;
     if (e.button === 2) mode = e.altKey ? 'dolly' : 'look';
     else if (e.button === 1) mode = 'pan';
@@ -101,6 +104,7 @@ export class EditorCamera {
   };
 
   private onWheel = (e: WheelEvent) => {
+    if (this.disabled) return;
     e.preventDefault();
     if (this.flying) {
       this.speed = THREE.MathUtils.clamp(this.speed * (e.deltaY < 0 ? 1.25 : 0.8), 0.25, 400);

@@ -1,0 +1,89 @@
+{
+  "format": "aige.tileset/1",
+  "texture": "a_000000000000000000000006TS",
+  "tileSize": [
+    16,
+    16
+  ],
+  "columns": 8,
+  "count": 16,
+  "margin": 0,
+  "spacing": 0,
+  "collide": "solid",
+  "tiles": {
+    "0": {
+      "name": "草地",
+      "tags": [
+        "ground"
+      ]
+    },
+    "1": {
+      "name": "泥土"
+    },
+    "2": {
+      "name": "石块"
+    },
+    "3": {
+      "name": "砖块"
+    },
+    "4": {
+      "name": "木板平台",
+      "collide": "oneway",
+      "tags": [
+        "platform"
+      ]
+    },
+    "5": {
+      "name": "尖刺",
+      "collide": "none",
+      "tags": [
+        "hazard"
+      ]
+    },
+    "6": {
+      "name": "草丛",
+      "collide": "none",
+      "tags": [
+        "deco"
+      ]
+    },
+    "7": {
+      "name": "小花",
+      "collide": "none",
+      "tags": [
+        "deco"
+      ]
+    },
+    "8": {
+      "name": "深色泥土"
+    },
+    "9": {
+      "name": "铁箱"
+    },
+    "10": {
+      "name": "路牌",
+      "collide": "none",
+      "tags": [
+        "deco"
+      ]
+    },
+    "11": {
+      "name": "石块草顶",
+      "tags": [
+        "ground"
+      ]
+    },
+    "12": {
+      "collide": "none"
+    },
+    "13": {
+      "collide": "none"
+    },
+    "14": {
+      "collide": "none"
+    },
+    "15": {
+      "collide": "none"
+    }
+  }
+}
