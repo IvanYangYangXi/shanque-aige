@@ -45,18 +45,6 @@ function isShown(o: THREE.Object3D): boolean {
 /** 软件渲染器的名字：SwiftShader（Chromium）、llvmpipe / softpipe（Mesa）、Microsoft Basic Render Driver（Windows） */
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render|software rasterizer/i;
 
-/** 创建渲染器之前先探一次显卡名：MSAA 是 WebGL 上下文的创建参数，建完就改不了。
- *  软件渲染下 MSAA 4× 会把填充成本再翻几倍，实测空场景拖动视角 21 → 34 fps，配合动态分辨率可达 60 fps。 */
-function probeSoftwareGpu(): boolean {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
-    const name = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return SOFTWARE_GPU.test(name);
-  } catch { return false; }
-}
-
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
   readonly assets: AssetLibrary;
@@ -124,8 +112,8 @@ export class Viewport {
   async init(): Promise<void> {
     // ?backend=webgl2 强制 WebGL2（验证 T0/T1 档位的渲染路径）
     const forceWebGL = new URLSearchParams(location.search).get('backend') === 'webgl2';
-    const softProbe = probeSoftwareGpu();
-    const rinfo = await createRenderer(this.canvas, { forceWebGL, antialias: !softProbe });
+    // MSAA 4× 抗锯齿始终开：它属于画质，不由后端适配偷偷关掉（docs/05 第 3.0.2 节）。
+    const rinfo = await createRenderer(this.canvas, { forceWebGL });
     const { renderer, backend, gpu } = rinfo;
     if (this.disposed) { renderer.dispose(); return; }
     this.renderer = renderer;
@@ -139,7 +127,7 @@ export class Viewport {
     // 画质档位只管绘制精度和阴影；阴影贴图按后端能力选尺寸，空闲按需渲染对所有档位生效。
     // ?gfx=normal|auto|low 可临时强制，?pr=0.5 指定低画质分辨率倍率，?shadow=512 指定阴影贴图边长（测试用）。
     const qs = new URLSearchParams(location.search);
-    this.software = SOFTWARE_GPU.test(gpu) || softProbe;
+    this.software = SOFTWARE_GPU.test(gpu);
     const urlMode = qs.get('gfx');
     this.gfxMode = isGfxMode(urlMode) ? urlMode : loadGfxMode();
     const shadowSize = Number(qs.get('shadow')) || (this.software ? SOFTWARE_SHADOW_MAP_SIZE : SHADOW_MAP_SIZE);

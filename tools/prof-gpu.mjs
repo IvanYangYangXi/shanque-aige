@@ -42,7 +42,7 @@ const info = () => page.evaluate(() => {
   const s = window.__aige.state().stats, g = window.__aige.gfx(), d = window.__aige.device();
   const rt = (g?.renderTimes ?? []).slice().sort((a, b) => a - b);
   const q = (p) => rt.length ? Math.round(rt[Math.min(rt.length - 1, Math.floor(rt.length * p))] * 100) / 100 : null;
-  return { gpu: s.gpu, backend: s.backend, software: s.software, gfxMode: s.gfxMode, lowGfx: s.lowGfx, antialias: g?.antialias, shadowMapSize: g?.shadowMapSize, canvas: d.canvas, ratio: d.pixelRatio, renderN: rt.length, renderP50: q(0.5), renderP99: q(0.99), renderMax: q(1) };
+  return { gpu: s.gpu, backend: s.backend, software: s.software, gfxMode: s.gfxMode, lowGfx: s.lowGfx, msaaSamples: g?.msaaSamples, shadowMapSize: g?.shadowMapSize, canvas: d.canvas, ratio: d.pixelRatio, renderN: rt.length, renderP50: q(0.5), renderP99: q(0.99), renderMax: q(1) };
 });
 const sample = (ms) => page.evaluate((duration) => new Promise((resolve) => {
   const ts = []; let last = performance.now(); const start = last;

@@ -9,8 +9,9 @@ export interface RendererInfo {
 }
 
 /** 创建渲染器：优先 WebGPU，不支持时 three 自动回退 WebGL2（docs/04 第 7 节）。 */
-export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWebGL?: boolean; antialias?: boolean } = {}): Promise<RendererInfo> {
-  const renderer = new WebGPURenderer({ canvas, antialias: opts.antialias ?? true, forceWebGL: opts.forceWebGL ?? false, alpha: false });
+export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWebGL?: boolean } = {}): Promise<RendererInfo> {
+  // antialias: true → MSAA 4×（three r187 的 samples = 4）。抗锯齿属于画质，不按后端或画质档位关闭。
+  const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: opts.forceWebGL ?? false, alpha: false });
   await renderer.init();
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.toneMapping = ACESFilmicToneMapping;

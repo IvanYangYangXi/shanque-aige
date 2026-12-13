@@ -240,8 +240,8 @@ window.addEventListener('unhandledrejection', (e) => addLocalLog('error', String
   gfx: () => {
     const v = A.viewport();
     if (!v) return null;
-    const gl = (v.renderer?.backend as { gl?: WebGL2RenderingContext })?.gl;
-    return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, antialias: gl?.getContextAttributes()?.antialias ?? null, renderTimes: v.renderTimes.slice(-180) };
+    // MSAA 状态读 renderer.samples（three r187）：WebGL2 默认 framebuffer 的 getContextAttributes().antialias 恒为 false，会误判
+    return { gfxMode: v.gfxMode, lowGfx: v.lowGfx, software: v.software, shadowMapSize: v.view.shadowMapSize, draws: v.draws, pixelRatio: v.renderer?.getPixelRatio() ?? null, msaaSamples: v.renderer?.samples ?? null, renderTimes: v.renderTimes.slice(-180) };
   },
   world: worldDebug,
   twoD: twoDDebug,

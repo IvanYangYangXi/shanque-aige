@@ -39,7 +39,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
 const stats = () => page.evaluate(() => {
   const s = window.__aige.state().stats, d = window.__aige.device(), g = window.__aige.gfx();
-  return { gfxMode: s.gfxMode, lowGfx: s.lowGfx, software: s.software, gpu: s.gpu, canvas: d.canvas, ratio: d.pixelRatio, stored: localStorage.getItem('aige.gfx'), shadowMapSize: g?.shadowMapSize, draws: g?.draws, antialias: g?.antialias };
+  return { gfxMode: s.gfxMode, lowGfx: s.lowGfx, software: s.software, gpu: s.gpu, canvas: d.canvas, ratio: d.pixelRatio, stored: localStorage.getItem('aige.gfx'), shadowMapSize: g?.shadowMapSize, draws: g?.draws, msaaSamples: g?.msaaSamples };
 });
 const wait = async (fn) => { await page.waitForFunction(fn, null, { timeout: 15000 }); };
 const choose = async (mode) => { await page.getByRole('button', { name: '视口 ▾' }).click(); await page.locator('[data-gfx="' + mode + '"]').click(); await page.waitForTimeout(300); };
@@ -59,7 +59,7 @@ let a = await stats();
 check(a.gfxMode === 'normal' && a.software === true && a.lowGfx === false, '默认 normal / 软件渲染下仍不是低画质：' + a.gpu);
 check(a.canvas[0] * a.canvas[1] > 160000 * 2, '画布按设备分辨率：' + a.canvas.join('×'));
 check(a.shadowMapSize === 512, '软件渲染下阴影贴图降到 512²（有显卡时 2048²）：' + a.shadowMapSize);
-check(a.antialias === false, '软件渲染下关掉 MSAA 4× 抗锯齿（有显卡时保留）');
+check(a.msaaSamples === 4, '正常画质保留 MSAA 4× 抗锯齿（软件渲染下也一样）：samples=' + a.msaaSamples);
 check(await page.locator('.tag', { hasText: '画质：' }).count() === 1, '状态栏显示当前画质');
 check(await page.getByText('复制地址到浏览器打开').count() === 0, '不再提示「复制地址到浏览器打开」');
 
@@ -90,6 +90,7 @@ check(b.gfxMode === 'low' && b.lowGfx === true, 'stats 变为 low / lowGfx=true'
 check(b.canvas[0] * b.canvas[1] <= 160000 * 1.05, '画布降到 16 万像素预算内：' + a.canvas.join('×') + ' → ' + b.canvas.join('×'));
 check(b.ratio < a.ratio, 'renderer 的 pixelRatio 降低：' + a.ratio + ' → ' + b.ratio);
 check(b.stored === 'low', '选择写入 localStorage');
+check(b.msaaSamples === 4, '切档不重建 WebGL 上下文，MSAA 4× 保持一致');
 
 console.log('4. 刷新后记住选择');
 await page.reload();
