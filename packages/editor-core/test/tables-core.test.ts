@@ -54,6 +54,14 @@ afterAll(async () => {
 });
 
 describe('配表（Core）', () => {
+  it('空操作或误用 rows 时给出修正提示，不报告写入成功', async () => {
+    for (const patch of [{ rows: [{ id: 'x' }] }, { upsert: [], unset: [], delete: [] }]) {
+      await expect(ai.call('table.write', { table: 'items', ...patch })).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED', message: expect.stringContaining('upsert'),
+      });
+    }
+  });
+
   it('table_write：校验、稳定写盘、撤销', async () => {
     const r = await ai.call('table.write', { table: 'items', upsert: [{ id: 'potion', price: 5 }, { id: 'apple' }] });
     expect(r.created).toEqual(['potion', 'apple']);

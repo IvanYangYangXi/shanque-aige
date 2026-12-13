@@ -147,6 +147,13 @@ check(['ComboTimeline', 'Abilities'].some((c) => reg?.inspectors?.some((i) => i.
 check(reg?.panels?.some((p) => p.id === 'roomgraph.preview'), '面板：房间图预览');
 check(['combat.hitboxes', 'ai.state', 'roomgraph.doors', 'encounter.spawns'].every((g) => reg?.gizmos?.some((x) => x.id === g)), '手柄：受击框、AI 状态、门的朝向、刷怪点：' + reg?.gizmos?.map((g) => g.id).join('、'));
 check(reg?.tools?.some((t) => t.id === 'encounter.spawnTool'), '视口工具：刷怪点工具');
+// 低成本模型曾把 rows 当作写入参数，导致成功返回但没有改动。
+const emptyWrite = await call('table_write', { table: 'rooms', rows: [{ id: 'typo' }] });
+check(!emptyWrite.ok && emptyWrite.error?.code === 'VALIDATION_FAILED' && emptyWrite.error.message.includes('upsert'), '空写入给出 upsert 修复提示');
+const planned = await call('editor_command', { id: 'roomgraph.planRoute', args: { biome: 'crypt', route: ['combat', 'reward', 'boss'], seed: 7 } });
+const routePlan = planned.data?.result;
+check(planned.ok && routePlan.graph.nodes.map((n) => n.type).join('/') === 'combat/reward/boss' &&
+  routePlan.tableWrite.table === 'biomes' && routePlan.tableWrite.upsert[0].branchChance === 0, '三房路线预览给出可写入补丁，不改变原来的七房路线');
 const prev = await call('editor_command', { id: 'roomgraph.generate', args: { seed: 7 } });
 const prev2 = await call('editor_command', { id: 'roomgraph.generate', args: { seed: 7 } });
 const prev3 = await call('editor_command', { id: 'roomgraph.generate', args: { seed: 8 } });

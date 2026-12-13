@@ -34,6 +34,8 @@ agent_created: true
    | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |
    | `tower-defense` | 塔防 | 放置网格、建造 / 升级 / 出售（鼠标点地面或键盘光标）、经济、4 种塔、6 种敌人、10 波配表、塔防 Bot（`sim_run` 的 bot.name = "td"） |
 
+   **俯视角动作肉鸽**（`roguelike-hades`）：新建、缩短路线、改主角或模拟前先读 [三房间实作](references/roguelike.md)。房间先后由 biomes 控制，主角参数在 characters，模拟要指定地牢和 rogue Bot。
+
    塔防的核心闭环：改 turrets / enemies / waves / economy 表（`table_write`）→ `run_start` → `run_input`（`{ "do": "press", "action": "place", "pointer": [x, 0, z] }` 点地面建造，或 move 光标 + build1～4，nextWave 提前开波）→ `run_eval`（`get('Game','Wallet').gold`、`get('Base','Health').current`、`get('Game','TdGame')`）→ `sim_run`（bot.name = "td"）看胜率和 td.final_wave 分布。加敌人 = enemies 加一行再在 waves 某一波的 groups 里引用；加塔 = turrets 加一行 + Builder.slots 加 id。
 
    **2D 项目**：用户要做 2D 游戏（横版、像素风、俯视 2D）时用 `platformer-2d` 起步（不是平台跳跃也可以，删掉玩法脚本保留 2D 设置和图块集），不要用 `blank-3d` 摆扁平的 3D 物体。2D 项目在 XY 平面（+X 右、+Y 上，Z 只排序），编辑器打开时是正交 2D 视图；关卡是 Tilemap：改格子用 `tilemap_edit`（一次调用一个可撤销事务），精灵、2D 相机、2D 碰撞体用 `scene_edit` 加组件；格式和 API 先看 `sdk_docs(topic="2d")`。2D 平台跳跃的闭环：`tilemap_edit` 改关卡 → `run_start` → `run_input`（hold move [1,0] + `also: { jump: "hold" }`）→ `run_eval`（`get('Player','PlayerControl')`）→ `sim_run`（bot.name = "runner"）看通关率；调手感改 tuning 表。

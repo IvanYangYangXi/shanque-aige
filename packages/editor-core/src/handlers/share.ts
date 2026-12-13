@@ -18,7 +18,10 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 
 /** 局域网 IPv4 地址（第一个非内部地址） */
 export function lanAddress(): string | null {
-  for (const list of Object.values(os.networkInterfaces())) for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return a.address;
+  // 受限运行环境可能不允许枚举网卡，本机试玩和分享状态仍可用。
+  let interfaces: ReturnType<typeof os.networkInterfaces>;
+  try { interfaces = os.networkInterfaces(); } catch { return null; }
+  for (const list of Object.values(interfaces)) for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return a.address;
   return null;
 }
 
@@ -86,7 +89,7 @@ export function shareHandlers(server: CoreServer): Record<string, Handler> {
       if (local && (local.dir !== dir || local.lan !== lan)) await stopLocal();
       if (!local) {
         const ip = lan ? lanAddress() : null;
-        if (lan && !ip) throw new CoreError('VALIDATION_FAILED', '没有找到局域网地址（电脑没有连接网络）');
+        if (lan && !ip) throw new CoreError('VALIDATION_FAILED', '无法获取局域网地址，请检查网络连接和网卡访问权限');
         const srv = await serveStatic(dir, 0, lan ? '0.0.0.0' : '127.0.0.1');
         local = { server: srv, dir, lan, url: lan ? 'http://' + ip + ':' + srv.port + '/' : srv.url };
       }

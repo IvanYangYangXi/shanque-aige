@@ -1,11 +1,18 @@
 // 分享（docs/16）：index.html 分享卡片 meta、二维码、图片裁剪、五个渠道的产物和检查、Core RPC（project.share 任务、share.serve、share.qr）。
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { coverFit, cropToAspect, decodeImage, encodeJpeg, imageSize, placeholderCover } from '@aige/asset-convert';
 import { buildWeb, checkMiniProgram, createProject, decorateIndexHtml, ProjectService, qrPng, readZip, runShare, startCore, type CoreServer } from '@aige/editor-core';
+
+import { lanAddress } from '../src/handlers/share';
+
+it('无法枚举网卡时不提供局域网地址', () => {
+  const spy = vi.spyOn(os, 'networkInterfaces').mockImplementation(() => { throw new Error('unavailable'); });
+  try { expect(lanAddress()).toBeNull(); } finally { spy.mockRestore(); }
+});
 
 const TEMPLATE = path.resolve(__dirname, '../../../templates/blank-3d');
 const PLAYER_HTML = path.resolve(__dirname, '../../player/index.html');

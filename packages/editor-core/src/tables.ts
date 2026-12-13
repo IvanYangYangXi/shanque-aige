@@ -235,6 +235,11 @@ export class TableService {
   /** 批量写入：校验后写盘，一次调用 = 一个可撤销事务 */
   async write(w: TableWrite, source: TxnSource) {
     if (typeof w.table !== 'string' || !TABLE_NAME_RE.test(w.table)) throw new CoreError('VALIDATION_FAILED', '表名不合法：' + String(w.table), [{ path: 'table', reason: '小写字母开头，只能用小写字母、数字、下划线' }]);
+    if (!w.upsert?.length && !w.unset?.length && !w.delete?.length) {
+      throw new CoreError('VALIDATION_FAILED', '没有写入操作。请传非空的 upsert、unset 或 delete 数组。',
+        [{ path: 'upsert', reason: '新增或修改请用 upsert: [{ id: "...", 列名: 值 }]，不能用 rows' }],
+        ['只想查看数据时用 table_query']);
+    }
     await this.flushPending(w.table);
     const t = this.get(w.table);
     if (!t.schema) throw new CoreError('VALIDATION_FAILED', '表结构有错误，先修复 ' + this.schemaRel(t.name), t.schemaIssues.map((i) => ({ path: i.path, reason: i.reason })));

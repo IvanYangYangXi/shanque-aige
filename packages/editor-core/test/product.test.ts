@@ -254,6 +254,7 @@ describe('预制体实例：发布产物和 player.boot 都拿到展开后的场
     const text = await fs.readFile(path.join(r.outDir, 'project/scenes/main.scene.json'), 'utf8');
     const doc = JSON.parse(text);
     expect(text).not.toContain('"prefab"');
+    expect(r.warnings.some((w) => w.includes(PF))).toBe(false);
     expect(doc.entities.some((e: { id: string }) => e.id === INST + '~e_child')).toBe(true);
     expect(doc.entities.find((e: { id: string }) => e.id === INST)?.components.Primitive.shape).toBe('box');
     // 展开后的文本参与 GUID 收集，发布产物的 game.json 仍能正常生成

@@ -151,7 +151,18 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     texts.push({ from: s, text: baked });
   }
   for (const rel of [...(await walk(root, 'tables', (r) => r.endsWith('.json'))), ...(await walk(root, 'prefabs', (r) => r.endsWith('.json')))]) {
-    texts.push({ from: rel, text: await fs.readFile(path.join(root, rel), 'utf8') });
+    let text = await fs.readFile(path.join(root, rel), 'utf8');
+    // 预制体根 id 与资产 GUID 同形，但它是定义。保留组件里的全部引用。
+    if (rel.endsWith('.prefab.json')) {
+      try {
+        const prefab = JSON.parse(text);
+        if (prefab?.format === 'aige.prefab/1') {
+          delete prefab.id;
+          text = JSON.stringify(prefab);
+        }
+      } catch { /* 未使用的损坏文件仍按原文扫描 */ }
+    }
+    texts.push({ from: rel, text });
   }
   const used = new Map<string, AssetRecord>();
   const missing = new Set<string>();

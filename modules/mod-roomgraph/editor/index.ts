@@ -2,6 +2,7 @@
 //   - 手柄：房间边界（RoomBounds 的框）、门的朝向箭头（RoomDoor；运行中开着的门是绿色）、玩家进门点；
 //   - 面板“房间图”：输入种子、选生物群系，就能看生成结果（和运行时用同一个生成函数）；点房间跳到地牢场景里对应的房间实例并选中；
 //   - 命令 roomgraph.generate { seed, biome? } → { nodes, signature, graph }（MCP 的 editor_command 也能调用）。
+import { planRoute } from './route';
 import { registerCommand, registerGizmo, registerPanel, type EditorContext } from '@aige/editor-sdk';
 import { generateRoomGraph, graphSignature, type BiomeRow, type RoomGraph, type RoomRow } from '../src/graph';
 
@@ -47,6 +48,16 @@ async function makeGraph(ctx: EditorContext, seed: number, biomeId?: string): Pr
   if (!biome) return null;
   return { graph: generateRoomGraph(biome, rooms, seed), biome, rooms };
 }
+
+registerCommand({
+  id: 'roomgraph.planRoute',
+  label: '预览固定路线和配表参数',
+  description: '只读。例 { biome: "crypt", route: ["combat","reward","boss"], seed: 1 }。核对 graph 后把 tableWrite 原样传给 table_write，覆盖原必出房间并关闭分支。',
+  async run(ctx, args) {
+    const [biomes, rooms, encounters] = await Promise.all(['biomes', 'rooms', 'encounters'].map((name) => ctx.tables.rows(name)));
+    return planRoute(args ?? {}, biomes as BiomeRow[], rooms as RoomRow[], encounters!);
+  },
+});
 
 registerCommand({
   id: 'roomgraph.generate',
