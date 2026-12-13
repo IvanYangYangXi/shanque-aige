@@ -24,11 +24,13 @@ const ALLOW = {
   // editor-ui、player 只能用 sim 里的纯逻辑部分（@aige/sim/drive 等：perf_profile 在页面里用 Bot 驱动）
   'editor-ui': ['core', 'runtime', 'tables', 'sim', 'sdk', 'editor-sdk'],
   mcp: ['editor-core'],
-  cli: ['core', 'editor-core', 'mcp'],
+  cli: ['core', 'editor-core', 'mcp', 'net-server'],
   player: ['core', 'runtime', 'tables', 'sim'],
   desktop: [],
+  // 联机服务器（只在 Node 里运行；和 sim 一样只能用 runtime 的逻辑部分 @aige/runtime/logic，docs/15）
+  'net-server': ['core', 'runtime', 'sdk', 'tables'],
 };
-const NODE_ONLY_FORBIDDEN = { 'editor-ui': [/^@aige\/sim$/], player: [/^@aige\/sim$/], sim: [/^three/, /^react/, /^@aige\/runtime$/], tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/], scripting: [/^three/, /^@dimforge\//, /^react/], sdk: [/^three/, /^@dimforge\//, /^react/], 'asset-convert': [/^three\/webgpu/, /^three\/tsl/, /^@dimforge\//, /^react/] };
+const NODE_ONLY_FORBIDDEN = { 'net-server': [/^three/, /^react/, /^@aige\/runtime$/], 'editor-ui': [/^@aige\/sim$/], player: [/^@aige\/sim$/], sim: [/^three/, /^react/, /^@aige\/runtime$/], tables: [/^three/, /^@dimforge\//, /^react/], core: [/^three/, /^@dimforge\//, /^react/], 'editor-core': [/^three/, /^@dimforge\//, /^react/], scripting: [/^three/, /^@dimforge\//, /^react/], sdk: [/^three/, /^@dimforge\//, /^react/], 'asset-convert': [/^three\/webgpu/, /^three\/tsl/, /^@dimforge\//, /^react/] };
 const GAMEPLAY_WORDS = new Set(['tower', 'towers', 'wave', 'waves', 'room', 'rooms', 'boon', 'boons', 'enemy', 'enemies', 'loot', 'skill', 'skills']);
 const GAMEPLAY_ZH = /塔防|波次|房间|技能|敌人/;
 /** 把一行代码拆成单词（同时拆开驼峰），返回第一个命中的玩法词 */

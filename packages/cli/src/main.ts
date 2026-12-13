@@ -21,8 +21,8 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file] [--detach]
   aige status [项目目录]
   aige mcp [--project <目录>] [--projects-root <目录>]
-  aige build web [项目目录] [--out <目录>] [--scene <场景>]... [--serve]
-  aige serve <目录> [--port N]      本机静态服务（试玩 Web 构建）
+  aige build web [项目目录] [--out <目录>] [--scene <场景>]... [--serve] [--multiplayer]
+  aige serve <目录> [--port N] [--multiplayer]   本机静态服务（试玩 Web 构建）；--multiplayer 同时跑联机服务器（docs/15）
   aige report [项目目录] [--note <描述>] [--upload]   导出问题报告（zip，不含资产）
   aige version
 `;

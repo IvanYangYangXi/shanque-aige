@@ -15,5 +15,12 @@
     "meter": 1,
     "up": "+Y",
     "forward": "-Z"
+  },
+  "multiplayer": {
+    "enabled": false,
+    "maxPlayers": 4,
+    "avatar": {
+      "speed": 5
+    }
   }
 }

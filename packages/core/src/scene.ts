@@ -49,6 +49,8 @@ export interface ProjectManifest {
   dimension?: '2d' | '3d';
   /** 2D 项目：1 米多少像素（默认 32），决定精灵的自动尺寸、像素对齐和网格吸附 */
   pixelsPerUnit?: number;
+  /** 联机设置（docs/15）：enabled 后 Web 构建输出联机服务器 */
+  multiplayer?: import('./net/context').NetSettings;
 }
 
 export class FormatError extends Error {

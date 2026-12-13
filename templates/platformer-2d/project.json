@@ -17,5 +17,9 @@
     "forward": "-Z"
   },
   "dimension": "2d",
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "multiplayer": {
+    "enabled": false,
+    "maxPlayers": 4
+  }
 }

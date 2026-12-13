@@ -1,7 +1,21 @@
 // input（docs/04 第 13.2.6 节）：动作映射见 settings/input.json。
+import { netOf, type ActionValue, type InputState } from '@aige/core';
 import { activeWorld } from './host';
 
+/** 一个玩家的输入（联机：input.of(玩家 ID)；docs/15 第 4 节） */
+export interface PlayerInput {
+  axis2(action: string): [number, number];
+  axis(action: string): number;
+  held(action: string): boolean;
+  pressed(action: string): boolean;
+  released(action: string): boolean;
+  values(): Record<string, ActionValue>;
+}
+const reader = (s: InputState): PlayerInput => ({ axis2: (a) => s.axis2(a), axis: (a) => s.axis(a), held: (a) => s.held(a), pressed: (a) => s.pressed(a), released: (a) => s.released(a), values: () => s.values() });
+
 export const input = {
+  /** 某个玩家的输入：单机总是本地输入；服务器是这个玩家客户端发来的输入；客户端只有自己的，别人的全为 0 */
+  of: (playerId: string | null | undefined): PlayerInput => { const w = activeWorld('input.of'); return reader(netOf(w).inputOf(playerId)); },
   axis2: (action: string): [number, number] => activeWorld('input.axis2').input.axis2(action),
   axis: (action: string): number => activeWorld('input.axis').input.axis(action),
   held: (action: string): boolean => activeWorld('input.held').input.held(action),

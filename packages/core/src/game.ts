@@ -43,4 +43,6 @@ export interface GameManifest {
   /** 运行时错误上报地址；不填就只打印到控制台（默认关闭） */
   errorReport?: { url: string } | null;
   builtAt?: string;
+  /** 联机设置（docs/15）：有值时播放器连同一地址上的联机服务器（server.mjs），没有值时单机运行 */
+  multiplayer?: import('./net/context').NetSettings | null;
 }

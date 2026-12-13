@@ -1,0 +1,26 @@
+{
+  "format": "aige.project/1",
+  "name": "multiplayer-arena",
+  "displayName": "联机竞技场（示例）",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "blank-3d",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/main.scene.json",
+  "modules": {},
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  },
+  "multiplayer": {
+    "enabled": true,
+    "maxPlayers": 4,
+    "snapshotRate": 20,
+    "interestRadius": 0,
+    "reconnectSeconds": 30
+  }
+}

@@ -2,7 +2,9 @@
 export { defineComponent, defineSystem, t } from './define';
 export { time } from './time';
 export { rng } from './rng';
-export { input } from './input';
+export { input, type PlayerInput } from './input';
+export { net } from './net';
+export { Replicated, NET_JOIN, NET_LEAVE, type NetPlayer, type NetJoinEvent, type NetLeaveEvent, type NetMessageEvent, type NetMode } from '@aige/core';
 export { events } from './events';
 export { debug } from './debug';
 export { World, EntityHandle, Rng, type ComponentDef, type ComponentValue, type SystemDef, type SystemContext, type Phase, type Vec2, type Vec3 } from '@aige/core';
