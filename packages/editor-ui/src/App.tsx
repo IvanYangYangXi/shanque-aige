@@ -4,7 +4,7 @@ import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './pa
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
 import { ContextMenu, Dialog, overlayOpen } from './overlays';
-import { useStore, set, get, type Tool } from './store';
+import { useStore, set, get, type Tool, toast } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
@@ -141,6 +141,11 @@ function ViewportView() {
       <div className="tags">
         <span className="tag">{stats.backend}</span>
         <span className="tag">{stats.fps} fps</span>
+        {stats.software && (
+          <span className="tag warn" title={'这个页面没有用到显卡（' + stats.gpu + '），画面由 CPU 绘制。已自动降低分辨率、关掉阴影、空闲时不重画。要流畅编辑，请把编辑器地址在 Edge 或 Chrome 里打开（同一个项目可以同时开多个页面）。'}>
+            软件渲染 · 低画质 <a className="link" onClick={copyEditorUrl}>复制地址到浏览器打开</a>
+          </span>
+        )}
         <span className="tag">实体 {count}</span>
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}
@@ -331,6 +336,12 @@ function useShortcuts() {
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, []);
+}
+
+/** 软件渲染提示：复制编辑器地址（带 token），粘贴到 Edge / Chrome 打开 */
+function copyEditorUrl(): void {
+  const url = location.href;
+  navigator.clipboard?.writeText(url).then(() => toast('编辑器地址已复制，粘贴到 Edge 或 Chrome 的地址栏打开'), () => toast('复制失败，请手动复制：' + url));
 }
 
 export function App() {

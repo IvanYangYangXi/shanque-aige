@@ -37,6 +37,8 @@ export interface Client {
   /** 页面上报的最后交互时间（页面加载、点击、按键、获得焦点）；运行和截图发给最近交互过的可见页面 */
   lastActive: number;
   visible: boolean;
+  /** 编辑器页面上报的性能诊断（editor.stats） */
+  stats?: Record<string, unknown>;
   pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
 }
 
@@ -385,6 +387,7 @@ export class CoreServer {
         const hints: string[] = [];
         if (problems.some((x) => x.kind === 'conflict')) hints.push('存在文件冲突：用 project_resolve_conflict 或在编辑器里选择保留哪一份');
         if (!editors) hints.push('编辑器页面没有打开：把 project_open 返回的 url 打开到预览面板，运行和截图需要它');
+        if (this.editors().some((c) => c.stats?.software)) hints.unshift('编辑器页面在用软件渲染（没有用到显卡，' + String(this.editors().find((c) => c.stats?.software)?.stats?.gpu ?? '') + '），画面会卡：已自动切到低画质编辑。请告诉用户把编辑器地址（project_open 返回的 url）复制到 Edge 或 Chrome 里打开，会流畅很多');
         if (st.doc.entities.length <= 3) hints.push('场景几乎是空的：用 scene_edit 摆放物体');
         hints.push('摆放后可用 run_start 运行，再用 run_observe 截图检查');
         const lane = await tablesStatus(p);
@@ -395,6 +398,7 @@ export class CoreServer {
           workflow: lane.workflow, tables: lane.tables, prefabs: lane.prefabs,
           assets: { total: p.assets.index.size, warnings: p.assets.warnings.slice(-10) },
           problems, editors, running: this.running,
+          editorPages: this.editors().map((c) => ({ name: c.name, visible: c.visible, stats: c.stats ?? null })),
           history: p.history.list(5),
           hints,
         };
@@ -517,6 +521,7 @@ export class CoreServer {
         if (r?.screenshot) (r.screenshot as Record<string, unknown>).path = await this.saveScreenshot(r.screenshot.dataUrl);
         return r;
       },
+      'editor.stats': async (params, c) => { c.stats = { ...params, at: new Date().toISOString() }; return null; },
       'editor.active': async (params, c) => {
         c.lastActive = Number(params.activeAt) || Date.now();
         if (typeof params.visible === 'boolean') c.visible = params.visible;

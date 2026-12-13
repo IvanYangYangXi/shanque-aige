@@ -22,6 +22,7 @@ agent_created: true
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
 3. 还没有项目时：先问用户想做什么游戏，再用 `project_create` 新建。
    - **项目放在哪**：`dir` 必填，传**当前会话的工作空间目录**（WorkBuddy 环境信息里的 Workspace Folder，绝对路径），项目建在 `<工作空间>/<name>`，用户在 WorkBuddy 的工作空间里就能直接看到和管理。用户指定了别的目录就用用户的；当前会话没有工作空间目录时，先问用户把项目放在哪个目录，**禁止**自己猜一个目录。**禁止**放进山雀引擎目录（会被拒绝）。
+   - 编辑器卡顿：`project_status` 的 `editorPages[].stats` 有页面帧率和显卡；`software: true` 表示页面没用到显卡（软件渲染，编辑器已自动降画质），告诉用户把 `project_open` 返回的 url 复制到 Edge 或 Chrome 里打开，并关掉预览面板里多余的旧编辑器标签页。
    - 打开已有项目：`project_open` 的 `path` 传项目目录的绝对路径；不知道路径时先在当前工作空间里找带 `project.json` 的子目录，找不到再问用户。
 
    模板（以 `project_create` 的 `template` 参数里实际有的为准）：

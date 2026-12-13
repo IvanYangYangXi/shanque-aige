@@ -308,3 +308,6 @@ input.wide { width: 100%; }
 .guide-x { background: transparent; border: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 .guide-body { padding: 6px 10px 8px; line-height: 1.6; }
 .guide-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }
+/* 软件渲染提示 */
+.tag.warn { border-color: var(--warn, #d9a23a); color: #ffd98a; }
+.tag.warn .link { color: #9cd0ff; cursor: pointer; margin-left: 6px; text-decoration: underline; }

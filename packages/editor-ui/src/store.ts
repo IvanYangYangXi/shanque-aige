@@ -68,7 +68,7 @@ interface State {
   logs: LogEntry[];
   problems: Problem[];
   playing: boolean;
-  stats: { backend: string; gpu: string; fps: number };
+  stats: { backend: string; gpu: string; fps: number; software?: boolean; lowGfx?: boolean };
   toast: { text: string; at: number } | null;
   narrowTab: 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
   bottomTab: 'assets' | 'history' | 'logs' | 'problems' | 'tables' | 'workflow' | `ext:${string}`;

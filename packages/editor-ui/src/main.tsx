@@ -55,6 +55,23 @@ window.addEventListener('keydown', markActive, true);
 window.addEventListener('focus', markActive);
 document.addEventListener('visibilitychange', () => { if (visible()) markActive(); else rpc.notify('editor.active', { activeAt, visible: false }); });
 
+// 性能诊断：每 2 秒把这个页面的帧率、帧时间、渲染后端、显卡、分辨率报给 Core（project_status 的 editorPages 能看到）
+setInterval(() => {
+  const v = A.viewport();
+  if (!v || !rpc) return;
+  const d = v.frameTimes.splice(0).sort((a, b) => a - b);
+  if (!d.length) return;
+  const q = (p: number) => Math.round(d[Math.min(d.length - 1, Math.floor(d.length * p))]! * 10) / 10;
+  const st = get();
+  const gl = v.renderer?.domElement as HTMLCanvasElement | undefined;
+  rpc.notify('editor.stats', {
+    fps: Math.round((d.length * 1000) / d.reduce((a, b) => a + b, 0)), p50: q(0.5), p99: q(0.99), max: q(1),
+    backend: st.stats.backend, gpu: st.stats.gpu, software: !!st.stats.software, lowGfx: !!st.stats.lowGfx, dpr: devicePixelRatio, canvas: gl ? gl.width + 'x' + gl.height : '',
+    visible: visible(), playing: st.playing, scene: st.scene, entities: st.doc?.entities.length ?? 0,
+    userAgent: navigator.userAgent.slice(0, 200), heapMB: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576),
+  });
+}, 2000);
+
 let connectedOnce = false;
 const rpc = new Rpc(wsUrl, async () => {
   await rpc.call('hello', { role: 'editor', activeAt, visible: visible(), name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });

@@ -32,6 +32,11 @@ function isShown(o: THREE.Object3D): boolean {
   return true;
 }
 
+/** 软件渲染器的名字：SwiftShader（Chromium）、llvmpipe / softpipe（Mesa）、Microsoft Basic Render Driver（Windows） */
+const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render|software rasterizer/i;
+/** 低画质编辑的绘制像素预算。实测 SwiftShader（类哈迪斯 Hub 场景，拖动视角时）：88 万像素 14 fps、25 万 29 fps、16 万约 40 fps */
+const LOW_GFX_PIXEL_BUDGET = 160_000;
+
 export class Viewport {
   renderer!: THREE.WebGPURenderer;
   readonly assets: AssetLibrary;
@@ -48,7 +53,17 @@ export class Viewport {
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
   private last = performance.now();
+  /** 低画质编辑：软件渲染时自动开启（降分辨率、关阴影、空闲时按需渲染） */
+  lowGfx = false;
+  /** 低画质编辑的分辨率倍率；0 表示按像素预算自动算 */
+  private lowGfxScale = 0;
+  /** 按需渲染：到这个时间之前每帧都画；之后只在相机变化、数据变化或每秒一次时画 */
+  private busyUntil = 0;
+  private lastDrawAt = 0;
+  private lastCam = new THREE.Matrix4();
   private frames = 0;
+  /** 最近的帧间隔（毫秒），给 editor.stats 诊断用 */
+  readonly frameTimes: number[] = [];
   private fpsAt = performance.now();
   private size = { w: 0, h: 0 };
   private prevEntities = new Map<string, EntityData>();
@@ -86,8 +101,18 @@ export class Viewport {
     if (tier === 'T0' || tier === 'T1' || tier === 'T2' || tier === 'T3') this.assets.setTier(tier);
     (window as unknown as { __aigeAssets?: AssetLibrary }).__aigeAssets = this.assets;
     this.rinfo = rinfo;
-    set({ stats: { backend, gpu, fps: 0 } });
-    addLocalLog('info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : ''));
+    // 软件渲染（页面没拿到显卡，例如某些远程桌面或宿主关闭了硬件加速）：所有绘制都由 CPU 完成，帧率通常只有 10 fps 左右。
+    // 这时切到“低画质编辑”：降低分辨率、关掉阴影、空闲时按需渲染。?gfx=low / ?gfx=normal 可以强制，?pr=0.5 指定分辨率倍率（测试用）
+    const qs = new URLSearchParams(location.search);
+    const software = SOFTWARE_GPU.test(gpu);
+    this.lowGfx = qs.get('gfx') === 'low' || (software && qs.get('gfx') !== 'normal');
+    if (this.lowGfx) {
+      this.lowGfxScale = Number(qs.get('pr')) || 0;
+      renderer.shadowMap.enabled = false;
+      this.size = { w: 0, h: 0 }; // 下一帧按像素预算重新设置分辨率
+    }
+    set({ stats: { backend, gpu, fps: 0, software, lowGfx: this.lowGfx } });
+    addLocalLog(software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (software ? '。这个页面没有用到显卡（软件渲染），已切到低画质编辑；要流畅编辑请把编辑器地址在 Edge 或 Chrome 里打开' : ''));
 
     this.grid.userData.editorOnly = true;
     (this.grid.material as THREE.Material).depthWrite = false;
@@ -129,6 +154,11 @@ export class Viewport {
     this.syncGizmo();
     this.applyViewSettings();
     attachWorldTools(this);
+    // 按需渲染用：有输入或数据变化后 0.5 秒内保持每帧绘制
+    const poke = () => { this.busyUntil = performance.now() + 500; };
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup'] as const) this.canvas.addEventListener(ev, poke, { passive: true });
+    window.addEventListener('keydown', poke, { passive: true });
+    this.unsub.push(useStore.subscribe(poke));
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -302,9 +332,23 @@ export class Viewport {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     if (w === this.size.w && h === this.size.h) return;
     this.size = { w, h };
+    if (this.lowGfx) {
+      // 软件渲染的耗时和像素数成正比：把绘制分辨率限制在预算内（预算内不降，最低 0.35 倍）
+      const auto = Math.max(0.35, Math.min(Math.min(globalThis.devicePixelRatio || 1, 1), Math.sqrt(LOW_GFX_PIXEL_BUDGET / (w * h))));
+      this.renderer.setPixelRatio(this.lowGfxScale || auto);
+    }
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** 低画质编辑且没有在运行时，空闲画面不重画（软件渲染下每一帧都很贵） */
+  private shouldDraw(now: number): boolean {
+    if (!this.lowGfx || this.playRt) return true;
+    this.camera.updateMatrixWorld();
+    const camChanged = !this.camera.matrixWorld.equals(this.lastCam);
+    if (camChanged) { this.lastCam.copy(this.camera.matrixWorld); this.busyUntil = now + 500; }
+    return now < this.busyUntil || now - this.lastDrawAt > 1000;
   }
 
   private renderOnce(): void {
@@ -325,6 +369,8 @@ export class Viewport {
 
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
+    this.frameTimes.push(now - this.last);
+    if (this.frameTimes.length > 600) this.frameTimes.splice(0, this.frameTimes.length - 600);
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     this.resize();
@@ -344,7 +390,7 @@ export class Viewport {
         if (JSON.stringify(w.watches) !== JSON.stringify(get().watches)) set({ watches: { ...w.watches } });
       }
     }
-    this.renderOnce();
+    if (this.shouldDraw(now)) { this.renderOnce(); this.lastDrawAt = now; }
     this.frames++;
     if (now - this.fpsAt >= 1000) {
       const fps = Math.round((this.frames * 1000) / (now - this.fpsAt));
