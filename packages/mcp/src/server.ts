@@ -20,7 +20,8 @@ import { registerPerfTools, registerSimTools } from './tools/sim';
 export interface McpOptions {
   engineHome: string;
   cliPath: string;
-  projectsRoot: string;
+  /** 只有命令行显式传 --projects-root 时才有（自动化测试、桌面版）；WorkBuddy 里不传，项目目录由 agent 按会话工作空间传入 */
+  projectsRoot?: string;
   project?: string;
   version: string;
 }
@@ -67,13 +68,27 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     return client;
   };
 
+  const engineDir = path.resolve(o.engineHome);
+  const inside = (child: string, parent: string) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
   const resolveProject = (p: string): string => {
-    if (path.isAbsolute(p)) return p;
-    return path.resolve(o.projectsRoot, p);
+    if (path.isAbsolute(p)) return path.resolve(p);
+    if (o.projectsRoot) return path.resolve(o.projectsRoot, p);
+    throw new CoreError('VALIDATION_FAILED', 'path 必须是绝对路径', [{ path: 'path', reason: '传项目目录的绝对路径，例如 <当前会话工作空间>/' + p }], ['项目通常在当前会话的工作空间目录下；不知道在哪时问用户']);
+  };
+  /** 新建项目的父目录：显式 dir 优先；没有 dir 时只在启动参数给了 --projects-root 时用它，否则报错（不猜目录） */
+  const parentDirFor = (dir: string | undefined): string => {
+    if (dir) {
+      if (!path.isAbsolute(dir)) throw new CoreError('VALIDATION_FAILED', 'dir 必须是绝对路径', [{ path: 'dir', reason: '传当前会话工作空间目录的绝对路径' }]);
+      const d = path.resolve(dir);
+      if (inside(d, engineDir)) throw new CoreError('VALIDATION_FAILED', '项目不能放在山雀引擎目录里：' + d, [{ path: 'dir', reason: '引擎目录 ' + engineDir + ' 只放引擎代码' }], ['把 dir 设为当前会话的工作空间目录，或问用户选一个目录']);
+      return d;
+    }
+    if (o.projectsRoot) return o.projectsRoot;
+    throw new CoreError('VALIDATION_FAILED', '缺少 dir：没有指定项目放在哪个目录', [{ path: 'dir', reason: '传当前会话工作空间目录的绝对路径' }], ['在 WorkBuddy 里把 dir 设为当前会话的工作空间目录（Workspace Folder）', '没有工作空间时先问用户把项目放在哪个目录']);
   };
 
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create / project_open，把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create（dir 传当前会话的工作空间目录）/ project_open（项目目录的绝对路径），把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -90,11 +105,13 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
       template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]).default('blank-3d'),
-      dir: z.string().optional().describe('放项目的父目录（绝对路径）；不传则用默认项目目录 ' + o.projectsRoot),
+      dir: o.projectsRoot
+        ? z.string().optional().describe('放项目的父目录（绝对路径）；不传则用 ' + o.projectsRoot)
+        : z.string().describe('放项目的父目录（绝对路径，必填）：在 WorkBuddy 里传当前会话的工作空间目录（Workspace Folder），项目建在 <dir>/<name>，工作空间里直接能看到；没有工作空间时先问用户选目录。不能放在山雀引擎目录里'),
     },
     annotations: { destructiveHint: false, idempotentHint: false },
   }, wrap(async (a) => {
-    const dest = path.join(a.dir ? path.resolve(a.dir) : o.projectsRoot, a.name);
+    const dest = path.join(parentDirFor(a.dir), a.name);
     await createProject({ templateDir: path.join(o.engineHome, 'templates', a.template), dest, name: a.name, displayName: a.displayName });
     current = dest;
     const c = await core();
@@ -105,14 +122,16 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('project_open', {
     title: '打开项目',
-    description: '打开已有项目（必要时启动编辑器核心），返回编辑器 url。path 可以是绝对路径，也可以是默认项目目录下的项目名。',
-    inputSchema: { path: z.string().describe('项目路径或项目名') },
+    description: '打开已有项目（必要时启动编辑器核心），返回编辑器 url。' + (o.projectsRoot ? 'path 可以是绝对路径，也可以是 ' + o.projectsRoot + ' 下的项目名。' : 'path 用项目目录的绝对路径（通常在当前会话的工作空间目录下）。'),
+    inputSchema: { path: z.string().describe(o.projectsRoot ? '项目路径或项目名' : '项目目录的绝对路径') },
     annotations: { readOnlyHint: true },
   }, wrap(async (a) => {
     const dir = resolveProject(a.path);
     if (!existsSync(path.join(dir, 'project.json'))) {
-      const names = await fs.readdir(o.projectsRoot).catch(() => [] as string[]);
-      throw new CoreError('NOT_FOUND', '不是 AIGE 项目：' + dir, [], names.length ? ['默认项目目录下有：' + names.join('、')] : ['用 project_create 新建项目']);
+      // 给出附近的山雀项目：先看这个目录里面（常见：传的是会话工作空间本身），再看它的上一级
+      const projectsIn = async (p: string) => (await fs.readdir(p, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && existsSync(path.join(p, d.name, 'project.json'))).map((d) => path.join(p, d.name));
+      const found = [...(await projectsIn(dir)), ...(await projectsIn(o.projectsRoot ?? path.dirname(dir)))];
+      throw new CoreError('NOT_FOUND', '不是 AIGE 项目：' + dir, [], found.length ? ['附近的山雀项目：' + [...new Set(found)].join('、')] : ['用 project_create 新建项目']);
     }
     current = dir;
     const info = await (await core()).call('project.info');
@@ -334,7 +353,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  process.stderr.write('[aige-mcp] 已启动，默认项目目录：' + o.projectsRoot + '\n');
+  process.stderr.write('[aige-mcp] 已启动，' + (o.projectsRoot ? '默认项目目录：' + o.projectsRoot : '新建项目要传 dir（会话工作空间目录）') + '\n');
 }
 /** 引擎自带的模板：templates/<id>/project.json；blank-3d 排第一 */
 function listTemplates(engineHome: string): { id: string; text: string }[] {

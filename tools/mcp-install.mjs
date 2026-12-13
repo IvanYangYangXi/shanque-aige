@@ -83,6 +83,8 @@ if (cmd === 'install') {
     const tools = (await client.listTools()).tools.map((t) => t.name);
     await client.close();
     console.log('✓ 按配置启动成功，' + tools.length + ' 个工具：' + tools.join(', '));
+    const pr = cur.args?.indexOf('--projects-root') ?? -1;
+    console.log(pr >= 0 ? '! 配置里固定了项目目录 ' + cur.args[pr + 1] + '：新建项目会默认放在这里，而不是会话工作空间；去掉它请重新执行 install（不带 --projects-root）' : '✓ 项目目录：新建项目由 agent 传入当前会话的工作空间目录（project_create 的 dir）');
     const approvals = path.join(path.dirname(file), 'mcp-approvals.json');
     const trusted = existsSync(approvals) && Object.keys(JSON.parse(readFileSync(approvals, 'utf8') || '{}')).some((k) => k.includes(NAME));
     console.log(trusted ? '✓ 已信任（' + approvals + '）' : '✕ 还没有信任：在连接器管理页右上角的自定义连接器里对 ' + NAME + ' 点“信任”');

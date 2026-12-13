@@ -32,13 +32,13 @@ plugin-workbuddy/aige/
 | 步骤 | 操作 | 结果 |
 |---|---|---|
 | 1 | 引擎目录执行 `pnpm install && pnpm build` | 生成 `packages/cli/dist/aige.mjs` |
-| 2 | `node tools/mcp-install.mjs install [--projects-root <项目父目录>]` | 把 shanque-aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`；旧版写的 aige 会被迁移掉） |
+| 2 | `node tools/mcp-install.mjs install` | 把 shanque-aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`；旧版写的 aige 会被迁移掉） |
 | 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，列出全部工具（2026-12-13 main 为 35 个，合并 sim、hades 车道后为 38 个，见第 7 节），并显示是否已信任（读 `~/.workbuddy/mcp-approvals.json`） |
 | 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 **shanque-aige** 点“信任” | 写入的配置不会自动生效，必须由用户确认。**不要**点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器 |
 | 5 | 新开一个对话（列表里看不到 shanque-aige 或信任后仍没有工具时，先重启 WorkBuddy） | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
 
 - 配置写的是 `node <引擎目录>/packages/cli/bin/aige.mjs mcp`，**不依赖 aige 是否在 PATH 里**，也避开了 Windows 上 stdio 连接器不一定能解析 `aige.cmd` 的问题。引擎目录移动后要重新执行第 2 步。
-- 不传 `--projects-root` 时，项目默认放在 `~/AIGE/projects`（也可以用环境变量 `AIGE_PROJECTS_ROOT`）。
+- 项目放在哪：连接器配置不固定项目目录，agent 新建项目时把 `dir` 设为当前会话的工作空间目录，项目在 WorkBuddy 工作空间里直接可见；会话没有工作空间时 agent 先问用户（07 第 2.1 节）。`--projects-root` 只给自动化测试用，`status` 发现配置里固定了项目目录时会提示重新 install。
 - 卸载：`node tools/mcp-install.mjs uninstall`。
 - 会话里缺少山雀工具时，aige-guide 技能会按上面的步骤引导（技能 0.3.0 起）。
 - 插件方式保留源码，但**现阶段不要安装本地插件**：它的连接器卡片点了只会报错，容易误导。已经装了的在插件市场里卸载即可，不影响自定义连接器。等宿主支持本地插件的连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
@@ -48,7 +48,7 @@ plugin-workbuddy/aige/
 ```
 用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 aige MCP 连接器并在 WorkBuddy 里点“信任”（现阶段见 1.1 节；以后改为安装 WorkBuddy 插件）
 → 用户说“我想做一个类似哈迪斯的游戏”
-→ aige-guide 技能 → project_create(template=roguelike-hades；模板随 hades 车道合并，没有时用 blank-3d) → 返回编辑器 URL
+→ aige-guide 技能 → project_create(template=roguelike-hades，dir=当前会话工作空间) → 返回编辑器 URL
 → agent 把 URL 打开到预览面板（左边对话，右边编辑器）
 → 按阶段推进；每一步都用 project_status 和检查清单来驱动
 ```

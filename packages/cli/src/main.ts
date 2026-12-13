@@ -1,7 +1,6 @@
 // aige 命令行：new / core / open / mcp / status / version（docs/03 第 2 节）。
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -31,10 +30,6 @@ function engineHome(): string {
   const env = process.env.AIGE_HOME;
   if (env) return path.resolve(env);
   return path.resolve(path.dirname(cliPath), '..', '..', '..');
-}
-
-function defaultProjectsRoot(): string {
-  return process.env.AIGE_PROJECTS_ROOT ? path.resolve(process.env.AIGE_PROJECTS_ROOT) : path.join(os.homedir(), 'AIGE', 'projects');
 }
 
 function die(e: unknown): never {
@@ -105,7 +100,7 @@ async function main() {
     }
     case 'mcp': {
       const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, 'projects-root': { type: 'string' } } });
-      await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : defaultProjectsRoot(), project: values.project, version: ENGINE_VERSION });
+      await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : process.env.AIGE_PROJECTS_ROOT ? path.resolve(process.env.AIGE_PROJECTS_ROOT) : undefined, project: values.project, version: ENGINE_VERSION });
       return;
     }
     case 'build':

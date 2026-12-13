@@ -52,7 +52,7 @@ node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe   # 安装版冒烟
 # 安装 aige MCP 连接器到 WorkBuddy（必做，否则对话里没有山雀的工具）
 # 以 shanque-aige 为名写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再新开对话
 # 本地插件的连接器连不上（报“连接器 aige 尚未同步到本机”），不能代替这一步，也不要安装本地插件（见 docs/08 第 1.1 节）
-node tools/mcp-install.mjs install --projects-root ../projects
+node tools/mcp-install.mjs install   # 不固定项目目录：对话里新建的项目放在当前会话的工作空间目录下
 node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 38 个工具，并显示是否已信任
 
 # （暂不要执行）同步并注册 WorkBuddy 插件，等宿主支持本地插件的连接器后再用

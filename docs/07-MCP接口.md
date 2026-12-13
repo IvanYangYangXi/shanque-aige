@@ -40,12 +40,27 @@
 - 列表类结果统一分页：传入 `limit` 和 `cursor`。
 - 破坏性操作（删除资产、删除场景、覆盖配表）必须带 `confirm: true`，并且支持 `dry_run`。
 
+### 2.1 项目放在哪（2026-12-13）
+
+项目目录由 agent 显式传入，MCP 不猜默认目录：
+
+| 情况 | 规则 |
+|---|---|
+| WorkBuddy 里新建 | `project_create` 的 `dir` 必填，传当前会话的工作空间目录（绝对路径），项目建在 `<工作空间>/<name>`，在 WorkBuddy 工作空间里直接可见 |
+| 用户指定了目录 | 用用户的目录 |
+| 会话没有工作空间目录 | agent 先问用户选目录 |
+| 不传 dir / 相对路径 / 引擎目录里面 | 拒绝（不传 dir 时 MCP 参数校验直接拒绝；后两种返回 VALIDATION_FAILED） |
+| 打开已有项目 | `project_open` 的 `path` 用绝对路径；不是项目时，hints 列出这个目录里面和上一级的山雀项目 |
+| 自动化测试、桌面版 | 启动 `aige mcp --projects-root <目录>`（或环境变量 `AIGE_PROJECTS_ROOT`）时，`dir` 变成可选、默认放在这个目录，`project_open` 也可以只写项目名。WorkBuddy 的连接器配置**不带**这个参数 |
+
+自测：`node tools/e2e-projectdir.mjs`（按 WorkBuddy 的配置启动，11 项）。
+
 ## 3. 工具清单（v0.1）
 
 | 分组 | 工具 | 用途 | 写操作 |
 |---|---|---|---|
-| 项目 | project_create | 从模板或空白新建项目 | 是 |
-| | project_open | 打开项目，返回编辑器 URL | 否 |
+| 项目 | project_create | 从模板或空白新建项目；`dir`（父目录，绝对路径）必填，WorkBuddy 里传当前会话的工作空间目录（见第 2.1 节） | 是 |
+| | project_open | 打开项目，返回编辑器 URL；`path` 用项目目录的绝对路径 | 否 |
 | | project_status | 当前阶段、检查清单、问题列表、下一步建议 | 否 |
 | | project_validate | 全量校验：Schema、引用、脚本类型、资产规范 | 否 |
 | | workflow_update | 推进或回退阶段，人工确认检查项 | 是 |
