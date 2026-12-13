@@ -55,6 +55,11 @@ check(d.editor.cascades === 2 && g.software === true, '软件渲染按后端适�
 check(d.editor.mapSize === 512, '阴影贴图沿用后端尺寸 512²：' + d.editor.mapSize);
 check(d.single === null, '原方向光已让位给世界空间代理光（single = null）');
 check(d.runtime === null, '未运行时不创建运行时 CSM');
+// 接触处亮线不是偏置造成的（零偏置仍在），是第一级 texel 太大；只给近处那一级提精度
+const lv = d.editor.levels;
+check(lv.length === 2 && lv[0].mapSize === 2048 && lv[1].mapSize === 512,
+  '软件渲染只把第一级提到 2048²、其余级保持 512²：' + lv.map((l) => l.mapSize).join(','));
+check(lv[0].texel <= 0.05, '第一级 texel ' + lv[0].texel.toFixed(4) + 'm ≤ 0.05m（接触处不露亮线）');
 
 console.log('2. 聚焦小物体后拉远：覆盖距离随相机到焦点放大，焦点始终在 CSM 覆盖内');
 // 小物体在原点附近，聚焦后 target 固定在包围盒中心；拉远时 target 不动、相机沿视线后退（EditorCamera.dolly）。

@@ -5,8 +5,8 @@
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 
-/** 阴影方案的最小配置：级数、贴图边长、最远覆盖距离。档位配置（TierSettings['shadow']）天然兼容。 */
-export type ShadowConfig = { cascades: number; mapSize: number; maxFar: number };
+/** 阴影方案的最小配置：级数、贴图边长、最远覆盖距离；nearMapSize 可单独给第一级更高精度。档位配置（TierSettings['shadow']）天然兼容。 */
+export type ShadowConfig = { cascades: number; mapSize: number; maxFar: number; nearMapSize?: number };
 
 export class ShadowController {
   private proxy: THREE.DirectionalLight | null = null;
@@ -20,6 +20,9 @@ export class ShadowController {
   // 0.25 / 0.1 既消掉亮线，又保留足够偏移避免自阴影条纹（近距贴脸与 300m 远距都复核过）。
   private nbScale = 0.25;
   private sbScale = 0.1;
+  /** 第一级（近处）阴影贴图边长；低分辨率后端用它补接触处的采样精度，其余级仍用 cfg.mapSize */
+  private nearMapSize = 0;
+  private baseMapSize = 0;
   /** 当前生效的方式：single / csm / none */
   mode: 'single' | 'csm' | 'none' = 'none';
   cascades = 0;
@@ -38,6 +41,8 @@ export class ShadowController {
     // maxFar 不进 key：编辑器拉远相机时它会连续变化，走 setMaxFar 增量更新，不能每帧重建 CSM
     const key = (src?.uuid ?? '') + '|' + cfg.cascades + '|' + cfg.mapSize + '|' + camera.uuid;
     if (key !== this.key) { this.key = key; this.rebuild(src, camera, cfg); }
+    this.nearMapSize = cfg.nearMapSize ?? cfg.mapSize;
+    this.baseMapSize = cfg.mapSize;
     this.setMaxFar(cfg.maxFar);
     // 相机 fov / aspect / near / far 变了要重新分割级联（CSMShadowNode 只在首次 setup 时算一次）
     const e = camera.projectionMatrix.elements;
@@ -86,9 +91,12 @@ export class ShadowController {
     const far = Math.max(250, this.maxFar * 2);
     const root = this.proxy.shadow.camera;
     if (root.far !== far) { root.far = far; root.updateProjectionMatrix(); }
-    for (const l of this.csm.lights) {
+    for (const [i, l] of this.csm.lights.entries()) {
       const sh = l.shadow;
       if (!sh) continue;
+      // 第一级管接触处：软件渲染下给它更高的贴图精度，其余级保持低成本（每级贴图尺寸独立）
+      const size = i === 0 ? this.nearMapSize : this.baseMapSize;
+      if (sh.mapSize.x !== size) sh.mapSize.set(size, size);
       const cam = sh.camera;
       if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
       const texel = (cam.right - cam.left) / sh.mapSize.x;
@@ -147,7 +155,7 @@ export class ShadowController {
   /** 诊断用：当前方式、级数、最远覆盖距离与分割点（0~1） */
   info(): {
     mode: string; cascades: number; maxFar: number; breaks: number[]; cameraFar: number; shadowFar: number; mapSize: number;
-    levels: { half: number; texel: number; bias: number; normalBias: number; far: number }[];
+    levels: { half: number; texel: number; mapSize: number; bias: number; normalBias: number; far: number }[];
   } | null {
     return {
       mode: this.mode, cascades: this.cascades, maxFar: this.maxFar,
@@ -157,7 +165,7 @@ export class ShadowController {
         const sh = l.shadow;
         if (!sh) return [];
         const cam = sh.camera, texel = (cam.right - cam.left) / sh.mapSize.x;
-        return [{ half: cam.right, texel, bias: sh.bias, normalBias: sh.normalBias, far: cam.far }];
+        return [{ half: cam.right, texel, mapSize: sh.mapSize.x, bias: sh.bias, normalBias: sh.normalBias, far: cam.far }];
       })
     };
   }

@@ -60,6 +60,8 @@ export class Viewport {
   editorShadows: ShadowController | null = null;
   /** 接触偏移系数：?nb / ?sb 可临时覆盖做 A/B，默认 normalBias=0.25 texel、bias=0.1 texel 的归一化深度 */
   private biasScales = { nb: 0.25, sb: 0.1 };
+  /** ?nearshadow= 指定第一级阴影贴图边长（测试旋钮），0 表示按后端自动选 */
+  private nearShadowOverride = 0;
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -138,8 +140,9 @@ export class Viewport {
     this.gfxMode = isGfxMode(urlMode) ? urlMode : loadGfxMode();
     const shadowSize = Number(qs.get('shadow')) || (this.software ? SOFTWARE_SHADOW_MAP_SIZE : SHADOW_MAP_SIZE);
     this.view.setShadowMapSize(shadowSize);
-    const nb = Number(qs.get('nb')), sb = Number(qs.get('sb'));
+    const nb = Number(qs.get('nb')), sb = Number(qs.get('sb')), near = Number(qs.get('nearshadow'));
     this.biasScales = { nb: Number.isFinite(nb) && qs.has('nb') ? nb : 0.25, sb: Number.isFinite(sb) && qs.has('sb') ? sb : 0.1 };
+    this.nearShadowOverride = Number.isFinite(near) && qs.has('nearshadow') ? near : 0;
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
     set({ stats: { backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
@@ -530,6 +533,9 @@ export class Viewport {
     const cfg: ShadowConfig = {
       cascades: this.software ? EDITOR_CSM_CASCADES.software : EDITOR_CSM_CASCADES.gpu,
       mapSize: this.view.shadowMapSize,
+      // 第一级管接触处：软件渲染下 512² 铺 67m 时 texel 0.1317m，物体底边会露出一条受光地面（亮线）。
+      // 只把近处那一级提到 2048²（texel 0.0329m），其余级仍 512²，精度够了又不整片拉高阴影 pass 成本。
+      nearMapSize: this.nearShadowOverride || (this.software ? Math.max(this.view.shadowMapSize, 2048) : undefined),
       // 焦点在 dist 处，视锥远端更远；2×dist 留足余量，上限就是编辑器相机的 far
       maxFar: THREE.MathUtils.clamp(dist * 2 + 60, 160, this.camera.far)
     };
