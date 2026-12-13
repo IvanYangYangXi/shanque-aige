@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { newId, parseProject, parseScene, serializeScene, toFileText } from '@aige/core';
+import { resolveModules } from '@aige/scripting';
 import { CoreError } from './errors';
 import { atomicWrite } from './fsutil';
 
@@ -9,6 +10,8 @@ export interface CreateProjectOptions {
   dest: string;
   name: string;
   displayName?: string;
+  modules?: string[];
+  engineHome?: string;
 }
 
 /** 从模板复制出一个新项目：重写项目名，并给场景和实体生成新的 ID。 */
@@ -24,6 +27,16 @@ export async function createProject(o: CreateProjectOptions): Promise<string> {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
   try { await fs.access(path.join(o.templateDir, 'project.json')); } catch { throw new CoreError('NOT_FOUND', '模板不存在：' + o.templateDir); }
+  // 先验证全部依赖，失败时不创建半成品目录。仅接受引擎随附的包名。
+  const additions: Record<string, string> = {};
+  if (o.modules?.length) {
+    if (o.modules.some((key) => !/^@aige\/mod-[a-z][a-z0-9-]*$/.test(key))) {
+      throw new CoreError('VALIDATION_FAILED', 'modules 只接受 @aige/mod- 开头的内置模块名');
+    }
+    const { modules, diagnostics } = await resolveModules(o.templateDir, o.engineHome, o.modules);
+    if (diagnostics.length) throw new CoreError('VALIDATION_FAILED', '模块依赖检查失败', diagnostics.map((d) => ({ path: 'modules', reason: d.message })));
+    for (const m of modules) if (!m.local) additions[m.name] = m.version;
+  }
   await fs.cp(o.templateDir, dest, { recursive: true });
   // 模板里的 .gitignore 用 gitignore.txt 保存（打包工具会丢弃点文件）
   await fs.rename(path.join(dest, 'gitignore.txt'), path.join(dest, '.gitignore')).catch(() => {});
@@ -32,6 +45,7 @@ export async function createProject(o: CreateProjectOptions): Promise<string> {
 
   const pjPath = path.join(dest, 'project.json');
   const pj = parseProject(await fs.readFile(pjPath, 'utf8'));
+  if (o.modules?.length) pj.modules = { ...additions, ...pj.modules };
   pj.name = o.name;
   pj.displayName = o.displayName ?? o.name;
   await atomicWrite(pjPath, toFileText(pj));

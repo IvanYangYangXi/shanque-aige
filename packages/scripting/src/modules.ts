@@ -30,11 +30,12 @@ const posix = (p: string) => p.split(path.sep).join('/');
 export const engineModulesDir = (engineHome: string) => path.join(engineHome, 'modules');
 
 /** 解析 project.json 的 modules（含模块之间的依赖，按依赖顺序排列：被依赖的在前） */
-export async function resolveModules(root: string, engineHome?: string | null): Promise<{ modules: ResolvedModule[]; diagnostics: Diagnostic[] }> {
+export async function resolveModules(root: string, engineHome?: string | null, extra: readonly string[] = []): Promise<{ modules: ResolvedModule[]; diagnostics: Diagnostic[] }> {
   const diags: Diagnostic[] = [];
   const pj = await readJson<{ modules?: Record<string, string> | string[] }>(path.join(root, 'project.json'));
   const raw = pj?.modules ?? {};
   const wanted: [string, string][] = Array.isArray(raw) ? raw.map((k) => [k, '*']) : Object.entries(raw);
+  for (const key of extra) if (!wanted.some(([k]) => k === key)) wanted.push([key, '*']);
   const out: ResolvedModule[] = [];
   const seen = new Map<string, ResolvedModule>();
   const err = (message: string, hint?: string) => diags.push({ file: 'project.json', line: 1, col: 1, endLine: 1, endCol: 1, severity: 'error', source: 'manifest', code: 'aige/module', message, ...(hint ? { hint } : {}) });

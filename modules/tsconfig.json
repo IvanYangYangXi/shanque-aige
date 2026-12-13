@@ -21,6 +21,8 @@
       "@aige/editor-sdk": [
         "../packages/editor-sdk/src/index.ts"
       ],
+      "@aige/mod-rules": ["./mod-rules/src/index.ts"],
+      "@aige/mod-turns": ["./mod-turns/src/index.ts"],
       "@aige/mod-character": [
         "./mod-character/src/index.ts"
       ],

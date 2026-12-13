@@ -1,0 +1,13 @@
+{
+  "name": "@aige/mod-turns",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "按阶段和轮数生成可扩展的规则",
+  "aige": {
+    "entry": "src/index.ts"
+  },
+  "dependencies": {
+    "@aige/mod-rules": "0.1.0"
+  }
+}

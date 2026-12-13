@@ -149,8 +149,8 @@ defineSystem({
 
 ## 5. 玩法模块（project.json 的 `modules`）
 
-- 引擎自带的玩法模块（`@aige/mod-character`、`mod-combat`、`mod-ability`、`mod-status`、`mod-ai`、`mod-roomgraph`、`mod-encounter`、`mod-reward`、`mod-meta`、`mod-bot`）在 project.json 里声明后才能用：`"modules": { "@aige/mod-combat": "0.1.0" }`；依赖的模块自动带上。roguelike-hades 模板已经声明好。
-- 脚本里用包名导入：`import { Health } from '@aige/mod-combat'`。没声明的模块导入会被 aige/no-restricted-import 拦截；引擎还不支持 modules 时也会这样报，这时告诉用户“玩法模块还没有合并到引擎”，不要把模块源码复制进 scripts/。
+- 先看 `project_create` 的 modules 参数说明。新建时传内置包名数组，依赖自动解析。已有项目检查 project.json 的 modules，保留原声明，仅补充需要的包和版本。重新打开并用 `script_check` 确认。脚本用包名导入，未声明的模块会被 aige/no-restricted-import 拦截。
+- 状态切换、计数条件、连锁事件和多阶段回合先读 [玩法规则与预演](references/rules.md)。用 `editor_command` 的 rules.preview 对成功、条件不足、重复输入分别预演，再把同一规则交给项目系统。动画过渡仍用动画图。
 - 模块的组件和系统和项目脚本一样进 `sdk_docs(topic="components")`、scene_edit 校验和报错定位（报错文件显示为 `@aige/mod-xxx/src/…`）。
 - 要改模块行为：优先在项目脚本里加系统或改配表；必须改模块代码时，把模块复制到项目里（例如 `modules/ability/`），project.json 改成 `"./modules/ability": "local"`，**禁止**改引擎目录里的模块。
 

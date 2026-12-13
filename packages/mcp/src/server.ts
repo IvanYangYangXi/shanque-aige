@@ -115,12 +115,17 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   // ---------------- 项目 ----------------
   // 可用模板 = 引擎 templates/ 下带 project.json 的目录；说明取 README 标题后的第一段（模板内容不写在引擎代码里）
   const TEMPLATES = listTemplates(o.engineHome);
+  const moduleDir = path.join(o.engineHome, 'modules');
+  const availableModules = existsSync(moduleDir) ? readdirSync(moduleDir)
+    .filter((id) => /^mod-[a-z][a-z0-9-]*$/.test(id) && existsSync(path.join(moduleDir, id, 'package.json')))
+    .sort().map((id) => '@aige/' + id) : [];
   server.registerTool('project_create', {
     title: '新建项目',
     description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
     inputSchema: {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
+      modules: z.array(z.string()).max(64).optional().describe('附加内置模块，自动补齐依赖。可用：' + availableModules.join('、')),
       template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]).default('blank-3d'),
       dir: o.projectsRoot
         ? z.string().optional().describe('放项目的父目录（绝对路径）；不传则用 ' + o.projectsRoot)
@@ -129,7 +134,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     annotations: { destructiveHint: false, idempotentHint: false },
   }, wrap(async (a) => {
     const dest = path.join(parentDirFor(a.dir), a.name);
-    await createProject({ templateDir: path.join(o.engineHome, 'templates', a.template), dest, name: a.name, displayName: a.displayName });
+    await createProject({ templateDir: path.join(o.engineHome, 'templates', a.template), dest, name: a.name, displayName: a.displayName, modules: a.modules, engineHome: o.engineHome });
     const shortcut = await createProjectShortcut({ projectDir: dest, cliPath: o.cliPath });
     current = dest;
     const c = await core();

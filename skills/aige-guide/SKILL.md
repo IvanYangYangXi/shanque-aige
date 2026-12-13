@@ -25,6 +25,8 @@ agent_created: true
    - 编辑器卡顿：`project_status` 的 `editorPages[].stats` 有页面帧率、显卡和 `gfxMode` / `lowGfx`；`software: true` 表示页面没用到显卡（软件渲染），阴影贴图会自动按后端能力降尺寸，编辑视图静止时不重画。**默认画质是正常画质**，不会自动降成低画质；画质只有「正常画质 / 低画质」两档（没有自动档），在编辑器「视口 ▾ → 画质」切换，点了立即生效并记在本机。旧编辑器标签页会一直占用 CPU，升级引擎后要刷新或关掉。
    - 打开已有项目：`project_open` 的 `path` 传项目目录的绝对路径；不知道路径时先在当前工作空间里找带 `project.json` 的子目录，找不到再问用户。
 
+   如果玩法涉及阶段切换、条件分支或回合，先读 aige-scripting 的 `references/rules.md`。新建项目时可用 `project_create` 的 modules 参数选用 @aige/mod-rules 或 @aige/mod-turns。已有项目不要重复创建。
+
    模板（以 `project_create` 的 `template` 参数里实际有的为准）：
 
    | 模板 | 适合 | 带了什么 |

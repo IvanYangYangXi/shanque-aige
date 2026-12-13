@@ -1,0 +1,14 @@
+{
+  "name": "@aige/mod-rules",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "玩法状态机、整数条件与有界事件队列",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts"
+  },
+  "dependencies": {
+    "@aige/editor-sdk": "workspace:*"
+  }
+}
