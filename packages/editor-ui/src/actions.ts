@@ -253,7 +253,7 @@ export async function updateMeta(guid: string, setMap: Record<string, unknown>) 
   try { await rpc.call('asset.updateMeta', { guid, set: setMap }); } catch (e) { report(e); }
 }
 
-export function setViewSetting(k: keyof import('./store').ViewSettings, v: boolean) {
+export function setViewSetting<K extends keyof import('./store').ViewSettings>(k: K, v: import('./store').ViewSettings[K]) {
   const vs = { ...get().viewSettings, [k]: v };
   localStorage.setItem('aige.viewSettings', JSON.stringify(vs));
   set({ viewSettings: vs });

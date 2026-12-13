@@ -62,6 +62,10 @@ export class Viewport {
   private biasScales = { nb: 0.25, sb: 0.1 };
   /** ?nearshadow= 指定第一级阴影贴图边长（测试旋钮），0 表示按后端自动选 */
   private nearShadowOverride = 0;
+  /** 内容驱动覆盖：可投影实体的世界空间包围盒，按 doc / 组件版本缓存，交互期每帧重算（Gizmo 拖动跟着变） */
+  private casterDoc: unknown = null;
+  private casterVer = -1;
+  private casterBox: THREE.Box3 | null = null;
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -532,9 +536,27 @@ export class Viewport {
    * 覆盖距离随「相机到焦点」放大，避免聚焦小物体后拉远时阴影被单张贴图的范围上限裁掉；
    * 级数按页面拿到的后端适配，贴图边长沿用 shadowMapSize（软件渲染 512²，真实显卡 2048²）。
    */
+  /** 可投影实体的世界包围盒：阴影覆盖范围由场景内容决定，不由相机 far=4000 的空视锥决定 */
+  private contentBounds(): THREE.Box3 | null {
+    const s = get();
+    const active = performance.now() < this.busyUntil;
+    if (!active && this.casterDoc === s.doc && this.casterVer === s.componentsVersion) return this.casterBox;
+    const box = new THREE.Box3();
+    this.view.root.updateMatrixWorld(true);
+    this.view.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.castShadow && m.visible) box.expandByObject(m);
+    });
+    this.casterDoc = s.doc;
+    this.casterVer = s.componentsVersion;
+    this.casterBox = box.isEmpty() ? null : box;
+    return this.casterBox;
+  }
+
   private updateShadows(): void {
     if (!this.editorShadows) { this.view.fitShadows(this.camera, this.cam.target); return; }
     const dist = this.camera.position.distanceTo(this.cam.target);
+    this.editorShadows.setContentBox(this.contentBounds());
     const cfg: ShadowConfig = {
       cascades: this.software ? EDITOR_CSM_CASCADES.software : EDITOR_CSM_CASCADES.gpu,
       mapSize: this.view.shadowMapSize,

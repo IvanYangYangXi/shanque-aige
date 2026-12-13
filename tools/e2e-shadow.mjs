@@ -29,12 +29,10 @@ const opened = await call('project_open', { path: path.join(root, name) });
 const url = opened.data?.url;
 if (!created.ok || !url) throw new Error('新建/打开项目失败：' + JSON.stringify(created) + JSON.stringify(opened));
 
-// 需要留截图时造几个会投影的物体，用来肉眼确认 CSM 阴影 pass 真的在工作
-if (values.shots) {
-  const props = [[-8, 2, -6], [6, 3, 4], [0, 2, 10]];
-  const ops = props.map((pos, i) => ({ op: 'create', name: 'ShadowProp_' + i, components: { Transform: { pos, rot: [0, i * 20, 0], scale: [1, 1, 1] }, Primitive: { shape: 'box', size: [3, 4, 3], color: '#e9c46a', roughness: 0.8, castShadow: true } } }));
-  await call('scene_edit', { label: '阴影验收场景', ops });
-}
+// 造几个会投影的实体：内容驱动覆盖要有可投影 AABB，同时留截图时可肉眼确认阴影 pass 在工作
+const props = [[-8, 2, -6], [6, 3, 4], [0, 2, 10]];
+const ops = props.map((pos, i) => ({ op: 'create', name: 'ShadowProp_' + i, components: { Transform: { pos, rot: [0, i * 20, 0], scale: [1, 1, 1] }, Primitive: { shape: 'box', size: [3, 4, 3], color: '#e9c46a', roughness: 0.8, castShadow: true } } }));
+await call('scene_edit', { label: '阴影验收场景', ops });
 
 const browser = await chromium.launch({ channel: 'msedge', headless: !values.headed, args: ['--use-angle=swiftshader', '--disable-features=WebGPU', '--force-device-scale-factor=1'] });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -60,6 +58,9 @@ const lv = d.editor.levels;
 check(lv.length === 2 && lv[0].mapSize === 2048 && lv[1].mapSize === 512,
   '软件渲染只把第一级提到 2048²、其余级保持 512²：' + lv.map((l) => l.mapSize).join(','));
 check(lv[0].texel <= 0.05, '第一级 texel ' + lv[0].texel.toFixed(4) + 'm ≤ 0.05m（接触处不露亮线）');
+// 内容驱动覆盖：阴影范围按可投影实体 AABB 收紧，而不是按相机 far=4000 的空视锥
+check(d.editor.contentBox !== null, '内容驱动覆盖：已算出可投影实体 AABB');
+check(lv.at(-1).texel <= 2, '最远级 texel ' + lv.at(-1).texel.toFixed(4) + 'm ≤ 2m（内容裁剪，不随空视锥膨胀）');
 
 console.log('2. 聚焦小物体后拉远：覆盖距离随相机到焦点放大，焦点始终在 CSM 覆盖内');
 // 小物体在原点附近，聚焦后 target 固定在包围盒中心；拉远时 target 不动、相机沿视线后退（EditorCamera.dolly）。
@@ -78,6 +79,7 @@ for (const dist of [1.4, 20, 60, 90, 150, 300, 600]) {
   const ok = e.maxFar >= dist && e.breaks.length === e.cascades && e.breaks[0] > 0 && e.breaks.at(-1) === 1 && e.shadowFar >= e.maxFar;
   console.log('  ' + String(dist).padStart(5) + String(e.maxFar.toFixed(0)).padStart(14) + '   ' + e.breaks.map((b) => b.toFixed(3)).join(', ').padEnd(20) + String(e.shadowFar.toFixed(0)).padStart(10) + (ok ? '   ✓' : '   ✕'));
   check(ok, 'dist=' + dist + ' 时 CSM 覆盖完整（maxFar=' + e.maxFar.toFixed(0) + '）');
+  check(e.levels.at(-1).texel <= 2, 'dist=' + dist + ' 时最远级 texel ' + e.levels.at(-1).texel.toFixed(4) + 'm ≤ 2m（不随相机 far 膨胀）');
 }
 
 console.log('2.5 接触偏移按每级 texel 自适应（固定 bias 会把阴影推离物体，接触处漏光）');

@@ -4,7 +4,7 @@ import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './pa
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
 import { ContextMenu, Dialog, overlayOpen } from './overlays';
-import { useStore, set, get, type Tool } from './store';
+import { useStore, set, get, type Tool, type AoMode, type AaMode, type BloomMode } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
@@ -130,6 +130,28 @@ function ViewMenu() {
             {gfx === m ? '● ' : '○ '}{GFX_LABEL[m]}
           </div>)}
         <div className="menu-note">当前：{lowGfx ? '低画质（16 万像素、关阴影）' : '正常（按设备分辨率、开阴影）'}。静止时不会重复重画，有输入或相机变化才逐帧绘制；软件渲染下的性能适配由引擎按页面实际渲染器自动完成，不在这里选。想临时强制可给编辑器地址加 ?gfx=low（不覆盖这里的选择）。</div>
+        <div className="sep" />
+        <div className="menu-note">渲染设置（记在本机，立即生效；与画质档位分开）：</div>
+        <label className="item" data-render="ao"><span>环境遮蔽</span>
+          <select aria-label="环境遮蔽" value={vs.ao} onChange={(e) => A.setViewSetting('ao', e.target.value as AoMode)}>
+            <option value="off">关闭</option><option value="gtao-half">GTAO 半分辨率</option>
+            <option value="gtao-full">GTAO 全分辨率</option><option value="ssao">SSAO</option>
+            <option value="contact">接触阴影</option>
+          </select></label>
+        <label className="item" data-render="aa"><span>抗锯齿</span>
+          <select aria-label="抗锯齿" value={vs.aa} onChange={(e) => A.setViewSetting('aa', e.target.value as AaMode)}>
+            <option value="msaa">MSAA 4×（默认）</option><option value="fxaa">FXAA</option>
+            <option value="smaa">SMAA</option><option value="traa">TRAA 时域</option>
+          </select></label>
+        <label className="item" data-render="bloom"><span>Bloom</span>
+          <select aria-label="Bloom" value={vs.bloom} onChange={(e) => A.setViewSetting('bloom', e.target.value as BloomMode)}>
+            <option value="off">关闭</option><option value="low">低</option><option value="mid">中</option><option value="high">高</option>
+          </select></label>
+        <label className="item" data-render="aoRadius"><span>AO 半径</span>
+          <input type="range" min={0.1} max={4} step={0.1} value={vs.aoRadius} aria-label="AO 半径"
+            onChange={(e) => A.setViewSetting('aoRadius', Number(e.target.value))} /></label>
+        {item('静止也逐帧渲染', vs.continuous, () => A.setViewSetting('continuous', !vs.continuous), '时域 AA 自动开')}
+        <div className="menu-note">时域 AA 需要连续帧历史，开启后自动逐帧渲染，动画与特效也不会冻结；软件渲染下会有帧率代价。AO 半径只作用于 SSAO / 接触阴影。</div>
       </div>}
     </div>
   );
