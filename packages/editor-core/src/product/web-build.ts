@@ -10,7 +10,7 @@ import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serial
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
-import { tablesExt } from '../tables-ext';
+import { expandForRuntime, tablesExt } from '../tables-ext';
 import { uiDocs } from '../ui-docs';
 
 const GUID_RE = /\ba_[0-9A-HJKMNP-TV-Z]{26}\b/g;
@@ -133,14 +133,22 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
 
   // 2. 收集引用的资产 GUID
   const texts: { from: string; text: string }[] = [];
-  /** 大场景（scenes/<名字>/scene.json + chunks/）：发布合并后的整份场景（播放器和 Core 模式一样拿到完整实体列表），地形和植被文件另外复制 */
-  const largeText = new Map<string, string>();
+  /** 发布产物里的场景一律是展开后的整份 doc：静态播放器 bootStatic 直接 parseScene，不处理 prefab 实例 */
+  const sceneText = new Map<string, string>();
+  /** 大场景（scenes/<名字>/scene.json + chunks/）另有地形和植被文件要复制 */
+  const largeScenes = new Set<string>();
   for (const s of scenes) {
-    let text = await fs.readFile(path.join(root, s), 'utf8');
+    const text = await fs.readFile(path.join(root, s), 'utf8');
     parseScene(text); // 场景文件坏了直接报错，不发布坏包
-    const st = await p.getScene(s).catch(() => null);
-    if (st?.large) { text = serializeScene(st.doc); largeText.set(s, text); }
-    texts.push({ from: s, text });
+    const st = await p.getScene(s);
+    // 普通场景以磁盘当前内容为准（ProjectService 的场景缓存可能还没刷新，不能发布旧数据）；
+    // 大场景的实体分散在 chunks/ 里，只能用 getScene 合并后的 doc。
+    const doc = st.large ? st.doc : parseScene(text);
+    const baked = serializeScene(await expandForRuntime(p, s, doc));
+    sceneText.set(s, baked);
+    if (st.large) largeScenes.add(s);
+    // 用展开后的文本收集 GUID：预制体里的资产引用也要打进产物，否则发布后模型/贴图缺失
+    texts.push({ from: s, text: baked });
   }
   for (const rel of [...(await walk(root, 'tables', (r) => r.endsWith('.json'))), ...(await walk(root, 'prefabs', (r) => r.endsWith('.json')))]) {
     texts.push({ from: rel, text: await fs.readFile(path.join(root, rel), 'utf8') });
@@ -187,9 +195,8 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   };
 
   for (const s of scenes) {
-    const lt = largeText.get(s);
-    if (lt === undefined) { await copy(path.join(root, s), 'project/' + s); continue; }
-    await write('project/' + s, lt);
+    await write('project/' + s, sceneText.get(s)!);
+    if (!largeScenes.has(s)) continue;
     const dir = path.posix.dirname(s);
     for (const f of [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))]) await copy(path.join(root, f), 'project/' + f);
   }

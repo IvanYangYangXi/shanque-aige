@@ -1,6 +1,6 @@
 // 项目目录里的「打开山雀编辑器」快捷方式（docs/03 第 3 节、docs/08 第 1.3 节）。
 // 双击 = 启动（或复用）这个项目的后台，再用默认浏览器打开编辑器；等价于 aige open --browser <项目目录>。
-// 只在新建项目时调用，不改动 createProject 的模板复制职责。
+// 新建项目时直接 createProjectShortcut；打开已有项目时用 ensureProjectShortcut 幂等补建。
 import { execFile } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -77,9 +77,19 @@ async function scriptShortcut(o: ProjectShortcutOptions, file: string): Promise<
  * 在项目根目录生成快捷方式，返回文件路径；失败返回 null 并输出警告（不影响项目创建）。
  * Windows 是 打开山雀编辑器.lnk，macOS 是 .command，Linux 是 .sh。
  */
-export async function createProjectShortcut(o: ProjectShortcutOptions): Promise<string | null> {
+export function projectShortcutPath(projectDir: string): string {
   const ext = process.platform === 'win32' ? '.lnk' : process.platform === 'darwin' ? '.command' : '.sh';
-  const file = path.join(path.resolve(o.projectDir), SHORTCUT_NAME + ext);
+  return path.join(path.resolve(projectDir), SHORTCUT_NAME + ext);
+}
+
+/** project_open 用：已有快捷方式就直接返回路径（幂等，不重复调 PowerShell），缺了才补建 */
+export async function ensureProjectShortcut(o: ProjectShortcutOptions): Promise<string | null> {
+  const file = projectShortcutPath(o.projectDir);
+  return existsSync(file) ? file : createProjectShortcut(o);
+}
+
+export async function createProjectShortcut(o: ProjectShortcutOptions): Promise<string | null> {
+  const file = projectShortcutPath(o.projectDir);
   try {
     if (process.platform === 'win32') await windowsShortcut(o, file);
     else await scriptShortcut(o, file);

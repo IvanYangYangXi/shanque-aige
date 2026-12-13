@@ -212,3 +212,69 @@ describe('独立运行（调试桥协议）', () => {
     await expect(mcp.call('run.start', { mode: 'tv' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 });
+
+describe('预制体实例：发布产物和 player.boot 都拿到展开后的场景', () => {
+  const PF = 'a_00000000000000000000000001';
+  const INST = 'e_0000000000000000000000000P';
+  let dir: string, p: ProjectService, playerDir: string;
+
+  const prefabDoc = () => ({
+    format: 'aige.prefab/1', id: PF, name: 'RoomChunk',
+    entities: [
+      { id: 'e_root', name: 'Floor', parent: null, components: { Transform: { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }, Primitive: { shape: 'box', size: [4, 0.2, 4] } } },
+      { id: 'e_child', name: 'Pillar', parent: 'e_root', components: { Transform: { pos: [1, 1, 1], rot: [0, 0, 0], scale: [1, 1, 1] }, Primitive: { shape: 'cylinder' } } },
+    ],
+  });
+
+  const makeProject = async (name: string, withPrefab: boolean) => {
+    const root = await createProject({ templateDir: TEMPLATE, dest: path.join(tmp, name), name });
+    if (withPrefab) {
+      await fs.mkdir(path.join(root, 'prefabs'), { recursive: true });
+      await fs.writeFile(path.join(root, 'prefabs/RoomChunk.prefab.json'), JSON.stringify(prefabDoc(), null, 2));
+    }
+    const scene = JSON.parse(await fs.readFile(path.join(root, 'scenes/main.scene.json'), 'utf8'));
+    scene.entities.push({ id: INST, name: 'RoomChunk_Instance', parent: null, prefab: PF,
+      components: { Transform: { pos: [10, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] } } });
+    await fs.writeFile(path.join(root, 'scenes/main.scene.json'), JSON.stringify(scene, null, 2));
+    return root;
+  };
+
+  beforeAll(async () => {
+    dir = await makeProject('prefab-web', true);
+    p = await ProjectService.open(dir);
+    playerDir = path.join(tmp, 'player-prefab');
+    await fs.mkdir(playerDir, { recursive: true });
+    await fs.writeFile(path.join(playerDir, 'index.html'), '<title>山雀 · AIGE</title>');
+    await fs.writeFile(path.join(playerDir, 'player.js'), '// player');
+  });
+  afterAll(async () => { await p?.close(); });
+
+  it('Web 构建写出的场景没有 prefab 字段，且带展开出的子实体', async () => {
+    const r = await buildWeb(p, { playerDir });
+    const text = await fs.readFile(path.join(r.outDir, 'project/scenes/main.scene.json'), 'utf8');
+    const doc = JSON.parse(text);
+    expect(text).not.toContain('"prefab"');
+    expect(doc.entities.some((e: { id: string }) => e.id === INST + '~e_child')).toBe(true);
+    expect(doc.entities.find((e: { id: string }) => e.id === INST)?.components.Primitive.shape).toBe('box');
+    // 展开后的文本参与 GUID 收集，发布产物的 game.json 仍能正常生成
+    expect(JSON.parse(await fs.readFile(path.join(r.outDir, 'game.json'), 'utf8')).scenes).toContain('scenes/main.scene.json');
+  });
+
+  it('player.boot 返回展开后的场景（播放器自己不处理 prefab）', async () => {
+    const core = await startCore({ projectDir: dir, uiDir: path.join(tmp, 'ui-prefab') });
+    const peer = await Peer.connect(core.port, core.token, 'mcp');
+    try {
+      const boot = await peer.call('player.boot');
+      expect(boot.doc.entities.some((e: { id: string }) => e.id === INST + '~e_child')).toBe(true);
+      expect(boot.doc.entities.every((e: { prefab?: string }) => !e.prefab)).toBe(true);
+    } finally { peer.ws.close(); await core.stop(); }
+  });
+
+  it('预制体没解析开时报错，而不是静默发布黑屏包', async () => {
+    const bad = await makeProject('prefab-missing', false);
+    const q = await ProjectService.open(bad);
+    try {
+      await expect(buildWeb(q, { playerDir })).rejects.toThrow('没能完整展开');
+    } finally { await q.close(); }
+  });
+});

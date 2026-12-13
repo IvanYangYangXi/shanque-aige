@@ -42,6 +42,10 @@ export interface Client {
   /** 页面上报的最后交互时间（页面加载、点击、按键、获得焦点）；运行和截图发给最近交互过的可见页面 */
   lastActive: number;
   visible: boolean;
+  /** WS 心跳：上一次 ping 是否收到 pong（false 时下一轮 terminate，剔除半开连接） */
+  alive: boolean;
+  /** 最近一次收到 pong 的时间（project.status 的 editorPages 可诊断页面是否挂起） */
+  lastPongAt: number;
   /** 编辑器页面上报的性能诊断（editor.stats） */
   stats?: Record<string, unknown>;
   pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
@@ -99,6 +103,8 @@ export class CoreServer {
   readonly scripts: ScriptService;
   running: { scene: string; since: string } | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
+  /** WS 心跳（10 秒一轮）：浏览器会自动回 pong，页面挂起/半开连接两轮没回就剔除，让编辑器自动重连 */
+  private heartbeatTimer: NodeJS.Timeout | null = null;
   private methods: Record<string, Method>;
   private stopped = false;
   onStop: (() => void) | null = null;
@@ -155,6 +161,22 @@ export class CoreServer {
       await writeSession(this.project.root, s);
     }
     this.armIdle();
+    this.heartbeatTimer = setInterval(() => this.heartbeat(), 10_000);
+    this.heartbeatTimer.unref?.();
+  }
+
+  /** 一轮 WS ping：上一轮没回 pong 的连接直接 terminate（触发 onclose 清理 pending / running），页面恢复后 Rpc 自动重连 */
+  private heartbeat(): void {
+    for (const c of [...this.clients]) {
+      if (c.ws.readyState !== c.ws.OPEN) continue;
+      if (!c.alive) {
+        this.pushLog('warn', '页面 ' + c.name + ' 心跳超时，已断开（编辑器会自动重连）', 'core');
+        c.ws.terminate();
+        continue;
+      }
+      c.alive = false;
+      try { c.ws.ping(); } catch { c.ws.terminate(); }
+    }
   }
 
   /** 停止 Core。reason：idle 空闲退出、stopped 被停止（启动器 / 命令）、restart 重启、shutdown 收到结束信号。退出前通知页面原因。 */
@@ -164,6 +186,7 @@ export class CoreServer {
     this.exitReason = reason;
     this.jobs.cancelAll();
     if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
     this.broadcast({ type: 'core.exit', reason, pid: this.pid } as unknown as CoreEvent);
     if (this.opts.writeSessionFile !== false) writeLastExit(this.project.root, reason, this.pid);
     for (const c of this.clients) c.ws.close(1001, 'core ' + reason);
@@ -253,9 +276,10 @@ export class CoreServer {
 
   // ---------------- WS / JSON-RPC ----------------
   private onConnection(ws: WebSocket, role: ClientRole): void {
-    const c: Client = { id: ++this.clientSeq, ws, role, name: role, lastActive: 0, visible: true, pending: new Map() };
+    const c: Client = { id: ++this.clientSeq, ws, role, name: role, lastActive: 0, visible: true, alive: true, lastPongAt: Date.now(), pending: new Map() };
     this.clients.add(c);
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    ws.on('pong', () => { c.alive = true; c.lastPongAt = Date.now(); });
     ws.on('message', (data) => { void this.onMessage(c, data.toString()); });
     ws.on('close', () => {
       this.clients.delete(c);
@@ -412,7 +436,7 @@ export class CoreServer {
           workflow: lane.workflow, tables: lane.tables, prefabs: lane.prefabs,
           assets: { total: p.assets.index.size, warnings: p.assets.warnings.slice(-10) },
           problems, editors, running: this.running,
-          editorPages: this.editors().map((c) => ({ name: c.name, visible: c.visible, stats: c.stats ?? null })),
+          editorPages: this.editors().map((c) => ({ name: c.name, visible: c.visible, stats: c.stats ?? null, lastPongAt: c.lastPongAt })),
           history: p.history.list(5),
           hints,
         };
@@ -535,7 +559,16 @@ export class CoreServer {
         if (r?.screenshot) (r.screenshot as Record<string, unknown>).path = await this.saveScreenshot(r.screenshot.dataUrl);
         return r;
       },
-      'editor.stats': async (params, c) => { c.stats = { ...params, at: new Date().toISOString() }; return null; },
+      'editor.stats': async (params, c) => {
+        c.stats = { ...params, at: new Date().toISOString() };
+        // 页面自己停了运行（含断线重连后 stopPlay），Core 却还记着 running：按页面上上报的状态自愈。
+        // 独立运行时运行目标在播放器上，编辑器页面的 playing=false 是正常的，不能清。
+        if (params.playing === false && this.running && !this.externalRunTarget) {
+          this.running = null;
+          this.pushLog('info', '编辑器页面已停止运行，Core 运行状态同步清除', 'core');
+        }
+        return null;
+      },
       'editor.active': async (params, c) => {
         c.lastActive = Number(params.activeAt) || Date.now();
         if (typeof params.visible === 'boolean') c.visible = params.visible;

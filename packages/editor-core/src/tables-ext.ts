@@ -2,7 +2,8 @@
 // 只通过 ProjectService 的扩展点接入：fileHooks、editCheckers、editContext、entityView、docView。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { expandScene } from '@aige/core';
+import { expandScene, type Issue, type SceneDoc } from '@aige/core';
+import { CoreError } from './errors';
 import { PrefabService } from './prefabs';
 import type { ProjectService } from './project';
 import { SceneManager } from './scenes';
@@ -45,6 +46,29 @@ export function attachTablesExt(p: ProjectService): TablesExt {
   p.docView = (scene, doc) => prefabs.viewDoc(scene, doc);
   ext.ready = (async () => { await prefabs.scan(); await tables.scan(); })();
   return ext;
+}
+
+/**
+ * 运行时 / 发布产物用的场景展开（docs/04 第 7、12 节）：场景文件只存 prefab + overrides，不展开存储。
+ * 编辑器视图的 docView 会顺带记 shown（推子实体、删实例时联动），那是编辑器专用副作用；
+ * 这里直接用 expandScene，并在预制体没解析开时报错，而不是静默发布一个少实体的黑屏包。
+ */
+export async function expandForRuntime(p: ProjectService, rel: string, doc: SceneDoc): Promise<SceneDoc> {
+  const ext = tablesExt(p);
+  await ext.ready;
+  const issues: Issue[] = [];
+  const view = expandScene(doc, ext.prefabs.resolve, issues);
+  // expandInstance 在预制体不存在 / overrides 指向失效实体时记 issue 并原样返回实例，必须拦住而不是静默少实体
+  if (issues.length) throw new CoreError('VALIDATION_FAILED', rel + ' 的预制体实例没能完整展开，运行时会少实体', issues.slice(0, 8).map((i) => ({ path: i.path, reason: i.reason })), ['检查 prefabs/ 下的预制体文件，或跑 project_validate 看具体错误']);
+  // 展开后的根实体仍带 prefab / overrides（编辑器靠它识别实例、联动编辑）；运行时只消费展开后的普通实体，
+  // 剥掉这两个标记，产物场景才真正自洽（播放器不处理 prefab，也不该看到实例标记）。
+  const entities = view.entities.map((e) => {
+    if (!e.prefab && !e.overrides) return e;
+    const { prefab, overrides, ...rest } = e;
+    void prefab; void overrides;
+    return rest;
+  });
+  return { ...view, entities };
 }
 
 // ---------------- 内置校验器 ----------------

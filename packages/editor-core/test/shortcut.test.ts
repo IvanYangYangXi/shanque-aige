@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createProjectShortcut, shortcutCommand, SHORTCUT_NAME } from '@aige/editor-core';
+import { createProjectShortcut, ensureProjectShortcut, projectShortcutPath, shortcutCommand, SHORTCUT_NAME } from '@aige/editor-core';
 
 const CLI = path.resolve(__dirname, '../../cli/dist/aige.mjs');
 const ext = process.platform === 'win32' ? '.lnk' : process.platform === 'darwin' ? '.command' : '.sh';
@@ -29,6 +29,11 @@ describe('项目快捷方式', () => {
       expect(text).toContain(path.resolve(dir));
       expect(st.mode & 0o111).toBeTruthy();
     }
+    // project_open 的补建：已存在时原样返回，不重写；删掉后能重新补建
+    expect(await ensureProjectShortcut({ projectDir: dir, cliPath: CLI })).toBe(file);
+    await fs.rm(file!);
+    expect(await ensureProjectShortcut({ projectDir: dir, cliPath: CLI })).toBe(projectShortcutPath(dir));
+    expect((await fs.stat(projectShortcutPath(dir))).size).toBeGreaterThan(0);
     await fs.rm(dir, { recursive: true, force: true });
   });
 });

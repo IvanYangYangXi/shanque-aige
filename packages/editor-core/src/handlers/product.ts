@@ -18,6 +18,7 @@ import { buildWeb, getScriptBundle } from '../product/web-build';
 import { keepShareFiles } from '../product/share';
 import { openAppWindow, type AppWindow } from '../product/window';
 import { prepareScriptsForRun } from './scripts';
+import { expandForRuntime } from '../tables-ext';
 
 export type RunMode = 'viewport' | 'window' | 'browser';
 
@@ -187,7 +188,10 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
     'player.boot': async (params) => {
       const scene = str(params.scene) ?? (ext?.scene ?? p.activeScene);
       const st = await p.getScene(scene);
-      return { manifest: await coreManifest(), scene: st.rel, doc: st.doc, input: await s.scripts.inputConfig() };
+      // 播放器侧没有预制体展开能力（packages/player、packages/runtime 都不处理 .prefab），
+      // 所以 Core 必须给展开后的场景，和 scene.get / docs/04 的「运行时拿到的是展开后数据」约定一致。
+      const doc = await expandForRuntime(p, st.rel, st.doc);
+      return { manifest: await coreManifest(), scene: st.rel, doc, input: await s.scripts.inputConfig() };
     },
 
     'project.build': async (params) => {

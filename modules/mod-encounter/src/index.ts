@@ -75,10 +75,11 @@ export function spawnEnemy(world: World, id: string, pos: Vec3, anchor?: string 
  * 掉落金币的缓存（实体 id → EnemyTag.gold）：Encounter.Drops 每步刷新一次。
  * 击杀发生在 Drops 之后的系统里时，下一步读到 combat.death 时实体已经被 Combat.Death 移除，从这里取金币（docs/09 第 11.5 节）。
  */
-const goldCaches = new WeakMap<object, Map<string, number>>();
+// 放在 World 的运行时数据上（不是模块级 WeakMap）：热重载只换脚本，World 还在，缓存不丢（aige/no-module-state）
+const GOLD_CACHE_KEY = 'mod-encounter:goldCaches';
 function goldCacheOf(world: World): Map<string, number> {
-  let m = goldCaches.get(world);
-  if (!m) { m = new Map(); goldCaches.set(world, m); }
+  let m = world.runtimeData.get(GOLD_CACHE_KEY) as Map<string, number> | undefined;
+  if (!m) { m = new Map(); world.runtimeData.set(GOLD_CACHE_KEY, m); }
   return m;
 }
 

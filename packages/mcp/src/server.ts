@@ -4,7 +4,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, ensureProjectShortcut, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
 import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
@@ -145,7 +145,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     title: '打开项目',
     description: '打开已有项目（必要时启动编辑器核心），返回编辑器 url。' + (o.projectsRoot ? 'path 可以是绝对路径，也可以是 ' + o.projectsRoot + ' 下的项目名。' : 'path 用项目目录的绝对路径（通常在当前会话的工作空间目录下）。'),
     inputSchema: { path: z.string().describe(o.projectsRoot ? '项目路径或项目名' : '项目目录的绝对路径') },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: false },
   }, wrap(async (a) => {
     const dir = resolveProject(a.path);
     if (!existsSync(path.join(dir, 'project.json'))) {
@@ -155,9 +155,14 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       throw new CoreError('NOT_FOUND', '不是 AIGE 项目：' + dir, [], found.length ? ['附近的山雀项目：' + [...new Set(found)].join('、')] : ['用 project_create 新建项目']);
     }
     current = dir;
+    // 搬移过的项目、功能上线前建的项目可能没有快捷方式：打开时幂等补建（已有则直接返回路径）
+    const shortcut = await ensureProjectShortcut({ projectDir: dir, cliPath: o.cliPath });
     const info = await (await core()).call('project.info');
     addRecentProject(dir, info.displayName);
-    return ok({ path: dir, url: info.url, launcherUrl: launcherFor(dir), scenes: info.scenes, activeScene: info.activeScene }, ['把 url 打开到 WorkBuddy 预览面板', '调用 project_status 查看当前状态', '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
+    return ok({ path: dir, url: info.url, launcherUrl: launcherFor(dir), shortcut, scenes: info.scenes, activeScene: info.activeScene },
+      ['把 url 打开到 WorkBuddy 预览面板', '调用 project_status 查看当前状态',
+        shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>',
+        '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));
 
   server.registerTool('project_status', {

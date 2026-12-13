@@ -107,6 +107,18 @@ describe('大场景数据', () => {
     expect(g.indices.length).toBe((32 * 32 * 2 + 24) * 3);
   });
 
+  it('导航输入几何：Collider(auto) + Model 用模型包围盒，与运行时物理同语义', () => {
+    const e = { id: 'm', name: 'ModelGround', parent: null, components: { Transform: { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }, Model: { asset: 'a_model' }, Collider: { shape: 'auto' } } } as never;
+    const fallback = buildNavGeometry(null, null, [e], null);
+    const resolved = buildNavGeometry(null, null, [e], null, 1, () => ({ center: [0, 1, 0], size: [8, 2, 8] }));
+    // 没有包围盒时仍是 1m 立方体（旧行为），有包围盒时按 8×2×8 并叠 center 偏移
+    expect(fallback.bounds.max[0] - fallback.bounds.min[0]).toBeCloseTo(1);
+    expect(resolved.bounds.max[0] - resolved.bounds.min[0]).toBeCloseTo(8);
+    expect(resolved.bounds.max[2] - resolved.bounds.min[2]).toBeCloseTo(8);
+    expect(resolved.bounds.min[1]).toBeCloseTo(0);
+    expect(resolved.bounds.max[1]).toBeCloseTo(2);
+  });
+
   it('Spline / RegionVolume 组件校验点列表', () => {
     const ok = normalizeComponent(getComponentDef('Spline')!, { points: [[0, 0, 0], [1, 2, 3]] }, 'Spline');
     expect(ok.issues).toEqual([]);

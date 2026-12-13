@@ -7,6 +7,8 @@
 import { buildNavGeometry, normalizeWorldSettings, type EntityData, type Vec3 } from '@aige/core';
 import { registerValidator, type ValidationIssue } from '../validate';
 import { tablesExt } from '../tables-ext';
+import type { ProjectService } from '../project';
+import { navBoundsOf, unresolvedModelColliders } from './nav-bounds';
 import { bakeNav } from './nav-bake';
 
 export const NAV_REQUIRED_TAG = 'nav-required';
@@ -23,14 +25,17 @@ function posOf(list: EntityData[], e: EntityData): Vec3 {
   return p;
 }
 
-export async function checkPrefabNav(file: string, entities: EntityData[]): Promise<ValidationIssue[]> {
+export async function checkPrefabNav(p: ProjectService, file: string, entities: EntityData[]): Promise<ValidationIssue[]> {
   const out: ValidationIssue[] = [];
-  const geo = buildNavGeometry(null, null, entities, null);
+  const boundsOf = navBoundsOf(p, entities);
+  const geo = buildNavGeometry(null, null, entities, null, 1, boundsOf);
   if (!geo.indices.length) { out.push({ severity: 'error', file, path: 'navmesh', reason: '预制体里没有带 Collider 的地面，导航网格烘焙不出来（给地面加 Collider）' }); return out; }
+  const unresolved = unresolvedModelColliders(entities, boundsOf);
+  if (unresolved.length) out.push({ severity: 'error', file, path: 'navmesh', reason: '这些模型实体用 Collider(auto) 但拿不到模型包围盒（资产还没做规范检查，或用了 pivot=origin）：' + unresolved.slice(0, 3).join('、') + '。请改成显式 shape=box + size，或先跑 asset_import / asset_validate 生成包围盒' });
   try {
     const r = await bakeNav({ positions: geo.positions, indices: geo.indices, nav: normalizeWorldSettings({}).nav, terrainArea: 0 });
     const s = r.stats;
-    if (!(s.walkableArea >= 1)) out.push({ severity: 'error', file, path: 'navmesh', reason: '导航网格可行走面积只有 ' + s.walkableArea + 'm²：检查地面 Collider 和障碍物' });
+    if (!(s.walkableArea >= 1)) out.push({ severity: 'error', file, path: 'navmesh', reason: '导航网格可行走面积只有 ' + s.walkableArea + 'm²：检查地面 Collider 和障碍物；模型实体请用显式 box 或等待模型包围盒解析' });
     else if (s.largestIslandRatio < 0.7) out.push({ severity: 'warning', file, path: 'navmesh', reason: '导航网格被分成 ' + s.islands + ' 块，最大一块只占 ' + Math.round(s.largestIslandRatio * 100) + '%：障碍物可能把地面隔开了' });
     const b = geo.bounds;
     for (const e of entities) {
@@ -55,7 +60,7 @@ registerValidator({
       const ents = (doc as { entities: EntityData[] }).entities;
       const root = ents.find((e) => !e.parent);
       if (!root?.tags?.includes(NAV_REQUIRED_TAG)) continue;
-      out.push(...(await checkPrefabNav(file, ents)));
+      out.push(...(await checkPrefabNav(p, file, ents)));
     }
     return out;
   },

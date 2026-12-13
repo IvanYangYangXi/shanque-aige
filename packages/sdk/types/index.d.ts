@@ -66,6 +66,8 @@ export interface SpawnSpec {
 }
 
 export interface World {
+  /** 模块/系统的运行时数据（键由模块自己命名）：随 World 生命周期走，脚本热重载不重置 */
+  readonly runtimeData: Map<string, unknown>;
   query(comps?: CompKey[]): Entity[];
   /** 按 ID 或名称找第一个实体（按场景顺序）；找不到返回 undefined */
   find(nameOrId: string): Entity | undefined;

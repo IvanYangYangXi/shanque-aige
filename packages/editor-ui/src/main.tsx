@@ -222,8 +222,20 @@ rpc.handle('ui.modelInfo', async (p: { guid: string }) => {
   };
 });
 
-function nextFrames(n: number): Promise<void> {
-  return new Promise((resolve) => { const step = () => (n-- <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); });
+/**
+ * 等若干帧再返回（截图、运行、视图请求要先让视口画出来）。
+ * 预览面板/后台标签页会把 requestAnimationFrame 节流甚至完全暂停，纯 rAF 的实现会让
+ * ui.run / ui.view 永远不 resolve，Core 侧 15 秒后报 EDITOR_UNAVAILABLE。
+ * 加一个 watchdog：rAF 不推进时到点也返回，RPC 至少能响应（画面由 forceDraw 保证刷新）。
+ */
+function nextFrames(n: number, timeoutMs = 1200): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, timeoutMs);
+    const step = () => (n-- <= 0 ? finish() : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  });
 }
 
 // ---- 页面错误也转发给 Core，方便 agent 排查 ----

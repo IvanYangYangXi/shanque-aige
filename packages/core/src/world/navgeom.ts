@@ -15,6 +15,9 @@ export interface NavGeometry {
   bounds: { min: Vec3; max: Vec3 };
 }
 
+/** 模型本地包围盒（与运行时 PhysicsOptions.boundsOf / SceneView.boundsOf 同语义，不含实体 Transform 缩放） */
+export interface NavBounds { center: Vec3; size: Vec3 }
+
 class Builder {
   pos: number[] = [];
   idx: number[] = [];
@@ -60,7 +63,7 @@ function worldMatrices(entities: EntityData[]): Map<string, Mat4> {
  * 生成烘焙输入。step 为地形取样间隔（米，默认 1）；静态碰撞体：带 Collider 且不是动态/运动学刚体的实体按盒子计入；
  * 植被：类型的 obstacleRadius > 0 时按 2r × 2r × 2.5m 的盒子计入。
  */
-export function buildNavGeometry(s: WorldSettings | null, field: TerrainField | null, entities: EntityData[], foliage: Map<string, FoliageChunk> | null, step = 1): NavGeometry {
+export function buildNavGeometry(s: WorldSettings | null, field: TerrainField | null, entities: EntityData[], foliage: Map<string, FoliageChunk> | null, step = 1, boundsOf?: (id: string) => NavBounds | undefined): NavGeometry {
   const b = new Builder();
   let terrainTriangles = 0;
   if (s && field) {
@@ -89,8 +92,18 @@ export function buildNavGeometry(s: WorldSettings | null, field: TerrainField | 
     const rb = e.components.RigidBody as { type?: string } | undefined;
     if (rb && rb.type !== 'fixed') continue;
     const prim = e.components.Primitive as { shape?: string; size?: Vec3 } | undefined;
-    const size: Vec3 = col.shape === 'auto' || !col.shape ? (prim?.size ?? [1, 1, 1]) : (col.size ?? [1, 1, 1]);
-    const off = col.offset ?? [0, 0, 0];
+    let size: Vec3 = col.shape === 'auto' || !col.shape ? (prim?.size ?? [1, 1, 1]) : (col.size ?? [1, 1, 1]);
+    let off: Vec3 = col.offset ?? [0, 0, 0];
+    // Collider(auto) + Model 且没有 Primitive：运行时物理按模型包围盒生成盒，烘焙必须用同一语义，
+    // 否则「白盒换正式模型」后烘焙得到的几何还是 1m 立方体（可行走面积 0m²）。
+    if ((col.shape === 'auto' || !col.shape) && !prim && e.components.Model && boundsOf) {
+      const b = boundsOf(e.id);
+      if (b) {
+        size = b.size;
+        // 世界矩阵里已经含实体缩放，offset 保持在实体本地空间（物理侧的 body 不带缩放，才显式乘 tr.scale）
+        off = [off[0] + b.center[0], off[1] + b.center[1], off[2] + b.center[2]];
+      }
+    }
     const m = multiply(mats.get(e.id)!, compose({ pos: off, scale: size }));
     b.box(m);
     obstacles++;

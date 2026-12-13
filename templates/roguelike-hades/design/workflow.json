@@ -1,11 +1,11 @@
 {
   "format": "aige.workflow/1",
-  "stage": "core",
+  "stage": "core-gameplay",
   "stages": {
     "concept": {
       "status": "done"
     },
-    "core": {
+    "core-gameplay": {
       "status": "active"
     }
   }

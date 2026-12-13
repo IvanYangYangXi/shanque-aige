@@ -9,7 +9,9 @@ import type { CoreServer } from '../server';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { CoreError } from '../errors';
-import { getComponentDef, worldSettingsOf } from '@aige/core';
+import { getComponentDef, worldSettingsOf, type EntityData, type SceneDoc } from '@aige/core';
+import { expandForRuntime, tablesExt } from '../tables-ext';
+import { NAV_POINT_TAG } from '../world/prefab-nav-check';
 import { navmeshStatus } from './world';
 import { LAST_BUILD_FILE } from './product';
 
@@ -122,6 +124,49 @@ registerWorkflowCheck('navmesh-coverage', async (p, def) => {
   if (!baked) return { status: 'fail', detail: '还没有烘焙导航网格：用 navmesh_bake' };
   if (baked === unknown) return { status: 'unavailable', detail: '烘焙过的都是普通场景，没有覆盖率统计（只有大场景按地形面积计算）；由用户确认后人工标记' };
   return low ? { status: 'fail', detail: '覆盖率低于 ' + min * 100 + '% 或已过期：' + rows.join('；') } : { status: 'pass', detail: rows.join('；') };
+});
+
+/** 展开后实体的世界坐标（只累加平移，与 prefab-nav-check 的 posOf 同口径） */
+function worldPosOf(list: EntityData[], e: EntityData): [number, number, number] {
+  const byId = new Map(list.map((x) => [x.id, x]));
+  let p: [number, number, number] = [0, 0, 0];
+  for (let cur: EntityData | undefined = e, g = 0; cur && g < 32; cur = cur.parent ? byId.get(cur.parent) : undefined, g++) {
+    const t = (cur.components.Transform as { pos?: number[] } | undefined)?.pos ?? [0, 0, 0];
+    p = [p[0] + (t[0] ?? 0), p[1] + (t[1] ?? 0), p[2] + (t[2] ?? 0)];
+  }
+  return p;
+}
+
+/**
+ * 出生点 → 出口可达（docs/08 第 3 节）：用 navmesh_bake 写进缓存的每个连通区域的 XZ 包围盒判定。
+ * 起终点沿用 2D tile-reachable 的约定（SpawnPoint / Goal 组件、player / goal 标签、名字），
+ * 3D 模板里没有这些组件时用预制体自带的 nav-point 标记点（第一个 / 最后一个）。
+ */
+registerWorkflowCheck('nav-reachable', async (p) => {
+  const rel = p.manifest.startScene;
+  const nav = await navmeshStatus(p, rel).catch(() => null);
+  if (!nav?.baked) return { status: 'fail', detail: '启动场景 ' + rel + ' 还没有烘焙导航网格：用 navmesh_bake' };
+  if (!nav.islandBounds?.length) return { status: 'fail', detail: '导航缓存是旧版本（没有连通区域信息）：重新 navmesh_bake 后再检查' };
+  if (nav.stale) return { status: 'fail', detail: '导航网格已过期（地形、碰撞体或导航参数在烘焙后改过）：重新 navmesh_bake' };
+  const st = await p.getScene(rel);
+  await tablesExt(p).ready.catch(() => undefined);
+  const doc: SceneDoc = await expandForRuntime(p, st.rel, st.doc);
+  const es = doc.entities;
+  const spawn = es.find((e) => !!e.components.SpawnPoint) ?? es.find((e) => e.tags?.includes('player') || e.name === 'Player');
+  const goal = es.find((e) => !!e.components.Goal) ?? es.find((e) => e.tags?.includes('goal') || /^(goal|exit|终点|出口)/i.test(e.name));
+  const marks = es.filter((e) => e.tags?.includes(NAV_POINT_TAG));
+  const start = spawn ?? marks[0];
+  const end = goal ?? marks[marks.length - 1];
+  if (!start || !end || start === end) return { status: 'fail', detail: '找不到出生点和出口：放 SpawnPoint / Goal 组件（或 player / goal 标签），3D 项目也可以在预制体里放至少两个 ' + NAV_POINT_TAG + ' 标记点' };
+  const sp = worldPosOf(es, start), gp = worldPosOf(es, end);
+  const tol = 0.6; // 约一个角色半径：标记点通常不精确落在网格三角形上
+  const islandAt = (x: number, z: number) => nav.islandBounds!.findIndex((g) => x >= g.min[0] - tol && x <= g.max[0] + tol && z >= g.min[1] - tol && z <= g.max[1] + tol);
+  const i0 = islandAt(sp[0], sp[2]), i1 = islandAt(gp[0], gp[2]);
+  const where = start.name + ' [' + sp.map((v) => Math.round(v * 10) / 10).join(', ') + '] → ' + end.name + ' [' + gp.map((v) => Math.round(v * 10) / 10).join(', ') + ']';
+  const info = '连通区域 ' + nav.islands + ' 块，最大一块占 ' + Math.round((nav.largestIslandRatio ?? 0) * 100) + '%（按连通区域 XZ 包围盒判定）';
+  if (i0 < 0 || i1 < 0) return { status: 'fail', detail: where + '：有端点不在任何可行走区域；' + info };
+  if (i0 !== i1) return { status: 'fail', detail: where + '：分别在区域 ' + i0 + ' 和 ' + i1 + '，走不过去；' + info };
+  return { status: 'pass', detail: where + '：同属连通区域 ' + i0 + '（' + nav.islandBounds[i0]!.area + 'm²）；' + info };
 });
 
 // ---------------- 构建（product）----------------

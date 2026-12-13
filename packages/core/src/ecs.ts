@@ -124,6 +124,8 @@ export class World {
   readonly input = new InputState();
   /** debug.watch 的值 */
   readonly watches: Record<string, unknown> = {};
+  /** 模块/系统的运行时数据（键由模块自己命名，例如 mod-encounter:goldCaches）：随 World 走，脚本热重载不重置 */
+  readonly runtimeData = new Map<string, unknown>();
   /** 正在执行的系统名（events.read 按系统记录读取位置；模块级 SDK 对象据此判断是否在系统里调用） */
   currentSystem: string | null = null;
   /** 每个固定步开始前调用（输入锁存、run_input 注入） */

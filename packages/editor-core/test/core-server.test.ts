@@ -154,3 +154,32 @@ describe('Core', () => {
     ed.ws.close();
   });
 });
+describe('编辑器页面心跳与运行状态自愈', () => {
+  it('editor.stats 上报 playing=false 时清掉 Core 的 running；editorPages 带 lastPongAt', async () => {
+    const ed = await RpcClient.connect(core.port, core.token, 'editor');
+    try {
+      await ed.call('hello', { role: 'editor', activeAt: Date.now() });
+      core.running = { scene: 'scenes/main.scene.json', since: new Date().toISOString() };
+      await ed.call('editor.stats', { playing: false, fps: 60 });
+      expect(core.running).toBeNull();
+      const st = await ai.call('project.status');
+      expect(st.editorPages[0].lastPongAt).toBeGreaterThan(0);
+    } finally { ed.ws.close(); core.running = null; }
+  });
+
+  it('心跳两轮没回 pong 的编辑器页被剔除，重连后重新出现在 editorPages', async () => {
+    const ed = await RpcClient.connect(core.port, core.token, 'editor');
+    await ed.call('hello', { role: 'editor', name: 'zombie-editor' });
+    const c = core.editors().find((x) => x.name === 'zombie-editor')!;
+    expect(c).toBeTruthy();
+    c.alive = false; // 模拟页面挂起，没回 pong
+    (core as unknown as { heartbeat: () => void }).heartbeat();
+    await sleep(80);
+    expect(core.editors().some((x) => x.name === 'zombie-editor')).toBe(false);
+    const ed2 = await RpcClient.connect(core.port, core.token, 'editor');
+    try {
+      await ed2.call('hello', { role: 'editor', name: 'back-editor' });
+      expect(core.editors().some((x) => x.name === 'back-editor')).toBe(true);
+    } finally { ed2.ws.close(); ed.ws.close(); }
+  });
+});

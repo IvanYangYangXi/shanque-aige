@@ -71,6 +71,7 @@ plugin-workbuddy/aige/
 
 - `.lnk` 用 `WScript.Shell` COM 生成（`-EncodedCommand` 传 UTF-16LE 脚本，中文路径和嵌套引号不会出错），工作目录设为项目目录，图标取运行时 exe（`AIGE.exe,0` 或 `node.exe,0`），描述写明用途。
 - `project_create` 返回值多一个 `shortcut` 字段（失败为 `null`），hints 提示可以双击；`aige new` 在输出里打印「快捷方式：…」。
+- **打开已有项目也补建**：`project_open` 调 `ensureProjectShortcut()`（已有则直接返回路径，不重复生成），搬移过的项目 / 功能上线前建的项目不会再缺快捷方式；返回值同样带 `shortcut`，工具的 `readOnlyHint` 相应改为 `false`。
 - 快捷方式里含本机绝对路径，模板的 `gitignore.txt` 已把三个文件名写进项目 `.gitignore`，不进 Git。
 - 只在新建时生成；打开已有项目不会补建。回归：`packages/editor-core/test/shortcut.test.ts`（命令与文件）、`tools/e2e-shortcut.mjs`（真实 MCP 创建、读回 .lnk 属性、按 .lnk 命令启动后台、`aige new` 同样生成）。
 

@@ -15,6 +15,7 @@ import type { CoreServer } from '../server';
 import { isLargeScenePath, splitLargeScene } from '../world/large-scene';
 import { tablesExt } from '../tables-ext';
 import '../world/prefab-nav-check';
+import { navBoundsOf } from '../world/nav-bounds';
 import { bakeNav, type NavBakeInput, type NavBakeOutput } from '../world/nav-bake';
 import { WorldStore, zinflate } from '../world/store';
 
@@ -329,7 +330,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         const nav = { ...(s?.nav ?? normalizeWorldSettings({}).nav), ...((params.nav as object) ?? {}) };
         // 预制体实例展开后再收集碰撞体（房间、建筑等预制体里的地面和墙也参与烘焙）
         const entities = await navEntities(p, st.rel, st.doc);
-        const geo = buildNavGeometry(s, store ? store.field() : null, entities, store ? store.foliage : null, num(params.terrainStep, 1));
+        const geo = buildNavGeometry(s, store ? store.field() : null, entities, store ? store.foliage : null, num(params.terrainStep, 1), navBoundsOf(p, entities));
         if (!geo.indices.length) throw new CoreError('VALIDATION_FAILED', '场景里没有可以行走的表面', [], ['给地面加 Collider（例如平面 + Collider），或使用大场景地形']);
         const b = s ? worldBounds(s) : null;
         const terrainArea = b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0;
@@ -374,12 +375,22 @@ async function navEntities(p: ProjectService, rel: string, doc: SceneDoc): Promi
 export const navCachePathOf = (rel: string) => '.aige/cache/nav/' + rel.replace(/[\/.]/g, '_');
 
 /** 场景的导航网格状态（project_validate、工作流检查用；合并时补）：是否烘焙、是否过期、覆盖率（只有大场景有） */
-export async function navmeshStatus(p: ProjectService, rel: string): Promise<{ baked: boolean; stale: boolean; coverage: number | null; bakedAt?: string; tiles?: number }> {
+export interface NavmeshInfo {
+  baked: boolean; stale: boolean; coverage: number | null; bakedAt?: string; tiles?: number;
+  islands?: number; largestIslandRatio?: number;
+  islandBounds?: { min: [number, number]; max: [number, number]; area: number }[];
+}
+
+export async function navmeshStatus(p: ProjectService, rel: string): Promise<NavmeshInfo> {
   const meta = await fs.readFile(path.join(p.root, navCachePathOf(rel) + '.json'), 'utf8').then((t) => JSON.parse(t)).catch(() => null);
   if (!meta) return { baked: false, stale: false, coverage: null };
   const st = await p.getScene(rel);
   const hash = st.large && worldSettingsOf(st.doc) ? navInputHash(await worldStore(p, rel)) : sha1(JSON.stringify((await navEntities(p, rel, st.doc)).filter((e) => 'Collider' in e.components)));
-  return { baked: true, stale: meta.inputHash !== undefined && meta.inputHash !== hash, coverage: meta.stats?.coverage ?? null, bakedAt: meta.bakedAt, tiles: meta.stats?.tiles };
+  return {
+    baked: true, stale: meta.inputHash !== undefined && meta.inputHash !== hash,
+    coverage: meta.stats?.coverage ?? null, bakedAt: meta.bakedAt, tiles: meta.stats?.tiles,
+    islands: meta.stats?.islands, largestIslandRatio: meta.stats?.largestIslandRatio, islandBounds: meta.stats?.islandBounds,
+  };
 }
 
 /** 导航输入的指纹：地形版本 + 碰撞体 + 有阻挡的植被数量（用于判断缓存是否过期） */

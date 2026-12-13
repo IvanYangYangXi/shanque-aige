@@ -21,6 +21,8 @@ export interface NavBakeStats {
   /** 互不连通的区域数和最大区域占可行走面积的比例（判断有没有走不到的孤岛） */
   islands: number;
   largestIslandRatio: number;
+  /** 每个连通区域的 XZ 包围盒与面积（按面积降序）：工作流 spawn-to-exit 用它判出生点和出口是否同岛 */
+  islandBounds: { min: [number, number]; max: [number, number]; area: number }[];
   inputTriangles: number;
   bakeMs: number;
 }
@@ -72,9 +74,21 @@ export async function bakeNav(input: NavBakeInput): Promise<NavBakeOutput> {
     const ra = find(canon[a]!), rb = find(canon[b]!), rc = find(canon[c]!);
     parent[rb] = ra; parent[find(rc)] = find(ra);
   }
-  const islandArea = new Map<number, number>();
-  for (let t = 0; t < tris; t++) { const root = find(canon[idx[t * 3]!]!); islandArea.set(root, (islandArea.get(root) ?? 0) + area[t]!); }
-  const largest = Math.max(0, ...islandArea.values());
+  const islands = new Map<number, { minX: number; maxX: number; minZ: number; maxZ: number; area: number }>();
+  for (let t = 0; t < tris; t++) {
+    const root = find(canon[idx[t * 3]!]!);
+    let g = islands.get(root);
+    if (!g) { g = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, area: 0 }; islands.set(root, g); }
+    for (const k of [0, 1, 2]) {
+      const v = idx[t * 3 + k]!;
+      const x = pos[v * 3]!, z = pos[v * 3 + 2]!;
+      if (x < g.minX) g.minX = x; if (x > g.maxX) g.maxX = x;
+      if (z < g.minZ) g.minZ = z; if (z > g.maxZ) g.maxZ = z;
+    }
+    g.area += area[t]!;
+  }
+  const islandBounds = [...islands.values()].map((g) => ({ min: [g.minX, g.minZ] as [number, number], max: [g.maxX, g.maxZ] as [number, number], area: Math.round(g.area) })).sort((a, b) => b.area - a.area);
+  const largest = Math.max(0, ...[...islands.values()].map((g) => g.area));
   let polygons = 0, tiles = 0;
   const nm = r.navMesh;
   for (let i = 0; i < nm.getMaxTiles(); i++) {
@@ -88,7 +102,8 @@ export async function bakeNav(input: NavBakeInput): Promise<NavBakeOutput> {
     tiles, polygons,
     walkableArea: Math.round(walkableArea),
     coverage: input.terrainArea > 0 ? Math.round((walkableArea / input.terrainArea) * 1000) / 1000 : null,
-    islands: islandArea.size,
+    islands: islands.size,
+    islandBounds,
     largestIslandRatio: walkableArea > 0 ? Math.round((largest / walkableArea) * 1000) / 1000 : 0,
     inputTriangles: input.indices.length / 3,
     bakeMs: Math.round(performance.now() - t0),
