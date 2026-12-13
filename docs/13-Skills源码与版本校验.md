@@ -16,7 +16,8 @@ engine/
 │   ├── aige-assets/
 │   ├── aige-scripting/
 │   ├── aige-debug-loop/
-│   └── aige-render-perf/           SKILL.md + references/tiers.md
+│   ├── aige-render-perf/           SKILL.md + references/tiers.md
+│   └── aige-share/                 SKILL.md（分享与发布流程）
 ├── tools/skills/aige-skills.mjs    管理脚本（Node ≥ 18，没有第三方依赖）
 ├── tools/check-skills-tools.mjs    技能里的工具名、参数和真实 MCP 是否一致（第 9 节）
 └── .githooks/pre-commit            提交前执行 verify
@@ -31,7 +32,7 @@ engine/
   "codename": "AIGE",
   "version": "0.1.0",
   "contentHash": "sha256:…",
-  "skills": ["aige-guide", "aige-assets", "aige-scripting", "aige-debug-loop", "aige-render-perf"],
+  "skills": ["aige-guide", "aige-assets", "aige-scripting", "aige-debug-loop", "aige-render-perf", "aige-share"],
   "hashes": { "aige-guide": "sha256:…" }
 }
 ```
@@ -132,3 +133,6 @@ hook 配置（安装脚本会自动写入）：
 2026-12-13 在 wp-skills 上的结果：MCP 35 个工具；7 个技能文件、213 处工具引用、覆盖全部 35 个工具；待提供 3 个（sim_run、perf_profile、editor_command）；0 错误、0 警告。故意写错的自测（不存在的工具、错误的 action 枚举值、不存在的参数）3 项都报错、退出码 1。
 
 sim、hades 车道合并后的收尾已在 0.6.0（polish 车道）完成：3 个工具从“还没有提供”表删掉并按正式工具写，check-skills-tools 0 错误 0 警告。以后再有工具从分支合并进来时同样处理：重新 `pnpm build` 再跑，按“已经提供”的警告改技能，然后 bump minor。
+## 10. 当前清单（2026-12-13 13:40）
+
+Skills **0.13.0，6 个技能**：aige-guide、aige-assets、aige-scripting、aige-debug-loop、aige-render-perf、aige-share（白天新增，覆盖 project_share 和五个分享渠道；见 [16-分享与发布](16-分享与发布.md)）。check-skills-tools：MCP 42 个工具、技能文件 9 个、工具引用 307 处、覆盖 42 个工具，0 错误 0 警告。已执行 `node tools/skills/aige-skills.mjs install --platform workbuddy`，装到 `~/.workbuddy/skills`；连接器按 `node tools/mcp-install.mjs install` 重装，42 个工具且已信任。第 9 节里「35 个工具 / 7 个技能文件 / 213 处引用」是 wp-skills 车道当时的历史结果。

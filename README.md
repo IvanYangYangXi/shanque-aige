@@ -2,7 +2,7 @@
 
 > 品牌名“山雀”，项目代号 AIGE（AI Game Editor）。目前在内网试用阶段；M2～M5 已开发完成，待用户验收（[docs/验收清单.md](docs/验收清单.md)）。
 
-山雀是一个**不内置 AI 对话**的 3D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron）。对话、模型和计费都留在外部 agent（首期是 WorkBuddy）里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
+山雀是一个**不内置 AI 对话**的 3D / 2D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron；2D 模式见 docs/05 第 13 节）。对话、模型和计费都留在外部 agent（首期是 WorkBuddy）里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
 
 ## 目录
 
@@ -56,7 +56,7 @@ node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe   # 安装版冒烟
 node tools/mcp-install.mjs install   # 不固定项目目录：对话里新建的项目放在当前会话的工作空间目录下
 # 装好以后不再需要终端：编辑器后台停了点页面上的“启动后台”；编辑器地址打不开时打开启动器 http://127.0.0.1:7210/（project_open 返回的 launcherUrl）
 # install 默认注册 aige:// 链接（HKCU，不需要管理员），--no-protocol 跳过；见 docs/08 第 1.2 节
-node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 38 个工具，并显示是否已信任
+node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 42 个工具，并显示是否已信任
 
 # （暂不要执行）同步并注册 WorkBuddy 插件，等宿主支持本地插件的连接器后再用
 # 注册用 WorkBuddy 内置 plugin-creator 技能的 scripts/validate_plugin.py 和 register_plugin.py，参数是同步后的插件目录
@@ -103,4 +103,11 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
   - M4：独立运行窗口、`aige build web`、Electron 桌面版和 NSIS 安装包（开发机上安装到运行 3 步）、新手引导、`aige report` 问题报告
   - M5：tower-defense 模板（鼠标或键盘建造，Bot 胜率 72%），8 个复用模块公开 API 零修改
   - MCP 38 个工具，Skills 0.7.0；最终回归：pnpm check 212 个单测、15 个 e2e 脚本共 717 项一轮全部通过（docs/开发报告/final.md）
-- 未完成：PoC-3（集显和手机真机）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）。完整的已知限制见 docs/10 第 4.8 节
+- **2026-12-13 白天：七条追加车道完成，待用户验收**（docs/10 第 4.9 节、[docs/验收清单.md](docs/验收清单.md) 3.6）
+  - 项目放在会话工作空间、性能诊断与低画质编辑（软件渲染）；后台启动器 `127.0.0.1:7210` 和编辑器「启动后台」按钮
+  - 游戏 UI 编辑器（`ui/*.ui.json`、绑定与事件、运行时热重载）、2D 模式与 `platformer-2d` 模板、2D 补完（精灵合批、2D 关节与碰撞事件、规则/斜坡图块、动画片段编辑、2D 工作流检查）
+  - 手机 / 平板设备比例预览和触屏摇杆、多人联机（服务器权威、单端口 Node 应用、WS + SSE 降级）、分享五渠道（网页链接、微信转发、小程序、小红书小工具、联机版）
+  - MCP **42 个工具**，Skills **0.13.0 / 6 个技能**（新增 aige-share）；主线回归：pnpm check 298 个单测，e2e-mobile 68 / 2d2 48 / net 37 / share 82 / ui 50 / launcher 56 / 2d 39 / hades 86 等全部通过
+  - 文档新增 [15-多人联机](docs/15-多人联机.md)、[16-分享与发布](docs/16-分享与发布.md)；功能提交 796c0f8（未 push）
+  - 发布 / 上传 / 送审、小程序业务域名、小红书 CSP、联机托管 WebSocket、aige:// 注册：见 docs/16 和 docs/10 第 4.9 节
+- 未完成：PoC-3（集显和手机真机帧率）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节

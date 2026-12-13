@@ -89,15 +89,16 @@ plugin-workbuddy/aige/
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（v0.7.0，2026-12-13 final 车道更新：tower-defense 模板转正、input.pointer / run_input pointer；源码在 `engine/skills/`）
+## 4. 技能清单（v0.13.0，2026-12-13 白天更新：新增 aige-share；platformer-2d 模板、2D / 联机 / 设备预览 / 分享工具分工；源码在 `engine/skills/`）
 
 | 技能 | 用途 | 主要工具 |
 |---|---|---|
-| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、模板表（blank-3d、roguelike-hades、tower-defense，含塔防的核心闭环）、无人值守时的确认例外（用户明确说不用确认时自己补全立项、替代验证后 confirm，最终回复列出替用户确认的项；破坏性操作和发布仍要确认）、验证类工具（sim_run、perf_profile、editor_command）、“还没有提供”一节（0.7.0 起没有登记项）；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
+| aige-guide | 总入口：连接器安装引导（mcp-install）、文件和工具分工、错误码（11 个）、七个阶段和 workflow_update、模板表（blank-3d、roguelike-hades、tower-defense、platformer-2d）、无人值守时的确认例外（用户明确说不用确认时自己补全立项、替代验证后 confirm，最终回复列出替用户确认的项；破坏性操作和发布仍要确认）、验证类工具（sim_run、perf_profile、editor_command）、项目放当前会话工作空间、设备预览和触屏、编辑器卡顿/后台断线处理、2D 与联机项目说明、“还没有提供”一节（0.7.0 起没有登记项）；细则放在 `references/stages.md`（每阶段步骤和完成标准，按 workflow-stages.json 的检查项 id 列出） | project_*、scene_manage、workflow_update、table_*、project_validate、project_build、report_export、job_status |
 | aige-assets | 生成和入库、导入预设和前缀、规范检查 code 表、KTX2 / 优化 glb 产物、asset_manage 全部动作（含 .aigepack） | asset_*、editor_view |
-| aige-scripting | lint 规则表、SDK 全部 API（含 input.pointer / pointerRay / pointerGround、tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
-| aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input（含 pointer 指向世界坐标）→ run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status | run_*、sim_run、job_status |
+| aige-scripting | lint 规则表、SDK 全部 API（含 input.pointer / pointerRay / pointerGround、tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot、net / physics2d / camera2d / tilemap / sprites）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
+| aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input（含 pointer 指向世界坐标）→ run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status、设备预览和联机测试客户端 | run_*、sim_run、job_status |
 | aige-render-perf | 材质（含 tiers 覆盖）、天光、档位验证（perf_profile）、超标处理顺序；`references/tiers.md` 和 `runtime/src/perf.ts`、`core/src/asset.ts` 的实现逐项一致 | material_*、asset_update_meta、run_control、perf_profile、foliage_scatter、world_manage |
+| aige-share | 分享给好友的完整流程：五个 target 的产物和门槛、发布要用户当轮同意、拿到 publicUrl 后再分享一次、微信小程序业务域名和小红书小工具 CSP 限制、扫码预览和送审 | project_share、job_status、run_observe |
 
 技能里引用的工具名和参数由 `tools/check-skills-tools.mjs` 对照真实 MCP 检查（docs/13 第 9 节，已接进 pnpm check）。
 
@@ -121,7 +122,7 @@ plugin-workbuddy/aige/
 
 ## 7. MCP 工具一览（2026-12-13）
 
-main 上真实 listTools 为 38 个（sim、hades 合并后，sim_run、perf_profile、editor_command 已从 aige-guide 的“还没有提供”表里删掉，按正式工具写）。
+main 上真实 listTools 为 **42 个**（2026-12-13 白天：ui_query / ui_edit、tilemap_edit、project_share 三个新工具，加上此前的 38 个和 project_share 之前的 41 个工具基线；check-skills-tools 覆盖 42 个工具、307 处引用，0 错误 0 警告）。
 
 | 领域 | 工具 | 技能 |
 |---|---|---|
@@ -133,7 +134,12 @@ main 上真实 listTools 为 38 个（sim、hades 合并后，sim_run、perf_pro
 | 脚本 | sdk_docs、script_check | aige-scripting |
 | 运行 | run_start、run_stop、run_observe、run_input、run_eval、run_control | aige-debug-loop |
 | 模拟、性能、编辑器命令 | sim_run、perf_profile、editor_command | aige-debug-loop、aige-render-perf、aige-scripting |
+| 游戏界面 | ui_query、ui_edit | aige-guide、aige-scripting |
+| 2D 图块 | tilemap_edit | aige-guide、aige-scripting |
+| 分享 | project_share | aige-share |
 
 错误码（docs/07 第 2 节）：NOT_FOUND、VALIDATION_FAILED、CONFLICT、BUSY、EDITOR_UNAVAILABLE、CONFIRM_REQUIRED、SCRIPT_ERROR、NOT_RUNNING、EVAL_REJECTED、EVAL_FAILED、INTERNAL。各车道没有新增错误码（sim_run 并发返回 BUSY，editor_command 页面没打开返回 EDITOR_UNAVAILABLE、命令不存在 NOT_FOUND、命令抛错 VALIDATION_FAILED）；aige-guide 第 2 节的错误码表覆盖全部 11 个。
 
 MCP server 的 instructions（`packages/mcp/src/server.ts`）概括了上面的分工：project_status + hints.next 驱动、scene_edit / scene_manage / table_* / asset_* / material_* 的分工、dry_run + confirm、脚本闭环和 run_control、长任务 job_status、project_build。
+
+新增能力不都靠新工具：设备预览是 `editor_view` / `run_start` 的 device / orientation / touch 参数（07 第 15 节），联机是 `project_build(multiplayer)`、`run_start(players)`、`run_input(client)`（[15](15-多人联机.md)），后台启动器是 `launcherUrl` 和编辑器页面按钮（02 第 2.1 节）。
