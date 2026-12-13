@@ -15,6 +15,10 @@ export interface CheckDef { id: string; label: string; kind: string; [k: string]
 export interface StageDef { id: string; label: string; output: string; checks: CheckDef[] }
 export const STAGE_DEFS: StageDef[] = (STAGES as { stages: StageDef[] }).stages;
 
+/** 早期模板用过的阶段别名：老项目的 design/workflow.json 读出来时原地归一，不再报「stage 不是已知阶段」。 */
+const STAGE_ALIASES: Record<string, string> = { core: 'core-gameplay' };
+const canonicalStage = (id: string): string => STAGE_ALIASES[id] ?? id;
+
 export type CheckStatus = 'pass' | 'fail' | 'pending' | 'unavailable';
 export interface CheckResult { id: string; label: string; kind: string; manual: boolean; status: CheckStatus; detail?: string }
 
@@ -53,9 +57,23 @@ export class WorkflowService {
     if (text === null) return { doc: fresh(), text };
     try {
       const d = JSON.parse(text) as WorkflowDoc;
-      if (!d || typeof d !== 'object' || typeof d.stage !== 'string' || !STAGE_DEFS.some((s) => s.id === d.stage)) return { doc: fresh(), text, error: 'workflow.json 的 stage 不是已知阶段（' + STAGE_DEFS.map((s) => s.id).join(' / ') + '）' };
+      if (!d || typeof d !== 'object' || typeof d.stage !== 'string') return { doc: fresh(), text, error: 'workflow.json 的 stage 不是已知阶段（' + STAGE_DEFS.map((s) => s.id).join(' / ') + '）' };
+      // 归一旧模板的非法阶段名（core → core-gameplay）：stage、stages 的键和 log 里的 from/to 一起改。
+      // 只在内存里归一，下一次 workflow_update 的 save() 会把文件写成合法阶段；read() 本身不写盘。
+      d.stage = canonicalStage(d.stage);
+      if (!STAGE_DEFS.some((s) => s.id === d.stage)) return { doc: fresh(), text, error: 'workflow.json 的 stage 不是已知阶段（' + STAGE_DEFS.map((s) => s.id).join(' / ') + '）' };
       d.format = WORKFLOW_FORMAT;
       d.stages ??= {};
+      for (const [k, v] of Object.entries(d.stages)) {
+        const id = canonicalStage(k);
+        if (id === k) continue;
+        delete d.stages[k];
+        d.stages[id] ??= v;
+      }
+      if (Array.isArray(d.log)) for (const e of d.log) {
+        if (e.from) e.from = canonicalStage(e.from);
+        if (e.to) e.to = canonicalStage(e.to);
+      }
       return { doc: d, text };
     } catch (e) {
       return { doc: fresh(), text, error: 'workflow.json 不是合法 JSON：' + (e as Error).message };
