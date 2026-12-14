@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
 import { View2D } from './two-d/view2d';
-import { getDefaultWorldSource, makeRegionGizmo, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
+import { getDefaultWorldSource, makeRegionGizmo, makeRoad, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
 interface ModelData { asset: string | null; material?: string | null; slots?: Record<string, string>; castShadow: boolean }
@@ -211,6 +211,7 @@ export class SceneView {
     const n = this.nodes.get(id);
     if (!n) return;
     for (const child of [...n.node.children]) if (child.userData.entityId && child.userData.entityId !== id) { this.root.add(child); child.userData.wantParent = id; }
+    for (const child of n.node.children) child.userData.disposeRoad?.();
     n.node.removeFromParent();
     this.nodes.delete(id);
     this.twoD.forget(id);
@@ -244,7 +245,7 @@ export class SceneView {
 
   private rebuildAttachments(n: EntityNode): void {
     const id = n.id;
-    for (const c of [...n.node.children]) if (!c.userData.entityId) { c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
+    for (const c of [...n.node.children]) if (!c.userData.entityId) { c.userData.disposeRoad?.(); c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
     n.bounds = undefined;
     this.twoD.forget(id);
     const comps = n.components;
@@ -258,7 +259,17 @@ export class SceneView {
     const light = comps.Light as LightData | undefined;
     if (light) for (const o of this.makeLight(light, id)) n.node.add(o);
     if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
-    if (comps.Spline && this.opts.editor) { const g = makeSplineGizmo({ ...(defaultsOf(getComponentDef('Spline')!) as object), ...(comps.Spline as object) } as SplineData, id); g.userData.editorOnly = true; g.visible = this.editorOnlyVisible; n.node.add(g); }
+    if (comps.Spline) {
+      const spline = { ...defaultsOf(getComponentDef('Spline')!), ...(comps.Spline as object) } as unknown as SplineData;
+      const road = makeRoad(spline, id);
+      if (road) n.node.add(road);
+      if (this.opts.editor) {
+        const g = makeSplineGizmo(spline, id);
+        g.userData.editorOnly = true;
+        g.visible = this.editorOnlyVisible;
+        n.node.add(g);
+      }
+    }
     if (comps.RegionVolume && this.opts.editor) { const g = makeRegionGizmo({ ...(defaultsOf(getComponentDef('RegionVolume')!) as object), ...(comps.RegionVolume as object) } as RegionData, id); g.userData.editorOnly = true; g.visible = this.editorOnlyVisible; n.node.add(g); }
     const cam = comps.Camera as CameraData | undefined;
     if (cam) {

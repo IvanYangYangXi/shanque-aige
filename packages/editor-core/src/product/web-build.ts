@@ -6,7 +6,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { netServerFileFor, writeNetServer } from './net-build';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, type GameAsset, type GameManifest } from '@aige/core';
+import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, heightToU16, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
@@ -214,7 +214,12 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     await write('project/' + s, sceneText.get(s)!);
     if (!largeScenes.has(s)) continue;
     const dir = path.posix.dirname(s);
-    for (const f of [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))]) await copy(path.join(root, f), 'project/' + f);
+    const files = [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))];
+    for (const f of files) await copy(path.join(root, f), 'project/' + f);
+    const settings = worldSettingsOf((await p.getScene(s)).doc);
+    if (settings) await write('project/' + dir + '/terrain/index.json', JSON.stringify({
+      flat: heightToU16(settings, 0), files: files.map(f => f.slice(dir.length + 1)),
+    }));
   }
   // 烘焙好的导航网格（.aige/cache/nav/<场景>.tilecache → project/nav/），播放器的 navigation 用它；game.json 的 navmeshes 列出有导航网格的场景
   const navmeshes: string[] = [];

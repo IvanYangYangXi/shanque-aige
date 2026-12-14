@@ -6,10 +6,11 @@ import type { AssetLibrary } from '../src/assets';
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { chunkKey, heightToU16, normalizeWorldSettings, TerrainChunk, TerrainField, createScene } from '@aige/core';
+import { makeRegionGizmo, makeRoad } from '../src/world/gizmos';
 import { buildTerrainGeometry } from '../src/world/terrain-view';
 import { WorldStreamer } from '../src/world/streamer';
 
-it.each([1, 2, 4])('LOD %i 保持索引、边缘法线、裙边与采样预算', step => {
+it.each([1, 2, 4, 8])('LOD %i 保持索引、边缘法线、裙边与采样预算', step => {
   const key = chunkKey(-1, 0), s = normalizeWorldSettings({ chunks: [key] });
   const c = TerrainChunk.flat(key, s, 12);
   let reads = 0;
@@ -42,6 +43,15 @@ it('跨块更新同步接缝及裙边，绘制权重保留网格，卸载恢复�
   stream.setTerrainData(left, paint);
   expect(stream.chunks.get(left)!.mesh!.geometry).toBe(g);
   expect(stream.chunks.get(left)!.splat![0].image.data).toBe(paint.splat[0]);
+  const colored = paint.clone();
+  colored.tint = new Uint8Array(paint.splat[0].length).fill(120);
+  stream.setTerrainData(left, colored);
+  await Promise.resolve();
+  expect(stream.chunks.get(left)!.tint!.image.data).toBe(colored.tint);
+  expect(stream.chunks.get(left)!.mesh!.geometry).toBe(g);
+  stream.setTerrainData(left, paint);
+  await Promise.resolve();
+  expect(stream.chunks.get(left)!.tint).toBeUndefined();
   const oldMaterial = stream.chunks.get(left)!.mesh!.material;
   stream.updateSettings(createScene({ world: { ...s, layers: s.layers.map(l => ({ ...l, color: '#889900' })) } }));
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -59,7 +69,7 @@ it('跨块更新同步接缝及裙边，绘制权重保留网格，卸载恢复�
   stream.dispose();
 });
 
-it.each([[1, 2], [2, 4]] as const)('相邻 LOD %i 和 %i 的共享采样点位置、法线及裙边底部一致', (fine, coarse) => {
+it.each([[1, 2], [2, 4], [4, 8]] as const)('相邻 LOD %i 和 %i 的共享采样点位置、法线及裙边底部一致', (fine, coarse) => {
   const keys = [chunkKey(-1, 0), chunkKey(0, 0)];
   const s = normalizeWorldSettings({ chunks: keys });
   const [left, right] = keys.map(key => TerrainChunk.flat(key, s)) as [TerrainChunk, TerrainChunk];
@@ -131,4 +141,24 @@ it('替换植被保留实例变换和子网格偏移', () => {
   batch.dispose();
   child.geometry.dispose();
   child.material.dispose();
+});
+
+it('路面宽度和控制点高度可用，旧样条不生成路面', () => {
+  const s = { points: [[0, 0, 0], [10, 2, 0]] as [number,number,number][], width: 4, closed: false, tension: 0.5, color: '#123456' };
+  expect(makeRoad(s, 'r')).toBeNull();
+  const road = makeRoad({ ...s, road: true }, 'r')!;
+  const p = road.geometry.getAttribute('position');
+  expect(Math.abs(p.getZ(1) - p.getZ(0))).toBeCloseTo(4);
+  expect(p.getY(p.count-1) - p.getY(0)).toBeCloseTo(2);
+  road.userData.disposeRoad();
+});
+
+it('多边形区域使用 WebGPU 支持的闭合折线', () => {
+  const region = makeRegionGizmo({ shape: 'polygon', kind: 'custom', label: '', filterTag: '', size: [2, 3, 2], points: [[0,0,0], [2,0,0], [1,0,2]], color: '#aabbcc' }, 'zone');
+  for (const line of region.children.slice(0, 2) as THREE.Line[]) {
+    expect(line.type).toBe('Line');
+    const p = line.geometry.getAttribute('position');
+    expect(p.count).toBe(4);
+    expect(new THREE.Vector3().fromBufferAttribute(p, 0)).toEqual(new THREE.Vector3().fromBufferAttribute(p, 3));
+  }
 });

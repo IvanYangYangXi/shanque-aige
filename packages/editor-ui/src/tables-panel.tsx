@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { EntityData, FieldDef } from '@aige/core';
 import { tableStore, type ColumnDef, type TableIssue, type TableSchema } from '@aige/tables';
 import * as A from './actions';
+import { TerrainDialog, openTerrainDialog } from './terrain-dialog';
 import { ask } from './overlays';
 import type { Rpc } from './rpc';
 import { addLocalLog, get, set, toast, useStore } from './store';
@@ -270,11 +271,7 @@ export function SceneSwitcher() {
   const scene = useStore((s) => s.scene);
   if (!project) return null;
   const onChange = async (v: string) => {
-    if (v === '+terrain') {
-      const name = await ask({ title: '新建地形场景', message: '256 × 256 米，含太阳和天光。场景名可用英文字母、数字、短横线和下划线。', input: '' });
-      if (name?.trim()) await call('scene.manage', { action: 'create', path: name.trim(), large: true });
-      return;
-    }
+    if (v === '+terrain') return openTerrainDialog();
     if (v === '+') {
       const name = await ask({ title: '新建场景', message: '场景名（保存为 scenes/<名字>.scene.json，带地面、太阳和天光）', input: '' });
       if (name) await call('scene.manage', { action: 'create', path: name });
@@ -284,6 +281,7 @@ export function SceneSwitcher() {
   };
   return (
     <div className="group">
+      <TerrainDialog />
       <select className="scene-switch" value={scene ?? ''} title="当前场景" onChange={(e) => void onChange(e.target.value)}>
         {project.scenes.map((s) => <option key={s} value={s}>{s.replace(/^scenes\//, '').replace(/\.scene\.json$/, '')}{s === project.startScene ? '（启动）' : ''}</option>)}
         <option value="+">+ 新建普通场景…</option>

@@ -50,7 +50,7 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
     description: '按区域雕刻或绘制地形，或导入高度图；整批是一个可撤销事务。地形存储分辨率固定（每块 129×129 高度、256×256 权重），笔刷参数只影响作用范围。坐标是世界 [x, z]（米）。\n' +
       'ops 每项：{ op, center?: [x,z] | points?: [[x,z],...]（一笔）| region?: { min:[x,z], max:[x,z] }, radius?=5, falloff?=0.5（0 硬边～1 全衰减）, ... }\n' +
       '- raise / lower：amount 米（默认 1）\n- smooth：strength 0～1\n- flatten：压平到 height（不传取中心当前高度），strength 0～1\n- set：直接设到 height\n- noise：amount 幅度、scale 特征尺寸（米）、seed\n' +
-      '- paint：绘制图层 layer（序号见 world_manage info 的 layers），strength 0～1，可选 slope:[最小坡度,最大坡度]（0～90 度，含端点），例如 [35,90] 只绘制陡坡\n- import：导入高度图 file（PNG 8/16 位灰度，项目内相对路径或本机绝对路径），range=[黑对应高度, 白对应高度]，region 默认整个世界\n' +
+      '- tint：color 为 #RRGGBB 乘色，白色恢复原色，strength 0～1\n- paint：绘制图层 layer（序号见 world_manage info 的 layers），strength 0～1，可选 slope:[最小坡度,最大坡度]（0～90 度，含端点），例如 [35,90] 只绘制陡坡\n- import：导入高度图 file（PNG 8/16 位灰度，项目内相对路径或本机绝对路径），range=[黑对应高度, 白对应高度]，region 默认整个世界\n' +
       '地形改动后该区域的植被会自动贴回地面；导航网格需要重新 navmesh_bake。',
     inputSchema: {
       scene: z.string().optional(),

@@ -201,8 +201,8 @@ function installWorldSource(): void {
     const b = bridge;
     setDefaultWorldSource({
       terrain: async (keys) => {
-        const res = await b.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string }[] }>('terrain.get', { scene: scene(), chunks: keys });
-        return res.chunks.map((c): TerrainChunkData => { const hb = fromBase64(c.heights), base = fromBase64(c.splat0); return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [base, fromBase64(c.splat1), c.splat2 ? fromBase64(c.splat2) : new Uint8Array(base.length), c.splat3 ? fromBase64(c.splat3) : new Uint8Array(base.length)] }; });
+        const res = await b.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string; tint?: string }[] }>('terrain.get', { scene: scene(), chunks: keys });
+        return res.chunks.map((c): TerrainChunkData => { const hb = fromBase64(c.heights), base = fromBase64(c.splat0); return { key: c.key, version: c.version, tint: c.tint ? fromBase64(c.tint) : undefined, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [base, fromBase64(c.splat1), c.splat2 ? fromBase64(c.splat2) : new Uint8Array(base.length), c.splat3 ? fromBase64(c.splat3) : new Uint8Array(base.length)] }; });
       },
       foliage: async (keys) => new Map((await b.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: scene(), chunks: keys })).chunks.map((c) => [c.key, c.types] as const)),
       navmesh: async () => { const res = await b.call<{ data: string | null }>('navmesh.get', { scene: scene() }).catch(() => null); return res?.data ? fromBase64(res.data) : null; },
@@ -210,7 +210,12 @@ function installWorldSource(): void {
     return;
   }
   // Web 构建：大场景的 terrain/、foliage/ 在 project/scenes/<名字>/ 下；导航网格在 project/nav/<场景路径把 / 和 . 换成 _>.tilecache
-  const http = () => new HttpWorldSource(assetBase, scene().replace(/\/[^/]*$/, ''));
+  const worlds = new Map<string, HttpWorldSource>();
+  const http = () => {
+    const rel = scene();
+    if (!worlds.has(rel)) worlds.set(rel, new HttpWorldSource(assetBase, rel.slice(0, rel.lastIndexOf('/'))));
+    return worlds.get(rel)!;
+  };
   setDefaultWorldSource({
     terrain: (keys) => http().terrain(keys),
     foliage: (keys) => http().foliage(keys),

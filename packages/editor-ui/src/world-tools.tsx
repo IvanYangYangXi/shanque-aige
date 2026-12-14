@@ -2,7 +2,7 @@
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { is2D } from './two-d-editor';
-import { ask } from './overlays';
+import { openTerrainDialog } from './terrain-dialog';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
 import { defaultFoliageType, FOLIAGE_MESHES, MAX_LAYERS, type WorldSettings, applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
@@ -13,7 +13,7 @@ import { get as getEditor, addLocalLog, toast, useStore } from './store';
 import type { Viewport } from './viewport';
 
 export type WorldTool = 'none' | 'terrain' | 'foliage';
-export type TerrainMode = 'raise' | 'lower' | 'smooth' | 'flatten' | 'paint';
+export type TerrainMode = 'raise' | 'lower' | 'smooth' | 'flatten' | 'paint' | 'tint';
 
 interface WorldToolState {
   tool: WorldTool;
@@ -22,6 +22,7 @@ interface WorldToolState {
   strength: number;
   falloff: number;
   amount: number;
+  color: string;
   layer: number;
   slopeMin: number;
   slopeMax: number;
@@ -31,7 +32,7 @@ interface WorldToolState {
   navVisible: boolean;
 }
 
-export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, layer: 1, slopeMin: 0, slopeMax: 90, foliageType: '', density: 0.05, erase: false, navVisible: false }));
+export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, color: '#c5e49d', layer: 1, slopeMin: 0, slopeMax: 90, foliageType: '', density: 0.05, erase: false, navVisible: false }));
 const wt = () => useWorldTool.getState();
 const setWt = useWorldTool.setState;
 void (null as unknown as _V);
@@ -45,10 +46,10 @@ export function installWorldSource(r: Rpc): void {
   const sceneOf = () => { const v = A.viewport() as unknown as { play: unknown; playRt?: { scene?: string } | null } | null; return (v?.play && v.playRt?.scene) || getEditor().scene; };
   setDefaultWorldSource({
     terrain: async (keys) => {
-      const res = await r.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string }[] }>('terrain.get', { scene: sceneOf(), chunks: keys });
+      const res = await r.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string; tint?: string }[] }>('terrain.get', { scene: sceneOf(), chunks: keys });
       return res.chunks.map((c): TerrainChunkData => {
         const hb = fromBase64(c.heights), base = fromBase64(c.splat0);
-        return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [base, fromBase64(c.splat1), c.splat2 ? fromBase64(c.splat2) : new Uint8Array(base.length), c.splat3 ? fromBase64(c.splat3) : new Uint8Array(base.length)] };
+        return { key: c.key, version: c.version, tint: c.tint ? fromBase64(c.tint) : undefined, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [base, fromBase64(c.splat1), c.splat2 ? fromBase64(c.splat2) : new Uint8Array(base.length), c.splat3 ? fromBase64(c.splat3) : new Uint8Array(base.length)] };
       });
     },
     foliage: async (keys) => {
@@ -183,7 +184,7 @@ class Brush {
 
   private op(): TerrainOp {
     const s = wt();
-    return { op: s.mode, points: this.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), radius: s.radius, strength: s.strength, falloff: s.falloff, amount: s.amount, layer: s.layer,
+    return { op: s.mode, color: s.mode === 'tint' ? s.color : undefined, points: this.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), radius: s.radius, strength: s.strength, falloff: s.falloff, amount: s.amount, layer: s.layer,
       slope: s.mode === 'paint' && (s.slopeMin > 0 || s.slopeMax < 90) ? [s.slopeMin, s.slopeMax] : undefined };
   }
 
@@ -194,7 +195,7 @@ class Brush {
     if (!w) return;
     const op = this.op();
     // 在笔画初始快照上计算，避免每帧先重建旧网格再重建新网格。
-    const settings = { ...w.settings, chunks: w.settings.chunks.filter((key) => w.terrainOf(key)) };
+    const settings = { ...w.settings, chunks: [...w.chunks.keys()].filter(key => w.terrainOf(key)) };
     const base = new TerrainField(settings, (key) => this.snapshot.get(key) ?? w.terrainOf(key));
     if (op.op === 'flatten' && op.height === undefined) op.height = base.heightAt(this.points[0]![0], this.points[0]![1]);
     const touched = new Map<string, TerrainChunk>();
@@ -203,12 +204,12 @@ class Brush {
       if (!c) {
         const cur = base.get(k)!;
         if (!this.snapshot.has(k)) this.snapshot.set(k, cur.clone());
-        c = cur.clone();
+        c = cur.clone(op.op === 'tint');
         touched.set(k, c);
       }
       return c;
     });
-    for (const [k, original] of this.snapshot) w.setTerrainData(k, touched.get(k) ?? original.clone());
+    for (const [k, original] of this.snapshot) w.setTerrainData(k, touched.get(k) ?? original.clone(), op.op === 'tint');
   }
 
   private async commit(): Promise<void> {
@@ -218,13 +219,13 @@ class Brush {
       if (s.tool === 'terrain') {
         const op = this.op();
         if (op.op === 'flatten') op.height = this.v.view.world?.field.heightAt(this.points[0]![0], this.points[0]![1]);
-        const names: Record<TerrainMode, string> = { raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制图层' };
+        const names: Record<TerrainMode, string> = { raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制图层', tint: '绘制颜色' };
         await rpc!.call('terrain.edit', { scene, ops: [op], label: '地形笔刷：' + names[op.op as TerrainMode] });
       } else if (s.tool === 'foliage') {
         const circle = (p: [number, number]) => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos((i / 16) * Math.PI * 2) * s.radius, p[1] + Math.sin((i / 16) * Math.PI * 2) * s.radius] as [number, number]);
         if (s.erase) await rpc!.call('foliage.scatter', { scene, action: 'erase', erase: { polygons: this.points.map(circle), types: s.foliageType ? [s.foliageType] : undefined }, label: '擦除植被' });
         else {
-          if (!s.foliageType) { toast('先在植被工具里选一种植被（没有类型时用 foliage_scatter 定义）'); return; }
+          if (!s.foliageType) { toast('请先选择或新增植被种类'); return; }
           const rules = this.points.map((p) => ({ type: s.foliageType, density: s.density, polygon: circle(p), minSpacing: 1 / Math.sqrt(s.density) * 0.6, seed: Math.floor(Math.random() * 1e6) }));
           await rpc!.call('foliage.scatter', { scene, rules, label: '植被笔刷：' + s.foliageType });
         }
@@ -258,13 +259,15 @@ class Brush {
     }
     const doc = getEditor().doc;
     const ent = doc?.entities.find((x) => x.id === sel[0]);
-    if (e.ctrlKey && ent?.components.Spline) {
+    const component = ent?.components.Spline ? 'Spline' : 'RegionVolume';
+    if (e.ctrlKey && ent && (component === 'Spline' || (ent.components.RegionVolume as { shape?: string })?.shape === 'polygon')) {
       const p = this.v.view.world?.raycast(ray) ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
       if (!p) return false;
       e.stopImmediatePropagation();
       const local = node.worldToLocal(p.clone());
-      const pts = [...((ent.components.Spline as { points: Vec3[] }).points ?? []), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
-      void A.setPath(ent.id, 'components.Spline.points', pts);
+      if (component === 'RegionVolume') local.y = 0;
+      const pts = [...((ent.components[component] as { points: Vec3[] }).points ?? []), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
+      void A.setPath(ent.id, 'components.' + component + '.points', pts);
       return true;
     }
     return false;
@@ -275,7 +278,7 @@ class Brush {
     const p = this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
     if (!p) return;
     const w = this.v.view.world;
-    if (w) p.y = w.field.heightAt(p.x, p.z) + (d.component === 'Spline' ? 0 : 0);
+    if (w) p.y = w.field.heightAt(p.x, p.z);
     d.mesh.position.copy(d.mesh.parent!.worldToLocal(p.clone()));
   }
 
@@ -298,21 +301,23 @@ export function attachWorldTools(v: Viewport | null): void {
 }
 
 // ---------------- 工具栏 ----------------
-async function addTerrain() {
-  const scene = getEditor().scene;
-  if (!scene || !rpc) return;
-  const name = await ask({ title: '添加地形', message: '保留原场景，复制物体并用 256 × 256 米地形替代默认地面。副本名称可用字母、数字、短横线和下划线。', input: scene.split('/').pop()!.replace(/\.scene\.json$/, '') + '_terrain' });
-  if (!name?.trim()) return;
-  try {
-    await rpc.call('scene.manage', { action: 'create', path: name.trim(), large: true, sourceScene: scene });
-    toast('已切换至地形副本，原场景已保留');
-  } catch (e) { toast((e as Error).message); }
+function ScaleControls({ scale, save }: { scale: [number, number]; save: (value: [number, number]) => void }) {
+  const [lo, setLo] = useState(String(scale[0])), [hi, setHi] = useState(String(scale[1]));
+  const valid = Number.isFinite(+lo) && Number.isFinite(+hi) && +lo > 0 && +hi >= +lo;
+  return <>
+    <label className="world-field">最小缩放<input type="number" step="0.1" min="0" value={lo} onChange={e => setLo(e.target.value)} /></label>
+    <label className="world-field">最大缩放<input type="number" step="0.1" min="0" value={hi} onChange={e => setHi(e.target.value)} /></label>
+    {!valid && <small>最小值必须大于零，最大值不能小于最小值。</small>}
+    <button disabled={!valid || (+lo === scale[0] && +hi === scale[1])} onClick={() => save([+lo, +hi])}>应用到新刷植被</button>
+  </>;
 }
 
 function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean }) {
   const assets = useStore(s => s.assets);
   const brush = useWorldTool();
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('');
+  const search = <label className="world-field">{paint ? '搜索纹理' : '搜索模型'}<input type="search" placeholder="文件名或路径" value={filter} onChange={e => setFilter(e.target.value)} /></label>;
   const layer = world.layers[brush.layer];
   const plant = world.foliage.find(f => f.id === brush.foliageType);
   const save = async (set: Partial<WorldSettings>, after?: () => void) => {
@@ -328,10 +333,15 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
   const patchPlant = (patch: Partial<WorldSettings['foliage'][number]>) => save({ foliage: world.foliage.map(f => f === plant ? { ...f, ...patch } : f) });
   const asset = (label: string, guid: string | null, change: (value: string | null) => void) => {
     const choices = assets.filter(a => a.type === (paint ? 'texture' : 'model'));
+    const query = filter.trim().toLowerCase();
+    const matches = choices.filter(a => a.path.toLowerCase().includes(query));
+    const current = choices.find(a => a.guid === guid);
     return <label className="world-field">{label}<select value={guid ?? ''} onChange={e => change(e.target.value || null)}>
       <option value="">{paint ? '使用默认值' : '使用内置模型'}</option>
       {guid && !choices.some(a => a.guid === guid) && <option value={guid}>资产缺失</option>}
-      {choices.map(a => <option key={a.guid} value={a.guid}>{a.path}</option>)}
+      {current && !matches.includes(current) && <option value={guid!}>{current.path}（当前）</option>}
+      {query && !matches.length && <option disabled>没有匹配资源</option>}
+      {matches.map(a => <option key={a.guid} value={a.guid}>{a.path}</option>)}
     </select></label>;
   };
   return <fieldset disabled={busy} className="world-assets">
@@ -342,6 +352,7 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
       }}>＋ 添加图层 · {world.layers.length}/{MAX_LAYERS}</button>
       {layer && <>
         <label className="world-field">图层名<input key={brush.layer + layer.name} defaultValue={layer.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== layer.name) void patchLayer({ name }); }} /></label>
+        {search}
         {asset('颜色 RGB · 高度 A', layer.texture, texture => void patchLayer({ texture }))}
         {asset('法线 RG · 粗糙 B · AO A', layer.packed ?? null, packed => void patchLayer({ packed }))}
         <label className="world-field">平铺尺寸（米）<input type="number" key={brush.layer + ':' + layer.tiling} defaultValue={layer.tiling} min="0.1" step="0.1" onBlur={e => {
@@ -355,7 +366,9 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
         void save({ foliage: [...world.foliage, defaultFoliageType(id, 'bush', { name: '植被 ' + (world.foliage.length + 1) })] }, () => setWt({ foliageType: id, erase: false }));
       }}>＋ 新增植被种类</button>
       {plant && <>
+        <ScaleControls key={plant.id + plant.scale.join(',')} scale={plant.scale} save={scale => void patchPlant({ scale })} />
         <label className="world-field">名称<input key={plant.id + plant.name} defaultValue={plant.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== plant.name) void patchPlant({ name }); }} /></label>
+        {search}
         {asset('自定义模型', plant.model, model => void patchPlant({ model }))}
         <label className="world-field">内置模型<select disabled={!!plant.model} value={plant.mesh} onChange={e => void patchPlant({ mesh: e.target.value as typeof plant.mesh })}>
           {FOLIAGE_MESHES.map((m,i) => <option key={m} value={m}>{['树木','松树','灌木','草','岩石','花'][i]}</option>)}
@@ -392,7 +405,7 @@ export function WorldToolbar() {
     if (!settings.layers[s.layer]) setWt({ layer: 0 });
     if (s.foliageType && !settings.foliage.some(f => f.id === s.foliageType)) setWt({ foliageType: '', erase: false });
   }, [settings, s.layer, s.foliageType]);
-  if (!settings) return scene && doc && !playing && !is2D() ? <button onClick={() => void addTerrain()}>＋ 添加地形</button> : null;
+  if (!settings) return scene && doc && !playing && !is2D() ? <button onClick={() => openTerrainDialog(scene)}>＋ 添加地形</button> : null;
   const toggle = (t: WorldTool) => { const tool = open === t ? "none" : t; setWt({ tool }); setOpen(tool); };
   const slider = (label: string, key: 'radius' | 'strength' | 'falloff' | 'amount' | 'density' | 'slopeMin' | 'slopeMax', min: number, max: number, step: number) => (
     <label className="item slider">{label} <input type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => setWt({ [key]: Number(e.target.value) } as Partial<WorldToolState>)} /> <span className="mono">{s[key]}</span></label>
@@ -404,10 +417,15 @@ export function WorldToolbar() {
       <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
         <div className="menu-note">地形笔刷（精度只影响手感，存储固定 129×129/块）</div>
-        <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制' }[m]}</button>)}</div>
+        <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
         {slider('大小', 'radius', 1, 60, 0.5)}
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
         {slider('衰减', 'falloff', 0, 1, 0.05)}
+        {s.mode === 'tint' && <div className="world-assets">
+          <label className="world-field">叠加色<input type="color" value={s.color} onChange={e => setWt({ color: e.target.value })} /></label>
+          <button onClick={() => setWt({ color: '#ffffff', strength: 1 })}>恢复原色笔刷</button>
+          <small>颜色与纹理相乘。白色恢复原色，降低强度可柔和叠色。</small>
+        </div>}
         {s.mode === 'paint' && <label className="item">图层 <select value={s.layer} onChange={(e) => setWt({ layer: Number(e.target.value) })}>{settings.layers.map((l, i) => <option key={i} value={i}>{i + 1}：{l.name}</option>)}</select></label>}
         {s.mode === 'paint' && <>
           {slider('最小坡度(°)', 'slopeMin', 0, s.slopeMax, 1)}

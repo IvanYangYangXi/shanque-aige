@@ -81,7 +81,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
     case 'assetMap': input = <span className="muted">{Object.keys((value as object) ?? {}).length} 项</span>; break;
     case 'spriteclips': input = <span className="muted" title={JSON.stringify(value)}>{((value as unknown[]) ?? []).length} 个片段（点下面的“编辑动画…”）</span>; break;
-    case 'vec3list': input = <span className="muted" title="选中后在视口里拖动控制点；样条按住 Ctrl 点击地面追加点">{((value as unknown[]) ?? []).length} 个点（在视口里拖动）</span>; break;
+    case 'vec3list': input = <span className="muted" title="拖动控制点调整形状。样条和多边形可按住 Ctrl 点击地面追加点">{((value as unknown[]) ?? []).length} 个点（在视口里拖动）</span>; break;
     case 'assetRef': input = <AssetPicker kind={def.assetKind!} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     case 'rowRef': input = <RowRefPicker def={def} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;

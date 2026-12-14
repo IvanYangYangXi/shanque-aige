@@ -5,6 +5,8 @@ import { MAX_LAYERS, chunkKey, parseChunkKey, type WorldSettings } from './forma
 export type SplatMaps = [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
 export class TerrainChunk {
+  /** 线性 RGB 乘色，白色保持材质原色。仅绘色后分配。 */
+  tint?: Uint8Array;
   readonly splat: SplatMaps;
   constructor(
     readonly key: string,
@@ -22,8 +24,12 @@ export class TerrainChunk {
     return new TerrainChunk(key, h, [a, new Uint8Array(s.splatRes * s.splatRes * 4)]);
   }
 
-  clone(): TerrainChunk {
-    return new TerrainChunk(this.key, this.heights.slice(), this.splat.map(map => map.slice()) as SplatMaps);
+  clone(tintOnly = false): TerrainChunk {
+    // 乘色预览不修改高度和权重，避免每次拖动复制约 1 MiB。
+    const copy = tintOnly ? new TerrainChunk(this.key, this.heights, this.splat)
+      : new TerrainChunk(this.key, this.heights.slice(), this.splat.map(map => map.slice()) as SplatMaps);
+    copy.tint = this.tint?.slice();
+    return copy;
   }
 
   get coords(): [number, number] { return parseChunkKey(this.key); }
@@ -100,7 +106,7 @@ export class TerrainField {
   }
 }
 
-export type TerrainOpKind = 'raise' | 'lower' | 'smooth' | 'flatten' | 'set' | 'noise' | 'paint';
+export type TerrainOpKind = 'raise' | 'lower' | 'smooth' | 'flatten' | 'set' | 'noise' | 'paint' | 'tint';
 
 export interface TerrainOp {
   op: TerrainOpKind;
@@ -120,6 +126,8 @@ export interface TerrainOp {
   height?: number;
   /** paint 的图层序号（0～15） */
   layer?: number;
+  /** tint 使用的 sRGB 颜色，白色为中性 */
+  color?: string;
   /** paint 可选坡度闭区间（度） */
   slope?: [number, number];
   /** noise 的特征尺寸（米）和种子 */
@@ -205,7 +213,11 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
   // 一笔的点之间按半径的一半插值，稀疏的点（例如 agent 给的路线）也能连成连续的笔画
   const pts: [number, number][] = op.region ? [[0, 0]] : op.points?.length ? densify(op.points, Math.max(0.25, (op.radius ?? 5) * 0.5)) : [op.center ?? [0, 0]];
   const strength = Math.max(0, Math.min(1, op.strength ?? 0.5));
-  if (op.op === 'paint') {
+  if (op.op === 'paint' || op.op === 'tint') {
+    const rgb = op.op === 'tint' ? [1, 3, 5].map(i => {
+      const v = parseInt((op.color ?? '#ffffff').slice(i, i + 2), 16) / 255;
+      return Math.round(255 * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    }) : null;
     const layer = Math.max(0, Math.min(MAX_LAYERS - 1, Math.floor(op.layer ?? 0)));
     const r = s.splatRes;
     for (const k of keys) {
@@ -223,7 +235,15 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
           const slope = paintSlope(s, c, i, j);
           if (slope < op.slope[0] || slope > op.slope[1]) continue;
         }
-        paintTexel(c, (j * r + i) * 4, layer, Math.min(1, strength * w));
+        const offset = (j * r + i) * 4, mix = Math.min(1, strength * w);
+        if (!rgb) paintTexel(c, offset, layer, mix);
+        else if (mix > 0) {
+          const tint = c.tint ??= new Uint8Array(r * r * 4).fill(255);
+          for (let channel = 0; channel < 3; channel++) {
+            const p = offset + channel;
+            tint[p] = Math.round(tint[p]! * (1 - mix) + rgb[channel]! * mix);
+          }
+        }
       }
     }
     return keys;

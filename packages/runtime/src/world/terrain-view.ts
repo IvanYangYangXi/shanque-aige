@@ -94,7 +94,7 @@ export function splatTexture(data: Uint8Array, res: number): THREE.DataTexture {
 }
 
 /** 权重图先双线性过滤。排名项为 (权重、数组切片、每米重复次数)，不采样落选层。 */
-export function buildTerrainMaterial(s: WorldSettings, splat: THREE.DataTexture[], maps: TerrainArrays): THREE.MeshStandardNodeMaterial {
+export function buildTerrainMaterial(s: WorldSettings, splat: THREE.DataTexture[], maps: TerrainArrays, tint?: THREE.DataTexture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   const weights = splat.map(t => texture(t, uv()));
   const best: THREE.Node<"vec3">[] = [vec3(-1, 0, 1), vec3(-1, 0, 1), vec3(-1, 0, 1)];
@@ -123,7 +123,9 @@ export function buildTerrainMaterial(s: WorldSettings, splat: THREE.DataTexture[
   const blend = (key: 'color' | 'surface') => samples.reduce<THREE.Node<"vec4">>((v, p) => v.add(p[key].mul(p.weight.div(total))), vec4(0));
   const color = blend('color'), surface = blend('surface');
   const noise = mx_noise_float(xz.mul(0.35)).mul(0.08).add(mx_noise_float(xz.mul(0.04)).mul(0.1)).add(1);
-  m.colorNode = vec4(color.rgb.mul(noise), 1);
+  // 未绘色区块不绑定乘色图，不增加片元采样。
+  const albedo = tint ? color.rgb.mul(texture(tint, uv()).rgb) : color.rgb;
+  m.colorNode = vec4(albedo.mul(noise), 1);
   m.roughnessNode = surface.b;
   m.aoNode = surface.a;
   const xy = surface.rg.mul(2).sub(1);

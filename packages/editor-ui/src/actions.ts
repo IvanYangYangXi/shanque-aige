@@ -86,12 +86,18 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'empty';
+export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
   const prim = (shape: string, name: string, y = 0.5, size?: number[]) => ({ op: 'create' as const, ref: 'n', name, components: { Transform: { pos: [x, y, z] }, Primitive: size ? { shape, size } : { shape } } });
+  const ground = (dx = 0, dz = 0) => vp?.view.world?.field.heightAt(x + dx, z + dz) ?? 0;
+  const y = ground();
   const op: EditOp =
+    kind === 'road' ? { op: 'create', ref: 'n', name: 'Road', components: { Transform: { pos: [x, y, z] }, Spline: {
+      points: [[-5, ground(-5) - y, 0], [0, 0, 0], [5, ground(5, 3) - y, 3]], width: 2, road: true, color: '#987958' } } } :
+    kind === 'region' || kind === 'polygon' ? { op: 'create', ref: 'n', name: 'Region', components: {
+      Transform: { pos: [x, y, z] }, RegionVolume: { shape: kind === 'polygon' ? 'polygon' : 'box' } } } :
     kind === 'box' ? prim('box', 'Cube') :
     kind === 'sphere' ? prim('sphere', 'Sphere') :
     kind === 'cylinder' ? prim('cylinder', 'Cylinder') :
@@ -102,7 +108,10 @@ export async function createEntity(kind: NewKind) {
     kind === 'sky-light' ? { op: 'create', ref: 'n', name: 'SkyLight', components: { Transform: { pos: [x, 6, z] }, SkyLight: {} } } :
     { op: 'create', ref: 'n', name: 'Empty', components: { Transform: { pos: [x, 0, z] } } };
   const r = await edit('新建 ' + (op as { name: string }).name, [op]);
-  if (r?.refs.n) select([r.refs.n]);
+  if (r?.refs.n) {
+    select([r.refs.n]);
+    if (kind === 'road' || kind === 'polygon') toast('拖动控制点调整形状，Ctrl + 单击地面追加点');
+  }
 }
 
 export async function deleteSelected() {
