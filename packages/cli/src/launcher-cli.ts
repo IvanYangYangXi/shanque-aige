@@ -30,6 +30,8 @@ export function parseAigeUrl(raw: string): { action: 'open'; project: string } |
 export async function runLauncherCommand(rest: string[], env: LauncherCliEnv): Promise<void> {
   const { values } = parseArgs({ args: rest, options: { port: { type: 'string' }, open: { type: 'boolean' }, standby: { type: 'boolean' }, 'parent-pid': { type: 'string' }, quiet: { type: 'boolean' } } });
   const log = (m: string) => { if (!values.quiet) process.stdout.write('[' + new Date().toISOString() + '] ' + m + '\n'); };
+  // 启动器派生的 Core 需将重启请求送回同一实例，避免默认端口上的旧版引擎接管。
+  if (values.port) process.env.AIGE_LAUNCHER_PORT = values.port;
   const h = hostLauncher({ cliPath: env.cliPath, host: values['parent-pid'] ? 'desktop' : 'cli', version: env.version, port: values.port ? Number(values.port) : undefined, log });
   const first = await h.first;
   if (first !== 'hosting' && !values.standby) {

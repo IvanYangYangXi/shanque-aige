@@ -107,6 +107,7 @@ export class CoreServer {
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private methods: Record<string, Method>;
   private stopped = false;
+  onRestart: (() => void) | null = null;
   onStop: (() => void) | null = null;
   /** 启动时间（core.info 显示运行时长） */
   readonly startedAt = new Date().toISOString();
@@ -583,6 +584,15 @@ export class CoreServer {
       'runtime.status': async (params) => {
         this.running = params.running ? { scene: String(params.scene ?? p.activeScene), since: new Date().toISOString() } : null;
         return null;
+      },
+      'core.restart': async () => {
+        if (!this.onRestart) throw new CoreError('VALIDATION_FAILED', '当前宿主需要由启动器重启');
+        await p.flush();
+        const restart = this.onRestart;
+        this.onRestart = null;
+        this.onStop = restart;
+        setTimeout(() => { void this.stop('restart'); }, 50);
+        return { restarting: true };
       },
       'core.shutdown': async (params) => {
         const reason: CoreExitReason = params.reason === 'restart' ? 'restart' : params.reason === 'idle' ? 'idle' : 'stopped';

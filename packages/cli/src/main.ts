@@ -81,10 +81,26 @@ async function main() {
         process.stdout.write = w as typeof process.stdout.write;
         process.stderr.write = w as typeof process.stderr.write;
       }
-      const server = await startCore({ projectDir: root, uiDir: path.join(home, 'packages', 'editor-ui', 'dist'), port: values.port ? Number(values.port) : undefined, idleExitSec: values['idle-exit'] ? Number(values['idle-exit']) : 0 });
+      const options = { projectDir: root, uiDir: path.join(home, 'packages', 'editor-ui', 'dist'), port: values.port ? Number(values.port) : undefined, idleExitSec: values['idle-exit'] ? Number(values['idle-exit']) : 0 };
+      let server = await startCore(options);
       if (!existsSync(path.join(home, 'packages', 'editor-ui', 'dist', 'index.html'))) process.stdout.write('警告：编辑器界面还没有构建，请先在 engine 目录执行 pnpm build\n');
       process.stdout.write('[' + new Date().toISOString() + '] AIGE Core 已启动 pid=' + process.pid + '\n编辑器地址：' + server.url + '\n');
-      server.onStop = () => process.exit(0);
+      function supervise() {
+        server.onStop = () => process.exit(0);
+        server.onRestart = () => {
+          const active = server.project.activeScene;
+          void startCore({ ...options, port: server.port, token: server.token }).then(async next => {
+            if (active && active !== next.project.activeScene) {
+              try { await next.project.setActiveScene(active); }
+              catch (e) { console.warn('恢复场景失败，已回到启动场景', e); }
+            }
+            server = next;
+            supervise();
+            process.stdout.write('[' + new Date().toISOString() + '] Core 重启完成，端口 ' + server.port + '\n');
+          }).catch(error => { console.error(error); process.exit(1); });
+        };
+      }
+      supervise();
       const bye = () => { void server.stop('shutdown'); };
       process.on('SIGINT', bye);
       process.on('SIGTERM', bye);

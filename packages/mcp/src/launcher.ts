@@ -166,7 +166,7 @@ export class Launcher {
     if (method !== 'POST') throw new HttpError(405, 'VALIDATION_FAILED', '请用 POST');
     const root = project();
     if (p === '/api/start') return this.exclusive(root, async () => {
-      const { session, reused } = await ensureCoreSession(root, { cliPath: this.o.cliPath });
+      const { session, reused } = await ensureCoreSession(root, { cliPath: this.o.cliPath, hosted: true });
       addRecentProject(root);
       this.o.log?.((reused ? '复用' : '启动') + ' Core：' + root + '（pid ' + session.pid + '）');
       return { project: root, url: session.url, pid: session.pid, reused };
@@ -178,7 +178,7 @@ export class Launcher {
     });
     if (p === '/api/restart') return this.exclusive(root, async () => {
       await stopCore(root, 'restart');
-      const { session } = await ensureCoreSession(root, { cliPath: this.o.cliPath });
+      const { session } = await ensureCoreSession(root, { cliPath: this.o.cliPath, hosted: true });
       this.o.log?.('重启 Core：' + root + '（pid ' + session.pid + '）');
       return { project: root, url: session.url, pid: session.pid, reused: false };
     });

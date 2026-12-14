@@ -57,6 +57,8 @@ export interface EnsureOptions {
   /** 空闲退出秒数；不传用 ~/.aige/launcher.json 的 idleExitSec（默认 900） */
   idleExitSec?: number;
   timeoutMs?: number;
+  /** 常驻启动器直接创建 Core，不经一次性中间进程。 */
+  hosted?: boolean;
 }
 
 /** 确保项目的 Core 在运行并返回连接。 */
@@ -80,19 +82,23 @@ export async function coreAlive(projectDir: string): Promise<boolean> {
 
 /**
  * 拉起 Core。经过一个立即退出的中间进程（aige core --detach）再启动真正的 Core，
- * 这样 Core 不在调用方的进程树里：MCP 进程或终端被关掉时，Core 不会被一起杀掉。
+ * 宿主可能回收整个进程树，因此常驻启动器直接启动 Core。
  */
 async function launchCore(root: string, o: EnsureOptions): Promise<SessionInfo> {
   const t0 = Date.now();
   let idle = o.idleExitSec;
   if (idle === undefined) { try { idle = loadLauncherConfig().idleExitSec; } catch { idle = 900; } }
-  const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(idle), '--log-file', '--detach'], {
-    detached: true, stdio: 'ignore', windowsHide: true,
+  const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(idle), '--log-file', ...(o.hosted ? [] : ['--detach'])], {
+    detached: !o.hosted, stdio: 'ignore', windowsHide: true,
   });
+  let launchError: Error | undefined;
+  child.once('error', error => { launchError = error; });
   child.unref();
   const deadline = t0 + (o.timeoutMs ?? 15000);
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 200));
+    if (launchError) throw new CoreError('EDITOR_UNAVAILABLE', '无法创建 Core 进程：' + launchError.message);
+    if (o.hosted && child.exitCode !== null) throw new CoreError('EDITOR_UNAVAILABLE', 'Core 在启动时退出，请检查项目 .aige/core.log');
     const cand = await readSession(root);
     if (cand && Date.parse(cand.startedAt) >= t0 - 1000 && (await probeSession(cand))) return cand;
   }
