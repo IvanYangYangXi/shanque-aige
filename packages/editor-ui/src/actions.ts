@@ -86,7 +86,7 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'region' | 'polygon' | 'empty';
+export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'curve' | 'tee' | 'fork' | 'cross' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
@@ -94,8 +94,15 @@ export async function createEntity(kind: NewKind) {
   const ground = (dx = 0, dz = 0) => vp?.view.world?.field.heightAt(x + dx, z + dz) ?? 0;
   const y = ground();
   const op: EditOp =
-    kind === 'road' ? { op: 'create', ref: 'n', name: 'Road', components: { Transform: { pos: [x, y, z] }, Spline: {
-      points: [[-5, ground(-5) - y, 0], [0, 0, 0], [5, ground(5, 3) - y, 3]], width: 2, road: true, color: '#987958' } } } :
+    kind === 'tee' || kind === 'fork' || kind === 'cross' ? {
+      op: 'create', ref: 'n', name: {tee:'丁字路口',fork:'Y 形路口',cross:'十字路口'}[kind],
+      components: { Transform: {pos:[x,y,z]}, RoadJunction: {
+        ports: kind==='fork' ? [[0,4,6],[-5.196,4,-3],[5.196,4,-3]]
+          : kind==='tee' ? [[6,4,0],[0,4,6],[-6,4,0]] : [[6,4,0],[0,4,6],[-6,4,0],[0,4,-6]]
+      } }
+    } :
+    kind === 'road' || kind === 'curve' ? { op: 'create', ref: 'n', name: kind==='road'?'Road':'Curve', components: { Transform: { pos: [x, y, z] }, Spline: {
+      points: [[-5, ground(-5) - y, 0], [0, 0, 0], [5, ground(5, 3) - y, 3]], width: 4, road: kind==='road', color: kind==='road'?'#987958':'#ffcc33' } } } :
     kind === 'region' || kind === 'polygon' ? { op: 'create', ref: 'n', name: 'Region', components: {
       Transform: { pos: [x, y, z] }, RegionVolume: { shape: kind === 'polygon' ? 'polygon' : 'box' } } } :
     kind === 'box' ? prim('box', 'Cube') :
@@ -110,7 +117,7 @@ export async function createEntity(kind: NewKind) {
   const r = await edit('新建 ' + (op as { name: string }).name, [op]);
   if (r?.refs.n) {
     select([r.refs.n]);
-    if (kind === 'road' || kind === 'polygon') toast('拖动控制点调整形状，Ctrl + 单击地面追加点');
+    if (kind === 'road' || kind === 'curve' || kind === 'polygon') toast('拖动控制点调整形状，Ctrl + 单击地面追加点');
   }
 }
 
@@ -227,8 +234,8 @@ export async function dropAsset(guid: string, point: [number, number, number], t
     if (r?.refs.n) select([r.refs.n]);
   } else if (a.type === 'material') {
     if (!target) { toast('把材质拖到场景里的物体上'); return; }
-    const comp = target.components.Primitive ? 'Primitive' : target.components.Model ? 'Model' : null;
-    if (!comp) { toast(target.name + ' 没有 Primitive 或 Model 组件，不能赋材质'); return; }
+    const comp = target.components.Primitive ? 'Primitive' : target.components.Model ? 'Model' : target.components.RoadJunction ? 'RoadJunction' : (target.components.Spline as {road?:boolean})?.road ? 'Spline' : null;
+    if (!comp) { toast(target.name + ' 不支持材质'); return; }
     await edit('给 ' + target.name + ' 赋材质 ' + a.name, [{ op: 'update', id: target.id, set: { ['components.' + comp + '.material']: guid } }]);
   } else if (a.type === 'hdri') {
     const sky = doc?.entities.find((e) => e.components.SkyLight);
@@ -251,11 +258,11 @@ export async function dropAsset(guid: string, point: [number, number, number], t
   }
 }
 
-export async function createMaterial(name = 'NewMaterial', dir?: string) {
+export async function createMaterial(name = 'NewMaterial', dir?: string, apply?: (guid:string)=>void) {
   try {
     const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name, dir });
     await refreshAssets();
-    selectAsset(r.asset.guid);
+    if (apply) apply(r.asset.guid); else selectAsset(r.asset.guid);
   } catch (e) { report(e); }
 }
 

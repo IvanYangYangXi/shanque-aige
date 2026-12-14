@@ -6,7 +6,8 @@ import type { AssetLibrary } from '../src/assets';
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { chunkKey, heightToU16, normalizeWorldSettings, TerrainChunk, TerrainField, createScene } from '@aige/core';
-import { makeRegionGizmo, makeRoad } from '../src/world/gizmos';
+import { splinePoint, splitSpline, type CurveData } from "@aige/core";
+import { makeRegionGizmo, makeRoad, makeJunction, makeSplineGizmo } from '../src/world/gizmos';
 import { buildTerrainGeometry } from '../src/world/terrain-view';
 import { WorldStreamer } from '../src/world/streamer';
 
@@ -173,5 +174,37 @@ it('256 米近景使用 32 位索引，远景保持同样的覆盖范围', () =>
     expect(g.getAttribute('position').getX(1)).toBe(0.5 * step);
     if (step === 1) expect(g.index!.array).toBeInstanceOf(Uint32Array);
     g.dispose();
+  }
+});
+
+it('独立曲线和道路共享可编辑句柄，拆段不改变形状',()=>{
+  const s:CurveData={points:[[0,0,0],[9,2,0]],outgoing:[[3,4,6]],incoming:[[0,0,0],[-1,-1,3]]};
+  const split=splitSpline(s,0);
+  for (const t of [0,.2,.5,.8,1]) {
+    const j=t<.5?0:1;
+    splinePoint(split,j,2*t-j).forEach((v,i)=>expect(v).toBeCloseTo(splinePoint(s,0,t)[i]!));
+  }
+  const data={...s,width:4,tension:.5,closed:false,color:'#999999'};
+  const gizmo=makeSplineGizmo(data,'curve');
+  expect(gizmo.children.filter(c=>c.userData.handle?.side)).toHaveLength(2);
+  const mat=new THREE.MeshBasicNodeMaterial();
+  const road=makeRoad({...data,road:true,startWidth:6},'road',mat)!;
+  expect(road.material).toBe(mat);
+  const position=road.geometry.getAttribute('position');
+  expect(new THREE.Vector3().fromBufferAttribute(position,0).distanceTo(new THREE.Vector3().fromBufferAttribute(position,1))).toBeCloseTo(6);
+  expect(road.geometry.getAttribute('uv').count).toBe(position.count);
+  expect(road.geometry.getAttribute('normal').getY(0)).toBeGreaterThan(0);
+});
+
+it.each([true,false])('圆角路口保留入口截面且三角形朝上，丁字=%s',tee=>{
+  const ports:[number,number,number][]=tee?[[6,4,0],[0,4,6],[-6,4,0]]:[[0,4,6],[-5.196,4,-3],[5.196,4,-3]];
+  const mesh=makeJunction({ports,radius:2,color:'#999999'},'j')!;
+  const g=mesh.geometry, p=g.getAttribute('position');
+  expect(p.count).toBeGreaterThan(20);
+  expect(g.index!.count).toBe((p.count-2)*3);
+  for(let i=0;i<p.count;i++) expect(g.getAttribute('normal').getY(i)).toBeCloseTo(1);
+  for(const [x,w,z] of ports) for(const sign of [1,-1]) {
+    const k=sign*w/2/Math.hypot(x,z);
+    expect(Array.from({length:p.count},(_,i)=>Math.hypot(p.getX(i)-x+z*k,p.getZ(i)-z-x*k)).some(d=>d<1e-5)).toBe(true);
   }
 });

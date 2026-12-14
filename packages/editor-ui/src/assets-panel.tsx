@@ -67,6 +67,7 @@ export function AssetPicker({ kind, value, onCommit }: { kind: string; value: st
         {value && !cur && <option value={value}>缺失：{value}</option>}
         {options.map((a) => <option key={a.guid} value={a.guid}>{a.name}</option>)}
       </select>
+      {kind==='material' && <button className="mini" title="新建并应用材质" onClick={()=>void A.createMaterial('NewMaterial',undefined,onCommit)}>＋</button>}
       {cur && <button className="mini" title="在资源浏览器中定位" onClick={() => A.selectAsset(cur.guid)}>→</button>}
     </span>
   );

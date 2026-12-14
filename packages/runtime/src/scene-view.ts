@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
 import { View2D } from './two-d/view2d';
-import { getDefaultWorldSource, makeRegionGizmo, makeRoad, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
+import { getDefaultWorldSource, makeRegionGizmo, makeRoad, makeJunctionGizmo, makeJunction, type JunctionData, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
 
 interface PrimitiveData { shape: string; size: Vec3; color: string; roughness: number; metallic: number; castShadow: boolean; material?: string | null }
 interface ModelData { asset: string | null; material?: string | null; slots?: Record<string, string>; castShadow: boolean }
@@ -261,12 +261,23 @@ export class SceneView {
     if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
     if (comps.Spline) {
       const spline = { ...defaultsOf(getComponentDef('Spline')!), ...(comps.Spline as object) } as unknown as SplineData;
-      const road = makeRoad(spline, id);
+      const road = makeRoad(spline, id, spline.material ? this.opts.assets?.material(spline.material).material : undefined);
       if (road) n.node.add(road);
       if (this.opts.editor) {
         const g = makeSplineGizmo(spline, id);
         g.userData.editorOnly = true;
         g.visible = this.editorOnlyVisible;
+        n.node.add(g);
+      }
+    }
+    if (comps.RoadJunction) {
+      const junction = { ...defaultsOf(getComponentDef('RoadJunction')!), ...(comps.RoadJunction as object) } as unknown as JunctionData;
+      const mesh = makeJunction(junction,id,junction.material ? this.opts.assets?.material(junction.material).material : undefined);
+      if (mesh) n.node.add(mesh);
+      if (this.opts.editor) {
+        const g=makeJunctionGizmo(junction,id);
+        g.userData.editorOnly=true;
+        g.visible=this.editorOnlyVisible;
         n.node.add(g);
       }
     }
@@ -570,6 +581,7 @@ export class SceneView {
   dispose(): void {
     this.world?.dispose();
     this.world = null;
+    for (const n of this.nodes.values()) for (const child of n.node.children) child.userData.disposeRoad?.();
     this.twoD.dispose();
     for (const g of this.geoCache.values()) g.dispose();
     for (const m of this.matCache.values()) m.dispose();

@@ -2,13 +2,26 @@
 import { defineComponent, t } from '../schema';
 
 export const Spline = defineComponent('Spline', {
-  points: t.vec3List([[0, 0, 0], [4, 0, 0], [8, 0, 4]], { label: '控制点', description: '本地坐标（米），按顺序连成 Catmull-Rom 曲线；在视口里选中后可以拖动每个点', max: 256 }),
+  points: t.vec3List([[0, 0, 0], [4, 0, 0], [8, 0, 4]], { label: '控制点', description: '本地坐标（米），自动切线或自定义贝塞尔切线；在视口里选中后可以拖动每个点', max: 256 }),
+  incoming: t.vec3List([], { label: '入切线', max: 256 }),
+  outgoing: t.vec3List([], { label: '出切线', max: 256 }),
   closed: t.bool(false, { label: '闭合' }),
   tension: t.number(0.5, { label: '张力', min: 0, max: 1, step: 0.05, description: '0 折线，0.5 平滑' }),
   road: t.bool(false, { label: '显示路面', description: '沿样条生成可见路面，不生成物理碰撞' }),
+  material: t.assetRef('material', { label: '路面材质' }),
+  startWidth: t.number(0, { label: '起点宽度', min: 0, description: '0 使用道路宽度' }),
+  endWidth: t.number(0, { label: '终点宽度', min: 0, description: '0 使用道路宽度' }),
   width: t.number(2, { label: '宽度', min: 0, description: '道路、路径的宽度（米），用于路面显示和玩法读取' }),
   color: t.color('#ffcc33', { label: '显示颜色' }),
 }, { label: '样条', category: '场景', description: '道路、路径、边界等曲线。运行时可以用 SDK 读取点并沿曲线取样（例如沿路径刷出物体）。' }, true);
+
+// 每个入口为局部 [X, 宽度, Z]，所有入口共享路口平面。
+export const RoadJunction = defineComponent('RoadJunction', {
+  ports: t.vec3List([[6,4,0], [0,4,6], [-6,4,0], [0,4,-6]], { label: '路口入口', max: 8 }),
+  radius: t.number(2, { label: '圆角半径', min: 0, step: 0.25 }),
+  color: t.color('#987958', { label: '路面颜色' }),
+  material: t.assetRef('material', { label: '路面材质' }),
+}, { label: '道路交叉口', category: '场景', description: '按入口方向和宽度生成圆角路面' }, true);
 
 export const RegionVolume = defineComponent('RegionVolume', {
   shape: t.enum(['box', 'polygon'] as const, 'box', { label: '形状', description: 'box：以实体为中心的盒子；polygon：按 points 的 XZ 围成的多边形柱' }),

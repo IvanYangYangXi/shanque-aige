@@ -5,7 +5,7 @@ import { is2D } from './two-d-editor';
 import { openTerrainDialog } from './terrain-dialog';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
-import { defaultFoliageType, FOLIAGE_MESHES, MAX_LAYERS, type WorldSettings, applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
+import { defaultsOf, getComponentDef, diff3, splineHandles, type CurveData, defaultFoliageType, FOLIAGE_MESHES, MAX_LAYERS, type WorldSettings, applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
 import { fromBase64, NavRuntime, setDefaultWorldSource, setFoliageDensityScale, type TerrainChunkData, type Viewport as _V } from './world-deps';
 import * as A from './actions';
 import type { Rpc } from './rpc';
@@ -106,7 +106,7 @@ class Brush {
   snapshot = new Map<string, TerrainChunk>();
   cursor: THREE.Mesh;
   private raf = 0;
-  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume'; index: number; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
+  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
 
   constructor(readonly v: Viewport) {
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: '#ffd166', depthTest: false, transparent: true }));
@@ -246,7 +246,7 @@ class Brush {
     const node = this.v.view.nodes.get(sel[0]!)?.node;
     if (!node) return false;
     const handles: THREE.Object3D[] = [];
-    node.traverse((o) => { if (o.userData.handle?.id === sel[0]) handles.push(o); });
+    node.traverse((o) => { if (o.parent?.visible && o.userData.handle?.id === sel[0]) handles.push(o); });
     if (!handles.length) return false;
     const ray = this.ray(e);
     const h = ray.intersectObjects(handles, false)[0];
@@ -254,7 +254,7 @@ class Brush {
       e.stopImmediatePropagation();
       this.v.canvas.setPointerCapture(e.pointerId);
       const wp = h.object.getWorldPosition(new THREE.Vector3());
-      this.dragHandle = { ...h.object.userData.handle, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
+      this.dragHandle = { ...h.object.userData.handle, startY:e.clientY, origin:wp, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
       return true;
     }
     const doc = getEditor().doc;
@@ -266,7 +266,7 @@ class Brush {
       e.stopImmediatePropagation();
       const local = node.worldToLocal(p.clone());
       if (component === 'RegionVolume') local.y = 0;
-      const pts = [...((ent.components[component] as { points: Vec3[] }).points ?? []), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
+      const pts = [...((ent.components[component] as CurveData).points ?? defaultsOf(getComponentDef(component)!).points as Vec3[]), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
       void A.setPath(ent.id, 'components.' + component + '.points', pts);
       return true;
     }
@@ -278,8 +278,12 @@ class Brush {
     const p = this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
     if (!p) return;
     const w = this.v.view.world;
-    if (w) p.y = w.field.heightAt(p.x, p.z);
-    d.mesh.position.copy(d.mesh.parent!.worldToLocal(p.clone()));
+    if (d.component === 'Spline' && e.shiftKey) p.copy(d.origin).setY(d.origin.y + (d.startY-e.clientY)*0.04);
+    else if (w && d.component==='RegionVolume') p.y = w.field.heightAt(p.x, p.z);
+    const group=d.mesh.parent!;
+    d.mesh.position.copy(group.worldToLocal(p.clone()));
+    d.mesh.userData.previewPort?.(d.mesh.position);
+    group.userData.previewCurve?.(d.index,d.side,d.mesh.position);
   }
 
   private async dragEnd(): Promise<void> {
@@ -287,8 +291,27 @@ class Brush {
     this.dragHandle = null;
     const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
     if (!ent) return;
-    const pts = [...((ent.components[d.component] as { points: Vec3[] }).points ?? [])];
+    const data={...defaultsOf(getComponentDef(d.component)!),...ent.components[d.component] as object};
     const lp = d.mesh.position;
+    if (d.component==='RoadJunction') {
+      const ports=[...data.ports as Vec3[]];
+      if (Math.hypot(lp.x,lp.z)<.1) {
+        d.mesh.position.copy(d.mesh.parent!.worldToLocal(d.origin));
+        d.mesh.userData.previewPort(d.mesh.position);
+        toast('请让路口入口离开中心');
+        return;
+      }
+      ports[d.index]=[+lp.x.toFixed(3),ports[d.index]![1],+lp.z.toFixed(3)];
+      await A.setPath(d.id,'components.RoadJunction.ports',ports);
+      return;
+    }
+    const pts = [...data.points as Vec3[]];
+    if (d.side) {
+      const offsets=splineHandles(data as unknown as CurveData)[d.side];
+      offsets[d.index]=diff3(lp.toArray(),pts[d.index]!);
+      await A.setPath(d.id, 'components.Spline.'+d.side,offsets);
+      return;
+    }
     pts[d.index] = [lp.x, d.component === 'Spline' ? lp.y : pts[d.index]![1], lp.z].map((n) => Math.round(n * 100) / 100) as Vec3;
     await A.setPath(d.id, 'components.' + d.component + '.points', pts);
   }
@@ -331,13 +354,13 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
   };
   const patchLayer = (patch: Partial<WorldSettings['layers'][number]>) => save({ layers: world.layers.map(l => l === layer ? { ...l, ...patch } : l) });
   const patchPlant = (patch: Partial<WorldSettings['foliage'][number]>) => save({ foliage: world.foliage.map(f => f === plant ? { ...f, ...patch } : f) });
-  const asset = (label: string, guid: string | null, change: (value: string | null) => void) => {
-    const choices = assets.filter(a => a.type === (paint ? 'texture' : 'model'));
+  const asset = (label: string, guid: string | null, change: (value: string | null) => void, type=paint?'texture':'model') => {
+    const choices = assets.filter(a => a.type === type);
     const query = filter.trim().toLowerCase();
     const matches = choices.filter(a => a.path.toLowerCase().includes(query));
     const current = choices.find(a => a.guid === guid);
     return <label className="world-field">{label}<select value={guid ?? ''} onChange={e => change(e.target.value || null)}>
-      <option value="">{paint ? '使用默认值' : '使用内置模型'}</option>
+      <option value="">{type!=='model' ? '使用默认值' : '使用内置模型'}</option>
       {guid && !choices.some(a => a.guid === guid) && <option value={guid}>资产缺失</option>}
       {current && !matches.includes(current) && <option value={guid!}>{current.path}（当前）</option>}
       {query && !matches.length && <option disabled>没有匹配资源</option>}
@@ -370,6 +393,7 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
         <label className="world-field">名称<input key={plant.id + plant.name} defaultValue={plant.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== plant.name) void patchPlant({ name }); }} /></label>
         {search}
         {asset('自定义模型', plant.model, model => void patchPlant({ model }))}
+        {asset('植被材质', plant.material ?? null, material => void patchPlant({ material }), 'material')}
         <label className="world-field">内置模型<select disabled={!!plant.model} value={plant.mesh} onChange={e => void patchPlant({ mesh: e.target.value as typeof plant.mesh })}>
           {FOLIAGE_MESHES.map((m,i) => <option key={m} value={m}>{['树木','松树','灌木','草','岩石','花'][i]}</option>)}
         </select></label>

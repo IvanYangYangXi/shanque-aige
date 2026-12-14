@@ -74,7 +74,7 @@ function Toolbar() {
       {mode === 'scene' && <div ref={createMenu} className="group menu-wrap">
         <button aria-expanded={menu} onClick={() => setMenu(!menu)}>+ 新建</button>
         {menu && <div className="menu" style={{ maxHeight: '80vh', overflowY: 'auto' }}>
-          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const).map(([k, l]) =>
+          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['tee', '丁字路口'], ['fork', 'Y 形路口'], ['cross', '十字路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const).map(([k, l]) =>
             <div key={k} className="item" onClick={() => { setMenu(false); void A.createEntity(k); }}>{l}</div>)}
         </div>}
       </div>}

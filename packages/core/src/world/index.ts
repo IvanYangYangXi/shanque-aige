@@ -5,3 +5,5 @@ export * from './foliage';
 export * from './navgeom';
 export * from './nav-api';
 export * from './components';
+export * from './curve';
+export * from './road-fit';

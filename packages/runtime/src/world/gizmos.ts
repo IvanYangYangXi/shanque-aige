@@ -1,15 +1,18 @@
 // 样条和区域体的显示（编辑器里可见，运行时隐藏）；样条取样函数运行时也能用。
 import * as THREE from 'three/webgpu';
-import type { Vec3 } from '@aige/core';
+import { type Vec3, type CurveData, add3, splinePoint, splineHandles } from '@aige/core';
 
-export interface SplineData { road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
+export interface SplineData extends CurveData { material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
 export interface RegionData { shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: string; label: string; filterTag: string; color: string }
 
-/** 沿样条均匀取 n 个点（本地坐标） */
+/** 沿样条分段取 n+1 个点（本地坐标） */
 export function sampleSpline(s: SplineData, n = 64): Vec3[] {
   if (s.points.length < 2) return s.points.map((p) => [...p] as Vec3);
-  const curve = new THREE.CatmullRomCurve3(s.points.map((p) => new THREE.Vector3(p[0], p[1], p[2])), s.closed, 'catmullrom', s.tension);
-  return curve.getSpacedPoints(n).map((v) => [v.x, v.y, v.z] as Vec3);
+  const count=s.points.length-(s.closed?0:1), h=splineHandles(s);
+  return Array.from({length:n+1},(_,i)=>{
+    const t=i*count/n, segment=Math.min(count-1,Math.floor(t));
+    return splinePoint(s,segment,t-segment,h);
+  });
 }
 
 function line(points: THREE.Vector3[], color: string, loop: boolean): THREE.Line {
@@ -21,47 +24,165 @@ function line(points: THREE.Vector3[], color: string, loop: boolean): THREE.Line
   return l;
 }
 
-/** 样条路带使用控制点的高度。旧场景默认只显示辅助线。 */
-export function makeRoad(s: SplineData, id: string): THREE.Mesh | null {
-  if (!s.road || !s.width || s.points.length < 2) return null;
-  const points = sampleSpline(s, Math.max(16, s.points.length * 12));
-  const vertices: number[] = [], faces: number[] = [];
-  const last = points.length - 1;
-  for (const [i, [x, y, z]] of points.entries()) {
-    const a = points[i ? i - 1 : s.closed ? last - 1 : 0]!;
-    const b = points[i < last ? i + 1 : s.closed ? 1 : last]!;
-    const dx = b[0] - a[0], dz = b[2] - a[2];
-    const k = s.width / (2 * Math.max(1e-6, Math.hypot(dx, dz)));
-    vertices.push(x - dz*k, y + 0.035, z + dx*k, x + dz*k, y + 0.035, z - dx*k);
-    const j = i * 2;
-    if (i) faces.push(j-2, j-1, j, j, j-1, j+1);
-  }
+function surface(vertices:number[], faces:number[], uv:number[], color:string, id:string, material?:THREE.Material) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(faces);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardNodeMaterial({ color: s.color, side: THREE.DoubleSide, roughness: 0.95 });
+  const mat = material ?? new THREE.MeshStandardNodeMaterial({ color, side: THREE.DoubleSide, roughness: 0.95 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.userData.pick = id;
-  mesh.userData.disposeRoad = () => { geo.dispose(); mat.dispose(); };
+  mesh.userData.disposeRoad = () => { geo.dispose(); if (!material) mat.dispose(); };
   return mesh;
 }
 
+export function makeRoad(s: SplineData, id: string, material?:THREE.Material): THREE.Mesh | null {
+  if (!s.road || !s.width || s.points.length < 2) return null;
+  const segments = s.points.length - (s.closed ? 0 : 1);
+  const points = sampleSpline(s, segments*16), handles = splineHandles(s);
+  const vertices: number[] = [], faces: number[] = [], uv:number[]=[];
+  const last = points.length - 1;
+  let length=0;
+  for (const [i, [x, y, z]] of points.entries()) {
+    const a = points[i ? i - 1 : s.closed ? last - 1 : 0]!;
+    const b = points[i < last ? i + 1 : s.closed ? 1 : last]!;
+    if (i) length+=Math.hypot(x-a[0],y-a[1],z-a[2]);
+    let dx = b[0] - a[0], dz = b[2] - a[2], width=s.width;
+    if (!s.closed) {
+      const tangent = i===0 ? handles.outgoing[0] : i===last ? handles.incoming.at(-1) : null;
+      if (tangent && Math.hypot(tangent[0],tangent[2])>1e-6) {
+        dx=tangent[0]*(i ? -1 : 1); dz=tangent[2]*(i ? -1 : 1);
+      }
+      width+=((s.startWidth || s.width)-s.width)*Math.max(0,1-i/16)
+        + ((s.endWidth || s.width)-s.width)*Math.max(0,1-(last-i)/16);
+    }
+    const k = width / (2 * Math.max(1e-6, Math.hypot(dx, dz)));
+    vertices.push(x - dz*k, y + 0.035, z + dx*k, x + dz*k, y + 0.035, z - dx*k);
+    uv.push(0,length/s.width,1,length/s.width);
+    const j = i * 2;
+    if (i) faces.push(j-2, j, j-1, j, j+1, j-1);
+  }
+  return surface(vertices,faces,uv,s.color,id,material);
+}
+
+export interface JunctionData { ports:Vec3[]; radius:number; color:string; material?:string|null }
+
+/** 按方位排序，路口每个开口保留精确截面，相邻边线用相切圆角过渡。 */
+export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) {
+  const arms=s.ports.filter(([x,w,z])=>w>0 && Math.hypot(x,z)>0.01).map(([x,w,z])=>{
+    const p=new THREE.Vector2(x,z), d=p.clone().normalize();
+    const side=new THREE.Vector2(-d.y,d.x).multiplyScalar(w/2);
+    return { d, angle:Math.atan2(z,x), left:p.clone().add(side), right:p.clone().sub(side) };
+  }).sort((a,b)=>a.angle-b.angle);
+  if (arms.length<3) return null;
+  const outline:THREE.Vector2[]=[];
+  arms.forEach((a,i)=>{
+    const b=arms[(i+1)%arms.length]!;
+    outline.push(a.right,a.left);
+    const det=a.d.cross(b.d);
+    if (det<1e-5) return;
+    const delta=a.left.clone().sub(b.right);
+    const t=delta.cross(b.d)/det, u=delta.cross(a.d)/det;
+    if (t<=0 || u<=0) return;
+    const corner=a.left.clone().addScaledVector(a.d,-t);
+    const trim=Math.min(t*0.98,u*0.98,s.radius*(1+a.d.dot(b.d))/det);
+    if (trim<1e-5) { outline.push(corner); return; }
+    const curve=new THREE.QuadraticBezierCurve(corner.clone().addScaledVector(a.d,trim),
+      corner,corner.clone().addScaledVector(b.d,trim));
+    outline.push(...curve.getPoints(10));
+  });
+  const faces=THREE.ShapeUtils.triangulateShape(outline,[]).flatMap(f=>[f[0]!,f[2]!,f[1]!]);
+  return surface(outline.flatMap(p=>[p.x,0.035,p.y]),faces,outline.flatMap(p=>[p.x/4,p.y/4]),s.color,id,material);
+}
+
+function curveGroup() {
+  const group=new THREE.Group();
+  group.userData.disposeRoad=()=>{
+    const resources=new Set<THREE.BufferGeometry|THREE.Material>();
+    for (const child of group.children) if (child instanceof THREE.Line || child instanceof THREE.Mesh) {
+      resources.add(child.geometry);
+      resources.add(child.material);
+    }
+    resources.forEach(r=>r.dispose());
+  };
+  return group;
+}
+
+export function makeJunctionGizmo(s:JunctionData,id:string) {
+  const group=curveGroup();
+  const box=new THREE.BoxGeometry(.38,.18,.38);
+  const mat=new THREE.MeshBasicNodeMaterial({color:'#64ddff',depthTest:false,transparent:true});
+  s.ports.forEach(([x,w,z],index)=>{
+    const m=new THREE.Mesh(box,mat);
+    m.position.set(x,.05,z);
+    m.renderOrder=11;
+    m.userData.pick=id;
+    m.userData.handle={id,component:'RoadJunction',index};
+    const edge=line([], '#64ddff',false);
+    const update=(p:THREE.Vector3)=>{
+      const k=w/(2*Math.max(.001,Math.hypot(p.x,p.z)));
+      const width=new THREE.Vector3(-p.z*k,0,p.x*k);
+      edge.geometry.setFromPoints([p.clone().sub(width),p.clone().add(width)]);
+      edge.geometry.computeBoundingSphere();
+    };
+    // 初始化两点缓冲区；拖动时仅更新截面，松手时重建路面。
+    edge.geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(6),3));
+    update(m.position);
+    m.userData.previewPort=update;
+    group.add(edge,m);
+  });
+  return group;
+}
+
 export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
-  const g = new THREE.Group();
-  const pts = sampleSpline(s, Math.max(16, s.points.length * 12)).map((p) => new THREE.Vector3(p[0], p[1] + 0.05, p[2]));
-  g.add(line(pts, s.color, false));
-  const dot = new THREE.SphereGeometry(0.18, 8, 6);
-  const mat = new THREE.MeshBasicNodeMaterial({ color: s.color, depthTest: false });
+  const g = curveGroup(), handles=splineHandles(s);
+  const path=line(sampleSpline(s, Math.max(16,s.points.length*16)).map(p=>new THREE.Vector3(...p)),s.color,false);
+  path.userData.curvePath=true;
+  g.add(path);
+  const dot = new THREE.SphereGeometry(0.18, 8, 6), box=new THREE.BoxGeometry(.25,.25,.25);
+  const makeMat=(color:string)=>new THREE.MeshBasicNodeMaterial({color,depthTest:false,transparent:true});
+  const mat=makeMat('#ffcc33'), colors={incoming:'#00dcff',outgoing:'#ff8866'};
+  const mats={incoming:makeMat(colors.incoming),outgoing:makeMat(colors.outgoing)};
   s.points.forEach((p, i) => {
     const m = new THREE.Mesh(dot, mat);
-    m.position.set(p[0], p[1], p[2]);
-    m.renderOrder = 11;
+    m.position.set(...p);
+    m.renderOrder = 12;
     m.userData.pick = id;
     m.userData.handle = { id, component: 'Spline', index: i };
     g.add(m);
+    for (const side of ['incoming','outgoing'] as const) {
+      if (!s.closed && i===(side==='incoming'?0:s.points.length-1)) continue;
+      const handle=new THREE.Mesh(box,mats[side]);
+      handle.position.set(...add3(p,handles[side][i]!));
+      handle.userData.handle={id,component:'Spline',index:i,side};
+      handle.userData.pick=id;
+      handle.renderOrder=11;
+      const guide=line([m.position,handle.position],colors[side],false);
+      guide.userData.guide={index:i,side};
+      g.add(guide,handle);
+    }
   });
+  g.userData.previewCurve=(index:number,side:'incoming'|'outgoing'|undefined,pos:THREE.Vector3)=>{
+    const next={...s, points:s.points.slice()};
+    if (side) {
+      const offsets=handles[side].slice();
+      offsets[index]=pos.clone().sub(new THREE.Vector3(...s.points[index]!)).toArray();
+      next[side]=offsets;
+    } else next.points[index]=pos.toArray();
+    const h=splineHandles(next);
+    path.geometry.setFromPoints(sampleSpline(next,Math.max(16,s.points.length*16)).map(p=>new THREE.Vector3(...p)));
+    path.geometry.computeBoundingSphere();
+    for (const child of g.children) {
+      const data=child.userData.guide ?? child.userData.handle;
+      if (!data?.side) continue;
+      const a=new THREE.Vector3(...next.points[data.index]!);
+      const b=a.clone().add(new THREE.Vector3(...h[data.side as 'incoming'|'outgoing'][data.index]!));
+      if (child instanceof THREE.Line) child.geometry.setFromPoints([a,b]);
+      else child.position.copy(b);
+    }
+  };
   return g;
 }
 

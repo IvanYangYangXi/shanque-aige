@@ -35,6 +35,7 @@ export interface FoliageType {
   name: string;
   mesh: FoliageMesh;
   model: string | null;
+  material?: string | null;
   color: string;
   /** 随机缩放范围 */
   scale: [number, number];
@@ -146,7 +147,7 @@ export function chunkOfPoint(s: Pick<WorldSettings, 'chunkSize'>, x: number, z: 
   return chunkKey(Math.floor(x / s.chunkSize), Math.floor(z / s.chunkSize));
 }
 
-const PERSISTENT_COMPONENTS = ['Light', 'SkyLight', 'Camera', 'RegionVolume', 'Spline'];
+const PERSISTENT_COMPONENTS = ['Light', 'SkyLight', 'Camera', 'RegionVolume', 'Spline', 'RoadJunction'];
 
 /**
  * 实体存到哪个区块：根实体、带 Model 或 Primitive、不是动态/运动学刚体、没有 persistent 标签、

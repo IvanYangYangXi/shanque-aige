@@ -1,3 +1,4 @@
+import { CurvePanel } from './curve-panel';
 import { ExtInspector, inspectorReplaces } from './extensions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
@@ -50,9 +51,13 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
       {open && <ExtInspector entity={entity} name={name} data={data} />}
       {open && inspectorReplaces(name) ? null : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
-          {def.order.filter((k) => !(name === 'Model' && k === 'slots')).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
+          {def.order.filter((k) => !(name === 'Model' && k === 'slots')
+            && !(name==='RoadJunction' && k==='ports')
+            && !(name==='Spline' && (['points','incoming','outgoing'].includes(k) ||
+              (!data.road && ['width','material','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
+          {(name==='Spline'||name==='RoadJunction') && <CurvePanel key={entity.id} id={entity.id} name={name} data={data}/>}
           {name === 'Model' && <ModelSlots entity={entity} data={data} />}
           {name === 'SpriteAnimator' && <div className="field"><label>动画编辑</label><SpriteClipsField entity={entity.id} value={data?.clips} /></div>}
         </>
