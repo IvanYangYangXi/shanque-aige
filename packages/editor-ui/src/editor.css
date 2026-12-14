@@ -467,3 +467,9 @@ input.wide { width: 100%; }
 .share-steps ol { margin: 4px 0 0; padding-left: 20px; }
 .share-say .share-quote { flex: 1; color: var(--ai); }
 
+
+.world-menu { width: min(330px, calc(100vw - 20px)); max-height: 68vh; overflow-y: auto; }
+.world-assets { margin: 6px 10px; border: 0; border-top: 1px solid var(--line); padding: 8px 0 2px; display: grid; gap: 7px; min-width: 0; }
+.world-assets small { color: var(--muted); line-height: 1.5; }
+.world-field { display: grid; align-items: center; grid-template-columns: auto minmax(80px, 1fr); gap: 8px; }
+.world-field input, .world-field select { min-width: 0; width: 100%; box-sizing: border-box; }

@@ -1,7 +1,7 @@
 // 大场景数据来源：编辑器里走 Core 的 RPC（拿到的是内存里最新的数据），发布后的游戏走 HTTP 读文件（PNG 用 DecompressionStream 解压）。
 import { decodePng, foliageFromFile, TerrainChunk, type FoliageChunk } from '@aige/core';
 
-export interface TerrainChunkData { key: string; heights: Uint16Array; splat: [Uint8Array, Uint8Array]; version: number }
+export interface TerrainChunkData { key: string; heights: Uint16Array; splat: TerrainChunk["splat"]; version: number }
 
 export interface WorldDataSource {
   terrain(keys: string[]): Promise<TerrainChunkData[]>;
@@ -27,7 +27,7 @@ export function fromBase64(s: string): Uint8Array {
   return out;
 }
 
-async function inflateBrowser(d: Uint8Array): Promise<Uint8Array> {
+export async function inflateBrowser(d: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream('deflate');
   const stream = new Blob([d as BlobPart]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -46,8 +46,9 @@ export class HttpWorldSource implements WorldDataSource {
     return Promise.all(keys.map(async (key) => {
       const h = ((await this.png('terrain/' + key + '.height.png')) as Uint16Array | null) ?? new Uint16Array(this.res.height ** 2);
       const s0 = ((await this.png('terrain/' + key + '.splat0.png')) as Uint8Array | null) ?? new Uint8Array(this.res.splat ** 2 * 4).map((_, i) => (i % 4 === 0 ? 255 : 0));
-      const s1 = ((await this.png('terrain/' + key + '.splat1.png')) as Uint8Array | null) ?? new Uint8Array(this.res.splat ** 2 * 4);
-      return { key, heights: h, splat: [s0, s1] as [Uint8Array, Uint8Array], version: 0 };
+      const [s1, s2, s3] = await Promise.all(([1, 2, 3] as const).map(async n =>
+        (await this.png('terrain/' + key + '.splat' + n + '.png') as Uint8Array | null) ?? new Uint8Array(s0.length)));
+      return { key, heights: h, splat: [s0, s1!, s2!, s3!] as TerrainChunk['splat'], version: 0 };
     }));
   }
   async foliage(keys: string[]): Promise<Map<string, FoliageChunk>> {

@@ -152,3 +152,16 @@ it('高海拔平地的世界边缘仍可被零度笔刷选中', () => {
   applyTerrainOp(field, { op: 'paint', layer: 1, center: [64, 64], radius: 2, strength: 1, slope: [0, 0] }, k => terrain.get(k)!);
   expect(field.layerWeight(63.875, 63.875, 1)).toBe(1);
 });
+
+it('跨四张权重图反复绘制后 16 个通道总和仍为 255', () => {
+  const { s, terrain, field } = world(1);
+  s.layers = Array.from({ length: 16 }, (_, i) => ({ ...s.layers[0]!, name: String(i) }));
+  const c = terrain.get('0_0')!;
+  for (let layer = 1; layer < 16; layer++) {
+    applyTerrainOp(field, { op: 'paint', center: [32, 32], radius: 2, strength: 0.1, layer }, () => c);
+  }
+  const offset = (s.splatRes / 2 * s.splatRes + s.splatRes / 2) * 4;
+  const weights = c.splat.flatMap(m => Array.from(m.subarray(offset, offset + 4)));
+  expect(weights.filter(Boolean)).toHaveLength(16);
+  expect(weights.reduce((a, b) => a + b)).toBe(255);
+});

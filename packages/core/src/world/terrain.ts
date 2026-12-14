@@ -1,14 +1,19 @@
 // 地形数据与笔刷（docs/03 第 4.3 节、docs/05 第 6 节）。纯 TS：Core、编辑器预览、运行时共用。
-// 高度：每块 129×129 个 16 位采样（64m 区块时每格 0.5m，边缘和相邻区块共用）；权重：每块 256×256，每张 RGBA 4 层，最多 2 张（8 层）。
-import { chunkKey, parseChunkKey, type WorldSettings } from './format';
+// 高度：每块 129×129 个 16 位采样（64m 区块时每格 0.5m，边缘和相邻区块共用）；权重：每块 256×256，每张 RGBA 4 层，最多 4 张（16 层）。
+import { MAX_LAYERS, chunkKey, parseChunkKey, type WorldSettings } from './format';
+
+export type SplatMaps = [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
 export class TerrainChunk {
+  readonly splat: SplatMaps;
   constructor(
     readonly key: string,
     readonly heights: Uint16Array,
-    /** 2 张 RGBA 权重图，每张 splatRes² × 4 字节 */
-    readonly splat: [Uint8Array, Uint8Array],
-  ) {}
+    /** 4 张 RGBA 权重图，每张 splatRes² × 4 字节 */
+    maps: SplatMaps | [Uint8Array, Uint8Array],
+  ) {
+    this.splat = maps.length === 4 ? maps : [maps[0], maps[1], new Uint8Array(maps[0].length), new Uint8Array(maps[0].length)];
+  }
 
   static flat(key: string, s: WorldSettings, height = 0): TerrainChunk {
     const h = new Uint16Array(s.heightRes * s.heightRes).fill(heightToU16(s, height));
@@ -18,7 +23,7 @@ export class TerrainChunk {
   }
 
   clone(): TerrainChunk {
-    return new TerrainChunk(this.key, this.heights.slice(), [this.splat[0].slice(), this.splat[1].slice()]);
+    return new TerrainChunk(this.key, this.heights.slice(), this.splat.map(map => map.slice()) as SplatMaps);
   }
 
   get coords(): [number, number] { return parseChunkKey(this.key); }
@@ -87,7 +92,7 @@ export class TerrainField {
     const s = this.s;
     const cx = Math.floor(x / s.chunkSize), cz = Math.floor(z / s.chunkSize);
     const c = this.get(chunkKey(cx, cz));
-    if (!c) return 0;
+    if (!c || !Number.isInteger(layer) || layer < 0 || layer >= MAX_LAYERS) return 0;
     const r = s.splatRes;
     const i = Math.min(r - 1, Math.max(0, Math.floor(((x - cx * s.chunkSize) / s.chunkSize) * r)));
     const j = Math.min(r - 1, Math.max(0, Math.floor(((z - cz * s.chunkSize) / s.chunkSize) * r)));
@@ -113,7 +118,7 @@ export interface TerrainOp {
   amount?: number;
   /** flatten / set 的目标高度（米）；flatten 不传时取笔刷中心当前高度 */
   height?: number;
-  /** paint 的图层序号（0～7） */
+  /** paint 的图层序号（0～15） */
   layer?: number;
   /** paint 可选坡度闭区间（度） */
   slope?: [number, number];
@@ -201,7 +206,7 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
   const pts: [number, number][] = op.region ? [[0, 0]] : op.points?.length ? densify(op.points, Math.max(0.25, (op.radius ?? 5) * 0.5)) : [op.center ?? [0, 0]];
   const strength = Math.max(0, Math.min(1, op.strength ?? 0.5));
   if (op.op === 'paint') {
-    const layer = Math.max(0, Math.min(7, Math.floor(op.layer ?? 0)));
+    const layer = Math.max(0, Math.min(MAX_LAYERS - 1, Math.floor(op.layer ?? 0)));
     const r = s.splatRes;
     for (const k of keys) {
       const [cx, cz] = parseChunkKey(k);
@@ -289,20 +294,16 @@ function paintSlope(s: WorldSettings, c: TerrainChunk, i: number, j: number): nu
   return Math.atan(Math.sqrt(dx * dx + dz * dz) * unit) * 180 / Math.PI;
 }
 
-/** 把一个权重像素的目标图层提高 t（0～1），其余图层按比例缩小，8 层总和保持 255 */
+/** 保留所有可编辑权重。累计舍入使 16 个通道的和始终为 255。 */
 function paintTexel(c: TerrainChunk, o: number, layer: number, t: number): void {
-  const w = new Array<number>(8);
-  for (let l = 0; l < 8; l++) w[l] = c.splat[l >> 2]![o + (l & 3)]!;
-  const cur = w[layer]!;
-  const target = cur + (255 - cur) * t;
-  const rest = 255 - cur;
-  const k = rest > 0 ? (255 - target) / rest : 0;
-  for (let l = 0; l < 8; l++) w[l] = l === layer ? target : w[l]! * k;
-  // 取整后把误差补给目标图层
-  let sum = 0;
-  const q = w.map((v) => { const r = Math.round(v); sum += r; return r; });
-  q[layer] = Math.max(0, Math.min(255, q[layer]! + 255 - sum));
-  for (let l = 0; l < 8; l++) c.splat[l >> 2]![o + (l & 3)] = q[l]!;
+  let sum = 0, rounded = 0;
+  for (let l = 0; l < MAX_LAYERS; l++) {
+    const map = c.splat[l >> 2]!, p = o + (l & 3);
+    sum += map[p]! * (1 - t) + (l === layer ? 255 * t : 0);
+    const next = Math.round(sum);
+    map[p] = next - rounded;
+    rounded = next;
+  }
 }
 
 /**

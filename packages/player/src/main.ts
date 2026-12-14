@@ -201,8 +201,8 @@ function installWorldSource(): void {
     const b = bridge;
     setDefaultWorldSource({
       terrain: async (keys) => {
-        const res = await b.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string }[] }>('terrain.get', { scene: scene(), chunks: keys });
-        return res.chunks.map((c): TerrainChunkData => { const hb = fromBase64(c.heights); return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [fromBase64(c.splat0), fromBase64(c.splat1)] }; });
+        const res = await b.call<{ chunks: { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string }[] }>('terrain.get', { scene: scene(), chunks: keys });
+        return res.chunks.map((c): TerrainChunkData => { const hb = fromBase64(c.heights), base = fromBase64(c.splat0); return { key: c.key, version: c.version, heights: new Uint16Array(hb.buffer, hb.byteOffset, hb.byteLength / 2), splat: [base, fromBase64(c.splat1), c.splat2 ? fromBase64(c.splat2) : new Uint8Array(base.length), c.splat3 ? fromBase64(c.splat3) : new Uint8Array(base.length)] }; });
       },
       foliage: async (keys) => new Map((await b.call<{ chunks: { key: string; types: Record<string, number[]> }[] }>('foliage.get', { scene: scene(), chunks: keys })).chunks.map((c) => [c.key, c.types] as const)),
       navmesh: async () => { const res = await b.call<{ data: string | null }>('navmesh.get', { scene: scene() }).catch(() => null); return res?.data ? fromBase64(res.data) : null; },

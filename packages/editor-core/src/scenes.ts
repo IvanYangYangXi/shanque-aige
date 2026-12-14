@@ -147,7 +147,7 @@ export class SceneManager {
   }
 
   async setStart(o: { path: string }, source: TxnSource) {
-    const rel = this.normalize(o.path);
+    const rel = this.normalize(o.path, /[\\/]scene\.json$/.test(o.path));
     await this.project.getScene(rel);
     const before = this.project.manifest.startScene;
     if (before === rel) return { txn: null, startScene: rel };
@@ -157,7 +157,7 @@ export class SceneManager {
   }
 
   async switchTo(o: { path: string }) {
-    const rel = this.normalize(o.path);
+    const rel = this.normalize(o.path, /[\\/]scene\.json$/.test(o.path));
     await this.project.setActiveScene(rel);
     return { activeScene: rel };
   }

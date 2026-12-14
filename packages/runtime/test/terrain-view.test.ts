@@ -1,3 +1,8 @@
+import { deflateSync } from 'node:zlib';
+import { defaultFoliageType, encodePng } from '@aige/core';
+import { layerTextures } from '../src/world/terrain-layers';
+import { FoliageBatch, foliageParts } from '../src/world/foliage-view';
+import type { AssetLibrary } from '../src/assets';
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { chunkKey, heightToU16, normalizeWorldSettings, TerrainChunk, TerrainField, createScene } from '@aige/core';
@@ -98,4 +103,32 @@ it('地形加载中退出时不会继续请求植被或挂回场景', async () =
   expect(requests).toBe(0);
   expect(stream.group.children).toHaveLength(0);
   expect(scene.children).toHaveLength(0);
+});
+
+it('地形贴图保留零高度、零 AO 的原始 RGB，仅颜色图使用 sRGB', async () => {
+  const bytes = encodePng({ width: 1, height: 1, channels: 4, bitDepth: 8, data: Uint8Array.of(170, 122, 90, 0) }, deflateSync);
+  const assets = { resolver: { get: () => ({ type: 'texture', path: 'test.png' }), url: () => 'data:image/png;base64,' + Buffer.from(bytes).toString('base64') } } as unknown as AssetLibrary;
+  const s = normalizeWorldSettings({});
+  s.layers[0]!.texture = s.layers[0]!.packed = 'test';
+  const maps = await layerTextures(s, assets);
+  for (const tex of [maps.albedo, maps.packed]) expect(Array.from(tex.image.data!.slice(0, 4))).toEqual([170, 122, 90, 0]);
+  expect(maps.albedo.colorSpace).toBe(THREE.SRGBColorSpace);
+  expect(maps.packed.colorSpace).toBe(THREE.NoColorSpace);
+  maps.dispose();
+});
+
+it('替换植被保留实例变换和子网格偏移', () => {
+  const root = new THREE.Group(), child = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  root.position.y = 2;
+  child.position.x = 1;
+  root.add(child);
+  const batch = new FoliageBatch(defaultFoliageType('a', 'tree'), [66, 3, 4, 90, 2], 64, 0, foliageParts(root)[0]);
+  const matrix = new THREE.Matrix4();
+  batch.hi.getMatrixAt(0, matrix);
+  expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([expect.closeTo(2), 7, 2]);
+  expect(batch.hi.geometry).toBe(child.geometry);
+  expect(batch.lo.material).toBe(child.material);
+  batch.dispose();
+  child.geometry.dispose();
+  child.material.dispose();
 });

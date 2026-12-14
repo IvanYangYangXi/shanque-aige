@@ -7,9 +7,10 @@ import {
   type EntityData, type FoliageChunk, type SceneDoc, type TerrainChunk, type WorldSettings,
 } from '@aige/core';
 import type { AssetLibrary } from '../assets';
-import { FoliageBatch } from './foliage-view';
+import { layerTextures, type TerrainArrays } from './terrain-layers';
+import { FoliageBatch, foliageParts } from './foliage-view';
 import { toTerrainChunk, type WorldDataSource } from './source';
-import { buildTerrainGeometry, buildTerrainMaterial, layerTextures, refreshTerrainEdges, splatTexture } from './terrain-view';
+import { buildTerrainGeometry, buildTerrainMaterial, refreshTerrainEdges, splatTexture } from './terrain-view';
 
 export interface StreamerHost {
   scene: THREE.Scene;
@@ -27,7 +28,8 @@ interface ChunkState {
   terrain?: TerrainChunk;
   mesh?: THREE.Mesh;
   lod: number;
-  splat?: [THREE.DataTexture, THREE.DataTexture];
+  splat?: THREE.DataTexture[];
+  foliageRevision?: number;
   foliage: FoliageBatch[];
   foliageData?: FoliageChunk;
   collider?: RAPIER.Collider;
@@ -53,7 +55,7 @@ export class WorldStreamer {
   private lastPlan = new THREE.Vector3(Infinity, 0, 0);
   private tokenSeq = 0;
   private inflight = new Set<Promise<void>>();
-  private layerTex: Promise<(THREE.Texture | null)[]> | null = null;
+  private layerTex: Promise<TerrainArrays> | null = null;
   private physics: { R: typeof RAPIER; world: () => RAPIER.World | null } | null = null;
   private frame = 0;
   disposed = false;
@@ -98,15 +100,17 @@ export class WorldStreamer {
   forget(id: string): void { this.entities.delete(id); this.chunkOf.delete(id); }
 
   /** 设置变化（图层、植被类型、流式半径）：更新并重建受影响的部分 */
-  updateSettings(doc: SceneDoc): void {
+  updateSettings(doc: SceneDoc, changed: string[] = []): void {
     const s = worldSettingsOf(doc);
     if (!s) return;
     const prev = this.settings;
     this.settings = s;
     (this.field as { s: WorldSettings }).s = s;
-    if (JSON.stringify(prev.layers) !== JSON.stringify(s.layers)) {
-      const pending = this.layerTex = layerTextures(s, this.host.assets);
-      void pending.then(tex => {
+    if (JSON.stringify(prev.layers) !== JSON.stringify(s.layers) || s.layers.some(l => changed.includes(l.texture ?? "") || changed.includes(l.packed ?? ""))) {
+      const old = this.layerTex;
+      const pending = this.layerTex = layerTextures(s, this.host.assets, msg => this.host.onError?.(msg));
+      const refresh = pending.then(tex => {
+        void old?.then(t => t.dispose());
         if (this.disposed || this.layerTex !== pending) return;
         for (const c of this.chunks.values()) {
           if (!c.mesh || !c.splat) continue;
@@ -115,8 +119,10 @@ export class WorldStreamer {
           previous.dispose();
         }
       });
+      this.inflight.add(refresh);
+      void refresh.finally(() => this.inflight.delete(refresh));
     }
-    if (JSON.stringify(prev.foliage) !== JSON.stringify(s.foliage)) for (const c of this.chunks.values()) if (c.state === 'loaded') this.buildFoliage(c);
+    if (JSON.stringify(prev.foliage) !== JSON.stringify(s.foliage) || s.foliage.some(f => changed.includes(f.model ?? ""))) for (const c of this.chunks.values()) if (c.state === 'loaded') this.buildFoliage(c);
   }
 
   // ---------- 物理 ----------
@@ -235,7 +241,7 @@ export class WorldStreamer {
     const s = this.settings;
     c.lod = lod;
     if (!c.mesh) {
-      this.layerTex ??= layerTextures(s, this.host.assets);
+      this.layerTex ??= layerTextures(s, this.host.assets, msg => this.host.onError?.(msg));
       let pending = this.layerTex;
       let tex = await pending;
       while (this.layerTex && pending !== this.layerTex) {
@@ -244,7 +250,7 @@ export class WorldStreamer {
       }
       if (this.chunks.get(c.key) !== c || this.disposed) return;
       const geo = buildTerrainGeometry(this.settings, c.terrain, this.field, lod);
-      c.splat ??= [splatTexture(c.terrain.splat[0], s.splatRes), splatTexture(c.terrain.splat[1], s.splatRes)];
+      c.splat ??= c.terrain.splat.map(data => splatTexture(data, s.splatRes));
       const m = new THREE.Mesh(geo, buildTerrainMaterial(this.settings, c.splat, tex));
       const [x, z] = parseChunkKey(c.key);
       m.position.set(x * s.chunkSize, 0, z * s.chunkSize);
@@ -264,18 +270,32 @@ export class WorldStreamer {
   private buildFoliage(c: ChunkState): void {
     for (const b of c.foliage) b.dispose();
     c.foliage = [];
+    const revision = c.foliageRevision = (c.foliageRevision ?? 0) + 1;
     if (!c.foliageData) return;
     const [x, z] = parseChunkKey(c.key);
     const s = this.settings;
     for (const [id, data] of Object.entries(c.foliageData)) {
       const t = s.foliage.find((f) => f.id === id);
       if (!t || !data.length) continue;
-      const b = new FoliageBatch(t, data, x * s.chunkSize, z * s.chunkSize);
-      b.hi.position.set(x * s.chunkSize, 0, z * s.chunkSize);
-      b.lo.position.copy(b.hi.position);
-      this.group.add(b.hi, b.lo);
-      b.update(this.distTo(c.rect, this.focus), globalDensity);
-      c.foliage.push(b);
+      const active = () => !this.disposed && this.chunks.get(c.key) === c && revision === c.foliageRevision;
+      const add = (part?: THREE.Mesh) => {
+        const b = new FoliageBatch(t, data, x * s.chunkSize, z * s.chunkSize, part);
+        b.hi.position.set(x * s.chunkSize, 0, z * s.chunkSize);
+        b.lo.position.copy(b.hi.position);
+        this.group.add(b.hi, b.lo);
+        b.update(this.distTo(c.rect, this.focus), globalDensity);
+        c.foliage.push(b);
+      };
+      if (!t.model || !this.host.assets) { add(); continue; }
+      const loading = this.host.assets.model(t.model).then(model => {
+        if (active()) foliageParts(model.root).forEach(part => add(part));
+      }).catch(err => {
+        if (!active()) return;
+        this.host.onError?.('植被 ' + t.name + ' 改用内置模型：' + String(err));
+        add();
+      });
+      this.inflight.add(loading);
+      void loading.finally(() => this.inflight.delete(loading));
     }
   }
 
@@ -311,7 +331,7 @@ export class WorldStreamer {
     const paintOnly = previous && previous !== t.heights && previous.length === t.heights.length
       && previous.every((value, i) => value === t.heights[i]);
     st.terrain = t;
-    if (st.splat) { st.splat[0].image.data = t.splat[0]; st.splat[1].image.data = t.splat[1]; st.splat[0].needsUpdate = st.splat[1].needsUpdate = true; }
+    st.splat?.forEach((map, i) => { map.image.data = t.splat[i]!; map.needsUpdate = true; });
     if (paintOnly) return;
     void this.buildMesh(st, st.lod);
     this.refreshNeighbors(st.key);
@@ -339,7 +359,13 @@ export class WorldStreamer {
     for (const c of this.chunks.values()) {
       if (c.state === 'loaded') loaded++;
       if (c.mesh) tris += (c.mesh.geometry.index?.count ?? 0) / 3;
-      for (const b of c.foliage) { foliageTotal += b.total; if (b.hi.visible || b.lo.visible) foliageVisible += b.hi.count; }
+      const counted = new Set<string>();
+      for (const b of c.foliage) {
+        if (counted.has(b.type.id)) continue;
+        counted.add(b.type.id);
+        foliageTotal += b.total;
+        if (b.hi.visible || b.lo.visible) foliageVisible += b.hi.count;
+      }
     }
     const lt = this.loadTimes;
     return { chunks: this.settings.chunks.length, loaded, loading: this.chunks.size - loaded, terrainTriangles: tris, foliageVisible, foliageTotal, densityScale: globalDensity, chunkLoadMs: lt.length ? { avg: Math.round(lt.reduce((a, b) => a + b, 0) / lt.length), max: Math.round(Math.max(...lt)) } : null };
@@ -347,6 +373,7 @@ export class WorldStreamer {
 
   dispose(): void {
     this.disposed = true;
+    void this.layerTex?.then(t => t.dispose());
     for (const k of [...this.chunks.keys()]) this.unload(k);
     this.group.removeFromParent();
   }

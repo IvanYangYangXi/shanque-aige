@@ -210,7 +210,7 @@ export function crossMethods(server: CoreServer, methods: Record<string, Method>
       if (!/^[a-z0-9_-]+$/i.test(raw)) throw new CoreError('VALIDATION_FAILED', '大场景名字只能是字母、数字、- 或 _（作为 scenes/<名字>/ 目录名）', [{ path: 'path', reason: '例如 wild 或 scenes/wild' }]);
       const prevActive = p.activeScene;
       const activate = params.activate !== false;
-      const r = await worldCreate({ name: raw, chunks: params.chunks, chunkSize: params.chunkSize, noise: params.noise, baseHeight: params.baseHeight, setActive: activate }, c) as { scene: string } & Record<string, unknown>;
+      const r = await worldCreate({ name: raw, sourceScene: params.sourceScene, chunks: params.chunks, chunkSize: params.chunkSize, noise: params.noise, baseHeight: params.baseHeight, setActive: activate }, c) as { scene: string } & Record<string, unknown>;
       const rel = r.scene;
       const dir = path.posix.dirname(rel);
       const abs = (f: string) => path.join(p.root, f);

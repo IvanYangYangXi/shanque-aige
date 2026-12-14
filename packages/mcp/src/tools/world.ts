@@ -20,7 +20,7 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
     description: '大场景（野外、开放地图，分块存储：scenes/<name>/scene.json + chunks/ + terrain/ + foliage/）。\n' +
       '- create：新建，chunks=[x 方向块数, z 方向块数]（每块 chunkSize 米，默认 64），世界以原点为中心；可选 noise 给初始起伏；新建后成为当前场景\n' +
       '- info：区块、世界范围、高度范围、地形图层（paint 用的序号）、植被类型和数量、导航网格状态\n' +
-      '- configure：修改 layers（地形图层：name、color、texture 贴图 GUID、tiling 米）、foliage（植被类型）、streaming（loadRadius/unloadRadius 米）、nav（导航参数），可撤销\n' +
+      '- configure：修改 layers（1～16 层：name、color、texture 颜色 RGB + 高度 A 的资产 GUID、packed 法线 RG + 粗糙度 B + AO A 的资产 GUID、tiling 米，每像素只采样权重最高的三层）、foliage（植被类型）、streaming（loadRadius/unloadRadius 米）、nav（导航参数），可撤销\n' +
       '大场景里普通物体照常用 scene_edit 摆放（按位置自动存进对应区块），地形用 terrain_edit，植被用 foliage_scatter。',
     inputSchema: {
       action: z.enum(['create', 'info', 'configure']),
