@@ -6,7 +6,7 @@ export const CHUNK_FORMAT = 'aige.chunk/1';
 export const FOLIAGE_FORMAT = 'aige.foliage/1';
 export const HEIGHT_RES = 129;
 export const SPLAT_RES = 256;
-export const MAX_LAYERS = 8;
+export const MAX_LAYERS = 16;
 
 export interface TerrainLayer {
   name: string;
@@ -14,6 +14,8 @@ export interface TerrainLayer {
   color: string;
   /** 贴图资产 GUID（可选） */
   texture: string | null;
+  /** RG 切线空间法线，B 粗糙度，A 环境遮蔽 */
+  packed?: string | null;
   /** 贴图每米重复次数的倒数：一张贴图覆盖多少米 */
   tiling: number;
 }
@@ -115,7 +117,7 @@ export function normalizeWorldSettings(w: Partial<WorldSettings>): WorldSettings
     splatRes: SPLAT_RES,
     heightRange: Array.isArray(w.heightRange) && w.heightRange.length === 2 ? [Number(w.heightRange[0]), Number(w.heightRange[1])] : [-64, 192],
     chunks: Array.isArray(w.chunks) ? w.chunks.map(String) : [],
-    layers: (Array.isArray(w.layers) && w.layers.length ? w.layers : DEFAULT_LAYERS).slice(0, MAX_LAYERS).map((l) => ({ name: String(l.name ?? ''), color: typeof l.color === 'string' ? l.color : '#808080', texture: l.texture ?? null, tiling: Number(l.tiling) > 0 ? Number(l.tiling) : 4 })),
+    layers: (Array.isArray(w.layers) && w.layers.length ? w.layers : DEFAULT_LAYERS).slice(0, MAX_LAYERS).map((l) => ({ name: String(l.name ?? ''), color: typeof l.color === 'string' ? l.color : '#808080', texture: l.texture ?? null, packed: l.packed ?? null, tiling: Number(l.tiling) > 0 ? Number(l.tiling) : 4 })),
     foliage: Array.isArray(w.foliage) ? w.foliage.map((f) => defaultFoliageType(String(f.id), (FOLIAGE_MESHES as readonly string[]).includes(f.mesh as string) ? (f.mesh as FoliageMesh) : 'bush', f)) : [],
     streaming: { loadRadius: Number(w.streaming?.loadRadius) || chunkSize * 2.5, unloadRadius: Number(w.streaming?.unloadRadius) || chunkSize * 3.2 },
     nav: { ...DEFAULT_NAV, ...(w.nav ?? {}) },

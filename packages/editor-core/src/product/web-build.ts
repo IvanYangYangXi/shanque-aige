@@ -6,7 +6,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { netServerFileFor, writeNetServer } from './net-build';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, type GameAsset, type GameManifest } from '@aige/core';
+import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
@@ -137,6 +137,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   const sceneText = new Map<string, string>();
   /** 大场景（scenes/<名字>/scene.json + chunks/）另有地形和植被文件要复制 */
   const largeScenes = new Set<string>();
+  const terrainTextures = new Set<string>();
   for (const s of scenes) {
     const text = await fs.readFile(path.join(root, s), 'utf8');
     parseScene(text); // 场景文件坏了直接报错，不发布坏包
@@ -147,6 +148,10 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     const baked = serializeScene(await expandForRuntime(p, s, doc));
     sceneText.set(s, baked);
     if (st.large) largeScenes.add(s);
+    for (const layer of worldSettingsOf(doc)?.layers ?? []) {
+      if (layer.texture) terrainTextures.add(layer.texture);
+      if (layer.packed) terrainTextures.add(layer.packed);
+    }
     // 用展开后的文本收集 GUID：预制体里的资产引用也要打进产物，否则发布后模型/贴图缺失
     texts.push({ from: s, text: baked });
   }
@@ -223,7 +228,8 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   const copiedDirs = new Set<string>();
   let processed = 0;
   for (const rec of used.values()) {
-    const proc = await resolveProcessed(root, rec);
+    // 地形用原始通道构建数组纹理，避免通用压缩丢失高度或 AO。
+    const proc = terrainTextures.has(rec.guid) ? null : await resolveProcessed(root, rec);
     let rel = rec.path;
     if (proc) { rel = proc.file; processed++; await copy(path.join(root, proc.file), 'project/' + proc.file); }
     else await copy(path.join(root, rec.path), 'project/' + rec.path);

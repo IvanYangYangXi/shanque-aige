@@ -46,7 +46,7 @@ export class WorldStore {
   }
   field(): TerrainField { return new TerrainField(this.settings, (k) => this.terrain.get(k)); }
 
-  terrainPath(key: string, kind: 'height' | 'splat0' | 'splat1'): string { return this.dir + '/terrain/' + key + '.' + kind + '.png'; }
+  terrainPath(key: string, kind: 'height' | 'splat0' | 'splat1' | 'splat2' | 'splat3'): string { return this.dir + '/terrain/' + key + '.' + kind + '.png'; }
   foliagePath(key: string): string { return this.dir + '/foliage/' + key + '.json'; }
 
   /** 读入 settings.chunks 里所有还没读的区块（缺文件的区块按平地处理） */
@@ -59,15 +59,15 @@ export class WorldStore {
   }
 
   private async readTerrain(s: WorldSettings, key: string): Promise<TerrainChunk> {
-    const abs = (kind: 'height' | 'splat0' | 'splat1') => path.join(this.root, this.terrainPath(key, kind));
+    const abs = (kind: 'height' | 'splat0' | 'splat1' | 'splat2' | 'splat3') => path.join(this.root, this.terrainPath(key, kind));
     const c = TerrainChunk.flat(key, s, 0);
     try {
       const img = await decodePng(new Uint8Array(await fs.readFile(abs('height'))), zinflate);
       if (img.width === s.heightRes && img.height === s.heightRes && img.bitDepth === 16 && img.channels === 1) c.heights.set(img.data as Uint16Array);
     } catch { /* 没有文件：平地 */ }
-    for (const n of [0, 1] as const) {
+    for (const n of [0, 1, 2, 3] as const) {
       try {
-        const img = await decodePng(new Uint8Array(await fs.readFile(abs(n === 0 ? 'splat0' : 'splat1'))), zinflate);
+        const img = await decodePng(new Uint8Array(await fs.readFile(abs(`splat${n}`))), zinflate);
         if (img.width === s.splatRes && img.channels === 4 && img.bitDepth === 8) c.splat[n].set(img.data as Uint8Array);
       } catch { /* 没有文件：保持默认 */ }
     }
@@ -106,10 +106,12 @@ export class WorldStore {
         if (!c) continue;
         await writeBinary(path.join(this.root, this.terrainPath(k, 'height')), encodePng({ width: s.heightRes, height: s.heightRes, channels: 1, bitDepth: 16, data: c.heights }, zdeflate));
         await writeBinary(path.join(this.root, this.terrainPath(k, 'splat0')), encodePng({ width: s.splatRes, height: s.splatRes, channels: 4, bitDepth: 8, data: c.splat[0] }, zdeflate));
-        // 第二张权重图（图层 5～8）全为 0 时不写
-        const p1 = path.join(this.root, this.terrainPath(k, 'splat1'));
-        if (c.splat[1].some((v) => v !== 0)) await writeBinary(p1, encodePng({ width: s.splatRes, height: s.splatRes, channels: 4, bitDepth: 8, data: c.splat[1] }, zdeflate));
-        else await fs.rm(p1, { force: true });
+        for (const i of [1, 2, 3] as const) {
+          const file = path.join(this.root, this.terrainPath(k, `splat${i}`));
+          const data = c.splat[i];
+          if (data.some(v => v !== 0)) await writeBinary(file, encodePng({ width: s.splatRes, height: s.splatRes, channels: 4, bitDepth: 8, data }, zdeflate));
+          else await fs.rm(file, { force: true });
+        }
       }
       for (const k of f) {
         const c = this.foliage.get(k) ?? {};
@@ -121,11 +123,11 @@ export class WorldStore {
     return this.writing;
   }
 
-  /** 编码给编辑器和运行时：高度（Uint16 小端）和两张权重图，都用 base64 */
-  encodeChunk(key: string): { key: string; version: number; heights: string; splat0: string; splat1: string } | null {
+  /** 编码给编辑器和运行时：高度（Uint16 小端）和最多四张权重图，都用 base64 */
+  encodeChunk(key: string): { key: string; version: number; heights: string; splat0: string; splat1: string; splat2?: string; splat3?: string } | null {
     const c = this.terrain.get(key);
     if (!c) return null;
     const b64 = (a: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
-    return { key, version: this.versions.get(key) ?? 0, heights: b64(c.heights), splat0: b64(c.splat[0]), splat1: b64(c.splat[1]) };
+    return { key, version: this.versions.get(key) ?? 0, heights: b64(c.heights), splat0: b64(c.splat[0]), splat1: b64(c.splat[1]), splat2: c.splat[2].some(Boolean) ? b64(c.splat[2]) : undefined, splat3: c.splat[3].some(Boolean) ? b64(c.splat[3]) : undefined };
   }
 }

@@ -1,8 +1,8 @@
-// 地形区块的网格和材质：高度网格（按距离 1/2/4 倍步长做 LOD，边缘加裙边防止裂缝），权重图混合最多 8 层（颜色或贴图）。
+// 地形区块的网格和材质：高度网格（按距离 1/2/4 倍步长做 LOD，边缘加裙边防止裂缝），权重图混合最多 16 层（颜色或贴图）。
 import * as THREE from 'three/webgpu';
-import { float, mx_noise_float, positionWorld, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraViewMatrix, dFdx, dFdy, float, int, mx_noise_float, normalWorld, positionWorld, texture, uv, vec3, vec4 } from 'three/tsl';
 import { parseChunkKey, u16ToHeight, type TerrainChunk, type TerrainField, type WorldSettings } from '@aige/core';
-import type { AssetLibrary } from '../assets';
+import type { TerrainArrays } from './terrain-layers';
 
 // 直接在高度网格上差分。只有边界需要查邻块，缺失邻块时改用单侧差分。
 function gridNormal(field: TerrainField, c: TerrainChunk, cx: number, cz: number, i: number, j: number,
@@ -93,33 +93,44 @@ export function splatTexture(data: Uint8Array, res: number): THREE.DataTexture {
   return t;
 }
 
-/** 地形材质：每层颜色（或贴图，按世界坐标平铺）× 权重求和，再叠一点噪声避免大片纯色 */
-export function buildTerrainMaterial(s: WorldSettings, splat: [THREE.DataTexture, THREE.DataTexture], layerTex: (THREE.Texture | null)[]): THREE.MeshStandardNodeMaterial {
+/** 权重图先双线性过滤。排名项为 (权重、数组切片、每米重复次数)，不采样落选层。 */
+export function buildTerrainMaterial(s: WorldSettings, splat: THREE.DataTexture[], maps: TerrainArrays): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-  const w0 = texture(splat[0], uv()), w1 = texture(splat[1], uv());
-  const ws = [w0.r, w0.g, w0.b, w0.a, w1.r, w1.g, w1.b, w1.a];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let col: any = vec3(0, 0, 0);
-  s.layers.forEach((l, i) => {
-    const tex = layerTex[i];
-    const c = new THREE.Color(l.color);
-    const layerCol = tex ? texture(tex, positionWorld.xz.div(float(l.tiling))).rgb : vec3(c.r, c.g, c.b);
-    col = col.add(layerCol.mul(ws[i]!));
+  const weights = splat.map(t => texture(t, uv()));
+  const best: THREE.Node<"vec3">[] = [vec3(-1, 0, 1), vec3(-1, 0, 1), vec3(-1, 0, 1)];
+  for (const [i, layer] of s.layers.entries()) {
+    const w = weights[i >> 2]!;
+    let item: THREE.Node<"vec3"> = vec3([w.r, w.g, w.b, w.a][i & 3]!, float(i), float(1 / layer.tiling));
+    for (let j = 0; j < Math.min(i + 1, 3); j++) {
+      const prev = best[j]!;
+      if (i === j) { best[j] = item; break; }
+      const wins = item.x.greaterThan(prev.x);
+      best[j] = wins.select(item, prev).toVar();
+      item = wins.select(prev, item).toVar();
+    }
+  }
+  const xz = positionWorld.xz;
+  const dx = dFdx(xz), dy = dFdy(xz);
+  const samples = best.slice(0, Math.min(3, s.layers.length)).map(rank => {
+    const coord = xz.mul(rank.z);
+    // 显式梯度防止相邻像素切换层号时选错 mip。
+    const read = (t: THREE.DataArrayTexture) => texture(t, coord).depth(int(rank.y)).grad(dx.mul(rank.z), dy.mul(rank.z)).toVar();
+    const color = read(maps.albedo);
+    const surface = read(maps.packed);
+    return { color, surface, weight: rank.x.mul(color.a.add(0.5)) };
   });
-  const n = mx_noise_float(positionWorld.xz.mul(0.35)).mul(0.08).add(mx_noise_float(positionWorld.xz.mul(0.04)).mul(0.1)).add(1);
-  m.colorNode = vec4(col.mul(n), 1);
-  void vec2;
+  const total = samples.reduce<THREE.Node<"float">>((v, p) => v.add(p.weight), float(0)).max(0.00001);
+  const blend = (key: 'color' | 'surface') => samples.reduce<THREE.Node<"vec4">>((v, p) => v.add(p[key].mul(p.weight.div(total))), vec4(0));
+  const color = blend('color'), surface = blend('surface');
+  const noise = mx_noise_float(xz.mul(0.35)).mul(0.08).add(mx_noise_float(xz.mul(0.04)).mul(0.1)).add(1);
+  m.colorNode = vec4(color.rgb.mul(noise), 1);
+  m.roughnessNode = surface.b;
+  m.aoNode = surface.a;
+  const xy = surface.rg.mul(2).sub(1);
+  const nz = float(1).sub(xy.dot(xy)).max(0).sqrt();
+  const tangent = normalWorld.cross(vec3(0, 0, 1)).normalize();
+  const bitangent = tangent.cross(normalWorld);
+  const n = tangent.mul(xy.x).add(bitangent.mul(xy.y)).add(normalWorld.mul(nz)).normalize();
+  m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
   return m;
-}
-
-/** 按图层贴图 GUID 取贴图（缓存在 AssetLibrary 里） */
-export async function layerTextures(s: WorldSettings, assets?: AssetLibrary): Promise<(THREE.Texture | null)[]> {
-  return Promise.all(s.layers.map(async (l) => {
-    if (!l.texture || !assets) return null;
-    try {
-      const t = await assets.texture(l.texture, true);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      return t;
-    } catch { return null; }
-  }));
 }

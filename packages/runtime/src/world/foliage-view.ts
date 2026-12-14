@@ -76,16 +76,27 @@ export function foliageMaterial(t: FoliageType): THREE.Material {
   return m;
 }
 
+/** 静态模型每个子网格独立实例化，共享资产库的几何和材质。 */
+export function foliageParts(root: THREE.Object3D): THREE.Mesh[] {
+  root.updateMatrixWorld(true);
+  const parts: THREE.Mesh[] = [];
+  root.traverseVisible(o => {
+    if ((o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh && !(o as THREE.InstancedMesh).isInstancedMesh) parts.push(o as THREE.Mesh);
+  });
+  if (!parts.length) throw new Error('需要包含静态网格的植被模型');
+  return parts;
+}
+
 /** 一个区块里一种植被：近模和远模两个 InstancedMesh 共用实例矩阵 */
 export class FoliageBatch {
   readonly hi: THREE.InstancedMesh;
   readonly lo: THREE.InstancedMesh;
   readonly total: number;
-  constructor(readonly type: FoliageType, data: number[], ox: number, oz: number) {
+  constructor(readonly type: FoliageType, data: number[], ox: number, oz: number, part?: THREE.Mesh) {
     this.total = data.length / FOLIAGE_STRIDE;
     const mat = foliageMaterial(type);
-    this.hi = new THREE.InstancedMesh(foliageGeometry(type, 'hi'), mat, Math.max(1, this.total));
-    this.lo = new THREE.InstancedMesh(foliageGeometry(type, 'lo'), mat, Math.max(1, this.total));
+    this.hi = new THREE.InstancedMesh(part?.geometry ?? foliageGeometry(type, 'hi'), part?.material ?? mat, Math.max(1, this.total));
+    this.lo = new THREE.InstancedMesh(part?.geometry ?? foliageGeometry(type, 'lo'), part?.material ?? mat, Math.max(1, this.total));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < this.total; i++) {
       const o = i * FOLIAGE_STRIDE;
@@ -94,6 +105,7 @@ export class FoliageBatch {
       const s = data[o + 4]!;
       sc.set(s, s, s);
       m.compose(p, q, sc);
+      if (part) m.multiply(part.matrixWorld);
       this.hi.setMatrixAt(i, m);
     }
     this.hi.instanceMatrix.needsUpdate = true;
@@ -118,5 +130,5 @@ export class FoliageBatch {
     return count;
   }
 
-  dispose(): void { this.hi.removeFromParent(); this.lo.removeFromParent(); this.hi.dispose(); }
+  dispose(): void { this.hi.removeFromParent(); this.lo.removeFromParent(); this.hi.dispose(); this.lo.dispose(); }
 }

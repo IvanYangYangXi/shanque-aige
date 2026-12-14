@@ -173,6 +173,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
     'world.create': async (params, c) => {
       const name = str(params.name);
       if (!name || !/^[a-z0-9_-]+$/i.test(name)) throw new CoreError('VALIDATION_FAILED', 'name 必须是字母、数字、- 或 _（作为 scenes/<name>/ 目录名）');
+      if (Array.isArray(params.layers) && params.layers.length > MAX_LAYERS) throw new CoreError('VALIDATION_FAILED', '地形最多支持 ' + MAX_LAYERS + ' 层');
       const rel = 'scenes/' + name + '/scene.json';
       if (existsSync(path.join(p.root, rel))) throw new CoreError('CONFLICT', '场景已经存在：' + rel, [], ['换一个名字，或直接 project_open 后用这个场景']);
       const size = vec2(params.chunks) ?? [4, 4];
@@ -188,9 +189,22 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         { id: newId('e'), name: 'SkyLight', parent: null, components: { Transform: { pos: [0, 8, 0], rot: [0, 0, 0], scale: [1, 1, 1] }, SkyLight: {} } },
         { id: newId('e'), name: 'Sun', parent: null, components: { Transform: { pos: [0, 30, 0], rot: [-55, 35, 0], scale: [1, 1, 1] }, Light: { type: 'directional', color: '#fff4e0', intensity: 2.2, range: 0, angle: 45, castShadow: true } } },
       );
+      const source = str(params.sourceScene);
+      if (source) {
+        const original = await p.getScene(source);
+        if (original.large || original.doc.settings.world) throw new CoreError('VALIDATION_FAILED', '源场景已经包含地形');
+        const copy = structuredClone(original.doc);
+        doc.settings = { ...copy.settings, ...doc.settings };
+        // 仅排除与默认地面完全相同且没有子物体的占位板，保留用户编辑过的地面。
+        const { defaultSceneEntities } = await import('../scenes');
+        const ground = defaultSceneEntities()[0]!;
+        const { isDeepStrictEqual } = await import('node:util');
+        doc.entities = copy.entities.filter(e => e.name !== 'Ground' || !isDeepStrictEqual({ ...e, id: ground.id }, ground)
+          || copy.entities.some(child => child.parent === e.id));
+      }
       // 补齐组件默认值
       const { normalizeComponent, getComponentDef } = await import('@aige/core');
-      for (const e of doc.entities) for (const [k, v] of Object.entries(e.components)) e.components[k] = normalizeComponent(getComponentDef(k)!, v, k).value;
+      if (!source) for (const e of doc.entities) for (const [k, v] of Object.entries(e.components)) e.components[k] = normalizeComponent(getComponentDef(k)!, v, k).value;
       for (const [f, text] of splitLargeScene(rel, doc)) await atomicWrite(path.join(p.root, f), text);
       const store = await worldStore(p, rel);
       const base = num(params.baseHeight, 0);

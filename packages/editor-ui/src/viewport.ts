@@ -315,6 +315,8 @@ export class Viewport {
   /** 资产变化：清缓存，重建引用它们的实体 */
   assetsChanged(guids: string[]): void {
     const rebuild = this.assets.invalidate(guids);
+    const doc = get().doc;
+    if (doc) this.view.world?.updateSettings(doc, guids);
     this.view.refreshAssets([...new Set([...rebuild, ...guids])]);
   }
 

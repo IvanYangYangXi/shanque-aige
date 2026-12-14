@@ -136,3 +136,29 @@ describe('大场景 Core', () => {
     expect(['cancelled', 'done']).toContain(c.job.status);
   });
 });
+
+it('普通场景添加地形保留源文件，能切回目录场景并撤销第 16 层绘制', async () => {
+  const sourceScene = 'scenes/plain.scene.json', scene = 'scenes/hills/scene.json';
+  await ai.call('scene.manage', { action: 'create', path: 'plain' });
+  await ai.call('file.flush');
+  const original = await fs.readFile(path.join(dir, sourceScene), 'utf8');
+  await ai.call('scene.manage', { action: 'create', large: true, path: 'hills', sourceScene, chunks: [1, 1] });
+  for (const target of [sourceScene, scene]) {
+    await ai.call('scene.manage', { action: 'switch', path: target });
+    expect((await ai.call('project.info')).activeScene).toBe(target);
+  }
+  expect(await fs.readFile(path.join(dir, sourceScene), 'utf8')).toBe(original);
+  const layers = Array.from({ length: 16 }, (_, i) => ({ name: String(i), packed: 'map' + i }));
+  await expect(ai.call('world.configure', { scene, set: { layers: [...layers, layers[0]] } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await ai.call('world.configure', { scene, set: { layers } });
+  expect((await ai.call('world.info', { scene })).layers[15].packed).toBe('map15');
+  const r = await ai.call('terrain.edit', { scene, ops: [{ op: 'paint', center: [32, 32], radius: 12, layer: 15, strength: 1 }] });
+  const t = (await ai.call('terrain.get', { scene, chunks: ['0_0'] })).chunks[0];
+  expect(Buffer.from(t.splat3, 'base64').some((v, i) => i % 4 === 3 && v > 240)).toBe(true);
+  const file = path.join(dir, 'scenes/hills/terrain/0_0.splat3.png');
+  await ai.call('file.flush');
+  expect(existsSync(file)).toBe(true);
+  await ai.call('history.undo', { txn: r.txn });
+  await ai.call('file.flush');
+  expect(existsSync(file)).toBe(false);
+});
