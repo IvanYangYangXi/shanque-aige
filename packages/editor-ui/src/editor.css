@@ -477,3 +477,10 @@ input.wide { width: 100%; }
 .terrain-form .world-field { grid-template-columns: 128px 1fr; }
 .world-menu .item:has(button) { flex-wrap: wrap; gap: 3px; }
 .world-assets input[type=color] { height: 27px; padding: 1px; }
+
+.curve-edit { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; padding:8px; }
+.curve-edit button { margin:2px; }
+.curve-edit select,.curve-edit input { min-width:0; width:100%; }
+.curve-edit label input { width:70px; }
+.curve-edit small { opacity:.78; line-height:1.6; }
+.curve-vector { display:grid; align-items:center; grid-template-columns:46px repeat(3,minmax(0,1fr)); gap:3px; }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import {
-  DEFAULT_CHUNK_SIZE, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
+  DEFAULT_CHUNK_SIZE, fitRoad, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
   importHeightmap, MAX_LAYERS, newId, normalizeWorldSettings, pngToGray01, reprojectFoliage, ruleRect, scatterFoliage, TerrainChunk, TerrainField, worldBounds, worldSettingsOf,
   type FoliageChunk, type FoliageType, type Issue, type SceneDoc, type ScatterRule, type TerrainOp, type WorldSettings,
 } from '@aige/core';
@@ -257,6 +257,17 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       if (issues.length) throw new CoreError('VALIDATION_FAILED', '大场景设置无效', issues);
       const r = await worldTxn(store, str(params.label) ?? '修改大场景设置', src(c), () => {}, next);
       return { txn: r.txn, ...worldSummary(store) };
+    },
+
+    'terrain.fitRoad': async (params, c) => {
+      const store = await worldStore(p, str(params.scene));
+      const { triangles, shoulder } = params;
+      if (!Array.isArray(triangles) || !triangles.length || triangles.length > 32768 ||
+          triangles.some(t => !Array.isArray(t) || t.length !== 9 || !t.every(Number.isFinite)) ||
+          typeof shoulder !== 'number' || !(shoulder >= 0 && shoulder <= 32))
+        throw new CoreError('VALIDATION_FAILED', '请选择有效路面（最多 32768 个三角形），路肩范围 0～32 米');
+      const r = await worldTxn(store, '地形贴合道路', src(c), mutate => fitRoad(store.settings, triangles, shoulder, mutate));
+      return { txn: r.txn, chunks: r.terrain };
     },
 
     'terrain.edit': async (params, c) => {

@@ -126,7 +126,7 @@ export class WorldStreamer {
       this.inflight.add(refresh);
       void refresh.finally(() => this.inflight.delete(refresh));
     }
-    if (JSON.stringify(prev.foliage) !== JSON.stringify(s.foliage) || s.foliage.some(f => changed.includes(f.model ?? ""))) for (const c of this.chunks.values()) if (c.state === 'loaded') this.buildFoliage(c);
+    if (JSON.stringify(prev.foliage) !== JSON.stringify(s.foliage) || s.foliage.some(f => changed.includes(f.model ?? "") || changed.includes(f.material ?? ""))) for (const c of this.chunks.values()) if (c.state === 'loaded') this.buildFoliage(c);
   }
 
   // ---------- 物理 ----------
@@ -294,6 +294,7 @@ export class WorldStreamer {
       const active = () => !this.disposed && this.chunks.get(c.key) === c && revision === c.foliageRevision;
       const add = (part?: THREE.Mesh) => {
         const b = new FoliageBatch(t, data, x * s.chunkSize, z * s.chunkSize, part);
+        if (t.material && this.host.assets) b.hi.material = b.lo.material = this.host.assets.material(t.material).material;
         b.hi.position.set(x * s.chunkSize, 0, z * s.chunkSize);
         b.lo.position.copy(b.hi.position);
         this.group.add(b.hi, b.lo);

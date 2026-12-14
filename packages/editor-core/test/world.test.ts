@@ -198,3 +198,21 @@ it('超出 32 块的空白场景延迟写盘，跨缝乘色不改动邻块或纹
   expect(data.length).toBeGreaterThan(0);
   for (let i = 4; i < data.length; i += 5) expect(data[i]).toBeCloseTo(1.6);
 });
+
+it('地形贴合起伏路面，跨四块边界，路肩只混合一次并支持撤销',async()=>{
+  const scene='scenes/graded/scene.json';
+  await ai.call('world.create',{name:'graded',chunks:[2,2],chunkSize:64});
+  const chunks=['-1_-1','0_-1','-1_0','0_0'];
+  const read=async()=> (await ai.call('terrain.get',{scene,chunks})).chunks.map((c:{heights:string})=>Buffer.from(c.heights,'base64'));
+  const before=await read();
+  const triangles=[[-4,2,-1,4,6,-1,4,6,1],[-4,2,-1,4,6,1,-4,2,1]];
+  const r=await ai.call('terrain.fitRoad',{scene,triangles:[...triangles,...triangles],shoulder:2});
+  const after=await read();
+  const h=(x:number,z:number)=>after[3].readUInt16LE(2*(129*z+x));
+  [129*129-1,128*129,128,0].forEach((i,j)=>expect(after[j].readUInt16LE(2*i)).toBe(h(0,0)));
+  expect(h(4,0)).toBeGreaterThan(h(0,0));
+  expect(h(0,4)).toBe(Math.round((h(0,0)+before[3].readUInt16LE(0))/2));
+  expect(h(0,7)).toBe(before[3].readUInt16LE(0));
+  await ai.call('history.undo',{txn:r.txn});
+  expect((await read()).every((b:Buffer,i:number)=>b.equals(before[i]))).toBe(true);
+});
