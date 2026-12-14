@@ -1,3 +1,4 @@
+import { DEFAULT_CHUNK_SIZE, terrainHeightRes } from '@aige/core';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -15,7 +16,8 @@ export function TerrainDialog() {
 
 function TerrainForm({ source }: { source: string | null }) {
   const [name, setName] = useState(source ? source.split('/').pop()!.replace(/\.scene\.json$/, '') + '_terrain' : '');
-  const [nx, setX] = useState('4'), [nz, setZ] = useState('4'), [side, setSide] = useState('64');
+  const [nx, setX] = useState('4'), [nz, setZ] = useState('4'), [side, setSide] = useState(String(DEFAULT_CHUNK_SIZE));
+  const resolution = terrainHeightRes(+side);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const valid = [nx, nz, side].every(v => Number.isSafeInteger(+v) && +v > 0) && +side >= 16 && +side <= 256;
   const close = () => useDialog.setState({ source: undefined });
@@ -38,6 +40,7 @@ function TerrainForm({ source }: { source: string | null }) {
       <label className="world-field">纵向地块数 Z<input type="number" min="1" required value={nz} onChange={e => setZ(e.target.value)} /></label>
       <label className="world-field">地块边长（米）<input type="number" min="16" max="256" required value={side} onChange={e => setSide(e.target.value)} /></label>
       <output>{valid ? (+nx * +side) + ' × ' + (+nz * +side) + ' 米 · ' + (+nx * +nz) + ' 块 · 自动 LOD' : '地块数量填正整数，边长 16～256 米'}</output>
+      {valid && <small>每块高度网格 {resolution} × {resolution} · 每格 {Number((+side / (resolution - 1)).toFixed(3))} 米</small>}
       {error && <div role="alert" className="backend-err">{error}</div>}
       <div className="dialog-btns"><button type="button" disabled={busy} onClick={close}>取消</button>
         <button className="primary" disabled={busy || !valid}>{busy ? '创建中…' : '创建地形'}</button></div>

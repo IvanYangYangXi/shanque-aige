@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deflateSync, inflateSync } from 'node:zlib';
 import {
-  applyTerrainOp, buildNavGeometry, chunkKey, decodePng, encodePng, entityChunks, FOLIAGE_STRIDE, foliageCount, heightToU16, normalizeWorldSettings,
+  refineHeights, applyTerrainOp, buildNavGeometry, chunkKey, decodePng, encodePng, entityChunks, FOLIAGE_STRIDE, foliageCount, heightToU16, normalizeWorldSettings,
   scatterFoliage, TerrainChunk, TerrainField, u16ToHeight, worldBounds, eraseFoliage, defaultFoliageType, normalizeComponent, getComponentDef,
   type FoliageChunk,
 } from '@aige/core';
@@ -164,4 +164,17 @@ it('跨四张权重图反复绘制后 16 个通道总和仍为 255', () => {
   const weights = c.splat.flatMap(m => Array.from(m.subarray(offset, offset + 4)));
   expect(weights.filter(Boolean)).toHaveLength(16);
   expect(weights.reduce((a, b) => a + b)).toBe(255);
+});
+
+it('256 米旧地块细分保留所有高度点和边界，每格半米', () => {
+  const s = normalizeWorldSettings({ chunkSize: 256, heightRes: 129 });
+  expect(s.heightRes).toBe(513);
+  expect(new TerrainField(s, () => undefined).step).toBe(0.5);
+  const src = Uint16Array.from({ length: 129 * 129 }, (_, i) => i * 3);
+  const dst = refineHeights(src, s.heightRes);
+  expect(src.every((v, i) => dst[Math.floor(i / 129) * 4 * 513 + (i % 129) * 4] === v)).toBe(true);
+  expect(dst[2 * 513 + 2]).toBe(195);
+  expect(refineHeights(dst, 513)).toBe(dst);
+  expect(normalizeWorldSettings({ chunkSize: 64 }).heightRes).toBe(129);
+  expect(normalizeWorldSettings({ chunkSize: 128 }).heightRes).toBe(257);
 });

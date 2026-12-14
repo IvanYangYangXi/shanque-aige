@@ -1,6 +1,26 @@
 // 地形数据与笔刷（docs/03 第 4.3 节、docs/05 第 6 节）。纯 TS：Core、编辑器预览、运行时共用。
-// 高度：每块 129×129 个 16 位采样（64m 区块时每格 0.5m，边缘和相邻区块共用）；权重：每块 256×256，每张 RGBA 4 层，最多 4 张（16 层）。
+// 高度：每块 129～513 边长的 16 位采样（64m 区块时每格 0.5m，边缘和相邻区块共用）；权重：每块 256×256，每张 RGBA 4 层，最多 4 张（16 层）。
 import { MAX_LAYERS, chunkKey, parseChunkKey, type WorldSettings } from './format';
+
+/** 旧高度图加载时双线性细分。端点包含两侧边界，原高度值在新网格中保持不变。 */
+export function refineHeights(src: Uint16Array, res: number): Uint16Array {
+  const n = Math.sqrt(src.length);
+  if (n === res) return src;
+  const factor = (res - 1) / (n - 1);
+  if (!Number.isInteger(n) || !Number.isInteger(factor) || factor < 1) throw new Error('地形高度图尺寸不兼容');
+  const dst = new Uint16Array(res * res);
+  for (let z = 0; z < res; z++) {
+    const row = Math.floor(z / factor) * n, next = Math.min(row + n, src.length - n);
+    const v = (z % factor) / factor;
+    for (let x = 0; x < res; x++) {
+      const i = Math.floor(x / factor), j = Math.min(i + 1, n - 1), u = (x % factor) / factor;
+      const a = src[row + i]! * (1 - u) + src[row + j]! * u;
+      const b = src[next + i]! * (1 - u) + src[next + j]! * u;
+      dst[z * res + x] = Math.round(a * (1 - v) + b * v);
+    }
+  }
+  return dst;
+}
 
 export type SplatMaps = [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
@@ -249,7 +269,8 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
     return keys;
   }
   const res = s.heightRes, st = field.step;
-  const writes: { c: TerrainChunk; idx: number; v: number }[] = [];
+  // 仅平滑需要读取邻点的旧值。按块暂存，避免整图操作创建数百万个临时对象。
+  const writes = new Map<TerrainChunk, Uint16Array>();
   let flatTarget = op.height;
   if (op.op === 'flatten' && flatTarget === undefined) {
     const p = op.region ? [(bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2] : pts[0]!;
@@ -259,6 +280,8 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
   for (const k of keys) {
     const [cx, cz] = parseChunkKey(k);
     const c = mutable(k);
+    const target = op.op === 'smooth' ? c.heights.slice() : c.heights;
+    if (target !== c.heights) writes.set(c, target);
     const ox = cx * s.chunkSize, oz = cz * s.chunkSize;
     const i0 = Math.max(0, Math.floor((bounds.x0 - ox) / st)), i1 = Math.min(res - 1, Math.ceil((bounds.x1 - ox) / st));
     const j0 = Math.max(0, Math.floor((bounds.z0 - oz) / st)), j1 = Math.min(res - 1, Math.ceil((bounds.z1 - oz) / st));
@@ -268,7 +291,7 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
       for (const p of pts) w = Math.max(w, brushWeight(op, p[0], p[1], x, z));
       if (w <= 0) continue;
       const gi = cx * (res - 1) + i, gj = cz * (res - 1) + j;
-      const h = field.sample(gi, gj) ?? 0;
+      const h = u16ToHeight(s, c.heights[j * res + i]!);
       let nh = h;
       switch (op.op) {
         case 'raise': nh = h + amount * w; break;
@@ -283,10 +306,10 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
           break;
         }
       }
-      writes.push({ c, idx: j * res + i, v: heightToU16(s, nh) });
+      target[j * res + i] = heightToU16(s, nh);
     }
   }
-  for (const wr of writes) wr.c.heights[wr.idx] = wr.v;
+  for (const [chunk, data] of writes) chunk.heights.set(data);
   return keys;
 }
 

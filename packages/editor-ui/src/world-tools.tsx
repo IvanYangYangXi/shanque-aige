@@ -416,7 +416,7 @@ export function WorldToolbar() {
       <button className={s.tool === 'foliage' ? 'on' : ''} title="植被笔刷" onClick={() => toggle('foliage')}>植被</button>
       <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
-        <div className="menu-note">地形笔刷（精度只影响手感，存储固定 129×129/块）</div>
+        <div className="menu-note">每块 {settings.chunkSize} 米 · 高度网格 {settings.heightRes} × {settings.heightRes} · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
         <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
         {slider('大小', 'radius', 1, 60, 0.5)}
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}

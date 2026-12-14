@@ -162,3 +162,16 @@ it('多边形区域使用 WebGPU 支持的闭合折线', () => {
     expect(new THREE.Vector3().fromBufferAttribute(p, 0)).toEqual(new THREE.Vector3().fromBufferAttribute(p, 3));
   }
 });
+
+it('256 米近景使用 32 位索引，远景保持同样的覆盖范围', () => {
+  const s = normalizeWorldSettings({ chunkSize: 256, chunks: ['0_0'] });
+  const c = TerrainChunk.flat('0_0', s);
+  const field = new TerrainField(s, key => key === c.key ? c : undefined);
+  for (const step of [1, 2, 4, 8]) {
+    const g = buildTerrainGeometry(s, c, field, step);
+    expect(g.boundingBox!.max.x).toBe(256);
+    expect(g.getAttribute('position').getX(1)).toBe(0.5 * step);
+    if (step === 1) expect(g.index!.array).toBeInstanceOf(Uint32Array);
+    g.dispose();
+  }
+});

@@ -180,7 +180,8 @@ export class WorldStreamer {
   }
 
   private terrainLod(distance: number): number {
-    const blocks = distance / this.settings.chunkSize;
+    // 256 米地块全精度约 53 万三角形，限制高精度半径。
+    const blocks = distance / Math.min(64, this.settings.chunkSize);
     return blocks < 1 ? 1 : blocks < 2 ? 2 : blocks < 4 ? 4 : 8;
   }
 

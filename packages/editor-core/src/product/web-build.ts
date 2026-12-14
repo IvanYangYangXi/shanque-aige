@@ -218,7 +218,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     for (const f of files) await copy(path.join(root, f), 'project/' + f);
     const settings = worldSettingsOf((await p.getScene(s)).doc);
     if (settings) await write('project/' + dir + '/terrain/index.json', JSON.stringify({
-      flat: heightToU16(settings, 0), files: files.map(f => f.slice(dir.length + 1)),
+      flat: heightToU16(settings, 0), heightRes: settings.heightRes, files: files.map(f => f.slice(dir.length + 1)),
     }));
   }
   // 烘焙好的导航网格（.aige/cache/nav/<场景>.tilecache → project/nav/），播放器的 navigation 用它；game.json 的 navmeshes 列出有导航网格的场景

@@ -18,15 +18,15 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
   server.registerTool('world_manage', {
     title: '大场景',
     description: '大场景（野外、开放地图，分块存储：scenes/<name>/scene.json + chunks/ + terrain/ + foliage/）。\n' +
-      '- create：新建，chunks=[x 方向块数, z 方向块数]（每块 chunkSize 米，默认 64），世界以原点为中心；可选 noise 给初始起伏；新建后成为当前场景\n' +
+      '- create：新建，chunks=[x 方向块数, z 方向块数]（每块 chunkSize 米，默认 256），世界以原点为中心；可选 noise 给初始起伏；新建后成为当前场景\n' +
       '- info：区块、世界范围、高度范围、地形图层（paint 用的序号）、植被类型和数量、导航网格状态\n' +
       '- configure：修改 layers（1～16 层：name、color、texture 颜色 RGB + 高度 A 的资产 GUID、packed 法线 RG + 粗糙度 B + AO A 的资产 GUID、tiling 米，每像素只采样权重最高的三层）、foliage（植被类型）、streaming（loadRadius/unloadRadius 米）、nav（导航参数），可撤销\n' +
       '大场景里普通物体照常用 scene_edit 摆放（按位置自动存进对应区块），地形用 terrain_edit，植被用 foliage_scatter。',
     inputSchema: {
       action: z.enum(['create', 'info', 'configure']),
       name: z.string().optional().describe('create：目录名，例如 wild_forest'),
-      chunks: xz.optional().describe('create：区块数 [x, z]，默认 [4, 4]（256m×256m）'),
-      chunkSize: z.number().optional().describe('create：区块边长（米），默认 64'),
+      chunks: xz.optional().describe('create：区块数 [x, z]，默认 [4, 4]（1024m×1024m）'),
+      chunkSize: z.number().optional().describe('create：区块边长（米），默认 256'),
       baseHeight: z.number().optional().describe('create：初始地面高度（米）'),
       noise: z.object({ amount: z.number(), scale: z.number().optional(), seed: z.number().int().optional() }).optional().describe('create：初始起伏，amount 幅度（米），scale 特征尺寸（米）'),
       scene: z.string().optional().describe('info/configure：大场景路径，默认当前场景'),
@@ -47,7 +47,7 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
 
   server.registerTool('terrain_edit', {
     title: '编辑地形',
-    description: '按区域雕刻或绘制地形，或导入高度图；整批是一个可撤销事务。地形存储分辨率固定（每块 129×129 高度、256×256 权重），笔刷参数只影响作用范围。坐标是世界 [x, z]（米）。\n' +
+    description: '按区域雕刻或绘制地形，或导入高度图；整批是一个可撤销事务。每块高度网格随边长细分（默认 256 米、513×513 高度、256×256 权重），笔刷参数只影响作用范围。坐标是世界 [x, z]（米）。\n' +
       'ops 每项：{ op, center?: [x,z] | points?: [[x,z],...]（一笔）| region?: { min:[x,z], max:[x,z] }, radius?=5, falloff?=0.5（0 硬边～1 全衰减）, ... }\n' +
       '- raise / lower：amount 米（默认 1）\n- smooth：strength 0～1\n- flatten：压平到 height（不传取中心当前高度），strength 0～1\n- set：直接设到 height\n- noise：amount 幅度、scale 特征尺寸（米）、seed\n' +
       '- tint：color 为 #RRGGBB 乘色，白色恢复原色，strength 0～1\n- paint：绘制图层 layer（序号见 world_manage info 的 layers），strength 0～1，可选 slope:[最小坡度,最大坡度]（0～90 度，含端点），例如 [35,90] 只绘制陡坡\n- import：导入高度图 file（PNG 8/16 位灰度，项目内相对路径或本机绝对路径），range=[黑对应高度, 白对应高度]，region 默认整个世界\n' +
