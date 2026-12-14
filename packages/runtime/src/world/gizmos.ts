@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '@aige/core';
 
-export interface SplineData { points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
+export interface SplineData { road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
 export interface RegionData { shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: string; label: string; filterTag: string; color: string }
 
 /** 沿样条均匀取 n 个点（本地坐标） */
@@ -13,11 +13,39 @@ export function sampleSpline(s: SplineData, n = 64): Vec3[] {
 }
 
 function line(points: THREE.Vector3[], color: string, loop: boolean): THREE.Line {
-  const g = new THREE.BufferGeometry().setFromPoints(points);
+  // WebGPU 不支持 LineLoop，显式重复起点闭合。
+  const g = new THREE.BufferGeometry().setFromPoints(loop && points.length ? [...points, points[0]!] : points);
   const m = new THREE.LineBasicNodeMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
-  const l = loop ? new THREE.LineLoop(g, m) : new THREE.Line(g, m);
+  const l = new THREE.Line(g, m);
   l.renderOrder = 10;
   return l;
+}
+
+/** 样条路带使用控制点的高度。旧场景默认只显示辅助线。 */
+export function makeRoad(s: SplineData, id: string): THREE.Mesh | null {
+  if (!s.road || !s.width || s.points.length < 2) return null;
+  const points = sampleSpline(s, Math.max(16, s.points.length * 12));
+  const vertices: number[] = [], faces: number[] = [];
+  const last = points.length - 1;
+  for (const [i, [x, y, z]] of points.entries()) {
+    const a = points[i ? i - 1 : s.closed ? last - 1 : 0]!;
+    const b = points[i < last ? i + 1 : s.closed ? 1 : last]!;
+    const dx = b[0] - a[0], dz = b[2] - a[2];
+    const k = s.width / (2 * Math.max(1e-6, Math.hypot(dx, dz)));
+    vertices.push(x - dz*k, y + 0.035, z + dx*k, x + dz*k, y + 0.035, z - dx*k);
+    const j = i * 2;
+    if (i) faces.push(j-2, j-1, j, j, j-1, j+1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(faces);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardNodeMaterial({ color: s.color, side: THREE.DoubleSide, roughness: 0.95 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.userData.pick = id;
+  mesh.userData.disposeRoad = () => { geo.dispose(); mat.dispose(); };
+  return mesh;
 }
 
 export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {

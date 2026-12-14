@@ -5,7 +5,8 @@ export const Spline = defineComponent('Spline', {
   points: t.vec3List([[0, 0, 0], [4, 0, 0], [8, 0, 4]], { label: '控制点', description: '本地坐标（米），按顺序连成 Catmull-Rom 曲线；在视口里选中后可以拖动每个点', max: 256 }),
   closed: t.bool(false, { label: '闭合' }),
   tension: t.number(0.5, { label: '张力', min: 0, max: 1, step: 0.05, description: '0 折线，0.5 平滑' }),
-  width: t.number(2, { label: '宽度', min: 0, description: '道路、路径的宽度（米），只用于显示和玩法读取' }),
+  road: t.bool(false, { label: '显示路面', description: '沿样条生成可见路面，不生成物理碰撞' }),
+  width: t.number(2, { label: '宽度', min: 0, description: '道路、路径的宽度（米），用于路面显示和玩法读取' }),
   color: t.color('#ffcc33', { label: '显示颜色' }),
 }, { label: '样条', category: '场景', description: '道路、路径、边界等曲线。运行时可以用 SDK 读取点并沿曲线取样（例如沿路径刷出物体）。' }, true);
 

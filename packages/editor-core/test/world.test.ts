@@ -162,3 +162,32 @@ it('普通场景添加地形保留源文件，能切回目录场景并撤销第 
   await ai.call('file.flush');
   expect(existsSync(file)).toBe(false);
 });
+
+it('超出 32 块的空白场景延迟写盘，跨缝乘色不改动邻块或纹理层', async () => {
+  const scene = 'scenes/long/scene.json';
+  const r = await ai.call('scene.manage', { action: 'create', large: true, path: 'long', chunks: [65, 2], chunkSize: 32 });
+  expect(r.chunks).toBe(130);
+  expect(r.bounds).toEqual({ min: [-1024, -32], max: [1056, 32] });
+  const file = (key: string, channel: string) => path.join(dir, 'scenes/long/terrain/' + key + '.' + channel + '.png');
+  expect(existsSync(file('1_0', 'height'))).toBe(false);
+  const op = { op: 'tint', color: '#ff0000', center: [0, 4], radius: 2, strength: 1 };
+  await expect(ai.call('terrain.edit', { scene, ops: [{ ...op, color: 'abc' }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  const paint = await ai.call('terrain.edit', { scene, ops: [op] });
+  await ai.call('file.flush');
+  const { chunks } = await ai.call('terrain.get', { scene, chunks: ['-1_0', '0_0', '1_0'] });
+  for (const c of chunks.slice(0, 2)) {
+    expect(existsSync(file(c.key, 'tint'))).toBe(true);
+    expect(Buffer.from(c.tint, 'base64').includes(0)).toBe(true);
+    expect(c.splat0 === chunks[2].splat0 && c.heights === chunks[2].heights).toBe(true);
+  }
+  expect(chunks[2].tint).toBeUndefined();
+  await ai.call('history.undo', { txn: paint.txn });
+  await ai.call('file.flush');
+  expect(existsSync(file('0_0', 'tint'))).toBe(false);
+  await expect(ai.call('world.configure', { scene, set: { foliage: [{ id: 'b', scale: [2, 1] }] } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await ai.call('world.configure', { scene, set: { foliage: [{ id: 'b', scale: [1.6, 1.6] }] } });
+  await ai.call('foliage.scatter', { scene, rules: [{ type: 'b', region: { min: [1,1], max: [8,8] }, density: 0.5, seed: 4 }] });
+  const data = (await ai.call('foliage.get', { scene, chunks: ['0_0'] })).chunks[0].types.b;
+  expect(data.length).toBeGreaterThan(0);
+  for (let i = 4; i < data.length; i += 5) expect(data[i]).toBeCloseTo(1.6);
+});

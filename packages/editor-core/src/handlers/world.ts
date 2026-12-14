@@ -54,7 +54,7 @@ function setWorldSettings(p: ProjectService, st: SceneState, w: WorldSettings): 
   p.notify({ type: 'scene.settings', scene: st.rel, settings: st.doc.settings });
 }
 
-const OPS = ['raise', 'lower', 'smooth', 'flatten', 'set', 'noise', 'paint', 'import'];
+const OPS = ['raise', 'lower', 'smooth', 'flatten', 'set', 'noise', 'paint', 'tint', 'import'];
 
 function validateTerrainOps(s: WorldSettings, ops: unknown): Issue[] {
   const issues: Issue[] = [];
@@ -62,6 +62,7 @@ function validateTerrainOps(s: WorldSettings, ops: unknown): Issue[] {
   ops.forEach((o: Record<string, unknown>, i) => {
     const p = 'ops[' + i + ']';
     if (!OPS.includes(o?.op as string)) { issues.push({ path: p + '.op', reason: '必须是 ' + OPS.join(' / ') }); return; }
+    if (o.op === 'tint' && (typeof o.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(o.color))) issues.push({ path: p + '.color', reason: '请选择 #RRGGBB 颜色' });
     if (o.slope !== undefined) {
       const range = o.slope;
       if (o.op !== 'paint' || !Array.isArray(range) || range.length !== 2 || !range.every(Number.isFinite)
@@ -90,7 +91,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
     const tBefore = new Map<string, TerrainChunk>();
     const fBefore = new Map<string, FoliageChunk>();
     const settingsBefore = store.settings;
-    const tmut = (k: string) => { const c = store.terrain.get(k)!; if (!tBefore.has(k)) tBefore.set(k, c.clone()); return c; };
+    const tmut = (k: string) => { const c = store.mutable(k); if (!tBefore.has(k)) tBefore.set(k, c.clone()); return c; };
     const fmut = (k: string) => { let c = store.foliage.get(k); if (!c) { c = {}; store.foliage.set(k, c); } if (!fBefore.has(k)) fBefore.set(k, JSON.parse(JSON.stringify(c))); return c; };
     if (settingsAfter) setWorldSettings(p, store.st, settingsAfter);
     try { await mutate(tmut, fmut); } catch (e) {
@@ -148,7 +149,8 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
     const foliage: Record<string, number> = {};
     for (const c of store.foliage.values()) for (const [id, a] of Object.entries(c)) foliage[id] = (foliage[id] ?? 0) + a.length / 5;
     let h0 = Infinity, h1 = -Infinity;
-    for (const c of store.terrain.values()) { const [a, b] = chunkHeightRange(s, c); h0 = Math.min(h0, a); h1 = Math.max(h1, b); }
+    const seen = new Set<Uint16Array>();
+    for (const c of store.terrain.values()) { if (seen.has(c.heights)) continue; seen.add(c.heights); const [a, b] = chunkHeightRange(s, c); h0 = Math.min(h0, a); h1 = Math.max(h1, b); }
     const r2 = (n: number) => Math.round(n * 100) / 100;
     return { chunkSize: s.chunkSize, chunks: s.chunks.length, bounds: worldBounds(s), heightRange: Number.isFinite(h0) ? [r2(h0), r2(h1)] : null, layers: s.layers.map((l, i) => ({ index: i, ...l })), foliageTypes: s.foliage, foliage, foliageTotal: Object.values(foliage).reduce((a, b) => a + b, 0), streaming: s.streaming, nav: s.nav };
   }
@@ -177,7 +179,8 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       const rel = 'scenes/' + name + '/scene.json';
       if (existsSync(path.join(p.root, rel))) throw new CoreError('CONFLICT', '场景已经存在：' + rel, [], ['换一个名字，或直接 project_open 后用这个场景']);
       const size = vec2(params.chunks) ?? [4, 4];
-      const nx = Math.max(1, Math.min(32, Math.round(size[0]))), nz = Math.max(1, Math.min(32, Math.round(size[1])));
+      const [nx, nz] = size;
+      if (![nx, nz, nx * nz].every(v => Number.isSafeInteger(v) && v > 0 && v <= 0xffffffff)) throw new CoreError('VALIDATION_FAILED', '地块数必须为可表示的正整数');
       const chunkSize = num(params.chunkSize, 64);
       if (chunkSize < 16 || chunkSize > 256) throw new CoreError('VALIDATION_FAILED', 'chunkSize 必须在 16～256 米之间');
       const x0 = -Math.floor(nx / 2), z0 = -Math.floor(nz / 2);
@@ -209,12 +212,13 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       const store = await worldStore(p, rel);
       const base = num(params.baseHeight, 0);
       const noise = params.noise as { amount?: number; scale?: number; seed?: number } | undefined;
-      for (const k of chunks) store.terrain.set(k, TerrainChunk.flat(k, settings, base));
+      const sparse = chunks.length > 64 && !base && !num(noise?.amount, 0);
+      if (!sparse) for (const k of chunks) store.terrain.set(k, TerrainChunk.flat(k, settings, base));
       if (noise && num(noise.amount, 0) !== 0) {
         const b = worldBounds(settings);
         applyTerrainOp(store.field(), { op: 'noise', region: { min: b.min, max: b.max }, falloff: 0, amount: num(noise.amount, 4), scale: num(noise.scale, 48), seed: num(noise.seed, 1) }, (k) => store.terrain.get(k)!);
       }
-      store.markTerrain(chunks);
+      if (!sparse) store.markTerrain(chunks);
       await store.flush();
       if (params.setActive !== false) await p.setActiveScene(rel);
       void c;
@@ -241,7 +245,11 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       }
       if (set.foliage !== undefined) {
         if (!Array.isArray(set.foliage)) issues.push({ path: 'set.foliage', reason: '必须是植被类型数组' });
-        else next.foliage = set.foliage.map((f, i) => { if (!f?.id) issues.push({ path: 'set.foliage[' + i + '].id', reason: '缺少 id' }); return defaultFoliageType(String(f?.id), (FOLIAGE_MESHES as readonly string[]).includes(f?.mesh as string) ? f.mesh : 'bush', f); });
+        else next.foliage = set.foliage.map((f, i) => {
+          if (f?.scale !== undefined && (!vec2(f.scale) || !f.scale.every(Number.isFinite) || f.scale[0] <= 0 || f.scale[1] < f.scale[0])) issues.push({ path: 'set.foliage[' + i + '].scale', reason: '缩放需满足 0 < 最小值 ≤ 最大值' });
+          if (!f?.id) issues.push({ path: 'set.foliage[' + i + '].id', reason: '缺少 id' });
+          return defaultFoliageType(String(f?.id), (FOLIAGE_MESHES as readonly string[]).includes(f?.mesh as string) ? f.mesh : 'bush', f);
+        });
       }
       if (set.streaming) next.streaming = { ...next.streaming, ...set.streaming };
       if (set.nav) next.nav = { ...next.nav, ...set.nav };

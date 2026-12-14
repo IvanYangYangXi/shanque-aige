@@ -46,6 +46,18 @@ function Toolbar() {
   const conn = useStore((s) => s.conn);
   const project = useStore((s) => s.project);
   const [menu, setMenu] = useState(false);
+  const createMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const dismiss = (e: PointerEvent) => { if (!createMenu.current?.contains(e.target as Node)) setMenu(false); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    window.addEventListener('pointerdown', dismiss, true);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss, true);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [menu]);
   const mode = useUi((s) => s.mode);
   return (
     <div className="toolbar">
@@ -59,10 +71,10 @@ function Toolbar() {
         {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
         <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
       </div>}
-      {mode === 'scene' && <div className="group menu-wrap">
-        <button onClick={() => setMenu(!menu)}>+ 新建</button>
-        {menu && <div className="menu" onMouseLeave={() => setMenu(false)}>
-          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['empty', '空实体']] as const).map(([k, l]) =>
+      {mode === 'scene' && <div ref={createMenu} className="group menu-wrap">
+        <button aria-expanded={menu} onClick={() => setMenu(!menu)}>+ 新建</button>
+        {menu && <div className="menu" style={{ maxHeight: '80vh', overflowY: 'auto' }}>
+          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const).map(([k, l]) =>
             <div key={k} className="item" onClick={() => { setMenu(false); void A.createEntity(k); }}>{l}</div>)}
         </div>}
       </div>}

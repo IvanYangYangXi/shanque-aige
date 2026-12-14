@@ -473,3 +473,7 @@ input.wide { width: 100%; }
 .world-assets small { color: var(--muted); line-height: 1.5; }
 .world-field { display: grid; align-items: center; grid-template-columns: auto minmax(80px, 1fr); gap: 8px; }
 .world-field input, .world-field select { min-width: 0; width: 100%; box-sizing: border-box; }
+.terrain-form { display: grid; gap: 12px; }
+.terrain-form .world-field { grid-template-columns: 128px 1fr; }
+.world-menu .item:has(button) { flex-wrap: wrap; gap: 3px; }
+.world-assets input[type=color] { height: 27px; padding: 1px; }
