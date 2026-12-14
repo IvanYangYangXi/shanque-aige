@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import {
-  applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
+  DEFAULT_CHUNK_SIZE, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
   importHeightmap, MAX_LAYERS, newId, normalizeWorldSettings, pngToGray01, reprojectFoliage, ruleRect, scatterFoliage, TerrainChunk, TerrainField, worldBounds, worldSettingsOf,
   type FoliageChunk, type FoliageType, type Issue, type SceneDoc, type ScatterRule, type TerrainOp, type WorldSettings,
 } from '@aige/core';
@@ -152,7 +152,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
     const seen = new Set<Uint16Array>();
     for (const c of store.terrain.values()) { if (seen.has(c.heights)) continue; seen.add(c.heights); const [a, b] = chunkHeightRange(s, c); h0 = Math.min(h0, a); h1 = Math.max(h1, b); }
     const r2 = (n: number) => Math.round(n * 100) / 100;
-    return { chunkSize: s.chunkSize, chunks: s.chunks.length, bounds: worldBounds(s), heightRange: Number.isFinite(h0) ? [r2(h0), r2(h1)] : null, layers: s.layers.map((l, i) => ({ index: i, ...l })), foliageTypes: s.foliage, foliage, foliageTotal: Object.values(foliage).reduce((a, b) => a + b, 0), streaming: s.streaming, nav: s.nav };
+    return { chunkSize: s.chunkSize, heightRes: s.heightRes, gridSpacing: s.chunkSize / (s.heightRes - 1), chunks: s.chunks.length, bounds: worldBounds(s), heightRange: Number.isFinite(h0) ? [r2(h0), r2(h1)] : null, layers: s.layers.map((l, i) => ({ index: i, ...l })), foliageTypes: s.foliage, foliage, foliageTotal: Object.values(foliage).reduce((a, b) => a + b, 0), streaming: s.streaming, nav: s.nav };
   }
 
   // ---------- 导航烘焙 ----------
@@ -181,7 +181,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       const size = vec2(params.chunks) ?? [4, 4];
       const [nx, nz] = size;
       if (![nx, nz, nx * nz].every(v => Number.isSafeInteger(v) && v > 0 && v <= 0xffffffff)) throw new CoreError('VALIDATION_FAILED', '地块数必须为可表示的正整数');
-      const chunkSize = num(params.chunkSize, 64);
+      const chunkSize = num(params.chunkSize, DEFAULT_CHUNK_SIZE);
       if (chunkSize < 16 || chunkSize > 256) throw new CoreError('VALIDATION_FAILED', 'chunkSize 必须在 16～256 米之间');
       const x0 = -Math.floor(nx / 2), z0 = -Math.floor(nz / 2);
       const chunks: string[] = [];
@@ -359,7 +359,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         const nav = { ...(s?.nav ?? normalizeWorldSettings({}).nav), ...((params.nav as object) ?? {}) };
         // 预制体实例展开后再收集碰撞体（房间、建筑等预制体里的地面和墙也参与烘焙）
         const entities = await navEntities(p, st.rel, st.doc);
-        const geo = buildNavGeometry(s, store ? store.field() : null, entities, store ? store.foliage : null, num(params.terrainStep, 1), navBoundsOf(p, entities));
+        const geo = buildNavGeometry(s, store ? store.field() : null, entities, store ? store.foliage : null, num(params.terrainStep, s ? (s.heightRes - 1) / 128 : 1), navBoundsOf(p, entities));
         if (!geo.indices.length) throw new CoreError('VALIDATION_FAILED', '场景里没有可以行走的表面', [], ['给地面加 Collider（例如平面 + Collider），或使用大场景地形']);
         const b = s ? worldBounds(s) : null;
         const terrainArea = b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0;

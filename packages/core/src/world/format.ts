@@ -4,7 +4,13 @@ import type { EntityData, SceneDoc } from '../scene';
 export const WORLD_FORMAT = 'aige.world/1';
 export const CHUNK_FORMAT = 'aige.chunk/1';
 export const FOLIAGE_FORMAT = 'aige.foliage/1';
+export const DEFAULT_CHUNK_SIZE = 256;
 export const HEIGHT_RES = 129;
+
+/** 每格不超过 0.5 米。按二倍细分，保留旧网格采样点和各档 LOD 的公共边。 */
+export function terrainHeightRes(chunkSize: number): number {
+  return chunkSize <= 64 ? HEIGHT_RES : chunkSize <= 128 ? 257 : 513;
+}
 export const SPLAT_RES = 256;
 export const MAX_LAYERS = 16;
 
@@ -109,11 +115,12 @@ export function worldSettingsOf(doc: Pick<SceneDoc, 'settings'> | null | undefin
 }
 
 export function normalizeWorldSettings(w: Partial<WorldSettings>): WorldSettings {
+  // 缺少尺寸的历史文档仍按 64 米解释，新建场景显式写入默认边长。
   const chunkSize = Number(w.chunkSize) > 0 ? Number(w.chunkSize) : 64;
   return {
     format: WORLD_FORMAT,
     chunkSize,
-    heightRes: HEIGHT_RES,
+    heightRes: terrainHeightRes(chunkSize),
     splatRes: SPLAT_RES,
     heightRange: Array.isArray(w.heightRange) && w.heightRange.length === 2 ? [Number(w.heightRange[0]), Number(w.heightRange[1])] : [-64, 192],
     chunks: Array.isArray(w.chunks) ? w.chunks.map(String) : [],

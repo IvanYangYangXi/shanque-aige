@@ -1,5 +1,5 @@
 // 大场景数据来源：编辑器里走 Core 的 RPC（拿到的是内存里最新的数据），发布后的游戏走 HTTP 读文件（PNG 用 DecompressionStream 解压）。
-import { decodePng, foliageFromFile, TerrainChunk, type FoliageChunk } from '@aige/core';
+import { decodePng, refineHeights, foliageFromFile, TerrainChunk, type FoliageChunk } from '@aige/core';
 
 export interface TerrainChunkData { key: string; heights: Uint16Array; tint?: Uint8Array; splat: TerrainChunk["splat"]; version: number }
 
@@ -38,12 +38,12 @@ export async function inflateBrowser(d: Uint8Array): Promise<Uint8Array> {
 /** 发布后的游戏：按文件读 scenes/<名字>/terrain/*.png 和 foliage/*.json */
 export class HttpWorldSource implements WorldDataSource {
   constructor(readonly base: string, readonly sceneDir: string, readonly res = { height: 129, splat: 256 }) {}
-  private index?: Promise<{ files: Set<string>; flat: number } | null>;
+  private index?: Promise<{ files: Set<string>; flat: number; heightRes?: number } | null>;
   private manifest() {
     return this.index ??= fetch(this.url('terrain/index.json')).then(async r => {
       if (!r.ok) return null;
-      const data = await r.json() as { files: string[]; flat: number };
-      return { files: new Set(data.files), flat: data.flat };
+      const data = await r.json() as { files: string[]; flat: number; heightRes?: number };
+      return { files: new Set(data.files), flat: data.flat, heightRes: data.heightRes };
     }).catch(() => null);
   }
   private url(rel: string): string { return this.base.replace(/\/$/, '') + '/' + (this.sceneDir + '/' + rel).split('/').map(encodeURIComponent).join('/'); }
@@ -56,7 +56,10 @@ export class HttpWorldSource implements WorldDataSource {
   }
   async terrain(keys: string[]): Promise<TerrainChunkData[]> {
     return Promise.all(keys.map(async (key) => {
-      const h = ((await this.png('terrain/' + key + '.height.png')) as Uint16Array | null) ?? new Uint16Array(this.res.height ** 2).fill((await this.manifest())?.flat ?? 16384);
+      const meta = await this.manifest();
+      const height = meta?.heightRes ?? this.res.height;
+      const raw = await this.png('terrain/' + key + '.height.png');
+      const h = raw instanceof Uint16Array ? refineHeights(raw, height) : new Uint16Array(height ** 2).fill(meta?.flat ?? 16384);
       const s0 = ((await this.png('terrain/' + key + '.splat0.png')) as Uint8Array | null) ?? new Uint8Array(this.res.splat ** 2 * 4).map((_, i) => (i % 4 === 0 ? 255 : 0));
       const [s1, s2, s3] = await Promise.all(([1, 2, 3] as const).map(async n =>
         (await this.png('terrain/' + key + '.splat' + n + '.png') as Uint8Array | null) ?? new Uint8Array(s0.length)));

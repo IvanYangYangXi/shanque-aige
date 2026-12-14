@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { deflateSync, inflateSync } from 'node:zlib';
 import {
-  decodePng, encodePng, foliageFromFile, foliageToFile, TerrainChunk, TerrainField, toFileText, worldSettingsOf,
+  decodePng, encodePng, refineHeights, foliageFromFile, foliageToFile, TerrainChunk, TerrainField, toFileText, worldSettingsOf,
   type FoliageChunk, type WorldSettings,
 } from '@aige/core';
 import { atomicWrite } from '../fsutil';
@@ -80,8 +80,9 @@ export class WorldStore {
     const c = TerrainChunk.flat(key, s, 0);
     try {
       const img = await decodePng(new Uint8Array(await fs.readFile(abs('height'))), zinflate);
-      if (img.width === s.heightRes && img.height === s.heightRes && img.bitDepth === 16 && img.channels === 1) c.heights.set(img.data as Uint16Array);
-    } catch { /* 没有文件：平地 */ }
+      if (img.width !== img.height || img.bitDepth !== 16 || img.channels !== 1) throw new Error('无效的地形高度图：' + key);
+      c.heights.set(refineHeights(img.data as Uint16Array, s.heightRes));
+    } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     for (const n of [0, 1, 2, 3] as const) {
       try {
         const img = await decodePng(new Uint8Array(await fs.readFile(abs(`splat${n}`))), zinflate);

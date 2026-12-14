@@ -45,7 +45,7 @@ afterAll(async () => { ai?.ws.close(); await core?.stop(); });
 
 describe('大场景 Core', () => {
   it('新建 2×2 大场景：scene.json + 地形 PNG', async () => {
-    const r = await ai.call('world.create', { name: 'wild', chunks: [2, 2], noise: { amount: 3, seed: 2 } });
+    const r = await ai.call('world.create', { name: 'wild', chunkSize: 64, chunks: [2, 2], noise: { amount: 3, seed: 2 } });
     expect(r.scene).toBe(S);
     expect(r.chunks).toBe(4);
     expect(r.bounds).toEqual({ min: [-64, -64], max: [64, 64] });
@@ -142,7 +142,14 @@ it('普通场景添加地形保留源文件，能切回目录场景并撤销第 
   await ai.call('scene.manage', { action: 'create', path: 'plain' });
   await ai.call('file.flush');
   const original = await fs.readFile(path.join(dir, sourceScene), 'utf8');
-  await ai.call('scene.manage', { action: 'create', large: true, path: 'hills', sourceScene, chunks: [1, 1] });
+  const hills = await ai.call('scene.manage', { action: 'create', large: true, path: 'hills', sourceScene, chunks: [1, 1] });
+  expect(hills).toMatchObject({ chunkSize: 256, heightRes: 513, gridSpacing: 0.5 });
+  const sculpt = await ai.call('terrain.edit', { scene, ops: [{ op: 'raise', center: [32.5, 32.5], radius: 0.4, amount: 4 }] });
+  const raw = (await ai.call('terrain.get', { scene, chunks: ['0_0'] })).chunks[0];
+  const pixels = Buffer.from(raw.heights, 'base64');
+  expect(pixels.length).toBe(513 * 513 * 2);
+  expect(pixels.readUInt16LE(2 * (65 * 513 + 65))).toBeGreaterThan(pixels.readUInt16LE(2 * (65 * 513 + 64)));
+  await ai.call('history.undo', { txn: sculpt.txn });
   for (const target of [sourceScene, scene]) {
     await ai.call('scene.manage', { action: 'switch', path: target });
     expect((await ai.call('project.info')).activeScene).toBe(target);
