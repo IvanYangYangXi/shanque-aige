@@ -1,6 +1,6 @@
 ---
 name: aige-guide
-description: 山雀-AI游戏编辑器（代号 AIGE）的总入口和创作流程向导。用户提到“山雀”“山雀编辑器”“AIGE”时使用；用户要用山雀新建或继续一个游戏项目、问“下一步做什么”、要推进立项/核心玩法/配表/关卡/美术/打磨/发布这些阶段时也使用。不适用于 Unreal/UE、PUBGM UGC 或其他引擎的工作。
+description: 山雀-AI游戏编辑器（代号 AIGE）的总入口和创作流程向导。用户提到“山雀”“山雀编辑器”“AIGE”时使用；用户要用山雀新建或继续一个游戏项目、问“下一步做什么”、要推进立项/核心玩法/配表/关卡/美术/打磨/发布这些阶段时也使用。在山雀中创建或编辑道路、独立曲线、路口、地形高度层、地表纹理、植被和区域时也使用。不适用于 Unreal/UE、PUBGM UGC 或其他引擎的工作。
 agent_created: true
 ---
 
@@ -60,7 +60,7 @@ agent_created: true
 | 新建、复制、改名、删除、切换场景 | `scene_manage` |
 | 游戏界面（HUD、暂停菜单、三选一、对话框） | `ui_edit` 搭建和修改 `ui/<名字>.ui.json`（**禁止**手写大段界面 JSON），`ui_query` 看结构和布局，`editor_view(ui={ screen })` 截图检查；脚本只 `ui.screen(名字).set / show / hide` 和读 `aige.ui.click` 事件。流程见 `references/ui.md` |
 | 预制体 | 文件直接写 `prefabs/<名字>.prefab.json`，场景里用 `scene_edit` 的 `instantiate` 放实例（格式见 `sdk_docs(topic="scene_edit")`） |
-| 野外大场景、地形、植被、导航 | `world_manage`、`terrain_edit`、`foliage_scatter`、`navmesh_bake` + `job_status` |
+| 道路、独立曲线、路口、区域、高度层、地形、植被、导航 | 先读 [场景工具](references/world.md)，按操作方向选择编辑器或工具。使用 `scene_edit`、`world_manage`、`terrain_edit`、`foliage_scatter`、`navmesh_bake` + `job_status` |
 | 2D 关卡（Tilemap 图块地图） | `tilemap_edit`（set / fill / erase / flood / layer，**禁止**手写 Tilemap 的 rows）；图块集是 `assets/tilesets/*.tileset.json`（格式见 `sdk_docs(topic="2d")`）；`editor_view(camera="2d")` 截图检查 |
 | 导入和管理资源 | 按 aige-assets 技能执行 |
 | 验证能不能玩、调试、无头模拟 | 按 aige-debug-loop 技能执行 |
