@@ -51,6 +51,7 @@
 - 目标：打通场景或界面流程。界面驱动的游戏验证进入、操作、结算和返回，不要求地图。
 - 步骤：
   - 普通关卡：`scene_manage(action="create")` 新建场景 → `scene_edit` 摆白盒（地面要有 Collider）；重复的结构做成预制体再 `instantiate`。
+  - 道路、曲线、路口、地形分层、纹理绘色、植被和区域先读 [场景工具](world.md)。
   - 野外：`scene_manage(action="create", large=true)` 或 `world_manage(action="create")` → `terrain_edit` 雕刻和绘制 → `foliage_scatter` 布植被 → `scene_edit` 摆物体（RegionVolume 划地点和刷怪区、Spline 画路径）。
   - 依赖导航时：`navmesh_bake` → `job_status` 等结果，看 coverage、islands → 用 `run_start` 走一遍（`run_input` 的 moveTo）。
   - 用了 roguelike-hades 模板时：`editor_command(id="roomgraph.generate", args={ seed })` 预览房间图，同一种子应得到相同结果。
