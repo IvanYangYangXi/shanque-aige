@@ -68,6 +68,12 @@ describe('大场景 Core', () => {
     expect(existsSync(path.join(dir, 'scenes/wild/chunks/0_0.json'))).toBe(false);
   });
 
+  it('terrain_edit：拒绝越界、倒序和格式错误的坡度', async () => {
+    for (const slope of [[-1, 40], [30, 91], [40, 20], [0], ['0', 90]]) {
+      await expect(ai.call('terrain.edit', { scene: S, ops: [{ op: 'paint', center: [0, 0], layer: 1, slope }] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+  });
+
   it('terrain_edit：雕刻 + 绘制 + 导入高度图，可撤销', async () => {
     const r = await ai.call('terrain.edit', { scene: S, label: '堆山', ops: [{ op: 'raise', center: [0, 0], radius: 20, amount: 10 }, { op: 'paint', center: [0, 0], radius: 8, layer: 2, strength: 1 }] });
     expect(r.chunks.length).toBe(4);

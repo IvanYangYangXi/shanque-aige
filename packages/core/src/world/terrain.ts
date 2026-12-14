@@ -115,6 +115,8 @@ export interface TerrainOp {
   height?: number;
   /** paint 的图层序号（0～7） */
   layer?: number;
+  /** paint 可选坡度闭区间（度） */
+  slope?: [number, number];
   /** noise 的特征尺寸（米）和种子 */
   scale?: number;
   seed?: number;
@@ -212,6 +214,10 @@ export function applyTerrainOp(field: TerrainField, op: TerrainOp, mutable: (key
         let w = 0;
         for (const p of pts) w = Math.max(w, brushWeight(op, p[0], p[1], x, z));
         if (w <= 0) continue;
+        if (op.slope) {
+          const slope = paintSlope(s, c, i, j);
+          if (slope < op.slope[0] || slope > op.slope[1]) continue;
+        }
         paintTexel(c, (j * r + i) * 4, layer, Math.min(1, strength * w));
       }
     }
@@ -267,6 +273,20 @@ function densify(points: [number, number][], spacing: number): [number, number][
     for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
   }
   return out;
+}
+
+// 权重像素中心落在块内，用所在高度格的双线性曲面梯度。
+// 只读四角，世界边缘不会把缺失区块误当作零海拔。
+function paintSlope(s: WorldSettings, c: TerrainChunk, i: number, j: number): number {
+  const r = s.heightRes, scale = (r - 1) / s.splatRes;
+  const x = (i + 0.5) * scale, z = (j + 0.5) * scale;
+  const a = Math.floor(x), b = Math.floor(z), p = b * r + a;
+  const tx = x - a, tz = z - b, h = c.heights;
+  const h00 = h[p]!, h10 = h[p + 1]!, h01 = h[p + r]!, h11 = h[p + r + 1]!;
+  const dx = (1 - tz) * (h10 - h00) + tz * (h11 - h01);
+  const dz = (1 - tx) * (h01 - h00) + tx * (h11 - h10);
+  const unit = (s.heightRange[1] - s.heightRange[0]) * (r - 1) / (65535 * s.chunkSize);
+  return Math.atan(Math.sqrt(dx * dx + dz * dz) * unit) * 180 / Math.PI;
 }
 
 /** 把一个权重像素的目标图层提高 t（0～1），其余图层按比例缩小，8 层总和保持 255 */

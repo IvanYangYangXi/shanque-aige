@@ -62,6 +62,13 @@ function validateTerrainOps(s: WorldSettings, ops: unknown): Issue[] {
   ops.forEach((o: Record<string, unknown>, i) => {
     const p = 'ops[' + i + ']';
     if (!OPS.includes(o?.op as string)) { issues.push({ path: p + '.op', reason: '必须是 ' + OPS.join(' / ') }); return; }
+    if (o.slope !== undefined) {
+      const range = o.slope;
+      if (o.op !== 'paint' || !Array.isArray(range) || range.length !== 2 || !range.every(Number.isFinite)
+        || range[0] < 0 || range[1] > 90 || range[0] > range[1]) {
+        issues.push({ path: p + '.slope', reason: '仅 paint 支持坡度范围 [最小度数, 最大度数]，需满足 0 ≤ 最小值 ≤ 最大值 ≤ 90' });
+      }
+    }
     if (o.op === 'import') { if (typeof o.file !== 'string') issues.push({ path: p + '.file', reason: '缺少高度图文件（项目内相对路径或本机绝对路径，PNG 8/16 位）' }); return; }
     if (!o.region && !vec2(o.center) && !(Array.isArray(o.points) && o.points.length)) issues.push({ path: p, reason: '需要 center [x, z]、points [[x, z], ...] 或 region { min: [x, z], max: [x, z] }' });
     if (o.region && !rectOf(o.region)) issues.push({ path: p + '.region', reason: '格式：{ min: [x, z], max: [x, z] }' });
