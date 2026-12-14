@@ -3,13 +3,13 @@
 import * as THREE from 'three/webgpu';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import {
-  chunkOfRootEntity, parseChunkKey, TerrainField, u16ToHeight, worldSettingsOf,
+  chunkKey, chunkOfRootEntity, parseChunkKey, TerrainField, u16ToHeight, worldSettingsOf,
   type EntityData, type FoliageChunk, type SceneDoc, type TerrainChunk, type WorldSettings,
 } from '@aige/core';
 import type { AssetLibrary } from '../assets';
 import { FoliageBatch } from './foliage-view';
 import { toTerrainChunk, type WorldDataSource } from './source';
-import { buildTerrainGeometry, buildTerrainMaterial, layerTextures, splatTexture } from './terrain-view';
+import { buildTerrainGeometry, buildTerrainMaterial, layerTextures, refreshTerrainEdges, splatTexture } from './terrain-view';
 
 export interface StreamerHost {
   scene: THREE.Scene;
@@ -104,7 +104,18 @@ export class WorldStreamer {
     const prev = this.settings;
     this.settings = s;
     (this.field as { s: WorldSettings }).s = s;
-    if (JSON.stringify(prev.layers) !== JSON.stringify(s.layers)) { this.layerTex = null; void this.refreshTerrain([...this.chunks.keys()]); }
+    if (JSON.stringify(prev.layers) !== JSON.stringify(s.layers)) {
+      const pending = this.layerTex = layerTextures(s, this.host.assets);
+      void pending.then(tex => {
+        if (this.disposed || this.layerTex !== pending) return;
+        for (const c of this.chunks.values()) {
+          if (!c.mesh || !c.splat) continue;
+          const previous = c.mesh.material as THREE.Material;
+          c.mesh.material = buildTerrainMaterial(s, c.splat, tex);
+          previous.dispose();
+        }
+      });
+    }
     if (JSON.stringify(prev.foliage) !== JSON.stringify(s.foliage)) for (const c of this.chunks.values()) if (c.state === 'loaded') this.buildFoliage(c);
   }
 
@@ -181,11 +192,13 @@ export class WorldStreamer {
       if (!this.source) return;
       const [td] = await this.source.terrain([k]);
       if (this.chunks.get(k) !== c || this.disposed) return;
-      if (!td) return;
+      if (!td) { this.chunks.delete(k); return; }
       c.terrain = toTerrainChunk(td);
       // 1 地形
       const d = this.distTo(c.rect, this.focus);
       await this.buildMesh(c, d < 96 ? 1 : d < 192 ? 2 : 4);
+      if (this.chunks.get(k) !== c || this.disposed) return;
+      this.refreshNeighbors(k);
       // 2 碰撞
       this.addCollider(c);
       c.state = 'loaded';
@@ -198,7 +211,7 @@ export class WorldStreamer {
       this.buildFoliage(c);
       this.loadTimes.push(performance.now() - t0);
       if (this.loadTimes.length > 200) this.loadTimes.shift();
-    })().catch((e) => { this.host.onError?.('区块 ' + k + ' 加载失败：' + ((e as Error).message ?? e)); if (this.chunks.get(k) === c) this.chunks.delete(k); });
+    })().catch((e) => { this.host.onError?.('区块 ' + k + ' 加载失败：' + ((e as Error).message ?? e)); if (this.chunks.get(k) === c) this.unload(k); });
     this.inflight.add(p);
     void p.finally(() => this.inflight.delete(p));
   }
@@ -207,6 +220,7 @@ export class WorldStreamer {
     const c = this.chunks.get(k);
     if (!c) return;
     this.chunks.delete(k);
+    if (c.terrain && !this.disposed) this.refreshNeighbors(k);
     c.mesh?.removeFromParent();
     c.mesh?.geometry.dispose();
     (c.mesh?.material as THREE.Material | undefined)?.dispose();
@@ -220,12 +234,18 @@ export class WorldStreamer {
     if (!c.terrain) return;
     const s = this.settings;
     c.lod = lod;
-    const geo = buildTerrainGeometry(s, c.terrain, this.field, lod);
     if (!c.mesh) {
       this.layerTex ??= layerTextures(s, this.host.assets);
-      const tex = await this.layerTex;
+      let pending = this.layerTex;
+      let tex = await pending;
+      while (this.layerTex && pending !== this.layerTex) {
+        pending = this.layerTex;
+        tex = await pending;
+      }
+      if (this.chunks.get(c.key) !== c || this.disposed) return;
+      const geo = buildTerrainGeometry(this.settings, c.terrain, this.field, lod);
       c.splat ??= [splatTexture(c.terrain.splat[0], s.splatRes), splatTexture(c.terrain.splat[1], s.splatRes)];
-      const m = new THREE.Mesh(geo, buildTerrainMaterial(s, c.splat, tex));
+      const m = new THREE.Mesh(geo, buildTerrainMaterial(this.settings, c.splat, tex));
       const [x, z] = parseChunkKey(c.key);
       m.position.set(x * s.chunkSize, 0, z * s.chunkSize);
       m.receiveShadow = true;
@@ -235,6 +255,7 @@ export class WorldStreamer {
       c.mesh = m;
       if (this.chunks.get(c.key) === c) this.group.add(m);
     } else {
+      const geo = buildTerrainGeometry(s, c.terrain, this.field, lod);
       c.mesh.geometry.dispose();
       c.mesh.geometry = geo;
     }
@@ -269,16 +290,31 @@ export class WorldStreamer {
       if (!c || c.state !== 'loaded') continue;
       this.setTerrainData(c, toTerrainChunk(d));
     }
-    // 邻块的法线也受影响：重建全部已加载区块的边缘太贵，只重建本批
+  }
+
+  private refreshNeighbors(key: string): void {
+    const [x, z] = parseChunkKey(key);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const neighbor = this.chunks.get(chunkKey(x + dx, z + dz));
+      if (neighbor?.mesh && neighbor.terrain) {
+        refreshTerrainEdges(neighbor.mesh.geometry, this.field, neighbor.terrain, neighbor.lod);
+      }
+    }
   }
 
   /** 直接替换一块地形数据（编辑器笔刷的本地预览也用它） */
   setTerrainData(c: ChunkState | string, t: TerrainChunk): void {
     const st = typeof c === 'string' ? this.chunks.get(c) : c;
     if (!st || st.state !== 'loaded') return;
+    const previous = st.terrain?.heights;
+    // 原地编辑可能已覆盖旧数据。仅对独立的高度副本判断是否为纯绘制。
+    const paintOnly = previous && previous !== t.heights && previous.length === t.heights.length
+      && previous.every((value, i) => value === t.heights[i]);
     st.terrain = t;
     if (st.splat) { st.splat[0].image.data = t.splat[0]; st.splat[1].image.data = t.splat[1]; st.splat[0].needsUpdate = st.splat[1].needsUpdate = true; }
+    if (paintOnly) return;
     void this.buildMesh(st, st.lod);
+    this.refreshNeighbors(st.key);
     this.addCollider(st);
   }
 

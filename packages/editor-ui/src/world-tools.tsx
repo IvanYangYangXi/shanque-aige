@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
-import { applyTerrainOp, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
+import { applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
 import { fromBase64, NavRuntime, setDefaultWorldSource, setFoliageDensityScale, type TerrainChunkData, type Viewport as _V } from './world-deps';
 import * as A from './actions';
 import type { Rpc } from './rpc';
@@ -21,13 +21,15 @@ interface WorldToolState {
   falloff: number;
   amount: number;
   layer: number;
+  slopeMin: number;
+  slopeMax: number;
   foliageType: string;
   density: number;
   erase: boolean;
   navVisible: boolean;
 }
 
-export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, layer: 1, foliageType: '', density: 0.05, erase: false, navVisible: false }));
+export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, layer: 1, slopeMin: 0, slopeMax: 90, foliageType: '', density: 0.05, erase: false, navVisible: false }));
 const wt = () => useWorldTool.getState();
 const setWt = useWorldTool.setState;
 void (null as unknown as _V);
@@ -179,7 +181,8 @@ class Brush {
 
   private op(): TerrainOp {
     const s = wt();
-    return { op: s.mode, points: this.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), radius: s.radius, strength: s.strength, falloff: s.falloff, amount: s.amount, layer: s.layer };
+    return { op: s.mode, points: this.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), radius: s.radius, strength: s.strength, falloff: s.falloff, amount: s.amount, layer: s.layer,
+      slope: s.mode === 'paint' && (s.slopeMin > 0 || s.slopeMax < 90) ? [s.slopeMin, s.slopeMax] : undefined };
   }
 
   /** 本地预览：从快照重新计算整笔，替换已加载区块的地形 */
@@ -188,20 +191,22 @@ class Brush {
     const w = this.v.view.world;
     if (!w) return;
     const op = this.op();
-    if (op.op === 'flatten' && op.height === undefined) op.height = w.field.heightAt(this.points[0]![0], this.points[0]![1]);
-    for (const [k, c] of this.snapshot) w.setTerrainData(k, c.clone());
+    // 在笔画初始快照上计算，避免每帧先重建旧网格再重建新网格。
+    const settings = { ...w.settings, chunks: w.settings.chunks.filter((key) => w.terrainOf(key)) };
+    const base = new TerrainField(settings, (key) => this.snapshot.get(key) ?? w.terrainOf(key));
+    if (op.op === 'flatten' && op.height === undefined) op.height = base.heightAt(this.points[0]![0], this.points[0]![1]);
     const touched = new Map<string, TerrainChunk>();
-    applyTerrainOp(w.field, op, (k) => {
+    applyTerrainOp(base, op, (k) => {
       let c = touched.get(k);
       if (!c) {
-        const cur = w.terrainOf(k)!;
+        const cur = base.get(k)!;
         if (!this.snapshot.has(k)) this.snapshot.set(k, cur.clone());
         c = cur.clone();
         touched.set(k, c);
       }
       return c;
     });
-    for (const [k, c] of touched) w.setTerrainData(k, c);
+    for (const [k, original] of this.snapshot) w.setTerrainData(k, touched.get(k) ?? original.clone());
   }
 
   private async commit(): Promise<void> {
@@ -298,7 +303,7 @@ export function WorldToolbar() {
   const settings = worldSettingsOf(doc);
   if (!settings) return null;
   const toggle = (t: WorldTool) => { setWt({ tool: s.tool === t ? 'none' : t }); setOpen(s.tool === t ? 'none' : t); };
-  const slider = (label: string, key: 'radius' | 'strength' | 'falloff' | 'amount' | 'density', min: number, max: number, step: number) => (
+  const slider = (label: string, key: 'radius' | 'strength' | 'falloff' | 'amount' | 'density' | 'slopeMin' | 'slopeMax', min: number, max: number, step: number) => (
     <label className="item slider">{label} <input type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => setWt({ [key]: Number(e.target.value) } as Partial<WorldToolState>)} /> <span className="mono">{s[key]}</span></label>
   );
   return (
@@ -313,6 +318,10 @@ export function WorldToolbar() {
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
         {slider('衰减', 'falloff', 0, 1, 0.05)}
         {s.mode === 'paint' && <label className="item">图层 <select value={s.layer} onChange={(e) => setWt({ layer: Number(e.target.value) })}>{settings.layers.map((l, i) => <option key={i} value={i}>{i}：{l.name}</option>)}</select></label>}
+        {s.mode === 'paint' && <>
+          {slider('最小坡度(°)', 'slopeMin', 0, s.slopeMax, 1)}
+          {slider('最大坡度(°)', 'slopeMax', s.slopeMin, 90, 1)}
+        </>}
       </div>}
       {open === 'foliage' && s.tool === 'foliage' && <div className="menu world-menu" onMouseLeave={() => setOpen('none')}>
         <div className="menu-note">植被笔刷</div>

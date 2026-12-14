@@ -126,3 +126,29 @@ describe('大场景数据', () => {
     expect(bad.issues.length).toBe(1);
   });
 });
+it('坡度绘制跨区块筛选斜坡，保留平地、原高度与权重总和', () => {
+  const { s, terrain, field } = world();
+  for (const c of terrain.values()) {
+    const [cx] = c.coords;
+    for (let j = 0; j < s.heightRes; j++) for (let i = 0; i < s.heightRes; i++) {
+      const x = cx * s.chunkSize + i * field.step;
+      c.heights[j * s.heightRes + i] = heightToU16(s, Math.max(0, Math.min(12, x - 58)));
+    }
+  }
+  const before = field.heightAt(64, 10);
+  applyTerrainOp(field, { op: 'paint', layer: 1, center: [64, 10], radius: 10, falloff: 0, strength: 1, slope: [40, 50] }, k => terrain.get(k)!);
+  for (const x of [55, 63.875, 64.125, 73]) {
+    const w = field.layerWeight(x, 10, 1);
+    expect(w).toBe(Math.abs(x - 64) < 1 ? 1 : 0);
+    expect(w + field.layerWeight(x, 10, 0)).toBe(1);
+  }
+  expect(field.heightAt(64, 10)).toBe(before);
+});
+
+it('高海拔平地的世界边缘仍可被零度笔刷选中', () => {
+  const { s, terrain, field } = world(1);
+  const key = chunkKey(0, 0);
+  terrain.set(key, TerrainChunk.flat(key, s, 40));
+  applyTerrainOp(field, { op: 'paint', layer: 1, center: [64, 64], radius: 2, strength: 1, slope: [0, 0] }, k => terrain.get(k)!);
+  expect(field.layerWeight(63.875, 63.875, 1)).toBe(1);
+});
