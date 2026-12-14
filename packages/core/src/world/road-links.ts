@@ -57,6 +57,7 @@ export function syncRoadLinks(work:EntityData[],touch:(id:string)=>void) {
       const at=transformPoint(m,[x,0,z]), edge=transformPoint(m,[x-z*w/length,0,z+x*w/length]);
       const j=end==='start'?0:s.points.length-1;
       next.points[j]=at;
+      if (next.roll?.[j]) { next.roll=next.roll.slice(); next.roll[j]=0; }
       next[width]=Math.hypot(...diff3(edge,at));
     }
     const h=splineHandles(next);

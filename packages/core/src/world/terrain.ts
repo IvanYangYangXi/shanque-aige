@@ -24,7 +24,10 @@ export function refineHeights(src: Uint16Array, res: number): Uint16Array {
 
 export type SplatMaps = [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
+/** 不可变的分层快照。笔刷记录 [索引,增量]，道路记录 [索引,目标高度,权重]。 */
+export interface HeightStack { base:Uint16Array; patches:Record<string,number[]> }
 export class TerrainChunk {
+  stack?:HeightStack;
   /** 线性 RGB 乘色，白色保持材质原色。仅绘色后分配。 */
   tint?: Uint8Array;
   readonly splat: SplatMaps;
@@ -48,6 +51,7 @@ export class TerrainChunk {
     // 乘色预览不修改高度和权重，避免每次拖动复制约 1 MiB。
     const copy = tintOnly ? new TerrainChunk(this.key, this.heights, this.splat)
       : new TerrainChunk(this.key, this.heights.slice(), this.splat.map(map => map.slice()) as SplatMaps);
+    copy.stack = this.stack;
     copy.tint = this.tint?.slice();
     return copy;
   }

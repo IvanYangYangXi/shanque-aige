@@ -98,8 +98,8 @@ export async function createEntity(kind: NewKind) {
     kind === 'junction' ? {
       op:'create',ref:'n',name:'路口',components:{Transform:{pos:[x,y,z]},RoadJunction:{shape:'tee',ports:junctionPorts('tee')}}
     } :
-    kind === 'road' || kind === 'curve' ? { op: 'create', ref: 'n', name: kind==='road'?'Road':'Curve', components: { Transform: { pos: [x, y, z] }, Spline: {
-      points: [[-5, ground(-5) - y, 0], [0, 0, 0], [5, ground(5, 3) - y, 3]], width: 4, road: kind==='road', color: kind==='road'?'#987958':'#ffcc33' } } } :
+    kind === 'road' || kind === 'curve' ? { op: 'create', ref: 'n', name: kind==='road'?'Road':'Curve', components: { Transform: { pos: [x, y, z] /* 起点 */ }, Spline: {
+      points: [[0,0,0], [5,ground(5)-y,0], [10,ground(10,3)-y,3]], width: 4, road: kind==='road', color: kind==='road'?'#987958':'#ffcc33' } } } :
     kind === 'region' || kind === 'polygon' ? { op: 'create', ref: 'n', name: 'Region', components: {
       Transform: { pos: [x, y, z] }, RegionVolume: { shape: kind === 'polygon' ? 'polygon' : 'box' } } } :
     kind === 'box' ? prim('box', 'Cube') :

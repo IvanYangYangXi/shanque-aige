@@ -2,7 +2,7 @@
 import { normalizeTileLayers, type TileLayer } from './two-d/tilemap';
 import { normalizeSpriteClips, normalizeVec2List, type SpriteClip } from './two-d/fields';
 
-export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'entityRef' | 'vec3list' | 'vec2list' | 'tilelayers' | 'spriteclips';
+export type FieldKind = 'number' | 'string' | 'bool' | 'vec2' | 'vec3' | 'color' | 'enum' | 'assetRef' | 'rowRef' | 'assetMap' | 'entityRef' | 'numberlist' | 'vec3list' | 'vec2list' | 'tilelayers' | 'spriteclips';
 
 export interface FieldDef {
   kind: FieldKind;
@@ -58,6 +58,7 @@ export const t = {
     new Field<Record<string, string>>({ kind: 'assetMap', default: {}, assetKind, ...o }),
   /** 实体 ID 或 null（docs/04 第 13.2.1 节） */
   entityRef: (o: FieldOptions = {}) => new Field<string | null>({ kind: 'entityRef', default: null, ...o }),
+  numberList: (def:number[]=[],o:FieldOptions={}) => new Field<number[]>({kind:'numberlist',default:def,...o}),
   /** 点列表 [[x, y, z], ...]（样条控制点、多边形区域顶点） */
   vec3List: (def: Vec3[] = [], o: FieldOptions = {}) => new Field<Vec3[]>({ kind: 'vec3list', default: def, ...o }),
   /** 2D 点列表 [[x, y], ...]（多边形碰撞体顶点） */
@@ -222,6 +223,12 @@ export function validateField(def: FieldDef, value: unknown, path: string, issue
     case 'entityRef':
       if (typeof value !== 'string' || value === '') { issues.push({ path, reason: '必须是字符串 ID 或 null' }); return null; }
       return value;
+    case 'numberlist':
+      if (!Array.isArray(value) || !value.every(Number.isFinite) || (def.max!==undefined && value.length>def.max)) {
+        issues.push({path,reason:'需要有限数值列表，最多 '+def.max+' 项'});
+        return clone(def.default);
+      }
+      return value.slice();
     case 'vec3list': {
       if (!Array.isArray(value) || !value.every((p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === 'number' && Number.isFinite(n)))) {
         issues.push({ path, reason: '必须是点数组，例如 [[0, 0, 0], [1, 0, 2]]' });

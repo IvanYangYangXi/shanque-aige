@@ -6,6 +6,7 @@ import {
   decodePng, encodePng, refineHeights, foliageFromFile, foliageToFile, TerrainChunk, TerrainField, toFileText, worldSettingsOf,
   type FoliageChunk, type WorldSettings,
 } from '@aige/core';
+import { refreshRoadLayers } from './height-layers';
 import { atomicWrite } from '../fsutil';
 import { largeSceneDir } from './large-scene';
 import type { SceneState } from '../project';
@@ -67,6 +68,7 @@ export class WorldStore {
       this.terrain.set(k, land.has(k) ? await this.readTerrain(s, k) : new TerrainChunk(k, flat.heights, flat.splat));
       if (plants.has(k)) this.foliage.set(k, await this.readFoliage(k));
     }
+    refreshRoadLayers(this);
   }
 
   mutable(key: string): TerrainChunk {
@@ -93,6 +95,13 @@ export class WorldStore {
       const img = await decodePng(new Uint8Array(await fs.readFile(abs('tint'))), zinflate);
       if (img.width === s.splatRes && img.height === s.splatRes && img.channels === 4 && img.bitDepth === 8) c.tint = img.data as Uint8Array;
     } catch { /* 旧区块没有乘色图 */ }
+    try {
+      const raw=inflateSync(await fs.readFile(abs('height')+'.layers'));
+      const {base,patches}=JSON.parse(raw.toString('utf8'));
+      const bytes=Buffer.from(base,'base64');
+      if(bytes.length!==c.heights.byteLength) throw new Error('高度层尺寸不匹配 '+key);
+      c.stack={base:new Uint16Array(Uint8Array.from(bytes).buffer),patches};
+    } catch(e) { if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; }
     return c;
   }
 
@@ -126,7 +135,14 @@ export class WorldStore {
       for (const k of t) {
         const c = this.terrain.get(k);
         if (!c) continue;
+        const layerFile=path.join(this.root,this.terrainPath(k,'height')+'.layers');
+        const stack=c.stack;
+        if(stack) {
+          const base=Buffer.from(stack.base.buffer,stack.base.byteOffset,stack.base.byteLength).toString('base64');
+          await writeBinary(layerFile,zdeflate(Buffer.from(JSON.stringify({base,patches:stack.patches}))));
+        }
         await writeBinary(path.join(this.root, this.terrainPath(k, 'height')), encodePng({ width: s.heightRes, height: s.heightRes, channels: 1, bitDepth: 16, data: c.heights }, zdeflate));
+        if(!stack) await fs.rm(layerFile,{force:true});
         await writeBinary(path.join(this.root, this.terrainPath(k, 'splat0')), encodePng({ width: s.splatRes, height: s.splatRes, channels: 4, bitDepth: 8, data: c.splat[0] }, zdeflate));
         const tintFile = path.join(this.root, this.terrainPath(k, 'tint'));
         if (c.tint?.some(v => v !== 255)) await writeBinary(tintFile, encodePng({ width: s.splatRes, height: s.splatRes, channels: 4, bitDepth: 8, data: c.tint }, zdeflate));

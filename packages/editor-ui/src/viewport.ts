@@ -541,20 +541,29 @@ export class Viewport {
     return now < this.busyUntil || now - this.lastDrawAt > 1000;
   }
 
+  private activeCurve?:THREE.Object3D;
   private curveLabels:HTMLButtonElement[]=[];
   private syncCurveLabels() {
     const {selection,doc,gameView}=get();
     const id=selection.length===1?selection[0]:undefined;
     const node=id && !gameView && !this.playRt && !is2D()?this.view.nodes.get(id)?.node:undefined;
+    const curve=node?.children.find(c=>c.userData.selectAnchor);
+    if (this.activeCurve!==curve) this.activeCurve?.userData.selectAnchor(-1);
+    this.activeCurve=curve;
+    const focus=useCurveSelection.getState();
+    const data=curve?doc?.entities.find(e=>e.id===id)?.components.Spline as import('@aige/core').RoadData|undefined:undefined;
+    const selectedIndex=focus.id===id?focus.index:0;
+    const locked=(selectedIndex===0 && data?.startJunction)||(selectedIndex===(data?.points?.length??0)-1 && data?.endJunction);
+    curve?.userData.selectAnchor(locked?-1:selectedIndex);
     let count=0;
     if (id && node && isShown(node)) {
-      const spline=doc?.entities.find(e=>e.id===id)?.components.Spline as {points?:unknown[];closed?:boolean}|undefined;
+      const spline=data;
       const active=useCurveSelection.getState();
       for (const group of node.children) {
         if (!group.visible || !group.userData.editorOnly) continue;
         for (const marker of group.children) {
           const h=marker.userData.handle;
-          if (!h || h.side || h.component==='RegionVolume') continue;
+          if (!h || h.axis || h.side || h.component==='RegionVolume') continue;
           const port=h.component==='RoadJunction', index=h.index as number;
           const first=!spline?.closed && index===0;
           const last=!spline?.closed && index===(spline?.points?.length??0)-1;
@@ -575,6 +584,7 @@ export class Viewport {
           label.setAttribute('aria-pressed',String(selected));
           label.style.left=(p.x+1)*50+'%';
           label.style.top=(1-p.y)*50+'%';
+          if(!port) label.style.marginLeft='32px'; else label.style.marginLeft='';
           label.onclick=()=>selectCurvePoint(id,index);
         }
       }

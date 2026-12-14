@@ -24,11 +24,11 @@ function Vector({label,value,change}:{label:string;value:Vec3;change:(p:Vec3)=>v
 
 function Grade({id}:{id:string}) {
   const [shoulder,setShoulder]=useState(2), [busy,setBusy]=useState(false);
-  const enabled=!!A.viewport()?.view.world;
+  const enabled=useStore(s=>!!s.doc?.settings?.world);
   async function apply(all:boolean) {
     const view=A.viewport()?.view;
-    if (!view?.world) return;
-    const triangles:number[][]=[], p=new THREE.Vector3();
+    if (!view) return toast('视口正在加载，请稍后重试');
+    const triangles:number[][]=[], owners:string[]=[], p=new THREE.Vector3();
     for (const [key,n] of view.nodes) {
       if (!all && key!==id) continue;
       for (const obj of n.node.children) {
@@ -42,15 +42,15 @@ function Grade({id}:{id:string}) {
             p.y-=0.035;
             tri.push(...p.applyMatrix4(obj.matrixWorld).toArray());
           }
-          triangles.push(tri);
+          triangles.push(tri); owners.push(key);
         }
       }
     }
     if (!triangles.length) return toast('没有可贴合的路面');
     setBusy(true);
     try {
-      await A.getRpc().call('terrain.fitRoad',{scene:get().scene,triangles,shoulder});
-      toast('已修改地形高度，可撤销');
+      await A.getRpc().call('terrain.fitRoad',{scene:get().scene,triangles,owners,shoulder});
+      toast('已更新独立道路高度层，可撤销');
     } catch(e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -58,7 +58,7 @@ function Grade({id}:{id:string}) {
     onChange={e=>setShoulder(Math.max(0,Math.min(32,Number(e.target.value))))}/></label>
     <div><button disabled={!enabled||busy} onClick={()=>void apply(false)}>地形贴合当前路面</button>
     <button disabled={!enabled||busy} onClick={()=>void apply(true)}>贴合全部道路与路口</button></div>
-    <small>{enabled?'写入地形高度，可撤销。修改道路后需重新贴合。':'请先添加地形'}</small></>;
+    <small>{enabled?'每条路单独分层，删路自动恢复。移线后重新贴合可替换旧范围。':'请先添加地形'}</small></>;
 }
 
 function usePoint(id:string):[number,(index:number)=>void] {
@@ -157,7 +157,8 @@ function RoadSnap({id,s}:{id:string;s:RoadData}) {
     } catch(e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }
-  const disabled=busy||!A.viewport()?.view.world;
+  const hasTerrain=useStore(state=>!!state.doc?.settings?.world);
+  const disabled=busy||!hasTerrain;
   return <section className="curve-edit">
     <button disabled={disabled} onClick={()=>void snap(false)}>{linked?'保留路口，其余点贴地':'所有控制点吸附到地形'}</button>
     {linked && <button disabled={disabled} onClick={()=>void snap(true)}>断开路口并将所有点贴地</button>}
@@ -186,16 +187,22 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
     <select value={i} onChange={e=>choose(+e.target.value)}>{s.points.map((p,j)=>
       <option key={j} value={j}>{!s.closed && j===0?'起点':!s.closed && j===n-1?'终点':'控制点'} {j+1} · {p.map(v=>+v.toFixed(2)).join(', ')}</option>)}</select>
     {locked ? <small>此端点跟随路口，断开后可单独调整。</small> : vector('points','X Y Z')}
+    {!locked && <label>绕切线倾角（°） <input type="number" min={-89} max={89} step={1} key={i+':'+s.roll?.[i]} defaultValue={s.roll?.[i]??0}
+      onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
+        const a=Math.max(-89,Math.min(89,Number(e.target.value)));
+        e.target.value=String(a);
+        if(a!==(s.roll?.[i]??0)) void save(id,{roll:s.points.map((_,j)=>j===i?a:s.roll?.[j]??0)});
+      }}/></label>}
     {!locked && (s.closed||i>0)&&vector('incoming','入切线')}
     {!locked && (s.closed||i<n-1)&&vector('outgoing','出切线')}
     <div><button disabled={n>=256 || (!s.closed && i===n-1)} onClick={()=>{void save(id,splitSpline(s,i));choose(i+1);}}>段中插点</button>
       <button disabled={n>=256 || !!s.endJunction} title={s.endJunction?"终点已连接，请使用段中插点":"向终点追加"} onClick={()=>{void save(id,{points:[...s.points,add3(s.points[n-1]!,[4,0,0])]});choose(n);}}>追加</button>
       <button disabled={n<=2 || !!locked} onClick={()=>{
         const remove=(v:Vec3[]=[])=>v.filter((_,j)=>i!==j);
-        void save(id,{points:remove(s.points),incoming:remove(s.incoming),outgoing:remove(s.outgoing)});
+        void save(id,{points:remove(s.points),roll:s.roll?.filter((_,j)=>i!==j)??[],incoming:remove(s.incoming),outgoing:remove(s.outgoing)});
       }}>删除点</button>
       <button onClick={()=>void save(id,{incoming:[],outgoing:[]})}>恢复自动切线</button></div>
-    <small>黄点为锚点，蓝色为入句柄，橙色为出句柄。切线为相对偏移。Shift 拖动调高度，Ctrl 单击地面追加点。</small>
+    <small>绿色箭头升降，紫环左右拖动调倾角。黄点为锚点，蓝色为入句柄，橙色为出句柄。切线为相对偏移。Shift 拖动调高度，Ctrl 单击地面追加点。</small>
     {!!data.road && <Grade id={id}/>}
   </section>;
 }

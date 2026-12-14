@@ -260,3 +260,43 @@ it('路口形状和变换联动两端，移除入口断开，贴地保留连接�
   expect(await ai.call('terrain.snapRoad',{scene,id:road,detach:true})).toMatchObject({snapped:3,locked:0});
   expect((await read()).startJunction).toBeFalsy();
 });
+
+it('分层高度保存重载，移线替换，删路和撤销不损失雕刻',async()=>{
+  const scene='scenes/stack/scene.json';
+  await ai.call('world.create',{name:'stack',chunks:[1,1],chunkSize:64});
+  const height=async(x=4)=>{
+    const r=await ai.call('terrain.get',{scene,chunks:['0_0']});
+    return Buffer.from(r.chunks[0].heights,'base64').readUInt16LE(2*(8*129+x*2));
+  };
+  const base=await height();
+  const layer=(action:string,id?:string,patch={})=>ai.call('terrain.heightLayer',{scene,action,id,...patch});
+  const {id}=await layer('add');
+  await ai.call('terrain.edit',{scene,heightLayer:id,ops:[{op:'raise',center:[4,4],radius:2,amount:4}]});
+  const raised=await height();
+  expect(raised).toBeGreaterThan(base);
+  await layer('update',id,{visible:false});
+  expect(await height()).toBe(base);
+  await layer('update',id,{visible:true,opacity:.5});
+  expect(await height()).toBe(Math.round((raised+base)/2));
+  await layer('update',id,{opacity:1});
+  const owner=(await ai.call('scene.edit',{scene,ops:[{op:'create',ref:'r',components:{Transform:{},Spline:{road:true}}}]})).refs.r;
+  const fit=(x:number)=>ai.call('terrain.fitRoad',{scene,owners:[owner],triangles:[[x-2,10,2,x+2,10,2,x,10,7]],shoulder:1});
+  await fit(4);
+  const road=await height();
+  expect(road).toBeGreaterThan(raised);
+  await ai.call('file.flush');
+  core.project.dropSceneState(scene);
+  expect(await height()).toBe(road);
+  await fit(14);
+  expect(await height()).toBe(raised);
+  expect(await height(14)).toBe(road);
+  await fit(4);
+  const del=await ai.call('scene.edit',{scene,ops:[{op:'delete',id:owner}]});
+  expect(await height()).toBe(raised);
+  await ai.call('history.undo',{txn:del.txn});
+  expect(await height()).toBe(road);
+  await ai.call('history.redo',{txn:del.txn});
+  expect(await height()).toBe(raised);
+  await layer('remove',id);
+  expect(await height()).toBe(base);
+});

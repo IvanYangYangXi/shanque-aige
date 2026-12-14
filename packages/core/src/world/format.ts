@@ -50,7 +50,10 @@ export interface FoliageType {
   obstacleRadius: number;
 }
 
+export interface HeightLayer {id:string; name:string; visible:boolean; opacity:number; owner?:string}
+
 export interface WorldSettings {
+  heightLayers?:HeightLayer[];
   format: typeof WORLD_FORMAT;
   chunkSize: number;
   heightRes: number;
@@ -125,6 +128,7 @@ export function normalizeWorldSettings(w: Partial<WorldSettings>): WorldSettings
     splatRes: SPLAT_RES,
     heightRange: Array.isArray(w.heightRange) && w.heightRange.length === 2 ? [Number(w.heightRange[0]), Number(w.heightRange[1])] : [-64, 192],
     chunks: Array.isArray(w.chunks) ? w.chunks.map(String) : [],
+    heightLayers: Array.isArray(w.heightLayers)?w.heightLayers:[],
     layers: (Array.isArray(w.layers) && w.layers.length ? w.layers : DEFAULT_LAYERS).slice(0, MAX_LAYERS).map((l) => ({ name: String(l.name ?? ''), color: typeof l.color === 'string' ? l.color : '#808080', texture: l.texture ?? null, packed: l.packed ?? null, tiling: Number(l.tiling) > 0 ? Number(l.tiling) : 4 })),
     foliage: Array.isArray(w.foliage) ? w.foliage.map((f) => defaultFoliageType(String(f.id), (FOLIAGE_MESHES as readonly string[]).includes(f.mesh as string) ? (f.mesh as FoliageMesh) : 'bush', f)) : [],
     streaming: { loadRadius: Number(w.streaming?.loadRadius) || chunkSize * 2.5, unloadRadius: Number(w.streaming?.unloadRadius) || chunkSize * 3.2 },

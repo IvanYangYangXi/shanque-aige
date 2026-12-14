@@ -3,6 +3,7 @@ import { defineComponent, t } from '../schema';
 
 export const Spline = defineComponent('Spline', {
   points: t.vec3List([[0, 0, 0], [4, 0, 0], [8, 0, 4]], { label: '控制点', description: '本地坐标（米），自动切线或自定义贝塞尔切线；在视口里选中后可以拖动每个点', max: 256 }),
+  roll: t.numberList([],{label:'逐点倾角（度）',max:256}),
   incoming: t.vec3List([], { label: '入切线', max: 256 }),
   outgoing: t.vec3List([], { label: '出切线', max: 256 }),
   closed: t.bool(false, { label: '闭合' }),
