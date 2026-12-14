@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import {
-  DEFAULT_CHUNK_SIZE, fitRoad, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
+  DEFAULT_CHUNK_SIZE, entityMatrices, invert, transformPoint, type RoadData, fitRoad, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
   importHeightmap, MAX_LAYERS, newId, normalizeWorldSettings, pngToGray01, reprojectFoliage, ruleRect, scatterFoliage, TerrainChunk, TerrainField, worldBounds, worldSettingsOf,
   type FoliageChunk, type FoliageType, type Issue, type SceneDoc, type ScatterRule, type TerrainOp, type WorldSettings,
 } from '@aige/core';
@@ -257,6 +257,37 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       if (issues.length) throw new CoreError('VALIDATION_FAILED', '大场景设置无效', issues);
       const r = await worldTxn(store, str(params.label) ?? '修改大场景设置', src(c), () => {}, next);
       return { txn: r.txn, ...worldSummary(store) };
+    },
+
+    'terrain.snapRoad': async (params,c) => {
+      const store=await worldStore(p,str(params.scene));
+      const entities=store.st.doc.entities;
+      const road=entities.find(e=>e.id===params.id);
+      const s=road?.components.Spline as RoadData|undefined;
+      if (!road || !s?.road) throw new CoreError('VALIDATION_FAILED','请选择一条道路');
+      const m=entityMatrices(entities)(road.id), inverse=invert(m);
+      const field=store.field(), size=store.settings.chunkSize, keys=new Set(store.settings.chunks);
+      const detach=params.detach===true;
+      let snapped=0, outside=0, locked=0;
+      const points=s.points.map((point,i)=>{
+        if (!detach && ((i===0 && s.startJunction) || (i===s.points.length-1 && s.endJunction))) {
+          locked++; return point;
+        }
+        const [x,,z]=transformPoint(m,point);
+        // 采样落在公共边时允许使用两侧任一地块，包括地图外沿。
+        const xs=[Math.floor(x/size),Math.ceil(x/size)-1], zs=[Math.floor(z/size),Math.ceil(z/size)-1];
+        if (!xs.some(a=>zs.some(b=>keys.has(chunkKey(a,b))))) { outside++; return point; }
+        snapped++;
+        return transformPoint(inverse,[x,field.heightAt(x,z),z]);
+      });
+      if (!snapped) return {snapped,outside,locked};
+      const set:Record<string,unknown>={'components.Spline.points':points};
+      if (detach) {
+        set['components.Spline.startJunction']=null;
+        set['components.Spline.endJunction']=null;
+      }
+      const result=await p.edit(store.st.rel,[{op:'update',id:road.id,set}],'道路控制点吸附地形',src(c));
+      return {txn:result.txn,snapped,outside,locked};
     },
 
     'terrain.fitRoad': async (params, c) => {

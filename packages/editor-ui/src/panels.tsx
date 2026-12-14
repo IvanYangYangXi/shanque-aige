@@ -52,8 +52,8 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
       {open && inspectorReplaces(name) ? null : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')
-            && !(name==='RoadJunction' && k==='ports')
-            && !(name==='Spline' && (['points','incoming','outgoing'].includes(k) ||
+            && !(name==='RoadJunction' && ['ports','shape'].includes(k))
+            && !(name==='Spline' && (['points','incoming','outgoing','startJunction','endJunction','startPort','endPort'].includes(k) ||
               (!data.road && ['width','material','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}

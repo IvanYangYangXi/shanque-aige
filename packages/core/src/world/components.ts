@@ -9,6 +9,10 @@ export const Spline = defineComponent('Spline', {
   tension: t.number(0.5, { label: '张力', min: 0, max: 1, step: 0.05, description: '0 折线，0.5 平滑' }),
   road: t.bool(false, { label: '显示路面', description: '沿样条生成可见路面，不生成物理碰撞' }),
   material: t.assetRef('material', { label: '路面材质' }),
+  startJunction: t.entityRef({label:'起点路口'}),
+  endJunction: t.entityRef({label:'终点路口'}),
+  startPort: t.number(0,{min:0,max:7,label:'起点入口'}),
+  endPort: t.number(0,{min:0,max:7,label:'终点入口'}),
   startWidth: t.number(0, { label: '起点宽度', min: 0, description: '0 使用道路宽度' }),
   endWidth: t.number(0, { label: '终点宽度', min: 0, description: '0 使用道路宽度' }),
   width: t.number(2, { label: '宽度', min: 0, description: '道路、路径的宽度（米），用于路面显示和玩法读取' }),
@@ -17,6 +21,7 @@ export const Spline = defineComponent('Spline', {
 
 // 每个入口为局部 [X, 宽度, Z]，所有入口共享路口平面。
 export const RoadJunction = defineComponent('RoadJunction', {
+  shape: t.enum(['auto','tee','fork','cross'] as const,'auto',{label:'路口造型'}),
   ports: t.vec3List([[6,4,0], [0,4,6], [-6,4,0], [0,4,-6]], { label: '路口入口', max: 8 }),
   radius: t.number(2, { label: '圆角半径', min: 0, step: 0.25 }),
   color: t.color('#987958', { label: '路面颜色' }),

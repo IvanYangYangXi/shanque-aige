@@ -1,4 +1,5 @@
 // 编辑器的所有修改操作：一律通过 Core 的命令总线（scene.edit / history.*），不直接改本地数据。
+import { junctionPorts } from '@aige/core';
 import type { EditOp, SceneDoc } from '@aige/core';
 import { Rpc, RpcError } from './rpc';
 import { addLocalLog, get, set, toast, type AssetRecord, type ProjectInfo, type TxnSummary } from './store';
@@ -86,7 +87,7 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'curve' | 'tee' | 'fork' | 'cross' | 'region' | 'polygon' | 'empty';
+export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
@@ -94,12 +95,8 @@ export async function createEntity(kind: NewKind) {
   const ground = (dx = 0, dz = 0) => vp?.view.world?.field.heightAt(x + dx, z + dz) ?? 0;
   const y = ground();
   const op: EditOp =
-    kind === 'tee' || kind === 'fork' || kind === 'cross' ? {
-      op: 'create', ref: 'n', name: {tee:'丁字路口',fork:'Y 形路口',cross:'十字路口'}[kind],
-      components: { Transform: {pos:[x,y,z]}, RoadJunction: {
-        ports: kind==='fork' ? [[0,4,6],[-5.196,4,-3],[5.196,4,-3]]
-          : kind==='tee' ? [[6,4,0],[0,4,6],[-6,4,0]] : [[6,4,0],[0,4,6],[-6,4,0],[0,4,-6]]
-      } }
+    kind === 'junction' ? {
+      op:'create',ref:'n',name:'路口',components:{Transform:{pos:[x,y,z]},RoadJunction:{shape:'tee',ports:junctionPorts('tee')}}
     } :
     kind === 'road' || kind === 'curve' ? { op: 'create', ref: 'n', name: kind==='road'?'Road':'Curve', components: { Transform: { pos: [x, y, z] }, Spline: {
       points: [[-5, ground(-5) - y, 0], [0, 0, 0], [5, ground(5, 3) - y, 3]], width: 4, road: kind==='road', color: kind==='road'?'#987958':'#ffcc33' } } } :

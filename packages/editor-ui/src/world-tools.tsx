@@ -1,6 +1,7 @@
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { selectCurvePoint } from './curve-selection';
 import { is2D } from './two-d-editor';
 import { openTerrainDialog } from './terrain-dialog';
 import { create } from 'zustand';
@@ -253,6 +254,15 @@ class Brush {
     if (h) {
       e.stopImmediatePropagation();
       this.v.canvas.setPointerCapture(e.pointerId);
+      const handle=h.object.userData.handle;
+      if (handle.component!=='RegionVolume') selectCurvePoint(handle.id,handle.index);
+      if (handle.component==='Spline') {
+        const s=getEditor().doc?.entities.find(e=>e.id===handle.id)?.components.Spline as import('@aige/core').RoadData;
+        if ((handle.index===0 && s.startJunction) || (handle.index===s.points.length-1 && s.endJunction)) {
+          toast('该端点已连接，请拖动路口入口或先断开连接');
+          return true;
+        }
+      }
       const wp = h.object.getWorldPosition(new THREE.Vector3());
       this.dragHandle = { ...h.object.userData.handle, startY:e.clientY, origin:wp, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
       return true;
@@ -264,6 +274,10 @@ class Brush {
       const p = this.v.view.world?.raycast(ray) ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
       if (!p) return false;
       e.stopImmediatePropagation();
+      if (component==='Spline' && (ent.components.Spline as import('@aige/core').RoadData).endJunction) {
+        toast('终点已连接路口，请使用段中插点或先断开终点');
+        return true;
+      }
       const local = node.worldToLocal(p.clone());
       if (component === 'RegionVolume') local.y = 0;
       const pts = [...((ent.components[component] as CurveData).points ?? defaultsOf(getComponentDef(component)!).points as Vec3[]), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
@@ -292,6 +306,7 @@ class Brush {
     const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
     if (!ent) return;
     const data={...defaultsOf(getComponentDef(d.component)!),...ent.components[d.component] as object};
+    if (d.mesh.getWorldPosition(new THREE.Vector3()).distanceToSquared(d.origin)<1e-12) return;
     const lp = d.mesh.position;
     if (d.component==='RoadJunction') {
       const ports=[...data.ports as Vec3[]];

@@ -6,4 +6,5 @@ export * from './navgeom';
 export * from './nav-api';
 export * from './components';
 export * from './curve';
+export * from './road-links';
 export * from './road-fit';

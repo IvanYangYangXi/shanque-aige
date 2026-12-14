@@ -484,3 +484,10 @@ input.wide { width: 100%; }
 .curve-edit label input { width:70px; }
 .curve-edit small { opacity:.78; line-height:1.6; }
 .curve-vector { display:grid; align-items:center; grid-template-columns:46px repeat(3,minmax(0,1fr)); gap:3px; }
+
+.viewport button.curve-pin { position:absolute; transform:translate(-50%,calc(-100% - 13px)); font-size:12px; line-height:18px; padding:1px 7px; border-radius:12px; background:#13293aeb; border:1px solid currentColor; color:#76deff; white-space:nowrap; }
+.viewport .curve-pin[data-kind=start] { color:#75f2b6; }
+.viewport .curve-pin[data-kind=end] { color:#ffae78; }
+.viewport .curve-pin[aria-pressed=true],.port-tabs button[aria-pressed=true] { box-shadow:0 0 0 2px white; background:#21597c; }
+.port-tabs { display:flex; gap:5px; }
+.port-tabs button { flex:1; }
