@@ -1,4 +1,5 @@
 // 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
+import { selectCurvePoint, useCurveSelection } from './curve-selection';
 import * as THREE from 'three/webgpu';
 import { convertToTexture, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -224,12 +225,14 @@ export class Viewport {
     const poke = () => { this.busyUntil = performance.now() + 500; };
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup'] as const) this.canvas.addEventListener(ev, poke, { passive: true });
     window.addEventListener('keydown', poke, { passive: true });
+    this.unsub.push(useCurveSelection.subscribe(poke));
     const RENDER_KEYS = ['doc', 'scene', 'project', 'selection', 'tool', 'space', 'playing', 'gameView', 'viewSettings', 'assets', 'componentsVersion'] as const;
     this.unsub.push(useStore.subscribe((s, prev) => { if (RENDER_KEYS.some((k) => s[k] !== prev[k])) poke(); }));
     this.raf = requestAnimationFrame(this.loop);
   }
 
   dispose(): void {
+    for (const label of this.curveLabels) label.remove();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     attachWorldTools(null);
@@ -538,7 +541,49 @@ export class Viewport {
     return now < this.busyUntil || now - this.lastDrawAt > 1000;
   }
 
+  private curveLabels:HTMLButtonElement[]=[];
+  private syncCurveLabels() {
+    const {selection,doc,gameView}=get();
+    const id=selection.length===1?selection[0]:undefined;
+    const node=id && !gameView && !this.playRt && !is2D()?this.view.nodes.get(id)?.node:undefined;
+    let count=0;
+    if (id && node && isShown(node)) {
+      const spline=doc?.entities.find(e=>e.id===id)?.components.Spline as {points?:unknown[];closed?:boolean}|undefined;
+      const active=useCurveSelection.getState();
+      for (const group of node.children) {
+        if (!group.visible || !group.userData.editorOnly) continue;
+        for (const marker of group.children) {
+          const h=marker.userData.handle;
+          if (!h || h.side || h.component==='RegionVolume') continue;
+          const port=h.component==='RoadJunction', index=h.index as number;
+          const first=!spline?.closed && index===0;
+          const last=!spline?.closed && index===(spline?.points?.length??0)-1;
+          const selected=(active.id===id?active.index:0)===index;
+          if (!port && !first && !last && !selected) continue;
+          const p=marker.getWorldPosition(new THREE.Vector3()).project(this.camera);
+          if (Math.abs(p.z)>1 || Math.abs(p.x)>1 || Math.abs(p.y)>1) continue;
+          let label=this.curveLabels[count++];
+          if (!label) {
+            label=document.createElement('button');
+            label.className='curve-pin';
+            this.container.appendChild(label);
+            this.curveLabels.push(label);
+          }
+          const text=port?'入口 '+(index+1):first?'起点':last?'终点':'点 '+(index+1);
+          if (label.textContent!==text) label.textContent=text;
+          label.dataset.kind=port?'port':first?'start':last?'end':'point';
+          label.setAttribute('aria-pressed',String(selected));
+          label.style.left=(p.x+1)*50+'%';
+          label.style.top=(1-p.y)*50+'%';
+          label.onclick=()=>selectCurvePoint(id,index);
+        }
+      }
+    }
+    while (this.curveLabels.length>count) this.curveLabels.pop()!.remove();
+  }
+
   private renderOnce(): void {
+    this.syncCurveLabels();
     this.draws++;
     if (this.playRt) {
       const camera = this.playRt.activeCamera(this.camera);

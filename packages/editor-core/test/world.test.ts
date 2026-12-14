@@ -216,3 +216,47 @@ it('地形贴合起伏路面，跨四块边界，路肩只混合一次并支持�
   await ai.call('history.undo',{txn:r.txn});
   expect((await read()).every((b:Buffer,i:number)=>b.equals(before[i]))).toBe(true);
 });
+
+it('道路逐点读取地形，转换父子坐标，跳过地图外锚点，撤销恢复高度',async()=>{
+  const scene='scenes/roadsnap/scene.json';
+  await ai.call('world.create',{name:'roadsnap',chunks:[2,2],chunkSize:64});
+  await ai.call('terrain.edit',{scene,ops:[{op:'raise',center:[2,0],radius:1,amount:4}]});
+  const {refs}=await ai.call('scene.edit',{scene,ops:[
+    {op:'create',ref:'parent',components:{Transform:{pos:[2,3,0]}}},
+    {op:'create',ref:'r',parent:'parent',components:{Transform:{pos:[0,1,0],scale:[1,2,1]},
+      Spline:{road:true,points:[[-5,5,0],[0,6,0],[90,7,0]]}}}
+  ]});
+  const read=async()=> (await ai.call('scene.get',{scene})).doc.entities.find((e:{id:string})=>e.id===refs.r).components.Spline;
+  const before=await read();
+  const result=await ai.call('terrain.snapRoad',{scene,id:refs.r});
+  expect(result).toMatchObject({snapped:2,outside:1});
+  const {points}=await read();
+  expect(points[0][1]).toBeCloseTo(-2,1);
+  expect(points[1][1]).toBeCloseTo(0,1);
+  expect(points[2]).toEqual([90,7,0]);
+  await ai.call('history.undo',{txn:result.txn});
+  expect(await read()).toEqual(before);
+});
+
+it('路口形状和变换联动两端，移除入口断开，贴地保留连接或主动断开',async()=>{
+  const scene='scenes/roadlinks/scene.json';
+  await ai.call('world.create',{name:'roadlinks',chunks:[2,2],chunkSize:64});
+  const edit=(ops:unknown[])=>ai.call('scene.edit',{scene,ops});
+  const id=(await edit([{op:'create',ref:'j',components:{Transform:{pos:[1,4,0]},RoadJunction:{}}}])).refs.j;
+  const road=(await edit([{op:'create',ref:'r',components:{Transform:{},Spline:{road:true,startJunction:id,startPort:0,
+    endJunction:id,endPort:3,points:[[0,0,0],[20,6,2],[30,5,2]]}}}])).refs.r;
+  const read=async()=> (await ai.call('scene.get',{scene})).doc.entities.find((e:{id:string})=>e.id===road).components.Spline;
+  expect((await read()).points).toEqual([[7,4,0],[20,6,2],[1,4,-6]]);
+  const change=await edit([{op:'update',id,set:{'components.RoadJunction.ports':[[8,7,0],[0,4,6],[-6,4,0]],
+    'components.Transform.rot':[0,90,0]}}]);
+  const moved=await read();
+  expect(moved.startWidth).toBe(7);
+  expect(moved.points[0][2]).toBeCloseTo(-8);
+  expect(moved.endJunction).toBeFalsy();
+  await ai.call('history.undo',{txn:change.txn});
+  expect((await read()).endJunction).toBe(id);
+  expect(await ai.call('terrain.snapRoad',{scene,id:road})).toMatchObject({snapped:1,locked:2});
+  expect((await read()).points[0]).toEqual([7,4,0]);
+  expect(await ai.call('terrain.snapRoad',{scene,id:road,detach:true})).toMatchObject({snapped:3,locked:0});
+  expect((await read()).startJunction).toBeFalsy();
+});

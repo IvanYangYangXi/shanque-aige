@@ -1,4 +1,5 @@
 // 场景批量编辑（scene_edit 的语义，docs/07 第 4 节）。一批操作要么全部生效，要么全部不生效。
+import { syncRoadLinks } from './world/road-links';
 import { newId } from './ids';
 import { deepClone } from './json';
 import { fillEntityDefaults, getComponentDef, listComponentDefs, normalizeComponent, type Issue, type Vec3 } from './schema';
@@ -420,6 +421,7 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
 
   if (issues.length) throw new EditError('VALIDATION_FAILED', '编辑校验失败（' + issues.length + ' 处）', issues);
 
+  syncRoadLinks(work,touch);
   const changes: EntityChange[] = [];
   for (const [id, orig] of originals) {
     const fi = work.findIndex((e) => e.id === id);
