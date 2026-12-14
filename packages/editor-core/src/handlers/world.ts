@@ -17,6 +17,7 @@ import { tablesExt } from '../tables-ext';
 import '../world/prefab-nav-check';
 import { navBoundsOf } from '../world/nav-bounds';
 import { bakeNav, type NavBakeInput, type NavBakeOutput } from '../world/nav-bake';
+import { composeHeight, owners, refreshRoadLayers, replacePatch, roadOwner, sculpt } from '../world/height-layers';
 import { WorldStore, zinflate } from '../world/store';
 
 type Handler = (params: Record<string, unknown>, client: { role: string }) => Promise<unknown>;
@@ -34,6 +35,15 @@ export async function worldStore(p: ProjectService, scene?: string): Promise<Wor
     s = new WorldStore(p.root, st);
     m.set(st.rel, s);
     const store = s;
+    st.onRoadChanges=changes=>{
+      const ids=new Set(changes.filter(c=>roadOwner(c.before??undefined)!==roadOwner(c.after??undefined)).map(c=>c.id));
+      if(!ids.size) return;
+      const chunks=refreshRoadLayers(store,ids);
+      if(chunks.length) {
+        p.notify({type:'terrain.changed',scene:st.rel,chunks});
+        p.notify({type:'foliage.changed',scene:st.rel,chunks});
+      }
+    };
     p.flushHooks.add(() => store.flush());
   }
   await s.loadAll();
@@ -87,14 +97,22 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
   const src = (c: { role: string }) => (c.role === 'mcp' ? 'ai' : 'user') as 'ai' | 'user';
 
   /** 地形 + 植被的可撤销事务：mutate 里通过 tmut/fmut 拿可修改的区块（第一次访问时备份） */
-  async function worldTxn(store: WorldStore, label: string, source: 'ai' | 'user', mutate: (tmut: (k: string) => TerrainChunk, fmut: (k: string) => FoliageChunk) => Promise<void> | void, settingsAfter?: WorldSettings) {
+  async function worldTxn(store: WorldStore, label: string, source: 'ai' | 'user', mutate: (tmut: (k: string) => TerrainChunk, fmut: (k: string) => FoliageChunk) => Promise<void> | void, settingsAfter?: WorldSettings, brushLayer?:string) {
     const tBefore = new Map<string, TerrainChunk>();
     const fBefore = new Map<string, FoliageChunk>();
     const settingsBefore = store.settings;
     const tmut = (k: string) => { const c = store.mutable(k); if (!tBefore.has(k)) tBefore.set(k, c.clone()); return c; };
     const fmut = (k: string) => { let c = store.foliage.get(k); if (!c) { c = {}; store.foliage.set(k, c); } if (!fBefore.has(k)) fBefore.set(k, JSON.parse(JSON.stringify(c))); return c; };
     if (settingsAfter) setWorldSettings(p, store.st, settingsAfter);
-    try { await mutate(tmut, fmut); } catch (e) {
+    try {
+      await mutate(tmut, fmut);
+      if (brushLayer!==undefined) {
+        const layers=settingsBefore.heightLayers??[], active=owners(store);
+        const layer=layers.find(l=>l.id===brushLayer);
+        if(brushLayer && (!layer || layer.owner || !layer.visible || !layer.opacity)) throw new CoreError('VALIDATION_FAILED','请选择可见的雕刻层');
+        for(const [key,before] of tBefore) sculpt(store.terrain.get(key)!,before,layer,layers,active);
+      }
+    } catch (e) {
       for (const [k, c] of tBefore) store.terrain.set(k, c);
       for (const [k, c] of fBefore) store.foliage.set(k, c);
       if (settingsAfter) setWorldSettings(p, store.st, settingsBefore);
@@ -290,6 +308,38 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
       return {txn:result.txn,snapped,outside,locked};
     },
 
+    'terrain.heightLayer':async(params,c)=>{
+      const store=await worldStore(p,str(params.scene)), next=store.settings;
+      const layers=next.heightLayers=structuredClone(next.heightLayers??[]);
+      const i=layers.findIndex(l=>l.id===params.id);
+      const name=str(params.name)?.trim().slice(0,64);
+      let id:string;
+      if(params.action==='add') {
+        id=newId('e');
+        layers.push({id,name:name||'雕刻层 '+(layers.length+1),visible:true,opacity:1});
+      } else {
+        const layer=layers[i];
+        if(!layer) throw new CoreError('VALIDATION_FAILED','高度层不存在');
+        id=layer.id;
+        if(params.action==='remove') layers.splice(i,1);
+        else if(params.action==='update') {
+          if(name) layer.name=name;
+          if(typeof params.visible==='boolean') layer.visible=params.visible;
+          if(typeof params.opacity==='number' && Number.isFinite(params.opacity)) layer.opacity=Math.max(0,Math.min(1,params.opacity));
+        } else throw new CoreError('VALIDATION_FAILED','未知高度层操作');
+      }
+      const r=await worldTxn(store,'编辑地形高度层',src(c),mutate=>{
+        if(params.action==='add') return;
+        const active=owners(store);
+        for(const [key,chunk] of store.terrain) if(chunk.stack?.patches[id]) {
+          const out=mutate(key);
+          if(params.action==='remove') replacePatch(out,id,[]);
+          composeHeight(out,layers,active);
+        }
+      },next);
+      return {id,txn:r.txn};
+    },
+
     'terrain.fitRoad': async (params, c) => {
       const store = await worldStore(p, str(params.scene));
       const { triangles, shoulder } = params;
@@ -297,8 +347,49 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
           triangles.some(t => !Array.isArray(t) || t.length !== 9 || !t.every(Number.isFinite)) ||
           typeof shoulder !== 'number' || !(shoulder >= 0 && shoulder <= 32))
         throw new CoreError('VALIDATION_FAILED', '请选择有效路面（最多 32768 个三角形），路肩范围 0～32 米');
-      const r = await worldTxn(store, '地形贴合道路', src(c), mutate => fitRoad(store.settings, triangles, shoulder, mutate));
-      return { txn: r.txn, chunks: r.terrain };
+      const ids=params.owners;
+      if(ids===undefined) {
+        const legacy=await worldTxn(store,'地形贴合道路',src(c),mutate=>fitRoad(store.settings,triangles,shoulder,mutate),undefined,'');
+        return {txn:legacy.txn,chunks:legacy.terrain};
+      }
+      const active=owners(store), next=store.settings, layers=next.heightLayers=structuredClone(next.heightLayers??[]);
+      if(!Array.isArray(ids) || ids.length!==triangles.length || ids.some(k=>!active.has(k)))
+        throw new CoreError('VALIDATION_FAILED','请选择有效的道路或路口');
+      const groups=new Map<string,number[][]>();
+      triangles.forEach((t,i)=>{
+        const key=ids[i]!;
+        if(!groups.has(key)) groups.set(key,[]);
+        groups.get(key)!.push(t);
+      });
+      const existing=new Set(layers.map(l=>l.owner));
+      const patches=new Map<string,Map<string,number[]>>();
+      for(const [key,group] of groups) {
+        let layer=layers.find(l=>l.owner===key);
+        if(!layer) {
+          layer={id:newId('e'),owner:key,name:(store.st.doc.entities.find(e=>e.id===key)?.name??'道路')+' · '+key.slice(-4),visible:true,opacity:1};
+          layers.push(layer);
+        }
+        const patch=new Map<string,number[]>();
+        fitRoad(next,group,shoulder,k=>store.terrain.get(k)!,(k,index,target,weight)=>{
+          if(!patch.has(k)) patch.set(k,[]);
+          patch.get(k)!.push(index,target,weight);
+        });
+        if(patch.size || existing.has(key)) patches.set(layer.id,patch);
+        else layers.splice(layers.indexOf(layer),1);
+      }
+      if(!patches.size) throw new CoreError('VALIDATION_FAILED','路面没有覆盖地形采样点');
+      const r=await worldTxn(store,'更新道路高度层',src(c),mutate=>{
+        for(const [key,chunk] of store.terrain) {
+          let out:TerrainChunk|undefined;
+          for(const [id,patch] of patches) {
+            if(!patch.has(key) && !chunk.stack?.patches[id]) continue;
+            out??=mutate(key);
+            replacePatch(out,id,patch.get(key)??[]);
+          }
+          if(out) composeHeight(out,layers,active);
+        }
+      },next);
+      return {txn:r.txn,chunks:r.terrain};
     },
 
     'terrain.edit': async (params, c) => {
@@ -319,7 +410,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
             importHeightmap(store.field(), img.gray, img.w, img.h, { x0: reg.min[0], z0: reg.min[1], x1: reg.max[0], z1: reg.max[1] }, vec2(o.range) ?? [0, 50], tmut);
           } else applyTerrainOp(store.field(), o as TerrainOp, tmut);
         }
-      });
+      },undefined,ops.some(o=>o.op!=='paint' && o.op!=='tint')?str(params.heightLayer)??'':undefined);
       const r2 = (n: number) => Math.round(n * 100) / 100;
       let h0 = Infinity, h1 = -Infinity;
       for (const k of r.terrain) { const [a, b] = chunkHeightRange(s, store.terrain.get(k)!); h0 = Math.min(h0, a); h1 = Math.max(h1, b); }

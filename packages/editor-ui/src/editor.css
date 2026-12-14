@@ -491,3 +491,9 @@ input.wide { width: 100%; }
 .viewport .curve-pin[aria-pressed=true],.port-tabs button[aria-pressed=true] { box-shadow:0 0 0 2px white; background:#21597c; }
 .port-tabs { display:flex; gap:5px; }
 .port-tabs button { flex:1; }
+
+.height-stack { padding:8px; border-bottom:1px solid var(--line); }
+.height-stack>div { display:flex; align-items:center; gap:4px; justify-content:space-between; margin:4px 0; }
+.height-stack .height-row input[type=text] { flex:1; width:0; min-width:36px; }
+.height-stack .height-row input[type=number] { width:52px; }
+.height-stack small { color:var(--muted); }

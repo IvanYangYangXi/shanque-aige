@@ -24,6 +24,7 @@ interface WorldToolState {
   falloff: number;
   amount: number;
   color: string;
+  heightLayer:string;
   layer: number;
   slopeMin: number;
   slopeMax: number;
@@ -33,7 +34,7 @@ interface WorldToolState {
   navVisible: boolean;
 }
 
-export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, color: '#c5e49d', layer: 1, slopeMin: 0, slopeMax: 90, foliageType: '', density: 0.05, erase: false, navVisible: false }));
+export const useWorldTool = create<WorldToolState>(() => ({ tool: 'none', mode: 'raise', heightLayer:'', radius: 6, strength: 0.5, falloff: 0.5, amount: 1, color: '#c5e49d', layer: 1, slopeMin: 0, slopeMax: 90, foliageType: '', density: 0.05, erase: false, navVisible: false }));
 const wt = () => useWorldTool.getState();
 const setWt = useWorldTool.setState;
 void (null as unknown as _V);
@@ -107,7 +108,7 @@ class Brush {
   snapshot = new Map<string, TerrainChunk>();
   cursor: THREE.Mesh;
   private raf = 0;
-  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
+  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; axis?:'y'|'roll'; angle?:number; startX:number; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
 
   constructor(readonly v: Viewport) {
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: '#ffd166', depthTest: false, transparent: true }));
@@ -221,7 +222,7 @@ class Brush {
         const op = this.op();
         if (op.op === 'flatten') op.height = this.v.view.world?.field.heightAt(this.points[0]![0], this.points[0]![1]);
         const names: Record<TerrainMode, string> = { raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制图层', tint: '绘制颜色' };
-        await rpc!.call('terrain.edit', { scene, ops: [op], label: '地形笔刷：' + names[op.op as TerrainMode] });
+        await rpc!.call('terrain.edit', { scene, heightLayer:s.heightLayer, ops: [op], label: '地形笔刷：' + names[op.op as TerrainMode] });
       } else if (s.tool === 'foliage') {
         const circle = (p: [number, number]) => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos((i / 16) * Math.PI * 2) * s.radius, p[1] + Math.sin((i / 16) * Math.PI * 2) * s.radius] as [number, number]);
         if (s.erase) await rpc!.call('foliage.scatter', { scene, action: 'erase', erase: { polygons: this.points.map(circle), types: s.foliageType ? [s.foliageType] : undefined }, label: '擦除植被' });
@@ -247,7 +248,7 @@ class Brush {
     const node = this.v.view.nodes.get(sel[0]!)?.node;
     if (!node) return false;
     const handles: THREE.Object3D[] = [];
-    node.traverse((o) => { if (o.parent?.visible && o.userData.handle?.id === sel[0]) handles.push(o); });
+    node.traverse((o) => { if (o.visible && o.parent?.visible && o.userData.handle?.id === sel[0]) handles.push(o); });
     if (!handles.length) return false;
     const ray = this.ray(e);
     const h = ray.intersectObjects(handles, false)[0];
@@ -264,7 +265,7 @@ class Brush {
         }
       }
       const wp = h.object.getWorldPosition(new THREE.Vector3());
-      this.dragHandle = { ...h.object.userData.handle, startY:e.clientY, origin:wp, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
+      this.dragHandle = { ...h.object.userData.handle, startX:e.clientX, startY:e.clientY, origin:wp, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
       return true;
     }
     const doc = getEditor().doc;
@@ -289,10 +290,16 @@ class Brush {
 
   private dragMove(e: PointerEvent): void {
     const d = this.dragHandle!;
-    const p = this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
+    if (d.axis==='roll') {
+      const s=getEditor().doc?.entities.find(x=>x.id===d.id)?.components.Spline as CurveData;
+      d.angle=Math.max(-89,Math.min(89,Math.round(((s.roll?.[d.index]??0)+(e.clientX-d.startX)*.5)*10)/10));
+      d.mesh.parent!.userData.previewCurve(d.index,undefined,d.mesh.position,d.angle);
+      return;
+    }
+    const p = d.axis==='y'?d.origin.clone():this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
     if (!p) return;
     const w = this.v.view.world;
-    if (d.component === 'Spline' && e.shiftKey) p.copy(d.origin).setY(d.origin.y + (d.startY-e.clientY)*0.04);
+    if (d.component === 'Spline' && (d.axis==='y'||e.shiftKey)) p.copy(d.origin).setY(d.origin.y + (d.startY-e.clientY)*0.04);
     else if (w && d.component==='RegionVolume') p.y = w.field.heightAt(p.x, p.z);
     const group=d.mesh.parent!;
     d.mesh.position.copy(group.worldToLocal(p.clone()));
@@ -306,6 +313,13 @@ class Brush {
     const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
     if (!ent) return;
     const data={...defaultsOf(getComponentDef(d.component)!),...ent.components[d.component] as object};
+    if (d.axis==='roll') {
+      if (d.angle!==undefined) {
+        const s=data as unknown as CurveData;
+        await A.setPath(d.id,'components.Spline.roll',s.points.map((_,i)=>i===d.index?d.angle!:s.roll?.[i]??0));
+      }
+      return;
+    }
     if (d.mesh.getWorldPosition(new THREE.Vector3()).distanceToSquared(d.origin)<1e-12) return;
     const lp = d.mesh.position;
     if (d.component==='RoadJunction') {
@@ -418,6 +432,42 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
   </fieldset>;
 }
 
+function HeightLayers({world}:{world:WorldSettings}) {
+  const layers=world.heightLayers??[], current=useWorldTool(s=>s.heightLayer);
+  const entities=useStore(s=>s.doc?.entities);
+  async function change(action:string,id?:string,patch:Record<string,unknown>={}) {
+    try {
+      const res=await A.getRpc().call<{id:string}>('terrain.heightLayer',{scene:getEditor().scene,action,id,...patch});
+      if(action==='add') setWt({heightLayer:res.id});
+      if(action==='remove' && id===current) setWt({heightLayer:''});
+    } catch(e) {toast((e as Error).message);}
+  }
+  return <div className="height-stack">
+    <div><b>高度层</b><button onClick={()=>void change('add')}>＋ 雕刻层</button></div>
+    <label className="world-field">笔刷写入<select value={current} onChange={e=>setWt({heightLayer:e.target.value})}>
+      <option value="">基础高度</option>
+      {layers.filter(l=>!l.owner).map(l=><option key={l.id} disabled={!l.visible||!l.opacity} value={l.id}>{l.name}</option>)}
+    </select></label>
+    {layers.map(l=>{
+      const owner=l.owner && entities?.find(e=>e.id===l.owner);
+      return <div key={l.id} className="height-row">
+        <input type="checkbox" title="显示高度层" checked={l.visible} onChange={e=>void change('update',l.id,{visible:e.target.checked})}/>
+        {l.owner && <button disabled={!owner} title="定位关联道路" onClick={()=>A.select([l.owner!])}>{owner?'道路':'已移除'}</button>}
+        <input type="text" title="图层名称" key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
+          onBlur={e=>{if(e.target.value.trim() && e.target.value!==l.name)void change('update',l.id,{name:e.target.value});else e.target.value=l.name;}}/>
+        <input type="number" min={0} max={100} title="图层强度（%）" key={l.id+l.opacity} defaultValue={Math.round(l.opacity*100)}
+          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
+            const opacity=Math.max(0,Math.min(100,Number(e.target.value)))/100;
+            e.target.value=String(opacity*100);
+            if(opacity!==l.opacity) void change('update',l.id,{opacity});
+          }}/>%
+        <button title="移除图层，保留下层高度（可撤销）" onClick={()=>void change('remove',l.id)}>移除</button>
+      </div>;
+    })}
+    <small>道路层自动覆盖雕刻层。取消勾选可查看下层地形。</small>
+  </div>;
+}
+
 export function WorldToolbar() {
   const doc = useStore((st) => st.doc);
   const s = useWorldTool();
@@ -425,7 +475,7 @@ export function WorldToolbar() {
   const settings = worldSettingsOf(doc);
   const scene = useStore(st => st.scene);
   const playing = useStore(st => st.playing);
-  useEffect(() => { setOpen('none'); setWt({ tool: 'none', layer: 0, foliageType: '', erase: false }); }, [scene]);
+  useEffect(() => { setOpen('none'); setWt({ tool: 'none', heightLayer:'', layer: 0, foliageType: '', erase: false }); }, [scene]);
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = menu.current;
@@ -441,6 +491,7 @@ export function WorldToolbar() {
   }, [open]);
   useEffect(() => {
     if (!settings) return;
+    if(s.heightLayer && !settings.heightLayers?.some(l=>l.id===s.heightLayer && l.visible && l.opacity && !l.owner)) setWt({heightLayer:''});
     if (!settings.layers[s.layer]) setWt({ layer: 0 });
     if (s.foliageType && !settings.foliage.some(f => f.id === s.foliageType)) setWt({ foliageType: '', erase: false });
   }, [settings, s.layer, s.foliageType]);
@@ -455,6 +506,7 @@ export function WorldToolbar() {
       <button className={s.tool === 'foliage' ? 'on' : ''} title="植被笔刷" onClick={() => toggle('foliage')}>植被</button>
       <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
+        {s.mode!=='paint' && s.mode!=='tint' && <HeightLayers world={settings}/>}
         <div className="menu-note">每块 {settings.chunkSize} 米 · 高度网格 {settings.heightRes} × {settings.heightRes} · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
         <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
         {slider('大小', 'radius', 1, 60, 0.5)}

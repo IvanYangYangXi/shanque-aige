@@ -208,3 +208,25 @@ it.each([true,false])('圆角路口保留入口截面且三角形朝上，丁字
     expect(Array.from({length:p.count},(_,i)=>Math.hypot(p.getX(i)-x+z*k,p.getZ(i)-z-x*k)).some(d=>d<1e-5)).toBe(true);
   }
 });
+
+it('道路绕三维切线倾斜，法线与横截面垂直，闭合接缝连续',()=>{
+  const s={points:[[0,0,0],[8,4,0],[6,6,9]] as [number,number,number][],width:4,tension:.5,closed:false,road:true,color:'#aaaaaa',roll:[30,0,-20]};
+  const geo=makeRoad(s,'r')!.geometry;
+  const v=(attr:string,i:number)=>new THREE.Vector3().fromBufferAttribute(geo.getAttribute(attr),i);
+  expect(v('position',0).y).toBeLessThan(v('position',1).y);
+  for(let i=0;i<geo.getAttribute('position').count;i+=2) {
+    const edge=v('position',i).sub(v('position',i+1));
+    expect(edge.length()).toBeCloseTo(4);
+    expect(edge.dot(v('normal',i))).toBeCloseTo(0);
+    expect(v('normal',i).length()).toBeCloseTo(1);
+  }
+  const closed=makeRoad({...s,closed:true},'c')!.geometry;
+  for(const attr of ['position','normal']) {
+    const a=closed.getAttribute(attr);
+    expect(new THREE.Vector3().fromBufferAttribute(a,0).distanceTo(new THREE.Vector3().fromBufferAttribute(a,a.count-2))).toBeLessThan(1e-5);
+  }
+  expect(splitSpline(s,0).roll).toEqual([30,15,0,-20]);
+  const gizmo=makeSplineGizmo(s,'r');
+  gizmo.userData.selectAnchor(1);
+  expect(new Set(gizmo.children.filter(o=>o.visible).map(o=>o.userData.handle?.axis))).toEqual(new Set([undefined,'y','roll']));
+});

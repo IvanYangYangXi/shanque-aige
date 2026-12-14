@@ -2,7 +2,7 @@ import { chunkKey, worldBounds, type WorldSettings } from './format';
 import { heightToU16, type TerrainChunk } from './terrain';
 
 /** 在世界网格中只处理三角形包围盒。公共边界写入两侧，路肩只混合一次。 */
-export function fitRoad(s: WorldSettings, triangles: number[][], shoulder: number, mutate: (key:string)=>TerrainChunk) {
+export function fitRoad(s: WorldSettings, triangles: number[][], shoulder: number, mutate: (key:string)=>TerrainChunk, record?:(key:string,index:number,target:number,weight:number)=>void) {
   const n = s.heightRes-1, step = s.chunkSize/n, { min, max } = worldBounds(s);
   const chunks = new Set(s.chunks);
   const rows = new Map<number, Map<number,{distance:number; height:number}>>();
@@ -51,8 +51,9 @@ export function fitRoad(s: WorldSettings, triangles: number[][], shoulder: numbe
       let chunk=dirty.get(key);
       if (!chunk) dirty.set(key,chunk=mutate(key));
       const index=(z-j*n)*(n+1)+x-i*n;
+      if (record) { record(key,index,target,1-blend); continue; }
       chunk.heights[index]=Math.round(target*(1-blend)+chunk.heights[index]!*blend);
     }
   }
-  if (!dirty.size) throw new Error('路面没有覆盖地形采样点');
+  if (!dirty.size && !record) throw new Error('路面没有覆盖地形采样点');
 }

@@ -2,6 +2,7 @@ import type { Vec3 } from '../schema';
 
 export interface CurveData {
   points: Vec3[];
+  roll?: number[];
   incoming?: Vec3[];
   outgoing?: Vec3[];
   tension?: number;
@@ -44,5 +45,7 @@ export function splitSpline(s: CurveData, i: number) {
   points.splice(i+1,0,p);
   h.incoming.splice(i+1,0,diff3(l,p));
   h.outgoing.splice(i+1,0,diff3(r,p));
-  return { points, ...h };
+  const roll=s.points.map((_,k)=>s.roll?.[k]??0);
+  roll.splice(i+1,0,(roll[i]!+roll[j]!)/2);
+  return { points, roll, ...h };
 }

@@ -34,7 +34,7 @@ function surface(vertices:number[], faces:number[], uv:number[], color:string, i
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.userData.pick = id;
-  mesh.userData.disposeRoad = () => { geo.dispose(); if (!material) mat.dispose(); };
+  mesh.userData.disposeRoad = () => { mesh.geometry.dispose(); if (!material) mat.dispose(); };
   return mesh;
 }
 
@@ -44,27 +44,53 @@ export function makeRoad(s: SplineData, id: string, material?:THREE.Material): T
   const points = sampleSpline(s, segments*16), handles = splineHandles(s);
   const vertices: number[] = [], faces: number[] = [], uv:number[]=[];
   const last = points.length - 1;
+  const normals:number[]=[];
   let length=0;
+  let previous=new THREE.Vector3(0,0,1);
   for (const [i, [x, y, z]] of points.entries()) {
     const a = points[i ? i - 1 : s.closed ? last - 1 : 0]!;
     const b = points[i < last ? i + 1 : s.closed ? 1 : last]!;
     if (i) length+=Math.hypot(x-a[0],y-a[1],z-a[2]);
-    let dx = b[0] - a[0], dz = b[2] - a[2], width=s.width;
+    let dx = b[0] - a[0], dy=b[1]-a[1], dz = b[2] - a[2], width=s.width;
     if (!s.closed) {
       const tangent = i===0 ? handles.outgoing[0] : i===last ? handles.incoming.at(-1) : null;
       if (tangent && Math.hypot(tangent[0],tangent[2])>1e-6) {
-        dx=tangent[0]*(i ? -1 : 1); dz=tangent[2]*(i ? -1 : 1);
+        dx=tangent[0]*(i ? -1 : 1); dy=tangent[1]*(i ? -1 : 1); dz=tangent[2]*(i ? -1 : 1);
       }
       width+=((s.startWidth || s.width)-s.width)*Math.max(0,1-i/16)
         + ((s.endWidth || s.width)-s.width)*Math.max(0,1-(last-i)/16);
     }
-    const k = width / (2 * Math.max(1e-6, Math.hypot(dx, dz)));
-    vertices.push(x - dz*k, y + 0.035, z + dx*k, x + dz*k, y + 0.035, z - dx*k);
+    const tangent=new THREE.Vector3(dx,dy,dz).normalize();
+    if (!tangent.lengthSq()) tangent.set(previous.z,0,-previous.x);
+    const side=new THREE.Vector3(-dz,0,dx);
+    if (side.lengthSq()<1e-12) side.copy(previous);
+    side.normalize();
+    previous=side.clone();
+    const seg=Math.min(segments-1,Math.floor(i/16)), t=i/16-seg;
+    const angle=THREE.MathUtils.lerp(s.roll?.[seg]??0,s.roll?.[(seg+1)%s.points.length]??0,t);
+    side.applyAxisAngle(tangent,THREE.MathUtils.degToRad(angle));
+    // 按道路局部标架生成连续法线，避免折弯处内侧三角形翻转导致黑斑。
+    const normal=side.clone().cross(tangent).normalize();
+    normals.push(...normal.toArray(),...normal.toArray());
+    side.multiplyScalar(width/2);
+    vertices.push(x+side.x,y+.035+side.y,z+side.z,x-side.x,y+.035-side.y,z-side.z);
     uv.push(0,length/s.width,1,length/s.width);
     const j = i * 2;
     if (i) faces.push(j-2, j, j-1, j, j+1, j-1);
   }
-  return surface(vertices,faces,uv,s.color,id,material);
+  // 急弯内侧可能跨过曲率中心。让面朝向与标架一致，避免双面材质反转法线。
+  const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), up=new THREE.Vector3();
+  for(let j=0;j<faces.length;j+=3) {
+    const ia=faces[j]!, ib=faces[j+1]!, ic=faces[j+2]!;
+    a.fromArray(vertices,ia*3); b.fromArray(vertices,ib*3); c.fromArray(vertices,ic*3);
+    if(b.sub(a).cross(c.sub(a)).dot(up.fromArray(normals,ia*3))<0) {
+      faces[j+1]=ic; faces[j+2]=ib;
+    }
+  }
+  const road=surface(vertices,faces,uv,s.color,id,material);
+  road.geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  road.userData.roadSurface=true;
+  return road;
 }
 
 export interface JunctionData { ports:Vec3[]; radius:number; color:string; material?:string|null }
@@ -164,18 +190,65 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
       g.add(guide,handle);
     }
   });
-  g.userData.previewCurve=(index:number,side:'incoming'|'outgoing'|undefined,pos:THREE.Vector3)=>{
+  const axisMat=makeMat('#63f590'), rollMat=makeMat('#cd83ff');
+  const arrow=new THREE.Mesh(new THREE.ConeGeometry(.16,.38,12).translate(0,1.67,0),axisMat);
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.039,.039,1.48).translate(0,.74,0),axisMat);
+  rollMat.side=THREE.DoubleSide;
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.09,.052,8,48),rollMat);
+  const spoke=new THREE.Mesh(new THREE.BoxGeometry(.09,1.09,.09).translate(0,.545,0),rollMat);
+  const knob=new THREE.Mesh(new THREE.SphereGeometry(.145,12,8),rollMat);
+  const controls=[arrow,stem,ring,spoke,knob];
+  for (const obj of controls) {
+    obj.renderOrder=14;
+    obj.visible=false;
+    obj.userData.pick=id;
+    obj.userData.handle={id,component:'Spline',axis:obj===arrow||obj===stem?'y':'roll',index:0};
+    g.add(obj);
+  }
+  let active=-1;
+  function place(data:SplineData,i:number) {
+    const p=data.points[i];
+    for(const obj of controls) {
+      obj.visible=!!p;
+      obj.userData.handle.index=i;
+      if(p) obj.position.set(...p);
+    }
+    if(!p) return;
+    const h=splineHandles(data);
+    const a=new THREE.Vector3(...h.outgoing[i]!), b=new THREE.Vector3(...h.incoming[i]!);
+    const tangent=!data.closed && i===0?a:!data.closed && i===data.points.length-1?b.negate():a.sub(b);
+    if(tangent.lengthSq()<1e-10) tangent.set(1,0,0);
+    tangent.normalize();
+    const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+    if(!side.lengthSq()) side.set(0,0,1);
+    const up=side.clone().cross(tangent).normalize().applyAxisAngle(tangent,THREE.MathUtils.degToRad(data.roll?.[i]??0));
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tangent);
+    // 旋转环侧对相机时也有可抓取的圆头，与升降轴分离。
+    const radius=up.clone().negate();
+    spoke.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),radius);
+    knob.position.addScaledVector(radius,1.09);
+  }
+  g.userData.selectAnchor=(i:number)=>{if(active!==i){active=i;place(s,i);}};
+  g.userData.previewCurve=(index:number,side:'incoming'|'outgoing'|undefined,pos:THREE.Vector3,angle?:number)=>{
     const next={...s, points:s.points.slice()};
     if (side) {
       const offsets=handles[side].slice();
       offsets[index]=pos.clone().sub(new THREE.Vector3(...s.points[index]!)).toArray();
       next[side]=offsets;
     } else next.points[index]=pos.toArray();
+    if(angle!==undefined) next.roll=s.points.map((_,i)=>i===index?angle:s.roll?.[i]??0);
+    place(next,index);
+    const road=g.parent?.children.find(c=>c.userData.roadSurface) as THREE.Mesh|undefined;
+    if(road) {
+      const updated=makeRoad(next,id,road.material as THREE.Material);
+      if(updated) { road.geometry.dispose(); road.geometry=updated.geometry; }
+    }
     const h=splineHandles(next);
     path.geometry.setFromPoints(sampleSpline(next,Math.max(16,s.points.length*16)).map(p=>new THREE.Vector3(...p)));
     path.geometry.computeBoundingSphere();
     for (const child of g.children) {
       const data=child.userData.guide ?? child.userData.handle;
+      if (data?.index===index && !data.axis && !data.side) child.position.set(...next.points[index]!);
       if (!data?.side) continue;
       const a=new THREE.Vector3(...next.points[data.index]!);
       const b=a.clone().add(new THREE.Vector3(...h[data.side as 'incoming'|'outgoing'][data.index]!));

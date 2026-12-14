@@ -14,6 +14,7 @@ import { isLargeScenePath, largeOwnerOf, loadLargeScene, writeLargeScene, type L
 import { promises as fsp } from 'node:fs';
 
 export interface SceneState {
+  onRoadChanges?:(changes:EntityChange[])=>void;
   rel: string;
   abs: string;
   doc: SceneDoc;
@@ -536,6 +537,7 @@ export class ProjectService {
   }
 
   private emitChanges(st: SceneState, txn: string | null, source: TxnSource | 'undo' | 'redo', label: string, changes: EntityChange[], dir: 'undo' | 'redo' = 'redo'): void {
+    st.onRoadChanges?.(changes);
     let entities = changes.map((c) => {
       const entity = dir === 'undo' ? c.before : c.after;
       return { id: c.id, entity, index: entity ? st.doc.entities.findIndex((e) => e.id === c.id) : -1 };
