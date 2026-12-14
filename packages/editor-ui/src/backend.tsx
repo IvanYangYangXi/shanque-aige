@@ -23,9 +23,11 @@ interface BackendState {
 export const useBackend = create<BackendState>(() => ({ launcher: null, core: null, exitReason: null, phase: 'idle', error: '', statusOpen: false }));
 const setB = (p: Partial<BackendState>) => useBackend.setState(p);
 
+let localRestart: (() => Promise<unknown>) | undefined;
 let reconnectNow: () => void = () => {};
 /** main.tsx 在 hello 之后调用：记下启动器地址和 Core 信息，清掉断线状态 */
-export function backendConnected(hello: { launcher?: LauncherInfo | null; core?: CoreInfo | null }, reconnect: () => void): void {
+export function backendConnected(hello: { launcher?: LauncherInfo | null; core?: CoreInfo | null }, reconnect: () => void, restart?: () => Promise<unknown>): void {
+  localRestart = restart;
   reconnectNow = reconnect;
   setB({ launcher: hello.launcher ?? useBackend.getState().launcher, core: hello.core ?? null, exitReason: null, phase: 'idle', error: '' });
   try { if (hello.launcher) sessionStorage.setItem('aige_launcher', JSON.stringify(hello.launcher)); } catch { /* 隐私模式 */ }
@@ -40,8 +42,9 @@ async function callLauncher(api: 'start' | 'stop' | 'restart', project: string):
   if (!L) throw Object.assign(new Error('不知道启动器地址'), { down: true });
   let r: Response;
   try {
-    r = await fetch(L.url.replace(/\/$/, '') + '/api/' + api, { method: 'POST', headers: { 'content-type': 'application/json', 'x-aige-launcher-token': L.token }, body: JSON.stringify({ project }) });
-  } catch {
+    r = await fetch(L.url.replace(/\/$/, '') + '/api/' + api, { method: 'POST', headers: { 'content-type': 'application/json', 'x-aige-launcher-token': L.token }, body: JSON.stringify({ project }), signal: AbortSignal.timeout(25000) });
+  } catch (e) {
+    if ((e as Error).name === 'TimeoutError') throw new Error('启动器响应超时，请检查项目 .aige/core.log 后重试');
     throw Object.assign(new Error('连不上启动器 ' + L.url), { down: true });
   }
   const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: { message?: string }; url?: string; pid?: number };
@@ -54,6 +57,7 @@ export async function startBackend(project: string): Promise<void> {
   setB({ phase: 'starting', error: '' });
   try {
     await callLauncher('start', project);
+    if (useStore.getState().conn === 'open') return;
     setB({ phase: 'waiting', exitReason: null });
     reconnectNow();
   } catch (e) {
@@ -65,11 +69,16 @@ export async function startBackend(project: string): Promise<void> {
 export async function restartBackend(project: string): Promise<void> {
   setB({ phase: 'starting', error: '', statusOpen: false });
   try {
+    if (localRestart && useStore.getState().conn === 'open') {
+      try { await localRestart(); return; }
+      catch (e) {
+        if (!/当前宿主需要由启动器重启|未知方法|method not found/i.test(String(e))) throw e;
+      }
+    }
     await callLauncher('restart', project);
-    setB({ phase: 'waiting' });
     reconnectNow();
   } catch (e) {
-    setB((e as { down?: boolean }).down ? { phase: 'launcher-down', error: (e as Error).message } : { phase: 'error', error: (e as Error).message });
+    setB({ phase: 'error', statusOpen: true, error: (e as Error).message });
   }
 }
 
@@ -123,7 +132,7 @@ export function BackendOverlay() {
             <ol>
               <li>在 WorkBuddy 对话里说：「打开山雀项目 {project?.name ?? ''}」</li>
               <li>点这个链接（安装时注册了 aige:// 链接才有效）：<a className="link" href={aigeLink}>启动 {project?.displayName ?? '项目'}</a></li>
-              <li>在终端运行：<code>aige open "{root}"</code>，或运行 <code>aige launcher</code> 打开启动器</li>
+              <li>在终端运行：<code>aige launcher</code> 并保持运行，然后点击重试。也可以在另一个常驻终端运行 <code>aige core --project "{root}" --idle-exit 0 --log-file</code></li>
             </ol>
             <div className="backend-actions"><button onClick={() => void startBackend(root)}>重试</button></div>
           </div>
@@ -156,6 +165,7 @@ export function BackendStatus({ refresh }: { refresh: () => Promise<CoreInfo | n
     <div className="backend-down soft" onClick={close}>
       <div className="backend-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="后台状态">
         <div className="backend-title">后台状态</div>
+        {b.error && <div className="backend-err" role="alert">{b.error}</div>}
         <table className="backend-table"><tbody>
           <tr><td>连接</td><td>{conn === 'open' ? '已连接' : '已断开'}</td></tr>
           <tr><td>进程</td><td className="mono">{c ? 'pid ' + c.pid + ' · 端口 ' + c.port : '—'}</td></tr>
@@ -165,7 +175,7 @@ export function BackendStatus({ refresh }: { refresh: () => Promise<CoreInfo | n
           <tr><td>启动器</td><td>{b.launcher ? <><a className="link" href={b.launcher.projectUrl} target="_blank" rel="noreferrer">{b.launcher.url}</a>{launcherOk === null ? '' : launcherOk ? ' · 运行中' : ' · 没有运行'}</> : '—'}</td></tr>
         </tbody></table>
         <div className="backend-actions">
-          <button className="on primary" disabled={!project || launcherOk === false} title={launcherOk === false ? '启动器没有运行，无法重启' : '停止并重新启动后台（运行中的游戏会停止）'} onClick={() => project && void restartBackend(project.root)}>重启后台</button>
+          <button className="on primary" disabled={!project || b.phase === 'starting'} title="保存并重启后台（运行中的游戏会停止）" onClick={() => project && void restartBackend(project.root)}>重启后台</button>
           <button onClick={close}>关闭</button>
         </div>
       </div>

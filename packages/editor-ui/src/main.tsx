@@ -81,7 +81,7 @@ let connectedOnce = false;
 const rpc = new Rpc(wsUrl, async () => {
   const hello = await rpc.call('hello', { role: 'editor', activeAt, visible: visible(), name: 'editor@' + (navigator.userAgent.match(/(WorkBuddy|Electron|Chrome)\/[\d.]+/)?.[0] ?? 'browser') });
   // 启动器地址和 token（Core 停了以后“启动后台”按钮用它）
-  backendConnected(hello ?? {}, () => rpc.reconnectNow());
+  backendConnected(hello ?? {}, () => rpc.reconnectNow(), () => rpc.call('core.restart', {}));
   const reconnect = connectedOnce;
   connectedOnce = true;
   if (reconnect) {
