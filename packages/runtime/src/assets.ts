@@ -41,6 +41,8 @@ export interface ModelSlot {
   material: THREE.MeshStandardMaterial;
   /** 用到这个槽的网格数 */
   meshes: number;
+  /** Material indices are local to each mesh. */
+  materialIds?: number[];
 }
 
 export interface ModelTemplate {
@@ -216,7 +218,7 @@ export class AssetLibrary {
     const converted = new Map<THREE.Material, THREE.Material>();
     const slots = new Map<THREE.Material, ModelSlot>();
     const used = new Set<string>();
-    const conv = (m: THREE.Material) => {
+    const conv = (m: THREE.Material, index=0) => {
       let out = converted.get(m);
       if (!out) { out = toStandard(m); converted.set(m, out); }
       let slot = slots.get(out);
@@ -229,6 +231,8 @@ export class AssetLibrary {
         slot = { key, name: out.name || '（未命名）', material: out as THREE.MeshStandardMaterial, meshes: 0 };
         slots.set(out, slot);
       }
+      const ids=slot.materialIds ??= [];
+      if(!ids.includes(index)) ids.push(index);
       slot.meshes++;
       return out;
     };
@@ -237,7 +241,9 @@ export class AssetLibrary {
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv)
+        : conv(mesh.material, Number.isSafeInteger(mesh.geometry.userData.aigeMaterialId)
+          ? mesh.geometry.userData.aigeMaterialId : 0);
       const g = mesh.geometry;
       triangles += (g.index ? g.index.count : g.attributes.position!.count) / 3;
     });

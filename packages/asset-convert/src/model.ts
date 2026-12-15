@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { resolveObjectURL } from 'node:buffer';
-import { Document, Logger, NodeIO, type Material as GMaterial, type Texture as GTexture } from '@gltf-transform/core';
+import { Document, Logger, NodeIO, PropertyType, type Material as GMaterial, type Texture as GTexture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { cloneDocument, dedup, getBounds, meshopt, prune, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
@@ -231,6 +231,7 @@ async function threeToDocument(abs: string, ext: string, notes: string[]): Promi
       if (normal) prim.setAttribute('NORMAL', normal);
       if (uv) prim.setAttribute('TEXCOORD_0', uv);
       const m = mats[grp.materialIndex ?? 0] ?? mats[0];
+      prim.setExtras({ aigeMaterialId: grp.materialIndex ?? 0 });
       if (m) prim.setMaterial(await material(m));
       gmesh.addPrimitive(prim);
     }
@@ -260,9 +261,20 @@ export async function optimizeModel(abs: string, lods: number[]): Promise<Optimi
   const notes: string[] = [];
   const io = await getIO();
   const doc = ext === '.glb' || ext === '.gltf' ? await io.read(abs) : await threeToDocument(abs, ext, notes);
+  if (ext === '.glb' || ext === '.gltf') {
+    const indices = new Map(doc.getRoot().listMaterials().map((m, i) => [m, i]));
+    for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+      const m = prim.getMaterial();
+      if (m) prim.setExtras({ ...prim.getExtras(), aigeMaterialId: indices.get(m) });
+    }
+  }
   const staticOnly = notes.some((n) => n.startsWith('模型带骨骼'));
   // keepAttributes：材质没用到的 UV 也要保留（之后可能换成带贴图的材质）
-  await doc.transform(dedup(), prune({ keepAttributes: true }));
+  // 材质对象对应可独立覆盖的 ID。即便名称、参数、贴图都相同，也要保留分区绑定。
+  await doc.transform(
+    dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.TEXTURE] }),
+    prune({ keepAttributes: true }),
+  );
   const ratios = [...new Set([1, ...lods.filter((r) => r > 0 && r < 1)])].sort((a, b) => b - a);
   const levels: OptimizedModel['levels'] = [];
   for (const ratio of ratios) {
