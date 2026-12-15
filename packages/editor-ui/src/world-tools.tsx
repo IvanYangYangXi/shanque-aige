@@ -108,6 +108,19 @@ class Brush {
   snapshot = new Map<string, TerrainChunk>();
   cursor: THREE.Mesh;
   private raf = 0;
+  private handleFrame=0;
+  private pendingMove:PointerEvent|null=null;
+  private flushMove=()=>{
+    this.handleFrame=0;
+    const e=this.pendingMove;
+    this.pendingMove=null;
+    if (e && this.dragHandle?.mesh.parent) {
+      this.dragMove(e);
+      // 捕获阶段拦截了视口的普通输入监听，预览更新后显式唤醒按需渲染。
+      this.v.poke();
+    }
+  };
+
   private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; axis?:'y'|'roll'; angle?:number; startX:number; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
 
   constructor(readonly v: Viewport) {
@@ -126,6 +139,8 @@ class Brush {
     this.v.canvas.removeEventListener('pointerdown', this.down, true);
     this.v.canvas.removeEventListener('pointermove', this.move, true);
     this.v.canvas.removeEventListener('pointerup', this.up, true);
+    cancelAnimationFrame(this.handleFrame);
+    this.pendingMove=null;
     this.cursor.removeFromParent();
   }
 
@@ -158,7 +173,12 @@ class Brush {
   };
 
   private move = (e: PointerEvent) => {
-    if (this.dragHandle) { this.dragMove(e); e.stopImmediatePropagation(); return; }
+    if (this.dragHandle) {
+      e.stopImmediatePropagation();
+      this.pendingMove=e;
+      if (!this.handleFrame) this.handleFrame=requestAnimationFrame(this.flushMove);
+      return;
+    }
     if (!this.enabled()) { this.cursor.visible = false; return; }
     const p = this.hit(e);
     if (p) {
@@ -177,7 +197,13 @@ class Brush {
   };
 
   private up = (e: PointerEvent) => {
-    if (this.dragHandle) { e.stopImmediatePropagation(); void this.dragEnd(); return; }
+    if (this.dragHandle) {
+      e.stopImmediatePropagation();
+      cancelAnimationFrame(this.handleFrame);
+      this.flushMove();
+      void this.dragEnd();
+      return;
+    }
     if (!this.active) return;
     e.stopImmediatePropagation();
     this.active = false;
@@ -251,10 +277,12 @@ class Brush {
     node.traverse((o) => { if (o.visible && o.parent?.visible && o.userData.handle?.id === sel[0]) handles.push(o); });
     if (!handles.length) return false;
     const ray = this.ray(e);
-    const h = ray.intersectObjects(handles, false)[0];
+    const hits = ray.intersectObjects(handles, false);
+    const h = hits.find(hit=>hit.object.userData.rollKnob) ?? hits[0];
     if (h) {
       e.stopImmediatePropagation();
       this.v.canvas.setPointerCapture(e.pointerId);
+      this.v.poke();
       const handle=h.object.userData.handle;
       if (handle.component!=='RegionVolume') selectCurvePoint(handle.id,handle.index);
       if (handle.component==='Spline') {
@@ -293,7 +321,7 @@ class Brush {
     if (d.axis==='roll') {
       const s=getEditor().doc?.entities.find(x=>x.id===d.id)?.components.Spline as CurveData;
       d.angle=Math.max(-89,Math.min(89,Math.round(((s.roll?.[d.index]??0)+(e.clientX-d.startX)*.5)*10)/10));
-      d.mesh.parent!.userData.previewCurve(d.index,undefined,d.mesh.position,d.angle);
+      d.mesh.parent!.userData.previewCurve(d.index,undefined,new THREE.Vector3(...s.points[d.index]!),d.angle);
       return;
     }
     const p = d.axis==='y'?d.origin.clone():this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());

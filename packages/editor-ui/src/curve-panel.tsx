@@ -106,11 +106,21 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     const edge=transformPoint(m,[x-z*k,0,z+x*k]);
     const dir=diff3(p,center), unit=times3(dir,1/Math.max(.001,Math.hypot(...dir)));
     return {op:'create',name:'道路 '+(j+1),components:{
-      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,color:data.color,
+      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,color:data.color,worldUV:!!data.worldUV,
         startJunction:id,startPort:j,points:[[0,0,0],times3(unit,5),times3(unit,10)]}
     }};
   }
   const free=ports.flatMap((_,j)=>links[j]?[]:[extend(j)]);
+  const connected=[...new Set(links.flatMap(l=>l?[l.id]:[]))];
+  function alignMaterial() {
+    const ops:EditOp[]=[{op:'update',id,set:{'components.RoadJunction.worldUV':true}}];
+    for(const road of connected) ops.push({op:'update',id:road,set:{
+      'components.Spline.material':data.material,
+      'components.Spline.color':data.color,
+      'components.Spline.worldUV':true
+    }});
+    void A.edit('统一路口与相连道路材质',ops);
+  }
   const current=links[i];
   function switchShape(next:JunctionShape) {
     const incoming=junctionPorts(next).map(([x,w,z],j):Vec3=>{
@@ -126,6 +136,8 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     <label>路口造型<select value={shape} onChange={e=>switchShape(e.target.value as JunctionShape)}>
       {Object.entries(junctionShapes).map(([key,text])=><option key={key} value={key}>{text}路口</option>)}
     </select></label>
+    <button disabled={!connected.length} onClick={alignMaterial}>统一路口与相连道路材质（{connected.length}）</button>
+    <small>覆盖相连道路的材质和颜色，启用世界坐标铺贴。适合无缝沥青等平铺纹理，可撤销。</small>
     <div className="port-tabs">{ports.map((_,j)=><button key={j} aria-pressed={i===j} title={links[j]?.label??'空闲入口'}
       onClick={()=>{choose(j);pick('');}}>{j+1}{links[j]?' ✓':''}</button>)}</div>
     <Vector label="X 宽 Z" value={ports[i]!} change={p=>{

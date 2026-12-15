@@ -54,7 +54,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')
             && !(name==='RoadJunction' && ['ports','shape'].includes(k))
             && !(name==='Spline' && (['points','roll','incoming','outgoing','startJunction','endJunction','startPort','endPort'].includes(k) ||
-              (!data.road && ['width','material','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
+              (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
           {(name==='Spline'||name==='RoadJunction') && <CurvePanel key={entity.id} id={entity.id} name={name} data={data}/>}

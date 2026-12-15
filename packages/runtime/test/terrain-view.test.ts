@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { chunkKey, heightToU16, normalizeWorldSettings, TerrainChunk, TerrainField, createScene } from '@aige/core';
 import { splinePoint, splitSpline, type CurveData } from "@aige/core";
-import { makeRegionGizmo, makeRoad, makeJunction, makeSplineGizmo } from '../src/world/gizmos';
+import { makeRegionGizmo, makeRoad, makeJunction, makeSplineGizmo, projectRoadUV } from '../src/world/gizmos';
 import { buildTerrainGeometry } from '../src/world/terrain-view';
 import { WorldStreamer } from '../src/world/streamer';
 
@@ -229,4 +229,35 @@ it('道路绕三维切线倾斜，法线与横截面垂直，闭合接缝连续'
   const gizmo=makeSplineGizmo(s,'r');
   gizmo.userData.selectAnchor(1);
   expect(new Set(gizmo.children.filter(o=>o.visible).map(o=>o.userData.handle?.axis))).toEqual(new Set([undefined,'y','roll']));
+});
+
+it('拖动旋转球不移动锚点，连续预览保留网格和顶点缓冲',()=>{
+  const s={points:[[0,0,0],[6,2,0],[12,0,0]] as [number,number,number][],road:true,width:4,tension:.5,closed:false,color:'#888888'};
+  const road=makeRoad(s,'r')!, gizmo=makeSplineGizmo(s,'r');
+  new THREE.Group().add(road,gizmo);
+  const geo=road.geometry,pos=geo.getAttribute('position');
+  gizmo.userData.selectAnchor(1);
+  const knob=gizmo.children.find(c=>c.userData.rollKnob)!;
+  const anchor=gizmo.children.find(c=>c.userData.handle?.index===1 && !c.userData.handle.axis && !c.userData.handle.side)!;
+  for(const angle of [5,15,30,0]) {
+    gizmo.userData.previewCurve(1,undefined,knob.position,angle);
+    expect(anchor.position.toArray()).toEqual([6,2,0]);
+    expect(road.geometry).toBe(geo);
+    expect(geo.getAttribute('position')).toBe(pos);
+    expect((pos.getY(32)+pos.getY(33))/2).toBeCloseTo(2.035);
+  }
+});
+
+it('不同局部坐标的道路和路口截面在世界投影中对齐',()=>{
+  const road=makeRoad({points:[[0,0,0],[6,0,0]],road:true,width:4,tension:.5,closed:false,color:'#888888'},'r')!;
+  const junction=makeJunction({ports:[[6,4,0],[0,4,6],[-6,4,0]],radius:2,color:'#888888'},'j')!;
+  road.position.x=6;
+  const group=new THREE.Group().add(road,junction);
+  group.rotation.y=.8;
+  group.position.set(7,2,9);
+  group.updateMatrixWorld(true);
+  projectRoadUV(road); projectRoadUV(junction);
+  const a=road.geometry.getAttribute('uv'),b=junction.geometry.getAttribute('uv');
+  for(const i of [0,1]) expect(Array.from({length:b.count},(_,j)=>
+    Math.hypot(a.getX(i)-b.getX(j),a.getY(i)-b.getY(j))).some(d=>d<1e-5)).toBe(true);
 });
