@@ -8,7 +8,7 @@
 import http from 'node:http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
+import { engineFingerprint, addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
 import { CoreClient, ensureCoreSession } from './core-client';
 import { launcherPage } from './launcher-page';
 
@@ -158,6 +158,10 @@ export class Launcher {
   }
 
   private async route(method: string, p: string, project: () => string): Promise<Record<string, unknown>> {
+    if (method === 'GET' && p === '/api/build') {
+      const home=process.env.AIGE_HOME || path.resolve(path.dirname(this.o.cliPath),'../../..');
+      return {build:engineFingerprint(path.join(home,'packages/editor-ui/dist'))};
+    }
     if (method === 'GET' && p === '/api/projects') {
       const list = readRecentProjects();
       return { projects: await Promise.all(list.map((r) => projectState(r.path, r.name, r.openedAt))), launcher: { pid: process.pid, host: this.o.host, port: this.port } };

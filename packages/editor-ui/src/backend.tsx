@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from './store';
 
-export interface LauncherInfo { url: string; projectUrl: string; port: number; token: string }
+export interface LauncherInfo { build?: string; url: string; projectUrl: string; port: number; token: string }
 export interface CoreInfo { pid: number; port: number; startedAt: string; engineVersion: string; idleExitSec: number; editors: number }
 type ExitReason = 'idle' | 'stopped' | 'restart' | 'shutdown';
 
@@ -40,6 +40,15 @@ try { const s = sessionStorage.getItem('aige_launcher'); if (s) setB({ launcher:
 async function callLauncher(api: 'start' | 'stop' | 'restart', project: string): Promise<{ url?: string; pid?: number }> {
   const L = useBackend.getState().launcher;
   if (!L) throw Object.assign(new Error('不知道启动器地址'), { down: true });
+  if (L.build && api !== 'stop') {
+    const response=await fetch(new URL('/api/build',L.url), {
+      headers:{'x-aige-launcher-token':L.token}, cache:'no-store', signal:AbortSignal.timeout(4000)
+    }).catch(()=>null);
+    if(!response) throw Object.assign(new Error('当前版本的启动器未运行，请从原引擎启动项目。'),{down:true});
+    const info=await response.json().catch(()=>null);
+    if(!response.ok || info?.build!==L.build)
+      throw new Error('启动器与当前编辑器版本不一致，已取消启动。请从当前引擎目录重新打开项目。');
+  }
   let r: Response;
   try {
     r = await fetch(L.url.replace(/\/$/, '') + '/api/' + api, { method: 'POST', headers: { 'content-type': 'application/json', 'x-aige-launcher-token': L.token }, body: JSON.stringify({ project }), signal: AbortSignal.timeout(25000) });

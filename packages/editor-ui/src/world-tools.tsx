@@ -1,6 +1,8 @@
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { roadEnds, candidates, nearest, snapOp, moveSeam, mate } from './road-snap';
+import { entityMatrices, transformPoint, type RoadData } from '@aige/core';
 import { selectCurvePoint } from './curve-selection';
 import { is2D } from './two-d-editor';
 import { openTerrainDialog } from './terrain-dialog';
@@ -108,6 +110,28 @@ class Brush {
   snapshot = new Map<string, TerrainChunk>();
   cursor: THREE.Mesh;
   private raf = 0;
+  private handleFrame=0;
+  private pendingMove:PointerEvent|null=null;
+  private flushMove=()=>{
+    this.handleFrame=0;
+    const e=this.pendingMove;
+    this.pendingMove=null;
+    if (e && this.dragHandle?.mesh.parent) {
+      this.dragMove(e);
+      // 捕获阶段拦截了视口的普通输入监听，预览更新后显式唤醒按需渲染。
+      this.v.poke();
+    }
+  };
+
+  private hint?:HTMLDivElement;
+  private connection?:{
+    source:ReturnType<typeof roadEnds>[number];
+    peer?:ReturnType<typeof mate>;
+    target?:ReturnType<typeof nearest>;
+    pool:ReturnType<typeof roadEnds>;
+    neighbor:Vec3;
+    detach:boolean;
+  };
   private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; axis?:'y'|'roll'; angle?:number; startX:number; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
 
   constructor(readonly v: Viewport) {
@@ -126,6 +150,9 @@ class Brush {
     this.v.canvas.removeEventListener('pointerdown', this.down, true);
     this.v.canvas.removeEventListener('pointermove', this.move, true);
     this.v.canvas.removeEventListener('pointerup', this.up, true);
+    cancelAnimationFrame(this.handleFrame);
+    this.pendingMove=null;
+    this.hint?.remove();
     this.cursor.removeFromParent();
   }
 
@@ -158,7 +185,12 @@ class Brush {
   };
 
   private move = (e: PointerEvent) => {
-    if (this.dragHandle) { this.dragMove(e); e.stopImmediatePropagation(); return; }
+    if (this.dragHandle) {
+      e.stopImmediatePropagation();
+      this.pendingMove=e;
+      if (!this.handleFrame) this.handleFrame=requestAnimationFrame(this.flushMove);
+      return;
+    }
     if (!this.enabled()) { this.cursor.visible = false; return; }
     const p = this.hit(e);
     if (p) {
@@ -177,7 +209,13 @@ class Brush {
   };
 
   private up = (e: PointerEvent) => {
-    if (this.dragHandle) { e.stopImmediatePropagation(); void this.dragEnd(); return; }
+    if (this.dragHandle) {
+      e.stopImmediatePropagation();
+      cancelAnimationFrame(this.handleFrame);
+      this.flushMove();
+      void this.dragEnd();
+      return;
+    }
     if (!this.active) return;
     e.stopImmediatePropagation();
     this.active = false;
@@ -251,10 +289,12 @@ class Brush {
     node.traverse((o) => { if (o.visible && o.parent?.visible && o.userData.handle?.id === sel[0]) handles.push(o); });
     if (!handles.length) return false;
     const ray = this.ray(e);
-    const h = ray.intersectObjects(handles, false)[0];
+    const hits = ray.intersectObjects(handles, false);
+    const h = hits.find(hit=>hit.object.userData.rollKnob) ?? hits[0];
     if (h) {
       e.stopImmediatePropagation();
       this.v.canvas.setPointerCapture(e.pointerId);
+      this.v.poke();
       const handle=h.object.userData.handle;
       if (handle.component!=='RegionVolume') selectCurvePoint(handle.id,handle.index);
       if (handle.component==='Spline') {
@@ -263,6 +303,13 @@ class Brush {
           toast('该端点已连接，请拖动路口入口或先断开连接');
           return true;
         }
+      }
+      this.connection=undefined;
+      if(handle.component==='Spline' && !handle.side && handle.axis!=='roll'){
+        const ends=roadEnds(getEditor().doc!.entities);
+        const source=ends.find(t=>t.id===handle.id && t.i===handle.index);
+        if(source) this.connection={source,peer:mate(ends,source.id,source.i),pool:candidates(ends,source.id),
+          neighbor:transformPoint(source.m,source.s.points[source.i?source.i-1:1]!),detach:false};
       }
       const wp = h.object.getWorldPosition(new THREE.Vector3());
       this.dragHandle = { ...h.object.userData.handle, startX:e.clientX, startY:e.clientY, origin:wp, mesh: h.object, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y) };
@@ -282,6 +329,18 @@ class Brush {
       const local = node.worldToLocal(p.clone());
       if (component === 'RegionVolume') local.y = 0;
       const pts = [...((ent.components[component] as CurveData).points ?? defaultsOf(getComponentDef(component)!).points as Vec3[]), [local.x, local.y, local.z].map((n) => Math.round(n * 100) / 100) as Vec3];
+      const s=ent.components.Spline as RoadData|undefined;
+      if(doc && component==='Spline' && s?.road && !s.closed){
+        const ends=roadEnds(doc.entities);
+        if(mate(ends,ent.id,s.points.length-1)) { toast('终点已连接，请从空闲端续建'); return true; }
+        const m=entityMatrices(doc.entities)(ent.id);
+        const t=nearest(candidates(ends,ent.id),p.toArray(),transformPoint(m,s.points.at(-1)!));
+        if(t){
+          void A.edit('追加并连接道路',[snapOp(ent.id,{...s,points:pts},pts.length-1,m,t)]);
+          selectCurvePoint(ent.id,pts.length-1);
+          return true;
+        }
+      }
       void A.setPath(ent.id, 'components.' + component + '.points', pts);
       return true;
     }
@@ -293,7 +352,7 @@ class Brush {
     if (d.axis==='roll') {
       const s=getEditor().doc?.entities.find(x=>x.id===d.id)?.components.Spline as CurveData;
       d.angle=Math.max(-89,Math.min(89,Math.round(((s.roll?.[d.index]??0)+(e.clientX-d.startX)*.5)*10)/10));
-      d.mesh.parent!.userData.previewCurve(d.index,undefined,d.mesh.position,d.angle);
+      d.mesh.parent!.userData.previewCurve(d.index,undefined,new THREE.Vector3(...s.points[d.index]!),d.angle);
       return;
     }
     const p = d.axis==='y'?d.origin.clone():this.ray(e).ray.intersectPlane(d.plane, new THREE.Vector3());
@@ -301,6 +360,24 @@ class Brush {
     const w = this.v.view.world;
     if (d.component === 'Spline' && (d.axis==='y'||e.shiftKey)) p.copy(d.origin).setY(d.origin.y + (d.startY-e.clientY)*0.04);
     else if (w && d.component==='RegionVolume') p.y = w.field.heightAt(p.x, p.z);
+    const c=this.connection;
+    if(c){
+      c.detach=e.altKey;
+      c.target=(c.peer || e.altKey || e.shiftKey || d.axis) ? undefined : nearest(c.pool,p.toArray(),c.neighbor);
+      if(c.target) p.fromArray(c.target.at);
+      const label=c.target ? '吸附 · '+c.target.name+(c.target.i?' 终点':' 起点') :
+        c.peer ? (c.detach?'断开连接':'联动 · '+c.peer.name+'  · Alt 断开') : '';
+      if(label){
+        if(!this.hint){
+          this.hint=document.createElement('div');
+          this.hint.style.cssText='position:fixed;z-index:9999;pointer-events:none;background:#123c39;color:#a9ffdd;padding:5px 9px;border-radius:5px;font-size:12px';
+          document.body.append(this.hint);
+        }
+        this.hint.textContent=label;
+        this.hint.style.left=e.clientX+14+'px';
+        this.hint.style.top=e.clientY+12+'px';
+      }else {this.hint?.remove();this.hint=undefined;}
+    }
     const group=d.mesh.parent!;
     d.mesh.position.copy(group.worldToLocal(p.clone()));
     d.mesh.userData.previewPort?.(d.mesh.position);
@@ -310,6 +387,9 @@ class Brush {
   private async dragEnd(): Promise<void> {
     const d = this.dragHandle!;
     this.dragHandle = null;
+    const c=this.connection;
+    this.connection=undefined;
+    this.hint?.remove(); this.hint=undefined;
     const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
     if (!ent) return;
     const data={...defaultsOf(getComponentDef(d.component)!),...ent.components[d.component] as object};
@@ -321,6 +401,14 @@ class Brush {
       return;
     }
     if (d.mesh.getWorldPosition(new THREE.Vector3()).distanceToSquared(d.origin)<1e-12) return;
+    if(c?.target){
+      await A.edit('吸附道路端点',[snapOp(d.id,c.source.s,d.index,c.source.m,c.target)]);
+      return;
+    }
+    if(c?.peer && !c.detach){
+      await A.edit('移动道路接点',moveSeam(c.source,c.peer,d.mesh.getWorldPosition(new THREE.Vector3()).toArray()));
+      return;
+    }
     const lp = d.mesh.position;
     if (d.component==='RoadJunction') {
       const ports=[...data.ports as Vec3[]];
