@@ -1,7 +1,8 @@
 // 编辑器扩展的宿主（docs/05 第 8 节）：从 Core 取扩展 bundle（模块的 editor/ + 项目的 scripts/editor/）并执行，
 // 把注册的检视器放进 Details、面板放进底部标签、手柄画进视口、工具和命令放进工具栏的“扩展 ▾”菜单。
 // 扩展代码变化后 Core 广播 editorExt.built，这里先调用上一版的清理函数再执行新版本（热加载）。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useToolbarMenu } from './toolbar-menu';
 import * as THREE from 'three/webgpu';
 import { create } from 'zustand';
 import type { EntityData } from '@aige/core';
@@ -268,7 +269,7 @@ export function ExtMenu() {
   const reg = useExt((s) => s.registry);
   const active = useExt((s) => s.activeTool);
   const errors = useExt((s) => s.errors);
-  const [open, setOpen] = useState(false);
+  const {open, setOpen, ref} = useToolbarMenu();
   useEffect(() => { bindToolClicks(); });
   const tools = [...reg.tools.values()];
   const cmds = [...reg.commands.values()].filter((c) => c.menu);
@@ -277,9 +278,9 @@ export function ExtMenu() {
   for (const c of cmds) groups.set(c.menu!, [...(groups.get(c.menu!) ?? []), c]);
   const activeLabel = active ? reg.tools.get(active)?.label : null;
   return (
-    <div className="group menu-wrap">
-      <button className={active ? 'on' : ''} onClick={() => setOpen(!open)} title="玩法模块和项目脚本注册的编辑器扩展">{activeLabel ? '工具：' + activeLabel : '扩展 ▾'}{errors.length ? ' ⚠' : ''}</button>
-      {open && <div className="menu" onMouseLeave={() => setOpen(false)}>
+    <div ref={ref} className="group menu-wrap">
+      <button className={active ? 'on' : ''} aria-expanded={open} onClick={() => setOpen(!open)} title="玩法模块和项目脚本注册的编辑器扩展">{activeLabel ? '工具：' + activeLabel : '扩展 ▾'}{errors.length ? ' ⚠' : ''}</button>
+      {open && <div className="menu">
         {tools.length > 0 && <div className="muted item">视口工具（左键点击视口）</div>}
         {tools.map((t) => <div key={t.id} className="item" title={t.hint} onClick={() => { setOpen(false); useExt.setState({ activeTool: active === t.id ? null : t.id }); }}>{active === t.id ? '✓ ' : ''}{t.label}</div>)}
         {active && <div className="item" onClick={() => { setOpen(false); useExt.setState({ activeTool: null }); }}>退出工具</div>}

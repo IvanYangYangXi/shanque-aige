@@ -573,9 +573,24 @@ export function WorldToolbar() {
       const rect = el.getBoundingClientRect();
       el.style.left = Math.min(0, window.innerWidth - rect.right - 10) + 'px';
     };
+    // 绘制时保留笔刷面板，切换到其他工具或按 Esc 时才退出。
+    const close = () => { setOpen('none'); setWt({tool:'none'}); };
+    const switchTool = (e: PointerEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.toolbar') && !el.parentElement?.contains(target)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    };
     fit();
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    window.addEventListener('pointerdown', switchTool, true);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('pointerdown', switchTool, true);
+      window.removeEventListener('keydown', escape, true);
+    };
   }, [open]);
   useEffect(() => {
     if (!settings) return;
@@ -595,7 +610,7 @@ export function WorldToolbar() {
       <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
         {s.mode!=='paint' && s.mode!=='tint' && <HeightLayers world={settings}/>}
-        <div className="menu-note">每块 {settings.chunkSize} 米 · 高度网格 {settings.heightRes} × {settings.heightRes} · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
+        <div className="menu-note">每块 {settings.chunkSize} 米 · 每边 {settings.heightRes - 1} 格 / {settings.heightRes} 顶点 · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
         <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
         {slider('大小', 'radius', 1, 60, 0.5)}
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}

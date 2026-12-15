@@ -280,9 +280,9 @@ export function SceneSwitcher() {
     if (v && v !== scene) await call('scene.manage', { action: 'switch', path: v });
   };
   return (
-    <div className="group">
+    <div className="group scene-picker">
       <TerrainDialog />
-      <select className="scene-switch" value={scene ?? ''} title="当前场景" onChange={(e) => void onChange(e.target.value)}>
+      <select className="scene-switch" aria-label="当前场景" value={scene ?? ''} title="当前场景" onChange={(e) => void onChange(e.target.value)}>
         {project.scenes.map((s) => <option key={s} value={s}>{s.replace(/^scenes\//, '').replace(/\.scene\.json$/, '')}{s === project.startScene ? '（启动）' : ''}</option>)}
         <option value="+">+ 新建普通场景…</option>
         <option value="+terrain">+ 新建地形场景…</option>

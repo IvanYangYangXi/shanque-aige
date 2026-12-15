@@ -3,12 +3,12 @@ import * as A from './actions';
 import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './panels';
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
-import { ContextMenu, Dialog, overlayOpen } from './overlays';
+import { ask, ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool, type AoMode, type AaMode, type BloomMode } from './store';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
-import { TwoDToolbar } from './two-d-editor';
+import { TwoDToolbar, useTwoD } from './two-d-editor';
 import { SpriteAnimEditor } from './sprite-anim-editor';
 import { PlayDebugBar } from './play-debug';
 import type { SceneDoc } from '@aige/core';
@@ -18,7 +18,8 @@ import { HelpMenu, WelcomeGuide } from './onboarding';
 import { ModuleButton } from './module-dialog';
 import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
-import { BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
+import { useToolbarMenu } from './toolbar-menu';
+import { useBackend, BackendOverlay, BackendStatus, openBackendStatus, type CoreInfo } from './backend';
 import { DeviceInfo, DeviceMenu, handleDeviceKey, useDeviceStage } from './device-preview';
 import { CAM_SPEED_DEFAULT, CAM_SPEED_SLIDER_MAX, camSpeedFromSlider, camSpeedLabel, camSpeedToSlider } from './camera';
 
@@ -39,67 +40,120 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'rotate', label: '旋转', key: 'E' }, { id: 'scale', label: '缩放', key: 'R' },
 ];
 
+const CREATION_ITEMS = [['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['junction', '路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const;
+
+const paths = {
+  back: 'M15 5l-7 7 7 7',
+  select: 'M4 3l16 9-7 1-3 7z',
+  move: 'M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3',
+  rotate: 'M4 10a8 8 0 1 1 2 8M4 4v6h6',
+  scale: 'M13 4h7v7M20 4l-9 9M8 7H4v13h13v-4',
+  undo: 'M9 5l-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2',
+  redo: 'M15 5l6 6-6 6M21 11H10a6 6 0 0 0-6 6v2',
+  save: 'M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-8h9v8',
+  focus: 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  scene: 'M12 2L3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
+  ui: 'M3 4h18v16H3zM3 9h18M10 9v11',
+};
+function Icon({name}:{name:keyof typeof paths}) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
+
+function HubButton() {
+  const launcher = useBackend(s => s.launcher);
+  const [pending, setPending] = useState(false);
+  async function goBack() {
+    if (!launcher || pending) return;
+    setPending(true);
+    try {
+      const ping = await fetch(new URL('/api/ping', launcher.url), { cache:'no-store', signal:AbortSignal.timeout(2500) })
+        .then(r => r.ok ? r.json() : null).catch(() => null);
+      if (ping?.name !== 'aige-launcher' || !ping.hub) {
+        await ask({title:'无法连接山雀 Hub',message:'请先启动原引擎的 Hub（'+launcher.url+'），再点返回。当前工程仍在编辑器中。',okLabel:'知道了'});
+        return;
+      }
+      if (get().playing) {
+        if (await ask({ title:'停止运行并返回 Hub？', message:'会结束当前试玩并保存编辑内容，工程后台继续运行。',okLabel:'停止并返回' }) === null) return;
+        if (get().playing) await A.getRpc().call('run.stop');
+      }
+      await A.getRpc().call('file.flush');
+      location.assign(launcher.projectUrl);
+    } catch (e) {
+      await ask({title:'已留在编辑器',message:'返回前未能完成保存或停止试玩：'+(e as Error).message,okLabel:'知道了'});
+    } finally { setPending(false); }
+  }
+  return <button className="hub-back" title="保存并返回山雀 Hub，保留工程后台" aria-label="返回山雀 Hub" disabled={pending || !launcher} onClick={()=>void goBack()}>
+    <Icon name="back" /><img src="./shanque.png" alt="" width="23" height="23"/><span><span className="hub-verb">返回 </span>Hub</span>
+  </button>;
+}
+
+function CameraTools() {
+  return <div className="group camera-tools">
+    <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
+    <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
+    <button title="聚焦选中（F）" onClick={() => A.viewport()?.focus()}><Icon name="focus"/>聚焦</button>
+  </div>;
+}
+
 function Toolbar() {
-  const tool = useStore((s) => s.tool);
-  const space = useStore((s) => s.space);
-  const playing = useStore((s) => s.playing);
-  const conn = useStore((s) => s.conn);
-  const project = useStore((s) => s.project);
-  const [menu, setMenu] = useState(false);
-  const createMenu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const dismiss = (e: PointerEvent) => { if (!createMenu.current?.contains(e.target as Node)) setMenu(false); };
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
-    window.addEventListener('pointerdown', dismiss, true);
-    window.addEventListener('keydown', escape);
-    return () => {
-      window.removeEventListener('pointerdown', dismiss, true);
-      window.removeEventListener('keydown', escape);
-    };
-  }, [menu]);
-  const mode = useUi((s) => s.mode);
+  const tool = useStore(s => s.tool);
+  const space = useStore(s => s.space);
+  const playing = useStore(s => s.playing);
+  const conn = useStore(s => s.conn);
+  const project = useStore(s => s.project);
+  const mode = useUi(s => s.mode);
+  const twoD = useTwoD(s => s.enabled);
+  const create = useToolbarMenu();
+  const more = useToolbarMenu();
+  const status = conn === 'open' ? '已连接' : conn === 'connecting' ? '连接中…' : '后台已断开';
   return (
-    <div className="toolbar">
-      <span className="brand" title={project?.root}><img src="./shanque.png" alt="" width="22" height="22" style={{verticalAlign:'middle',marginRight:6}}/>山雀 · {project?.displayName ?? '…'}</span>
-      <div className="group mode-switch">
-        <button className={mode === 'scene' ? 'on' : ''} title="场景编辑（3D 视口）" onClick={() => setMode('scene')}>场景</button>
-        <button className={mode === 'ui' ? 'on' : ''} title="游戏界面编辑（ui/*.ui.json：HUD、菜单、对话框）" onClick={() => setMode('ui')}>界面</button>
-      </div>
-      <SceneSwitcher />
-      {mode === 'scene' && <div className="group">
-        {TOOLS.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>{t.label}</button>)}
-        <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
-      </div>}
-      {mode === 'scene' && <div ref={createMenu} className="group menu-wrap">
-        <button aria-expanded={menu} onClick={() => setMenu(!menu)}>+ 新建</button>
-        {menu && <div className="menu" style={{ maxHeight: '80vh', overflowY: 'auto' }}>
-          {([['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['junction', '路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const).map(([k, l]) =>
-            <div key={k} className="item" onClick={() => { setMenu(false); void A.createEntity(k); }}>{l}</div>)}
-        </div>}
-      </div>}
-      <div className="group">
-        <button title="撤销（Ctrl+Z）" onClick={() => A.undo()}>撤销</button>
-        <button title="重做（Ctrl+Y）" onClick={() => A.redo()}>重做</button>
-      </div>
-      {mode === 'scene' && <ViewMenu />}
-      {mode === 'scene' && <DeviceMenu />}
-      {mode === 'scene' && <WorldToolbar />}
-      {mode === 'scene' && <TwoDToolbar />}
-      <ModuleButton />
-      <ExtMenu />
-      <HelpMenu />
-      <ShareButton />
-      {mode === 'scene' && <div className="group">
-        <button title="2.5D 俯视" onClick={() => A.viewport()?.setCameraPreset('topdown')}>俯视</button>
-        <button title="正上方" onClick={() => A.viewport()?.setCameraPreset('top')}>顶视</button>
-        <button title="聚焦选中（F）" onClick={() => A.viewport()?.focus()}>聚焦</button>
-      </div>}
-      <div className="group">
+    <header className="toolbar">
+      <div className="project-bar">
+        <HubButton />
+        <div className="project-path">
+          <span className="brand" title={project?.root}>{project?.displayName ?? '…'}</span>
+          <SceneSwitcher />
+        </div>
+        <div className="group mode-switch" role="group" aria-label="编辑模式">
+          <button className={mode === 'scene' ? 'on' : ''} aria-pressed={mode === 'scene'} title="场景编辑（3D 视口）" onClick={() => setMode('scene')}><Icon name="scene"/>场景</button>
+          <button className={mode === 'ui' ? 'on' : ''} aria-pressed={mode === 'ui'} title="游戏界面编辑（ui/*.ui.json：HUD、菜单、对话框）" onClick={() => setMode('ui')}><Icon name="ui"/>界面</button>
+        </div>
+        <div className="project-actions" ref={more.ref}>
+          <button className="more-button" aria-expanded={more.open} onClick={()=>more.setOpen(!more.open)}>更多 ▾</button>
+          <div className={'project-options'+(more.open?' expanded':'')}>
+            <ModuleButton />
+            <ExtMenu />
+            <HelpMenu />
+            <ShareButton />
+          </div>
+        </div>
+        <button className={'conn '+conn} title={status+' · 查看后台状态'} aria-label={status+'，查看后台状态'} onClick={openBackendStatus}><span>{status}</span></button>
         <button className={'play' + (playing ? ' on' : '')} title="开始/停止运行（Ctrl+P）" onClick={() => A.togglePlay()}>{playing ? '■ 停止' : '▶ 运行'}</button>
       </div>
-      <span className={'conn ' + conn} title="后台状态（点开查看、重启后台）" style={{ cursor: 'pointer' }} onClick={openBackendStatus}>{conn === 'open' ? '已连接' : conn === 'connecting' ? '连接中…' : '后台已断开'}</span>
-    </div>
+      <div className={'edit-bar'+(twoD?' is-2d':'')} role="group" aria-label="编辑工具">
+        <div className="group edit-history">
+          <button title="保存（Ctrl+S）" aria-label="保存" onClick={() => void A.flush()}><Icon name="save"/></button>
+          <button title="撤销（Ctrl+Z）" aria-label="撤销" onClick={() => void A.undo()}><Icon name="undo"/></button>
+          <button title="重做（Ctrl+Y）" aria-label="重做" onClick={() => void A.redo()}><Icon name="redo"/></button>
+        </div>
+        {mode === 'scene' && <>
+          <div ref={create.ref} className="group menu-wrap create-wrap">
+            <button aria-expanded={create.open} onClick={() => create.setOpen(!create.open)}>+ 新建</button>
+            {create.open && <div className="menu create-list">
+              {CREATION_ITEMS.map(([k,l]) => <button className="item" key={k} onClick={() => { create.setOpen(false); void A.createEntity(k); }}>{l}</button>)}
+            </div>}
+          </div>
+          <div className="group transform-tools">
+            {TOOLS.map(t => <button key={t.id} className={tool === t.id ? 'on' : ''} aria-label={t.label} aria-pressed={tool === t.id} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>
+              <Icon name={t.id}/><span>{t.label}</span>
+            </button>)}
+            <button title="切换局部/世界坐标（Space）" onClick={() => set({ space: space === 'world' ? 'local' : 'world' })}>{space === 'world' ? '世界' : '局部'}</button>
+          </div>
+          <div className="scene-tools"><WorldToolbar /><TwoDToolbar /></div>
+          <div className="view-tools"><CameraTools /><ViewMenu /><DeviceMenu /></div>
+        </>}
+      </div>
+    </header>
   );
 }
 
@@ -110,22 +164,22 @@ function ViewMenu() {
   const gfx = useStore((s) => s.stats.gfxMode ?? DEFAULT_GFX_MODE);
   const lowGfx = useStore((s) => s.stats.lowGfx ?? false);
   const camSpeed = useStore((s) => s.stats.camSpeed);
-  const [open, setOpen] = useState(false);
+  const {open, setOpen, ref} = useToolbarMenu();
   const setCamSpeed = (v: number) => A.viewport()?.cam.setSpeed(v);
   const item = (label: string, on: boolean, fn: () => void, hint?: string) => (
     <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>
   );
   return (
-    <div className="group menu-wrap">
-      <button className={gameView ? 'on' : ''} title="视口设置" onClick={() => setOpen(!open)}>视口 ▾</button>
-      {open && <div className="menu" onMouseLeave={() => setOpen(false)}>
+    <div ref={ref} className="group menu-wrap">
+      <button aria-expanded={open} className={gameView ? 'on' : ''} title="视口设置" onClick={() => setOpen(!open)}>视口 ▾</button>
+      {open && <div className="menu view-options">
+        <CameraTools />
         {item('游戏视图', gameView, () => A.toggleGameView(), 'G')}
         <div className="sep" />
         <div className="menu-note">编辑视图显示：</div>
         {item('选中描边', vs.outline, () => A.setViewSetting('outline', !vs.outline))}
         {item('网格', vs.grid, () => A.setViewSetting('grid', !vs.grid))}
         {item('编辑器图标（灯光、相机、天光）', vs.icons, () => A.setViewSetting('icons', !vs.icons))}
-        <div className="sep" />
         <div className="sep" />
         <div className="menu-note">相机移动速度（m/s，记在本机，立即生效）：</div>
         <div className="cam-speed" data-cam-speed={camSpeedLabel(camSpeed)}>
@@ -179,6 +233,7 @@ function ViewportView() {
   const mask = useRef<HTMLCanvasElement>(null);
   useDeviceStage(outer, box, mask);
   const stats = useStore((s) => s.stats);
+  const empty = useStore(s => !!s.doc && s.doc.entities.length <= 4 && !s.doc.settings?.world);
   const count = useStore((s) => s.doc?.entities.length ?? 0);
   const playing = useStore((s) => s.playing);
   const gameView = useStore((s) => s.gameView);
@@ -234,7 +289,7 @@ function ViewportView() {
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
       {playing && <WatchBar />}
-      {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在已连接山雀的 Agent 中说：「帮我在场景里摆 10 个箱子」</div>}
+      {empty && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在已连接山雀的 Agent 中说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
       <WelcomeGuide />
@@ -374,7 +429,7 @@ function useShortcuts() {
       if (!formControl && handleDeviceKey(e)) { e.preventDefault(); return; } // 设备预览：Shift+P 开关、Shift+O 横竖屏
       const k = e.key.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
-      if (formControl && !ctrl) return;
+      if ((formControl || (k === ' ' && t.tagName === 'BUTTON')) && !ctrl) return;
       if (ctrl && k === 'z') { e.preventDefault(); void (e.shiftKey ? A.redo() : A.undo()); return; }
       if (ctrl && k === 'y') { e.preventDefault(); void A.redo(); return; }
       if (ctrl && k === 's') { e.preventDefault(); void A.flush(); return; }

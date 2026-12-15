@@ -133,7 +133,7 @@ export function BackendOverlay() {
         {b.phase !== 'launcher-down' ? (
           <div className="backend-actions">
             <button className="on primary" disabled={b.phase === 'starting' || !root} onClick={() => void startBackend(root)}>{b.phase === 'starting' ? '启动中…' : '启动后台'}</button>
-            {b.launcher && <a className="link" href={b.launcher.projectUrl} target="_blank" rel="noreferrer">打开启动器</a>}
+            {b.launcher && <a className="link" href={b.launcher.projectUrl} rel="noreferrer">返回 Hub</a>}
           </div>
         ) : (
           <div className="backend-help">

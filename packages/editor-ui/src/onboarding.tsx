@@ -1,5 +1,6 @@
 // 新手引导（docs/05 第 10 节）和帮助菜单（导出问题报告，docs/05 第 11 节）。
 import { useState } from 'react';
+import { useToolbarMenu } from './toolbar-menu';
 import * as A from './actions';
 import { addLocalLog, get, toast, useStore } from './store';
 import { openBackendStatus, restartBackend } from './backend';
@@ -7,7 +8,7 @@ import { openBackendStatus, restartBackend } from './backend';
 const KEY = 'aige.onboarding.v1';
 
 const STEPS: { title: string; body: string }[] = [
-  { title: '看场景', body: '按住鼠标右键拖动转视角，同时按 WASD 移动、QE 升降；滚轮推拉，F 聚焦选中的物体。工具栏「俯视 / 顶视」一键切换常用视角。' },
+  { title: '看场景', body: '按住鼠标右键拖动转视角，同时按 WASD 移动、QE 升降；滚轮推拉，F 聚焦选中的物体。工具栏或「视口」菜单中的「俯视 / 顶视」可切换常用视角。' },
   { title: '用对话改游戏', body: '在已连接山雀的 Agent 中直接说你想要什么，例如：「帮我在地面上摆一圈石柱，中间放一个会发光的球」。改动会实时出现在这里，每次 AI 的修改都可以在「撤销历史」里一键撤销。' },
   { title: '运行试玩', body: '点工具栏的「▶ 运行」（Ctrl+P）就能玩；运行中的变化在停止后会还原。遇到问题可以在「帮助 → 导出问题报告」打包日志发给开发者。' },
 ];
@@ -54,11 +55,11 @@ export async function exportReport(): Promise<void> {
 }
 
 export function HelpMenu() {
-  const [open, setOpen] = useState(false);
+  const {open, setOpen, ref} = useToolbarMenu();
   return (
-    <div className="group menu-wrap">
-      <button title="帮助" onClick={() => setOpen(!open)}>帮助 ▾</button>
-      {open && <div className="menu" onMouseLeave={() => setOpen(false)}>
+    <div ref={ref} className="group menu-wrap">
+      <button title="帮助" aria-expanded={open} onClick={() => setOpen(!open)}>帮助 ▾</button>
+      {open && <div className="menu">
         <div className="item" onClick={() => { setOpen(false); (window as unknown as { __aigeShowGuide?: () => void }).__aigeShowGuide?.(); }}>新手引导</div>
         <div className="item" onClick={() => { setOpen(false); void exportReport(); }}>导出问题报告…</div>
         <div className="sep" />
