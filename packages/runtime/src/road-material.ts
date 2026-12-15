@@ -11,6 +11,12 @@ interface RoadVariants {
   junctionEdge: THREE.Material;
 }
 export const roadVariants = new WeakMap<THREE.Material, RoadVariants>();
+
+// Standard materials keep their authored opacity, cutout and depth settings.
+export function edgeSurface(source:THREE.Material, junction:boolean):THREE.Material {
+  const road=roadVariants.get(source);
+  return road ? (junction ? road.junctionEdge : road.edge) : source;
+}
 export function buildRoadSurface({base:m,doc:d,tex,baseRgb,tBase,opacity,emissive}:ParentContext) {
   const road=d.features.roadSurface!;
   const r: Record<string,Node> = {};
@@ -34,11 +40,10 @@ export function buildRoadSurface({base:m,doc:d,tex,baseRgb,tBase,opacity,emissiv
   const edge=center.clone(), junctionEdge=m.clone();
   for(const strip of [edge,junctionEdge]) {
     strip.defines={...m.defines};
-    strip.transparent=true;
-    strip.depthWrite=false;
-    strip.alphaTestNode=null;
-    strip.maskNode=null;
-    strip.opacityNode=d.alpha.mode==='opaque' ? alpha : alpha.mul(opacity);
+    // Only blended road materials opt into the distance-based edge fade.
+    strip.alphaTestNode=m.alphaTestNode;
+    strip.maskNode=m.maskNode;
+    strip.opacityNode=d.alpha.mode==='blend' ? alpha.mul(opacity) : m.opacityNode;
   }
   roadVariants.set(m,{width:Number(road.edgeWidth),center,edge,junctionEdge});
   m.addEventListener('dispose',()=>roadVariants.delete(m));
