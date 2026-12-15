@@ -66,8 +66,8 @@ it('方向 UV 按弧长计米，切分后的路缘与路口在连接处保持一
     expect(g.groups[0].count+g.groups[1].count).toBe(g.index!.count);
     const [inside,edge]=mesh.material as THREE.Material[];
     expect(inside.depthWrite).toBe(true);
-    expect(edge.transparent).toBe(true);
-    expect(edge.depthWrite).toBe(false);
+    expect(edge.transparent).toBe(false);
+    expect(edge.depthWrite).toBe(true);
     const normal=g.getAttribute('normal');
     for(let i=0;i<normal.count;i++) expect(normal.getY(i)).toBeGreaterThan(.8);
   }
@@ -88,6 +88,54 @@ it('方向 UV 按弧长计米，切分后的路缘与路口在连接处保持一
   expect(h.material).not.toBe(before);
   expect(makeRoad(data,'r',h.material)!.geometry.groups).toHaveLength(0);
   h.dispose();
+});
+
+it('independent edge slots preserve the shared source, width and inheritance',()=>{
+  const provider={texture:async()=>new THREE.Texture()};
+  const base=new MaterialHandle(provider,{parent:'road',features:{roadSurface:{edgeWidth:.32}}});
+  const other=new MaterialHandle(provider,{parent:'road'});
+  const standard=new MaterialHandle(provider,{parent:'standard'});
+  const s={road:true,points:[[0,0,0],[5,0,0]] as [number,number,number][],width:3,closed:false,tension:.5,color:'#888888'};
+  const j={ports:[[6,3,0],[-6,3,0],[0,3,6]] as [number,number,number][],radius:2,color:s.color};
+  const road=makeRoad(s,'r',base.material,undefined,other.material)!;
+  expect(road.userData.edgeWidth).toBe(.32);
+  expect((road.material as THREE.Material[])[0]).toBe(roadVariants.get(base.material)!.center);
+  expect((road.material as THREE.Material[])[1]).toBe(roadVariants.get(other.material)!.edge);
+  expect((makeJunction(j,'j',base.material,other.material)!.material as THREE.Material[])[1]).toBe(roadVariants.get(other.material)!.junctionEdge);
+  expect((makeRoad(s,'r',base.material)!.material as THREE.Material[])[1]).toBe(roadVariants.get(base.material)!.edge);
+  const strip=(makeJunction(j,'j',base.material,standard.material)!.material as THREE.Material[])[1];
+  expect(strip).toBe(standard.material);
+  expect(strip.transparent).toBe(false);
+  expect(strip.depthWrite).toBe(true);
+  expect(standard.material.transparent).toBe(false);
+  expect(makeRoad(s,'r',undefined,undefined,standard.material)!.userData.edgeWidth).toBe(.25);
+  base.update({parent:'road',features:{roadSurface:{edgeWidth:0}}});
+  expect(makeRoad(s,'r',base.material,undefined,other.material)!.geometry.groups).toHaveLength(0);
+  for(const h of [base,other,standard]) h.dispose();
+});
+
+it('road and junction edges follow the selected material alpha mode',()=>{
+  const provider={texture:async()=>new THREE.Texture()};
+  const base=new MaterialHandle(provider,{parent:'road'});
+  const s={road:true,points:[[0,0,0],[5,0,0]] as [number,number,number][],width:3,closed:false,tension:.5,color:'#888888'};
+  const j={ports:[[6,3,0],[-6,3,0],[0,3,6]] as [number,number,number][],radius:2,color:s.color};
+  for(const parent of ['standard','road']) for(const mode of ['opaque','mask','dither','blend']){
+    const h=new MaterialHandle(provider,{parent,alpha:{mode,cutoff:.35}});
+    const source=h.material;
+    for(const mesh of [makeRoad(s,'r',base.material,undefined,source)!,makeJunction(j,'j',base.material,source)!]){
+      const [center,edge]=mesh.material as THREE.NodeMaterial[];
+      expect(center.transparent).toBe(false);
+      expect(edge.transparent).toBe(mode==='blend');
+      expect(edge.depthWrite).toBe(mode!=='blend');
+      expect(edge.maskNode).toBe(source.maskNode);
+      expect(edge.alphaTestNode).toBe(source.alphaTestNode);
+      if(parent==='road' && mode==='blend') expect(edge.opacityNode).not.toBe(source.opacityNode);
+      else expect(edge.opacityNode).toBe(source.opacityNode);
+      mesh.geometry.dispose();
+    }
+    h.dispose();
+  }
+  base.dispose();
 });
 
 it('parent selection preserves settings and shared shader switches across variants',()=>{

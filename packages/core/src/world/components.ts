@@ -10,6 +10,7 @@ export const Spline = defineComponent('Spline', {
   tension: t.number(0.5, { label: '张力', min: 0, max: 1, step: 0.05, description: '0 折线，0.5 平滑' }),
   road: t.bool(false, { label: '显示路面', description: '沿样条生成可见路面，不生成物理碰撞' }),
   material: t.assetRef('material', { label: '路面材质' }),
+  edgeMaterial: t.assetRef('material', { label: '路缘材质', description: 'ID 1，留空时继承主体材质。' }),
   worldUV: t.bool(true,{label:'世界坐标铺贴',description:'按世界 XZ 每 4 米重复，适用于无方向的路面纹理'}),
   startJunction: t.entityRef({label:'起点路口'}),
   endJunction: t.entityRef({label:'终点路口'}),
@@ -28,6 +29,7 @@ export const RoadJunction = defineComponent('RoadJunction', {
   radius: t.number(2, { label: '圆角半径', min: 0, step: 0.25 }),
   color: t.color('#987958', { label: '路面颜色' }),
   material: t.assetRef('material', { label: '路面材质' }),
+  edgeMaterial: t.assetRef('material', { label: '路缘材质', description: 'ID 1，留空时继承主体材质。' }),
   worldUV: t.bool(true,{label:'世界坐标铺贴',description:'按世界 XZ 每 4 米重复，适用于无方向的路面纹理'}),
 }, { label: '道路交叉口', category: '场景', description: '按入口方向和宽度生成圆角路面' }, true);
 

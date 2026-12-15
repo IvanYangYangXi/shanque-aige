@@ -59,13 +59,14 @@ it('outline uses original mesh and normals, updates without rebuilding, releases
   h.dispose();
 });
 
-it('road groups partition the index buffer, only the center receives an extra pass',()=>{
+it('road groups partition the index buffer, both opaque slots receive an outline',()=>{
   const c=capture();
   const h=new MaterialHandle(provider,{parent:'road',features:{outline:{enabled:true}}});
   const road=makeRoad({points:[[0,0,0],[6,0,0]],road:true,width:4,tension:.5,closed:false,color:'#888888'},'r',h.material)!;
   const calls=c.draw(road);
-  expect(calls.map(a=>a[8])).toEqual([null,'aige:outline',null]);
-  const [center,shell,edge]=calls.map(a=>a[5]!);
+  expect(calls.map(a=>a[8])).toEqual([null,'aige:outline',null,'aige:outline']);
+  const [center,shell,edge,edgeShell]=calls.map(a=>a[5]!);
+  expect(edgeShell).toBe(edge);
   expect(shell).toBe(center);
   expect(center.start).toBe(0);
   expect(center.count).toBe(edge.start);

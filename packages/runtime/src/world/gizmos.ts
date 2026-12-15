@@ -1,10 +1,10 @@
 import { applyMaterialPartitions } from '../material-partitions';
 // 样条和区域体的显示（编辑器里可见，运行时隐藏）；样条取样函数运行时也能用。
-import { roadVariants } from '../road-material';
+import { edgeSurface, roadVariants } from '../road-material';
 import * as THREE from 'three/webgpu';
 import { type Vec3, type CurveData, add3, splinePoint, splineHandles } from '@aige/core';
 
-export interface SplineData extends CurveData { startJunction?:string|null; endJunction?:string|null; worldUV?:boolean; material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
+export interface SplineData extends CurveData { startJunction?:string|null; endJunction?:string|null; edgeMaterial?:string|null; worldUV?:boolean; material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
 export interface RegionData { shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: string; label: string; filterTag: string; color: string }
 
 /** 沿样条分段取 n+1 个点（本地坐标） */
@@ -63,14 +63,14 @@ function surface(vertices:number[], faces:number[], uv:number[], color:string, i
   return mesh;
 }
 
-export function makeRoad(s: SplineData, id: string, material?:THREE.Material, preview?:THREE.Mesh): THREE.Mesh | null {
+export function makeRoad(s: SplineData, id: string, material?:THREE.Material, preview?:THREE.Mesh, edge?:THREE.Material): THREE.Mesh | null {
   if (!s.road || !s.width || s.points.length < 2) return null;
   const segments = s.points.length - (s.closed ? 0 : 1);
   const points = sampleSpline(s, segments*16), handles = splineHandles(s);
   const vertices: number[] = [], faces: number[] = [], uv:number[]=[];
   const last = points.length - 1;
   const variants=material && roadVariants.get(material);
-  const edgeWidth:number=preview?.userData.edgeWidth ?? variants?.width ?? 0;
+  const edgeWidth:number=preview?.userData.edgeWidth ?? variants?.width ?? (edge ? .25 : 0);
   const stride=edgeWidth>0 ? 4 : 2;
   const normals:number[]=[], direction:number[]=[], band:number[]=[], edges:number[]=[];
   const total=points.reduce((sum,p,i)=>i ? sum+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...points[i-1]!)) : 0,0);
@@ -146,19 +146,23 @@ export function makeRoad(s: SplineData, id: string, material?:THREE.Material, pr
   road.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(direction,2));
   road.geometry.setAttribute('uv2',new THREE.Float32BufferAttribute(band,2));
   road.userData.edgeWidth=edgeWidth;
-  if(variants) applyMaterialPartitions(road,[
-    {count:centerCount,material:variants.center},
-    {count:edges.length,material:variants.edge},
-  ]);
+  if(variants || edge) {
+    const center=variants?.center ?? (road.material as THREE.Material);
+    if(!edges.length) road.material=center;
+    else applyMaterialPartitions(road,[
+      {count:centerCount,material:center},
+      {count:edges.length,material:edge ? edgeSurface(edge,false) : variants!.edge},
+    ]);
+  }
   if(s.worldUV!==false) useWorldUV(road);
   road.userData.roadSurface=true;
   return road;
 }
 
-export interface JunctionData { worldUV?:boolean; ports:Vec3[]; radius:number; color:string; material?:string|null }
+export interface JunctionData { edgeMaterial?:string|null; worldUV?:boolean; ports:Vec3[]; radius:number; color:string; material?:string|null }
 
 /** 按方位排序，路口每个开口保留精确截面，相邻边线用相切圆角过渡。 */
-export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) {
+export function makeJunction(s:JunctionData,id:string,material?:THREE.Material,edge?:THREE.Material) {
   const arms=s.ports.filter(([x,w,z])=>w>0 && Math.hypot(x,z)>0.01).map(([x,w,z])=>{
     const p=new THREE.Vector2(x,z), d=p.clone().normalize();
     const side=new THREE.Vector2(-d.y,d.x).multiplyScalar(w/2);
@@ -167,7 +171,7 @@ export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) 
   if (arms.length<3) return null;
   const outline:THREE.Vector2[]=[];
   const variants=material && roadVariants.get(material);
-  const width=variants?.width ?? 0;
+  const width=variants?.width ?? (edge ? .25 : 0);
   const openings=new Set<number>();
   const insets=new Map<number,THREE.Vector2>();
   arms.forEach((a,i)=>{
@@ -210,11 +214,11 @@ export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) 
     faces.push(n+i,i,n+j,n+j,i,j);
   }
   const mesh=surface(points.flatMap(p=>[p.x,0.035,p.y]),faces,points.flatMap(p=>[p.x/4,p.y/4]),s.color,id,material);
-  if(variants && width>0) {
+  if((variants || edge) && width>0) {
     mesh.geometry.setAttribute('uv2',new THREE.Float32BufferAttribute(points.flatMap((_,i)=>[0,i<n?1:0]),2));
     applyMaterialPartitions(mesh,[
-      {count:centerCount,material:material!},
-      {count:faces.length-centerCount,material:variants.junctionEdge},
+      {count:centerCount,material:mesh.material as THREE.Material},
+      {count:faces.length-centerCount,material:edge ? edgeSurface(edge,true) : variants!.junctionEdge},
     ]);
   }
   if(s.worldUV!==false) useWorldUV(mesh);

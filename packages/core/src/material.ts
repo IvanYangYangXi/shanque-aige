@@ -14,7 +14,7 @@ export type AlphaMode = 'opaque' | 'mask' | 'dither' | 'blend';
 /** 贴图槽：颜色类贴图按 sRGB 读取，其余按线性读取。orm 与 roughness/metallic/ao 互斥。 */
 export const TEXTURE_SLOTS = {
   roadOverlay: { label: '道路方向层', srgb: true, description: '第二套 UV 沿路前进，RGB 为叠加色，Alpha 控制覆盖率' },
-  roadMask: { label: '路缘遮罩', srgb: false, description: '使用底纹 UV，Alpha 越低，路缘越透明' },
+  roadMask: { label: '路缘遮罩', srgb: false, description: '真半透模式下使用底纹 UV，Alpha 越低，路缘越透明' },
   baseColor: { label: '基础色', srgb: true, description: 'RGB 乘以基础色；A 通道乘以不透明度' },
   normal: { label: '法线', srgb: false, description: '切线空间法线贴图（OpenGL 约定，Y+）' },
   orm: { label: 'ORM', srgb: false, description: '打包贴图：R=AO、G=粗糙度、B=金属度。和下面三张单独贴图二选一' },
@@ -130,7 +130,7 @@ defineMaterialFeature('roadSurface', {
   edgeWidth: t.number(0.25,{label:'路缘宽度（米）',min:0,max:5,step:0.05}),
   edgeOpacity: t.number(0,{label:'外缘不透明度',min:0,max:1,step:0.01}),
   maskStrength: t.number(1,{label:'遮罩强度',min:0,max:1,step:0.01}),
-}, {label:'道路方向层与路缘',description:'底纹连续铺贴，方向层沿道路延伸。路缘向内渐隐，宽度为 0 时关闭。'});
+}, {label:'道路方向层与路缘',description:'底纹连续铺贴，方向层沿道路延伸。真半透模式下路缘向外渐隐，宽度为 0 时关闭。'});
 
 // ---------------- 默认值与校验 ----------------
 export function defaultMaterial(): MaterialDoc {

@@ -55,7 +55,7 @@ function Thumb({ a, size = 56 }: { a: AssetRecord; size?: number }) {
 }
 
 /** 资产引用选择器（Details 和材质贴图槽共用） */
-export function AssetPicker({ kind, value, onCommit }: { kind: string; value: string | null; onCommit: (v: string | null) => void }) {
+export function AssetPicker({ kind, value, onCommit, emptyLabel='（无）' }: { kind: string; value: string | null; onCommit: (v: string | null) => void; emptyLabel?:string }) {
   const assets = useStore((s) => s.assets);
   const types = kind === 'hdri' ? ['hdri', 'texture'] : [kind];
   const options = assets.filter((a) => types.includes(a.type));
@@ -63,7 +63,7 @@ export function AssetPicker({ kind, value, onCommit }: { kind: string; value: st
   return (
     <span className="picker">
       <select value={value ?? ''} onChange={(e) => onCommit(e.target.value || null)} title={cur?.path ?? value ?? ''}>
-        <option value="">（无）</option>
+        <option value="">{emptyLabel}</option>
         {value && !cur && <option value={value}>缺失：{value}</option>}
         {options.map((a) => <option key={a.guid} value={a.guid}>{a.name}</option>)}
       </select>
@@ -395,13 +395,13 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
               ? '主体为半透明，已跳过描边。'
               : '材质 ID 为 -1 时应用到全部可用分区。每个选中的非透明分区额外绘制一次背面。'}</div>}
             {on && f.name === 'roadSurface' && <>
-              <div className="muted">ID 0 为主体，ID 1 为半透明路缘。路缘宽度为 0 时只绘制主体。底纹用 UV0。方向层用 UV1，横跨路宽，纵向沿曲线重复。路口仅保留底纹。</div>
+              <div className="muted">ID 0 为主体，ID 1 为路缘，透明模式由路缘所用材质决定。路缘宽度为 0 时只绘制主体。底纹用 UV0。方向层用 UV1，横跨路宽，纵向沿曲线重复。路口仅保留底纹。</div>
               {parent.slots.map(slot =>
                 <div key={slot} className="field" title={TEXTURE_SLOTS[slot].description}>
                   <label>{TEXTURE_SLOTS[slot].label}</label>
                   <AssetPicker kind="texture" value={doc.textures[slot] ?? null} onCommit={v=>edit('textures.'+slot,v)}/>
                 </div>)}
-              <div className="muted">方向层 Alpha 控制叠色。路缘遮罩和基础色 Alpha 控制边缘过渡，宽度 0 关闭。</div>
+              <div className="muted">方向层 Alpha 控制叠色。真半透模式下，路缘遮罩和基础色 Alpha 控制边缘过渡，宽度 0 关闭。</div>
             </>}
             {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={f.def.fields[k]!.label ?? k} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} onPreview={(nv) => A.previewMaterial(a.guid, 'features.' + f.name + '.' + k, nv)} />)}
           </div>
@@ -458,7 +458,7 @@ function AssetSlots({ a }: { a: AssetRecord }) {
         const def = defaults[s.key];
         return (
           <div key={s.key} className="slot">
-            <div className="slot-head"><Swatch color={hex(m.color)} /><span className="strong">{s.key}</span>{s.name !== s.key && <span className="muted">（{s.name}）</span>}<span className="muted">· {s.meshes} 个网格</span></div>
+            <div className="slot-head"><Swatch color={hex(m.color)} /><span className="strong">ID {s.materialIds?.join('/') ?? '—'} · {s.key}</span>{s.name !== s.key && <span className="muted">（{s.name}）</span>}<span className="muted">· {s.meshes} 个网格</span></div>
             <div className="slot-body">
               <div className="muted">模型自带：粗糙度 {m.roughness.toFixed(2)} · 金属度 {m.metalness.toFixed(2)}{m.transparent ? ' · 半透明' : ''}</div>
               <div className="tex-chips">{slotTextures(m).map((x) => <TexChip key={x.slot} t={x.texture} label={x.label} missing={x.missing} />)}{!slotTextures(m).length && <span className="muted">无贴图</span>}</div>
@@ -474,6 +474,40 @@ function AssetSlots({ a }: { a: AssetRecord }) {
 }
 
 /** Details：这个实例每个材质槽实际用的材质和来源，可以按槽覆盖（只影响这个实例） */
+export function RoadSlots({id,name,data}:{id:string;name:'Spline'|'RoadJunction';data:Record<string,unknown>}) {
+  const assets=useStore(s=>s.assets);
+  const base=data.material as string|null, edge=data.edgeMaterial as string|null;
+  const version=assets.find(a=>a.guid===base)?.version;
+  const [info,setInfo]=useState<{guid:string;width:number|null}|null>(null);
+  useEffect(()=>{
+    let active=true;
+    setInfo(null);
+    if(base) A.getRpc().call<{doc:MaterialDoc}>('asset.readMaterial',{guid:base}).then(({doc})=>{
+      if(active) setInfo({guid:base,width:doc.parent==='road' ? Number(doc.features.roadSurface?.edgeWidth ?? .25) : null});
+    }).catch(()=>{if(active) setInfo({guid:base,width:null})});
+    return ()=>{active=false};
+  },[base,version]);
+  const width=base && info?.guid!==base ? undefined : (base ? info?.width : null) ?? (edge ? .25 : 0);
+  const title=(guid:string|null)=>assets.find(a=>a.guid===guid)?.name ?? (guid?'缺失材质':'组件颜色');
+  return <div className="slots">
+    <div className="slots-title">材质分区 · {width===undefined?'读取中':width>0?'2 个生效':'1 个生效'}</div>
+    <div className="slot">
+      <div className="slot-head"><span className="strong">ID 0 · {name==='Spline'?'路面':'路口主体'}</span></div>
+      <AssetPicker kind="material" value={base ?? null} onCommit={v=>A.setPath(id,'components.'+name+'.material',v)}/>
+    </div>
+    <div className="slot">
+      <div className="slot-head"><span className="strong">ID 1 · 路缘</span>
+        <span className="muted">{width===0?'未生成':edge?'独立指定':'继承 ID 0'}</span>
+      </div>
+      <AssetPicker kind="material" emptyLabel="继承主体材质" value={edge ?? null} onCommit={v=>A.setPath(id,'components.'+name+'.edgeMaterial',v)}/>
+      {edge && <button className="mini" onClick={()=>A.setPath(id,'components.'+name+'.edgeMaterial',null)}>清除覆盖</button>}
+      <div className="muted">{width===undefined?'正在读取主体材质':width>0
+        ? '透明模式随材质 · '+width+' 米 · '+title(edge || base)
+        : info?.width===0?'主体的路缘宽度为 0。调高宽度即可显示已指定的材质。':'指定路缘材质可生成 0.25 米过渡带，或使用道路母材质控制宽度。'}</div>
+    </div>
+  </div>;
+}
+
 export function ModelSlots({ entity, data }: { entity: EntityData; data: Record<string, unknown> }) {
   const guid = data?.asset as string | null;
   const { tpl, err } = useModelTemplate(guid);
@@ -488,7 +522,8 @@ export function ModelSlots({ entity, data }: { entity: EntityData; data: Record<
   const stale = Object.keys(over).filter((k) => !tpl.slots.some((s) => s.key === k));
   return (
     <div className="slots">
-      <div className="slots-title">材质槽（正在使用的材质）</div>
+      <div className="slots-title">模型材质槽（{tpl.slots.length}）</div>
+      <div className="muted">ID 按子网格编号。按槽指定优先于统一材质，清空后恢复继承。</div>
       {tpl.slots.map((s) => {
         const [src, g] = over[s.key] ? ['实例按槽覆盖', over[s.key]] : all ? ['实例统一覆盖', all] : defaults[s.key] ? ['资源默认', defaults[s.key]] : ['模型自带', null];
         const ma = g ? assets.find((x) => x.guid === g) : undefined;
@@ -496,7 +531,7 @@ export function ModelSlots({ entity, data }: { entity: EntityData; data: Record<
           <div key={s.key} className="slot">
             <div className="slot-head">
               <Swatch color={ma?.preview?.baseColor ?? hex(s.material.color)} />
-              <span className="strong">{s.key}</span>
+              <span className="strong">ID {s.materialIds?.join('/') ?? '—'} · {s.key}</span>
               <span className={'badge src-' + (g ? (over[s.key] || all ? 'inst' : 'asset') : 'model')}>{src}</span>
               <span className="slot-mat" title={ma?.path ?? s.name}>{matName(g, assets) ?? s.name}</span>
               {ma && <button className="mini" title="在资源属性中编辑这个材质" onClick={() => A.selectAsset(ma.guid)}>编辑</button>}

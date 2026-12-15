@@ -261,7 +261,8 @@ export class SceneView {
     if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
     if (comps.Spline) {
       const spline = { ...defaultsOf(getComponentDef('Spline')!), ...(comps.Spline as object) } as unknown as SplineData;
-      const road = makeRoad(spline, id, spline.material ? this.opts.assets?.material(spline.material).material : undefined);
+      const road = makeRoad(spline, id, spline.material ? this.opts.assets?.material(spline.material).material : undefined, undefined,
+        spline.edgeMaterial ? this.opts.assets?.material(spline.edgeMaterial).material : undefined);
       if (road) n.node.add(road);
       if (this.opts.editor) {
         const g = makeSplineGizmo(spline, id);
@@ -272,7 +273,8 @@ export class SceneView {
     }
     if (comps.RoadJunction) {
       const junction = { ...defaultsOf(getComponentDef('RoadJunction')!), ...(comps.RoadJunction as object) } as unknown as JunctionData;
-      const mesh = makeJunction(junction,id,junction.material ? this.opts.assets?.material(junction.material).material : undefined);
+      const mesh = makeJunction(junction,id,junction.material ? this.opts.assets?.material(junction.material).material : undefined,
+        junction.edgeMaterial ? this.opts.assets?.material(junction.edgeMaterial).material : undefined);
       if (mesh) n.node.add(mesh);
       if (this.opts.editor) {
         const g=makeJunctionGizmo(junction,id);

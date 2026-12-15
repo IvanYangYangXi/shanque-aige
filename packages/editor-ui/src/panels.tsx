@@ -3,7 +3,7 @@ import { ExtInspector, inspectorReplaces } from './extensions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getComponentDef, listComponentDefs, type EntityData, type FieldDef } from '@aige/core';
 import * as A from './actions';
-import { AssetPicker, ModelSlots } from './assets-panel';
+import { AssetPicker, ModelSlots, RoadSlots } from './assets-panel';
 import { SkyLightEditor } from './sky-panel';
 import { useStore, set } from './store';
 import { PrefabInfo, RowRefPicker } from './tables-panel';
@@ -52,11 +52,13 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
       {open && inspectorReplaces(name) ? null : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')
+            && !((name==='Spline'||name==='RoadJunction') && (k==='material'||k==='edgeMaterial'))
             && !(name==='RoadJunction' && ['ports','shape'].includes(k))
             && !(name==='Spline' && (['points','roll','incoming','outgoing','startJunction','endJunction','startPort','endPort'].includes(k) ||
               (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
+          {(name==='RoadJunction' || (name==='Spline' && !!data.road)) && <RoadSlots id={entity.id} name={name} data={data}/>}
           {(name==='Spline'||name==='RoadJunction') && <CurvePanel key={entity.id} id={entity.id} name={name} data={data}/>}
           {name === 'Model' && <ModelSlots entity={entity} data={data} />}
           {name === 'SpriteAnimator' && <div className="field"><label>动画编辑</label><SpriteClipsField entity={entity.id} value={data?.clips} /></div>}
