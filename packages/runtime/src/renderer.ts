@@ -1,3 +1,4 @@
+import { installMaterialPasses } from './material-passes';
 import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
 
 export type Backend = 'WebGPU' | 'WebGL2';
@@ -13,6 +14,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWeb
   // antialias: true → MSAA 4×（three r187 的 samples = 4）。抗锯齿属于画质，不按后端或画质档位关闭。
   const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: opts.forceWebGL ?? false, alpha: false });
   await renderer.init();
+  installMaterialPasses(renderer);
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.outputColorSpace = SRGBColorSpace;

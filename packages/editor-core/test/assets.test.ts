@@ -215,3 +215,16 @@ describe('资产库', () => {
     expect(m.asset.path).toBe('assets/ui/UiMat.material.json');
   });
 });
+it('repairs missing texture metadata without breaking GUID references', async()=>{
+  const guid='a_01M9SGKAYV4CD06MJSDAWC1234';
+  const file=path.join(dir,'assets','road-markings.png');
+  await fs.writeFile(file+'.meta',JSON.stringify({format:'aige.meta/1',guid,type:'texture'}));
+  await fs.writeFile(file,PNG);
+  for(let i=0;i<60;i++){
+    await sleep(100);
+    const list=await call('asset.list',{type:'texture',query:'road-markings'});
+    if(list.items.length) break;
+  }
+  const meta=JSON.parse(await fs.readFile(file+'.meta','utf8'));
+  expect(meta).toMatchObject({guid,tags:[],source:{kind:'imported',originalName:'road-markings.png'}});
+});

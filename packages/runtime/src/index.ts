@@ -21,3 +21,5 @@ export * from './two-d';
 export * from './touch-controls';
 export * from './device-frame';
 export * from './shadows';
+export * from './material-passes';
+export * from './material-partitions';

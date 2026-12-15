@@ -1,5 +1,5 @@
 // 材质格式（aige.material/1）与校验。参考 Blender 的 Principled BSDF：一组固定参数，每个参数可以接一张贴图，
-// 所有贴图共用一个 UV 映射（Mapping 节点）。不做自由节点图：着色器结构由“开了哪些贴图槽和特性”决定，
+// 除道路方向层外，贴图共用一个 UV 映射（Mapping 节点）。不做自由节点图：着色器结构由“开了哪些贴图槽和特性”决定，
 // 改数值只更新 uniform，不会重新编译着色器（性能优先）。
 // 游戏常用效果（菲涅尔描边等）以“特性”注册：核心里只放参数 Schema（校验、面板、文档），着色器实现由 runtime 按同名注册。
 import { normalizeComponent, defaultsOf, type ComponentDef, type Field, type FieldDef, type Issue, t } from './schema';
@@ -13,6 +13,8 @@ export type AlphaMode = 'opaque' | 'mask' | 'dither' | 'blend';
 
 /** 贴图槽：颜色类贴图按 sRGB 读取，其余按线性读取。orm 与 roughness/metallic/ao 互斥。 */
 export const TEXTURE_SLOTS = {
+  roadOverlay: { label: '道路方向层', srgb: true, description: '第二套 UV 沿路前进，RGB 为叠加色，Alpha 控制覆盖率' },
+  roadMask: { label: '路缘遮罩', srgb: false, description: '使用底纹 UV，Alpha 越低，路缘越透明' },
   baseColor: { label: '基础色', srgb: true, description: 'RGB 乘以基础色；A 通道乘以不透明度' },
   normal: { label: '法线', srgb: false, description: '切线空间法线贴图（OpenGL 约定，Y+）' },
   orm: { label: 'ORM', srgb: false, description: '打包贴图：R=AO、G=粗糙度、B=金属度。和下面三张单独贴图二选一' },
@@ -23,7 +25,21 @@ export const TEXTURE_SLOTS = {
 } as const;
 export type TextureSlot = keyof typeof TEXTURE_SLOTS;
 
+// A parent defines the surface-specific layer. Lighting and gameplay switches are shared.
+export const MATERIAL_PARENTS = {
+  standard: { label:'标准表面', feature:null, slots:[] },
+  road: { label:'道路', feature:'roadSurface', slots:['roadOverlay','roadMask'] },
+} as const satisfies Record<string,{label:string;feature:string|null;slots:readonly TextureSlot[]}>;
+export type MaterialParent = keyof typeof MATERIAL_PARENTS;
+export function parentForSlot(slot: TextureSlot) {
+  return Object.values(MATERIAL_PARENTS).find(p=>p.slots.some(k=>k===slot));
+}
+export function isParentFeature(name:string) {
+  return Object.values(MATERIAL_PARENTS).some(p=>p.feature===name);
+}
+
 export interface MaterialDoc {
+  parent: MaterialParent;
   format: typeof MATERIAL_FORMAT;
   shading: Shading;
   params: { baseColor: string; metallic: number; roughness: number; emissive: string; emissiveStrength: number; opacity: number; normalScale: number; aoStrength: number };
@@ -97,9 +113,29 @@ defineMaterialFeature('rim', {
   flashMin: t.number(0.1, { label: '闪烁最暗', min: 0, max: 1, step: 0.01, description: '闪烁到最暗时的强度比例' }),
 }, { label: '菲涅尔描边', description: '按视线和法线的夹角在物体边缘叠加自发光颜色，可选闪烁。不需要额外的渲染通道。' });
 
+defineMaterialFeature('outline', {
+  phase: t.enum(['before','after'] as const,'after',{label:'Pass 阶段',description:'before 在主体之前，after 在主体之后'}),
+  order: t.number(100,{label:'Pass 顺序',min:0,max:999,step:1,description:'同阶段按数值从小到大绘制'}),
+  slot: t.number(-1,{label:'材质 ID',min:-1,max:255,step:1,description:'-1 全部可用分区，单材质网格为 0。编号从 0 开始。'}),
+  color: t.color('#191627',{label:'描边颜色'}),
+  width: t.number(0.025,{label:'外扩宽度（局部米）',min:0,max:2,step:0.005}),
+}, { label:'法线外扩描边', description:'附加背面 Pass。沿顶点法线外扩，适合平滑法线的封闭模型。跳过半透明分区。' });
+
+defineMaterialFeature('roadSurface', {
+  tint: t.color('#ffffff', {label:'方向层颜色'}),
+  strength: t.number(0.65,{label:'方向层强度',min:0,max:1,step:0.01}),
+  repeat: t.number(4,{label:'纵向周期（米）',min:0.05,max:500,step:0.1}),
+  offset: t.number(0,{label:'纵向偏移（米）',step:0.1}),
+  fade: t.number(1,{label:'路口淡出（米）',min:0,max:50,step:0.1}),
+  edgeWidth: t.number(0.25,{label:'路缘宽度（米）',min:0,max:5,step:0.05}),
+  edgeOpacity: t.number(0,{label:'外缘不透明度',min:0,max:1,step:0.01}),
+  maskStrength: t.number(1,{label:'遮罩强度',min:0,max:1,step:0.01}),
+}, {label:'道路方向层与路缘',description:'底纹连续铺贴，方向层沿道路延伸。路缘向内渐隐，宽度为 0 时关闭。'});
+
 // ---------------- 默认值与校验 ----------------
 export function defaultMaterial(): MaterialDoc {
   return {
+    parent: 'standard',
     format: MATERIAL_FORMAT,
     shading: 'pbr',
     params: defaultsOf(PARAMS) as MaterialDoc['params'],
@@ -120,7 +156,7 @@ export function normalizeMaterial(raw: unknown): { doc: MaterialDoc; issues: Iss
   const d = defaultMaterial();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { doc: d, issues: [{ path: '', reason: '材质必须是对象' }] };
   const r = raw as Record<string, unknown>;
-  const known = new Set(['format', 'shading', 'params', 'textures', 'mapping', 'alpha', 'doubleSided', 'features', 'tiers']);
+  const known = new Set(['format', 'parent', 'shading', 'params', 'textures', 'mapping', 'alpha', 'doubleSided', 'features', 'tiers']);
   for (const k of Object.keys(r)) if (!known.has(k)) issues.push({ path: k, reason: '未知字段；可用：' + [...known].join('、') });
   if (r.format !== undefined && r.format !== MATERIAL_FORMAT) issues.push({ path: 'format', reason: '必须是 ' + MATERIAL_FORMAT });
   if (r.shading !== undefined) {
@@ -176,6 +212,21 @@ export function normalizeMaterial(raw: unknown): { doc: MaterialDoc; issues: Iss
       d.features[k] = n.value;
     }
   }
+  if (r.parent === undefined) {
+    if (d.features.roadSurface?.enabled) d.parent='road';
+  } else if(typeof r.parent==='string' && Object.hasOwn(MATERIAL_PARENTS,r.parent)) {
+    d.parent=r.parent as MaterialParent;
+  } else issues.push({path:'parent',reason:'未知母材质，可用 '+Object.keys(MATERIAL_PARENTS).join('、')});
+  // Keep inactive settings for a round trip. Only the selected parent's layer can run.
+  for (const spec of Object.values(MATERIAL_PARENTS)) {
+    const key=spec.feature;
+    if (!key) continue;
+    const active=spec===MATERIAL_PARENTS[d.parent];
+    if (active || d.features[key]) {
+      const params=d.features[key] ?? defaultsOf(features.get(key)!.def);
+      d.features[key]={...params,enabled:active};
+    }
+  }
   if (r.tiers !== undefined) d.tiers = deepClone(r.tiers as Record<string, unknown>);
   return { doc: d, issues };
 }
@@ -193,6 +244,7 @@ export function describeMaterials(): string {
     '参考 Blender 的 Principled BSDF：一组固定参数，每个参数可以接一张贴图，所有贴图共用一个 UV 映射。改数值不会重新编译着色器；开关贴图槽、特性、透明模式会。',
     '',
     '| 字段 | 说明 |', '|---|---|',
+    '| parent | '+Object.entries(MATERIAL_PARENTS).map(([id,p])=>id+'（'+p.label+'）').join('、')+'。母材质决定专用参数，通用特性可独立开关。 |',
     '| shading | pbr（默认，金属度/粗糙度工作流，受灯光和天光反射影响）或 unlit（不受光照） |',
     '| params | ' + PARAMS.order.map((k) => k + '=' + JSON.stringify(PARAMS.fields[k]!.default)).join('，') + ' |',
     '| textures | { 贴图槽: 贴图资产 GUID }，贴图槽：' + Object.entries(TEXTURE_SLOTS).map(([k, v]) => k + '（' + v.label + '）').join('、') + '；orm 和 roughness/metallic/ao 二选一 |',

@@ -106,7 +106,7 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     const edge=transformPoint(m,[x-z*k,0,z+x*k]);
     const dir=diff3(p,center), unit=times3(dir,1/Math.max(.001,Math.hypot(...dir)));
     return {op:'create',name:'道路 '+(j+1),components:{
-      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,color:data.color,worldUV:!!data.worldUV,
+      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,color:data.color,worldUV:data.worldUV!==false,
         startJunction:id,startPort:j,points:[[0,0,0],times3(unit,5),times3(unit,10)]}
     }};
   }

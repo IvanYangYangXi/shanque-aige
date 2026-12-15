@@ -2,7 +2,7 @@
 import { watch, promises as fs, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import {
-  applyChanges, applyEdit, defaultMaterial, diffScenes, EditError, FormatError, getComponentDef, materialTextureRefs, META_FORMAT, newId,
+  applyChanges, applyEdit, diffScenes, EditError, FormatError, getComponentDef, materialTextureRefs, META_FORMAT, newId,
   normalizeMaterial, parseProject, parseScene, serializeScene, toFileText,
   type AssetMeta, type EditContext, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc,
 } from '@aige/core';
@@ -272,7 +272,7 @@ export class ProjectService {
   /** 新建材质：materials/<名称>.material.json + meta，作为一个可撤销事务。 */
   async createMaterial(name: string, init: Record<string, unknown> | undefined, source: TxnSource, dir?: string): Promise<{ txn: string; asset: AssetRecord }> {
     const rel = await this.assets.uniqueMaterialPath(name, dir);
-    const n = normalizeMaterial({ ...defaultMaterial(), ...(init ?? {}) });
+    const n = normalizeMaterial(init ?? {});
     const issues = [...n.issues, ...this.checkTextures(n.doc)];
     if (issues.length) throw new CoreError('VALIDATION_FAILED', '材质参数无效（' + issues.length + ' 处）', issues, ['用 sdk_docs(topic="materials") 查看材质格式']);
     const meta: AssetMeta = { format: META_FORMAT, guid: newId('a'), type: 'material', tags: [], source: { kind: source === 'ai' ? 'generated' : 'created', at: new Date().toISOString() } };
