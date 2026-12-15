@@ -41,7 +41,7 @@ async function callLauncher(api: 'start' | 'stop' | 'restart', project: string):
   const L = useBackend.getState().launcher;
   if (!L) throw Object.assign(new Error('不知道启动器地址'), { down: true });
   if (L.build && api !== 'stop') {
-    const response=await fetch(new URL('/api/build',L.url), {
+    const response=await fetch(new URL('/api/build?project='+encodeURIComponent(project),L.url), {
       headers:{'x-aige-launcher-token':L.token}, cache:'no-store', signal:AbortSignal.timeout(4000)
     }).catch(()=>null);
     if(!response) throw Object.assign(new Error('当前版本的启动器未运行，请从原引擎启动项目。'),{down:true});

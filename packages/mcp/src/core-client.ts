@@ -1,4 +1,5 @@
 // MCP 进程连接 Core：读 session.json；Core 没启动时以无头方式拉起（docs/02 第 2 节）。
+import { Hub, cliFor, projectLock } from './hub';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import WebSocket from 'ws';
@@ -59,6 +60,8 @@ export interface EnsureOptions {
   timeoutMs?: number;
   /** 常驻启动器直接创建 Core，不经一次性中间进程。 */
   hosted?: boolean;
+  engineHome?: string;
+  expectedBuild?: string;
 }
 
 /** 确保项目的 Core 在运行并返回连接。 */
@@ -70,11 +73,27 @@ export async function ensureCore(projectDir: string, o: EnsureOptions): Promise<
 export async function ensureCoreSession(projectDir: string, o: EnsureOptions): Promise<{ session: SessionInfo; reused: boolean }> {
   const root = path.resolve(projectDir);
   const s = await readSession(root);
-  if (s && (await probeSession(s))) return { session: s, reused: true };
-  return { session: await launchCore(root, o), reused: false };
+  const lock=projectLock(root);
+  if(lock && !o.expectedBuild){
+    const home=process.env.AIGE_HOME || path.resolve(path.dirname(o.cliPath),'../../..');
+    const engine=new Hub(home,lock.version).resolve(root);
+    o={...o,cliPath:cliFor(engine.home),engineHome:engine.home,expectedBuild:engine.build};
+  }
+  const reused=!!s && await probeSession(s);
+  const session=reused && s ? s : await launchCore(root,o);
+  if(o.expectedBuild) await verifyEngine(session,o.expectedBuild);
+  return {session,reused};
 }
 
 /** 当前 Core 是否在运行（不连接、不拉起）。 */
+export async function verifyEngine(session:SessionInfo,build:string){
+  const client=await CoreClient.connect(session);
+  try{
+    const info=await client.call('core.info',{},4000);
+    if(info.launcher?.build!==build) throw new CoreError('VALIDATION_FAILED','运行中的后台与所选构建不同或无法验证。请先保存并停止原后台。');
+  } finally { client.close(); }
+}
+
 export async function coreAlive(projectDir: string): Promise<boolean> {
   const s = await readSession(path.resolve(projectDir));
   return !!s && (await probeSession(s));
@@ -89,6 +108,7 @@ async function launchCore(root: string, o: EnsureOptions): Promise<SessionInfo> 
   let idle = o.idleExitSec;
   if (idle === undefined) { try { idle = loadLauncherConfig().idleExitSec; } catch { idle = 900; } }
   const child = spawn(process.execPath, [o.cliPath, 'core', '--project', root, '--idle-exit', String(idle), '--log-file', ...(o.hosted ? [] : ['--detach'])], {
+    env:o.engineHome ? {...process.env,AIGE_HOME:o.engineHome} : process.env,
     detached: !o.hosted, stdio: 'ignore', windowsHide: true,
   });
   let launchError: Error | undefined;

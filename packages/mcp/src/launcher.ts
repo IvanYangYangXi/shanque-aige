@@ -9,7 +9,8 @@ import http from 'node:http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { engineFingerprint, addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
-import { CoreClient, ensureCoreSession } from './core-client';
+import { Hub, cliFor, projectLock, requiredVersion } from './hub';
+import { CoreClient, ensureCoreSession, verifyEngine } from './core-client';
 import { launcherPage } from './launcher-page';
 
 export type LauncherHost = 'mcp' | 'cli' | 'desktop';
@@ -22,7 +23,7 @@ export interface LauncherOptions {
   port?: number;
   log?: (msg: string) => void;
 }
-export interface LauncherPing { name: string; pid: number; host: LauncherHost; version: string; port: number }
+export interface LauncherPing { hub?:boolean; name: string; pid: number; host: LauncherHost; version: string; port: number }
 export type HostResult = 'hosting' | 'other-launcher' | 'port-busy';
 
 /** 端口上是不是山雀启动器（是的话返回它的信息） */
@@ -75,7 +76,9 @@ export class Launcher {
   readonly port: number;
   hosting = false;
 
+  readonly hub:Hub;
   constructor(readonly o: LauncherOptions) {
+    this.hub=new Hub(process.env.AIGE_HOME || path.resolve(path.dirname(o.cliPath),'../../..'),o.version);
     this.cfg = loadLauncherConfig();
     this.port = o.port ?? this.cfg.port;
   }
@@ -131,7 +134,7 @@ export class Launcher {
       }
       if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
       if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
-      if (u.pathname === '/api/ping') { this.send(res, 200, { name: LAUNCHER_NAME, pid: process.pid, host: this.o.host, version: this.o.version, port: this.port } satisfies LauncherPing, headers); return; }
+      if (u.pathname === '/api/ping') { this.send(res, 200, { hub:true, name: LAUNCHER_NAME, pid: process.pid, host: this.o.host, version: this.o.version, port: this.port } satisfies LauncherPing, headers); return; }
       if (u.pathname === '/' || u.pathname === '/index.html') {
         if (req.method !== 'GET') throw new HttpError(405, 'VALIDATION_FAILED', '只支持 GET');
         res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -148,7 +151,9 @@ export class Launcher {
         if (!existsSync(path.join(root, 'project.json'))) throw new HttpError(404, 'NOT_FOUND', '不是山雀项目（目录里没有 project.json）：' + root);
         return root;
       };
-      const r = await this.route(req.method ?? 'GET', u.pathname, project);
+      if (u.pathname.startsWith('/api/hub/') && origin && origin!=='http://'+host)
+        throw new HttpError(403,'FORBIDDEN','请在本机 Hub 中管理引擎');
+      const r = await this.route(req.method ?? 'GET', u.pathname, project,body,u);
       this.send(res, 200, { ok: true, ...r }, headers);
     } catch (e) {
       if (e instanceof CoreError) { this.send(res, e.code === 'NOT_FOUND' ? 404 : e.code === 'VALIDATION_FAILED' ? 400 : 503, { ok: false, error: { code: e.code, message: e.message, hints: e.hints } }, headers); return; }
@@ -157,8 +162,37 @@ export class Launcher {
     }
   }
 
-  private async route(method: string, p: string, project: () => string): Promise<Record<string, unknown>> {
+  private async route(method: string, p: string, project: () => string, body:Record<string,unknown>, u:URL): Promise<Record<string, unknown>> {
+    const hub=this.hub;
+    if(method==='GET' && p==='/api/hub/state'){
+      const roots=new Set([...hub.projects(),...readRecentProjects().map(r=>r.path)]);
+      if(u.searchParams.has('project'))roots.add(project());
+      const projects=await Promise.all([...roots].map(async root=>{
+        const state=await projectState(root);
+        try{
+          const lock=projectLock(root);
+          return {...state,lock,range:requiredVersion(root)};
+        }catch(e){return {...state,error:(e as Error).message};}
+      }));
+      return {engines:hub.engines(),projects};
+    }
+    if(method==='POST' && p.startsWith('/api/hub/')){
+      const build=String(body.build??'');
+      if(p==='/api/hub/register') return {engine:hub.register(String(body.home??''),String(body.name??''))};
+      if(p==='/api/hub/default'){hub.prefer(build);return {};}
+      if(p==='/api/hub/remove'){hub.remove(build);return {};}
+      if(p==='/api/hub/add'){hub.track(project());return {};}
+      if(p==='/api/hub/bind'){
+        const dir=project();
+        return this.exclusive(dir,async()=>{
+          const live=await readSession(dir);
+          if(live && await probeSession(live)) await verifyEngine(live,build);
+          hub.bind(dir,build);hub.track(dir);return {};
+        });
+      }
+    }
     if (method === 'GET' && p === '/api/build') {
+      if(u.searchParams.has('project')) return {build:hub.resolve(project()).build};
       const home=process.env.AIGE_HOME || path.resolve(path.dirname(this.o.cliPath),'../../..');
       return {build:engineFingerprint(path.join(home,'packages/editor-ui/dist'))};
     }
@@ -169,8 +203,12 @@ export class Launcher {
     if (method === 'GET' && p === '/api/status') return { project: await projectState(project()) };
     if (method !== 'POST') throw new HttpError(405, 'VALIDATION_FAILED', '请用 POST');
     const root = project();
+    const selected=()=>{
+      const engine=hub.resolve(root);
+      return {cliPath:cliFor(engine.home),hosted:true,engineHome:engine.home,expectedBuild:engine.build};
+    };
     if (p === '/api/start') return this.exclusive(root, async () => {
-      const { session, reused } = await ensureCoreSession(root, { cliPath: this.o.cliPath, hosted: true });
+      const { session, reused } = await ensureCoreSession(root, selected());
       addRecentProject(root);
       this.o.log?.((reused ? '复用' : '启动') + ' Core：' + root + '（pid ' + session.pid + '）');
       return { project: root, url: session.url, pid: session.pid, reused };
@@ -181,8 +219,11 @@ export class Launcher {
       return { project: root, stopped };
     });
     if (p === '/api/restart') return this.exclusive(root, async () => {
+      const options=selected();
+      const live=await readSession(root);
+      if(live && await probeSession(live)) await verifyEngine(live,options.expectedBuild);
       await stopCore(root, 'restart');
-      const { session } = await ensureCoreSession(root, { cliPath: this.o.cliPath, hosted: true });
+      const { session } = await ensureCoreSession(root, options);
       this.o.log?.('重启 Core：' + root + '（pid ' + session.pid + '）');
       return { project: root, url: session.url, pid: session.pid, reused: false };
     });
