@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { roadEnds, mate, extendRoad } from './road-snap';
+import { useMemo, useState } from 'react';
 import * as THREE from 'three/webgpu';
 import { selectCurvePoint, useCurveSelection } from './curve-selection';
 import { diff3, times3, entityMatrices, transformPoint, junctionShapes, junctionPorts, inferJunction, type JunctionShape, type RoadData, type EditOp, add3, defaultsOf, getComponentDef, splineHandles, splitSpline, type CurveData, type Vec3 } from '@aige/core';
@@ -106,7 +107,7 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     const edge=transformPoint(m,[x-z*k,0,z+x*k]);
     const dir=diff3(p,center), unit=times3(dir,1/Math.max(.001,Math.hypot(...dir)));
     return {op:'create',name:'道路 '+(j+1),components:{
-      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,color:data.color,worldUV:data.worldUV!==false,
+      Transform:{pos:p},Spline:{road:true,width:Math.hypot(...diff3(edge,p)),material:data.material,edgeMaterial:data.edgeMaterial ?? null,color:data.color,worldUV:data.worldUV!==false,
         startJunction:id,startPort:j,points:[[0,0,0],times3(unit,5),times3(unit,10)]}
     }};
   }
@@ -116,6 +117,7 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     const ops:EditOp[]=[{op:'update',id,set:{'components.RoadJunction.worldUV':true}}];
     for(const road of connected) ops.push({op:'update',id:road,set:{
       'components.Spline.material':data.material,
+      'components.Spline.edgeMaterial':data.edgeMaterial ?? null,
       'components.Spline.color':data.color,
       'components.Spline.worldUV':true
     }});
@@ -158,6 +160,23 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
   </section>;
 }
 
+function RoadChain({id,i}:{id:string;i:number}){
+  const entities=useStore(state=>state.doc?.entities) ?? [];
+  const ends=useMemo(()=>roadEnds(entities),[entities]), t=ends.find(e=>e.id===id && e.i===i);
+  if(!t) return null;
+  const peer=mate(ends,id,i);
+  async function extend(){
+    const e=entities.find(e=>e.id===id);
+    if(!e || !t) return;
+    const r=await A.edit('续建道路',[extendRoad(e,t)]);
+    if(r?.refs.n){ A.select([r.refs.n]);selectCurvePoint(r.refs.n,2); }
+  }
+  return peer ? <div>已接至 <button onClick={()=>{A.select([peer.id]);selectCurvePoint(peer.id,peer.i);}}>{peer.name} · {peer.i?'终点':'起点'}</button>
+    <small>拖动接点同步移动两段，拖动时按 Alt 可断开。</small></div> :
+    <div><button onClick={()=>void extend()}>从此端续建 10 米</button>
+    <small>拖动端点到另一条道路端点 1 米内自动吸附。拖动时按 Alt 跳过。</small></div>;
+}
+
 function RoadSnap({id,s}:{id:string;s:RoadData}) {
   const [busy,setBusy]=useState(false);
   const linked=!!(s.startJunction||s.endJunction);
@@ -198,6 +217,7 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
     {!!data.road && <RoadSnap id={id} s={s}/>}
     <select value={i} onChange={e=>choose(+e.target.value)}>{s.points.map((p,j)=>
       <option key={j} value={j}>{!s.closed && j===0?'起点':!s.closed && j===n-1?'终点':'控制点'} {j+1} · {p.map(v=>+v.toFixed(2)).join(', ')}</option>)}</select>
+    {s.road && !s.closed && !locked && (i===0 || i===n-1) && <RoadChain id={id} i={i}/>}
     {locked ? <small>此端点跟随路口，断开后可单独调整。</small> : vector('points','X Y Z')}
     {!locked && <label>绕切线倾角（°） <input type="number" min={-89} max={89} step={1} key={i+':'+s.roll?.[i]} defaultValue={s.roll?.[i]??0}
       onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
@@ -208,7 +228,7 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
     {!locked && (s.closed||i>0)&&vector('incoming','入切线')}
     {!locked && (s.closed||i<n-1)&&vector('outgoing','出切线')}
     <div><button disabled={n>=256 || (!s.closed && i===n-1)} onClick={()=>{void save(id,splitSpline(s,i));choose(i+1);}}>段中插点</button>
-      <button disabled={n>=256 || !!s.endJunction} title={s.endJunction?"终点已连接，请使用段中插点":"向终点追加"} onClick={()=>{void save(id,{points:[...s.points,add3(s.points[n-1]!,[4,0,0])]});choose(n);}}>追加</button>
+      <button disabled={n>=256 || !!s.endJunction} title={s.endJunction?"终点已连接，请使用段中插点":"向终点追加"} onClick={()=>{if(s.road && mate(roadEnds(get().doc?.entities??[]),id,n-1)) return toast('终点已连接，请从空闲端续建');void save(id,{points:[...s.points,add3(s.points[n-1]!,[4,0,0])]});choose(n);}}>追加</button>
       <button disabled={n<=2 || !!locked} onClick={()=>{
         const remove=(v:Vec3[]=[])=>v.filter((_,j)=>i!==j);
         void save(id,{points:remove(s.points),roll:s.roll?.filter((_,j)=>i!==j)??[],incoming:remove(s.incoming),outgoing:remove(s.outgoing)});

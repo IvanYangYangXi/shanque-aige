@@ -3,10 +3,20 @@
 // - ~/.aige/recent-projects.json：最近项目（和桌面版起始页共用一份）；
 // - <项目>/.aige/last-exit.json：Core 最近一次正常退出的原因（idle / stopped / restart / shutdown），崩溃或被结束时没有。
 // 用户目录可以用 AIGE_USER_DIR 改（自动化测试用），端口和空闲退出秒数可以用 AIGE_LAUNCHER_PORT、AIGE_IDLE_EXIT_SEC 覆盖。
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+// Engine versions may be identical across independent development checkouts.
+export function engineFingerprint(uiDir:string):string | undefined {
+  try {
+    const hash=createHash('sha256');
+    for(const file of [path.resolve(uiDir,'../../cli/dist/aige.mjs'),path.join(uiDir,'editor.js')])
+      hash.update(readFileSync(file));
+    return hash.digest('hex');
+  } catch { return undefined; }
+}
 
 export const LAUNCHER_DEFAULT_PORT = 7210;
 export const DEFAULT_IDLE_EXIT_SEC = 900;

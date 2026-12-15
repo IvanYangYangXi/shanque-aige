@@ -145,7 +145,11 @@ export class ScriptBuilder {
 
     // 3. esbuild
     let code = '', mapText = '';
-    try {
+    if (!files.length && !this.modules.length) {
+      // A blank project still publishes an empty manifest, including after deleting the last script.
+      code = '"use strict";\n';
+      mapText = JSON.stringify({ version: 3, sources: [], sourcesContent: [], mappings: '', names: [] });
+    } else try {
       this.ctx ??= await esbuild.context(this.esbuildOptions(entryRel));
       const r = await this.ctx.rebuild();
       for (const o of r.outputFiles ?? []) { if (o.path.endsWith('.map')) mapText = o.text; else code = o.text; }
