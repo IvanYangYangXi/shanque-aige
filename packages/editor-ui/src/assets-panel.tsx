@@ -458,7 +458,7 @@ function AssetSlots({ a }: { a: AssetRecord }) {
         const def = defaults[s.key];
         return (
           <div key={s.key} className="slot">
-            <div className="slot-head"><Swatch color={hex(m.color)} /><span className="strong">{s.key}</span>{s.name !== s.key && <span className="muted">（{s.name}）</span>}<span className="muted">· {s.meshes} 个网格</span></div>
+            <div className="slot-head"><Swatch color={hex(m.color)} /><span className="strong">ID {s.materialIds?.join('/') ?? '—'} · {s.key}</span>{s.name !== s.key && <span className="muted">（{s.name}）</span>}<span className="muted">· {s.meshes} 个网格</span></div>
             <div className="slot-body">
               <div className="muted">模型自带：粗糙度 {m.roughness.toFixed(2)} · 金属度 {m.metalness.toFixed(2)}{m.transparent ? ' · 半透明' : ''}</div>
               <div className="tex-chips">{slotTextures(m).map((x) => <TexChip key={x.slot} t={x.texture} label={x.label} missing={x.missing} />)}{!slotTextures(m).length && <span className="muted">无贴图</span>}</div>
@@ -496,7 +496,7 @@ export function ModelSlots({ entity, data }: { entity: EntityData; data: Record<
           <div key={s.key} className="slot">
             <div className="slot-head">
               <Swatch color={ma?.preview?.baseColor ?? hex(s.material.color)} />
-              <span className="strong">{s.key}</span>
+              <span className="strong">ID {s.materialIds?.join('/') ?? '—'} · {s.key}</span>
               <span className={'badge src-' + (g ? (over[s.key] || all ? 'inst' : 'asset') : 'model')}>{src}</span>
               <span className="slot-mat" title={ma?.path ?? s.name}>{matName(g, assets) ?? s.name}</span>
               {ma && <button className="mini" title="在资源属性中编辑这个材质" onClick={() => A.selectAsset(ma.guid)}>编辑</button>}
