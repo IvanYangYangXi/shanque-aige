@@ -1,128 +1,135 @@
-// 启动器页面（单文件 HTML，暗色紧凑，和编辑器风格一致）。token 内联在页面里：别的网站读不到这个页面（没有对它们开放 CORS）。
 export function launcherPage(o: { token: string; version: string; host: string; project: string }): string {
-  const boot = JSON.stringify({ token: o.token, version: o.version, host: o.host, project: o.project }).replace(/</g, '\\u003c');
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>山雀 AIGE · 启动器</title>
+  const boot=JSON.stringify(o).replace(/</g,'\\u003c');
+  return String.raw`<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山雀 Hub · 山雀 AIGE · 启动器</title>
 <style>
-:root { --bg: #16191e; --panel: #1d2026; --line: #2c3038; --text: #d6d9de; --muted: #8b919b; --accent: #4c8dff; --ok: #3fb67a; --err: #e5534b; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 12px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
-header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-header b { font-size: 13px; }
-.muted { color: var(--muted); }
-main { max-width: 920px; margin: 0 auto; padding: 12px 14px 40px; }
-.row { display: flex; gap: 6px; align-items: center; }
-input { flex: 1; background: #111317; border: 1px solid var(--line); color: var(--text); border-radius: 4px; padding: 5px 8px; font: inherit; }
-button { background: #2a2f37; border: 1px solid var(--line); color: var(--text); border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
-button:hover { border-color: #4a505b; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button:disabled { opacity: .5; cursor: default; }
-h2 { font-size: 12px; font-weight: 600; margin: 16px 0 6px; color: var(--muted); }
-.list { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel); }
-.item:first-child { border-top: 0; }
-.item.focus { box-shadow: inset 3px 0 0 var(--accent); }
-.info { flex: 1; min-width: 0; }
-.name { font-weight: 600; }
-.path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555b66; margin-right: 4px; }
-.state.on .dot { background: var(--ok); }
-.state { min-width: 120px; color: var(--muted); }
-.state.on { color: #9fe3bf; }
-.msg { margin-top: 8px; min-height: 18px; }
-.msg.err { color: #ffb4b4; }
-.empty { padding: 14px; color: var(--muted); background: var(--panel); }
-code { background: #111317; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
-</style>
-</head>
-<body>
-<header><b>山雀 AIGE · 启动器</b><span class="muted" id="ver"></span><span style="flex:1"></span><span class="muted" id="hostinfo"></span></header>
-<main>
-  <h2>打开项目文件夹</h2>
-  <div class="row"><input id="dir" placeholder="项目目录的完整路径（里面有 project.json），例如 D:\\games\\my-game" spellcheck="false"><button class="primary" id="openDir">启动并打开编辑器</button></div>
-  <div class="msg" id="msg"></div>
-  <h2>最近项目</h2>
-  <div class="list" id="list"><div class="empty">读取中…</div></div>
-  <p class="muted">后台（编辑器核心）关闭后，编辑器页面会显示“后台已停止”，在那里点“启动后台”也可以。没有连接器时也可以在终端运行 <code>aige launcher</code> 打开这个页面。</p>
-</main>
+*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef3fa;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color-scheme:dark}
+header,.row,nav,.actions,.status,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:18px 5%;background:#151d29;border-bottom:1px solid #293546;gap:32px}
+.brand{font-size:20px;font-weight:650;letter-spacing:.3px}svg{width:37px;height:37px}
+nav{gap:4px}button,input,select{font:inherit;color:inherit;border:1px solid #344356;border-radius:7px;padding:8px 14px;background:#202b39}
+button{cursor:pointer;white-space:nowrap}button:hover{border-color:#8abef7;background:#2b394c}button:disabled{opacity:.45;cursor:default}
+button.primary{color:#0d2136;background:#92c8ff;border-color:transparent;font-weight:600}button.primary:hover{background:#badaff}
+nav button{background:none;border-color:transparent;color:#adbed3}nav button[aria-selected=true]{background:#263950;color:#aad3ff}
+.right{margin-left:auto}main{max-width:1230px;margin:auto;padding:36px 5%}
+h1{margin:0;font-size:26px;letter-spacing:.3px}h2{font-size:17px;margin:0}p{margin:5px 0 18px}
+small,.dim,.path{font-size:13px;color:#9cacc2}.path{overflow-wrap:anywhere;margin-top:6px;font-family:Consolas,monospace}
+input{background:#101721;min-width:0;width:100%}input:focus,select:focus{outline:2px solid #87c4ff}
+#search{max-width:240px}#list{display:grid;gap:13px;margin:18px 0}
+article{border-radius:12px;border:1px solid #2a3647;background:#18212e;padding:20px}
+article.focus{border-color:#598abc}.badge{background:#243349;color:#b9d9ff;padding:3px 9px;border-radius:5px;font-size:12px}
+.status{font-size:13px;color:#afbed1;gap:7px}.status:before{display:inline-block;content:'';width:7px;height:7px;border-radius:99px;background:currentColor}
+.live{color:#7cddbe}.warn{color:#ffc17f}.actions{border-top:1px solid #2c3849;margin-top:17px;padding-top:15px}
+code{color:#a4d0ff;font-size:13px}.info{flex:1;min-width:150px}dialog{background:#192432;color:inherit;border:1px solid #3d5369;border-radius:13px;width:min(92%,520px);padding:25px}
+dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}select{width:100%}#message:empty,#error:empty{display:none}
+#message,#error{margin-top:14px;padding:10px 14px;background:#203341;border-radius:7px;overflow-wrap:anywhere}
+[hidden]{display:none!important}.empty{padding:38px 18px;text-align:center;border:1px dashed #354963;border-radius:10px}
+@media(max-width:690px){header{gap:14px;padding:12px 4%}main{padding:22px 4%}header .right{display:none}#search{order:3;max-width:none}.actions .info{flex-basis:100%}article{padding:15px}button{padding:8px 11px}}
+</style></head>
+<body><header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#96cdff"/><path fill="#172c43" d="M4 32Q5 6 20 6T36 32Z"/><path fill="white" d="M8 26Q7 8 20 8T32 26Q31 34 20 34T8 26"/><circle cx="15" cy="17" r="1.6"/><circle cx="25" cy="15" r="1.6"/><path d="M18 18L23 17 21 20Z"/></svg>山雀 Hub</div>
+<nav><button id="projects">工程</button><button id="engines">引擎</button></nav><div class="dim right" id="host"></div></header>
+<main><div class="row"><h1 id="heading"></h1><input class="right" id="search" type="search" aria-label="搜索" placeholder="搜索名称、目录或构建"><button class="primary" id="add"></button></div>
+<p id="desc" class="dim"></p><div id="message" role="status"></div><div id="list"></div><div class="dim" id="summary"></div></main>
+<dialog id="dialog"><form id="form"><h2 id="title"></h2><p class="dim" id="help"></p><div id="fields"></div><div class="warn" id="error"></div><div class="actions"><button type="button" class="right" id="cancel">取消</button><button class="primary" id="save">保存</button></div></form></dialog>
 <script>
-const BOOT = ${boot};
-const $ = (id) => document.getElementById(id);
-$('ver').textContent = BOOT.version;
-const api = async (method, p, body) => {
-  const r = await fetch(p, { method, headers: { 'content-type': 'application/json', 'x-aige-launcher-token': BOOT.token }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({ ok: false, error: { message: 'HTTP ' + r.status } }));
-  if (!j.ok) throw new Error(j.error?.message ?? ('HTTP ' + r.status));
-  return j;
-};
-const msg = (t, err) => { const m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
-const norm = (p) => String(p || '').replace(/\\//g, '\\\\').replace(/\\\\+$/, '').toLowerCase();
-let busy = false;
-async function start(project, btn) {
-  if (busy) return;
-  busy = true; if (btn) btn.disabled = true;
-  msg('正在启动后台：' + project + ' …（第一次可能要几秒）');
-  try {
-    const r = await api('POST', '/api/start', { project });
-    msg((r.reused ? '后台已在运行' : '后台已启动') + '，正在打开编辑器…');
-    location.href = r.url;
-  } catch (e) { msg('启动失败：' + e.message, true); }
-  finally { busy = false; if (btn) btn.disabled = false; }
+const boot=${boot}, $=id=>document.getElementById(id);
+const el=(tag,text,cls='')=>{const e=document.createElement(tag); e.textContent=text;e.className=cls;return e};
+let engines=[],projects=[],tab='projects',busy=false,serial=0;
+const short=id=>id?.slice(0,10)||'';
+const label=e=>e.name+' · '+e.version+' · '+short(e.build);
+$('host').textContent='本机  /  '+location.port+'   ·   Hub '+boot.version;
+const tell=(s,w=false)=>{$('message').textContent=s;$('message').className=w?'warn':'live'};
+async function api(route,data){
+  const r=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{'content-type':'application/json','x-aige-launcher-token':boot.token},body:data?JSON.stringify(data):undefined});
+  const j=await r.json();if(!j.ok)throw Error(j.error?.message||'操作失败');return j;
 }
-async function stop(project, btn) {
-  btn.disabled = true;
-  msg('正在停止后台：' + project);
-  try { const r = await api('POST', '/api/stop', { project }); msg(r.stopped ? '已停止：' + project : '本来就没在运行'); }
-  catch (e) { msg('停止失败：' + e.message, true); }
-  await refresh();
+async function action(fn){
+  if(busy)return;busy=true;serial++;$('save').disabled=true;
+  try{await fn();$('dialog').close();await refresh()}
+  catch(e){if($('dialog').open)$('error').textContent=e.message;else tell(e.message,true)}
+  finally{busy=false;$('save').disabled=false}
 }
-const EXIT = { idle: '空闲退出', stopped: '已停止', restart: '重启中', shutdown: '已关闭' };
-function render(list) {
-  const box = $('list');
-  box.textContent = '';
-  if (!list.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = '还没有最近项目。在 WorkBuddy 里新建或打开过的项目会出现在这里，也可以在上面输入项目目录。'; box.appendChild(d); return; }
-  for (const p of list) {
-    const it = document.createElement('div');
-    it.className = 'item' + (BOOT.project && norm(BOOT.project) === norm(p.path) ? ' focus' : '');
-    it.dataset.path = p.path;
-    const info = document.createElement('div'); info.className = 'info';
-    const n = document.createElement('div'); n.className = 'name'; n.textContent = p.name;
-    const pa = document.createElement('div'); pa.className = 'path'; pa.textContent = p.path; pa.title = p.path;
-    info.append(n, pa);
-    const st = document.createElement('div'); st.className = 'state' + (p.running ? ' on' : '');
-    const dot = document.createElement('span'); dot.className = 'dot';
-    st.append(dot, document.createTextNode(p.running ? '运行中 · pid ' + p.pid : !p.exists ? '目录不存在' : '未运行' + (p.lastExit ? '（' + (EXIT[p.lastExit] || p.lastExit) + '）' : '')));
-    const b1 = document.createElement('button'); b1.className = 'primary start'; b1.textContent = p.running ? '打开编辑器' : '启动并打开编辑器'; b1.disabled = !p.exists;
-    b1.onclick = () => start(p.path, b1);
-    const b2 = document.createElement('button'); b2.className = 'stop'; b2.textContent = '停止后台'; b2.disabled = !p.running;
-    b2.onclick = () => stop(p.path, b2);
-    it.append(info, st, b1, b2);
-    box.appendChild(it);
+function button(text,fn,cls=''){const b=el('button',text,cls);b.onclick=()=>{if(!busy)fn()};return b}
+function modal(title,help,fields,submit,save='保存'){
+  $('fields').replaceChildren();$('error').textContent='';$('title').textContent=title;$('help').textContent=help;$('save').textContent=save;
+  for(const [id,name,options] of fields){
+    const l=el('label',name);l.htmlFor=id;
+    const input=el(options?'select':'input','');input.id=id;input.name=id;input.required=id!=='name';
+    if(options)for(const o of options) input.add(new Option(label(o),o.build));
+    $('fields').append(l,input);
   }
+  $('form').onsubmit=e=>{e.preventDefault();action(()=>submit(Object.fromEntries(new FormData($('form')))))};
+  $('dialog').showModal();
 }
-async function refresh() {
-  try {
-    const r = await api('GET', '/api/projects');
-    let list = r.projects;
-    if (BOOT.project && !list.some((p) => norm(p.path) === norm(BOOT.project))) {
-      const s = await api('GET', '/api/status?project=' + encodeURIComponent(BOOT.project)).catch(() => null);
-      if (s) list = [s.project, ...list];
+$('cancel').onclick=()=>$('dialog').close();
+$('add').onclick=()=>tab==='engines'?
+  modal('登记本机引擎','仅添加你信任的已构建目录。启动工程时会执行该目录内的程序。',[['home','引擎根目录（绝对路径）'],['name','显示名称（选填）']],async d=>{await api('hub/register',d);tell('已登记引擎，现可在工程中绑定。')},'登记'):
+  modal('添加已有工程','填写包含 project.json 的目录。添加后可以选择构建，不会立即打开工程。',[['project','工程目录（绝对路径）']],async d=>{await api('hub/add',d);tell('工程已添加。')},'添加');
+function bind(p){
+  const available=engines.filter(e=>e.available);
+  if(!available.length)return tell('请先登记可用引擎。',true);
+  modal('绑定引擎 · '+p.name,'工程要求 '+(p.range||'不限')+'。写入 shanque.engine.json，切换时保留上一份版本锁。切换运行中的工程前请先保存并停止后台。',[['build','选择构建',available]],async d=>{await api('hub/bind',{...d,project:p.path});tell('已保存工程版本绑定。')},'绑定');
+  $('build').value=available.find(e=>e.build===p.lock?.build)?.build||available.find(e=>e.preferred)?.build||available[0].build;
+}
+function run(p,cmd){
+  if(cmd!=='start'&&!confirm((cmd==='stop'?'停止':'重启')+'「'+p.name+'」的后台？请先保存修改。'))return;
+  action(async()=>{tell('正在处理 '+p.name+'…');const r=await api(cmd,{project:p.path});
+    if(cmd==='start'){location.assign(r.url);return}
+    tell(cmd==='stop'?'后台已停止。':'后台已重启。');
+  });
+}
+function card(name,dir,status,cls){
+  const box=el('article',''),top=el('div','','row'),foot=el('div','','actions');
+  top.append(el('h2',name),el('span',status,'right status '+cls));
+  box.append(top,el('div',dir,'path'),foot);$('list').append(box);return {top,foot,box};
+}
+function project(p){
+  const selected=p.lock?engines.find(e=>e.build===p.lock.build):engines.find(e=>e.preferred);
+  const {top,foot,box}=card(p.name,p.path,p.running?'运行中 · '+p.pid:p.exists?'未运行':'目录缺失',p.running?'live':'');
+  if(p.path===boot.project)box.className='focus';
+  const ok=p.exists&&!p.error&&selected?.available;
+  const text=p.error||(!ok?'构建不可用 · '+short(p.lock?.build):(p.lock?'已绑定 · ':'使用默认 · ')+label(selected));
+  foot.append(el('div',text,'info '+(ok?'dim':'warn')));
+  if(p.range)top.insertBefore(el('span',p.range,'badge'),top.lastChild);
+  if(p.exists)foot.append(button('绑定版本',()=>bind(p)));
+  if(p.running)foot.append(button('停止',()=>run(p,'stop')),button('重启',()=>run(p,'restart')));
+  const open=button(p.running?'打开编辑器':'启动工程',()=>run(p,'start'),'primary');open.disabled=!ok;foot.append(open);
+}
+function engine(e){
+  const {top,foot}=card(e.name,e.home,e.available?'可用':'缺失或已改变',e.available?'live':'warn');
+  top.insertBefore(el('span',e.version,'badge'),top.lastChild);
+  if(e.preferred)top.insertBefore(el('span','默认','badge'),top.lastChild);
+  const info=el('div','','info');const hash=el('code',short(e.build));hash.title=e.build;
+  const bound=projects.filter(p=>p.lock?.build===e.build);
+  info.append(hash,el('span','  ·  '+bound.length+' 个绑定工程','dim'));foot.append(info);
+  if(!e.preferred&&e.available)foot.append(button('设为默认',()=>action(async()=>{await api('hub/default',{build:e.build});tell('已更新默认引擎。已绑定工程不受影响。')})));
+  if(!e.host&&!e.preferred)foot.append(button('移除登记',()=>{if(confirm('仅移除登记，保留磁盘文件。'+bound.length+' 个绑定工程将需要重新登记本构建。')) action(async()=>{await api('hub/remove',{build:e.build});tell('已移除登记。')})}));
+}
+function render(){
+  const isProject=tab==='projects',all=isProject?projects:engines;
+  for(const k of ['projects','engines'])$(k).setAttribute('aria-selected',String(tab===k));
+  $('heading').textContent=isProject?'我的工程':'本机引擎';
+  $('desc').textContent=isProject?'已绑定的工程始终按指定构建打开。':'同版本号的不同构建以指纹区分。默认引擎用于未绑定工程。';
+  $('add').textContent=isProject?'＋ 添加工程':'＋ 登记引擎';
+  const q=$('search').value.trim().toLowerCase();
+  const shown=all.filter(p=>[p.name,p.path,p.home,p.version,p.lock?.build,p.build].join(' ').toLowerCase().includes(q));
+  $('list').replaceChildren();shown.forEach(isProject?project:engine);
+  if(!shown.length)$('list').append(el('div',q?'没有匹配项':isProject?'点击“添加工程”导入已有山雀工程。':'请登记已构建的引擎。','empty dim'));
+  $('summary').textContent=projects.length+' 个工程   ·   '+projects.filter(p=>p.running).length+' 个运行中   ·   '+engines.length+' 个引擎构建';
+}
+async function refresh(){
+  const n=++serial;
+  try{const r=await api('hub/state'+(boot.project?'?project='+encodeURIComponent(boot.project):''));
+    if(n!==serial)return;
+    if(JSON.stringify([engines,projects])!==JSON.stringify([r.engines,r.projects])||!$('heading').textContent){
+      engines=r.engines;projects=r.projects;render();
     }
-    if (BOOT.project) list = [...list].sort((a, b) => (norm(b.path) === norm(BOOT.project)) - (norm(a.path) === norm(BOOT.project)));
-    render(list);
-    $('hostinfo').textContent = '托管：' + ({ mcp: 'WorkBuddy 连接器', cli: 'aige launcher', desktop: '桌面版' }[r.launcher.host] || r.launcher.host) + ' · pid ' + r.launcher.pid;
-  } catch (e) { msg('读取项目列表失败：' + e.message, true); }
+  }catch(e){tell(e.message,true)}
 }
-$('openDir').onclick = () => { const v = $('dir').value.trim().replace(/^"(.*)"$/, '$1'); if (!v) { msg('先输入项目目录', true); return; } void start(v, $('openDir')); };
-$('dir').onkeydown = (e) => { if (e.key === 'Enter') $('openDir').click(); };
-if (BOOT.project) $('dir').value = BOOT.project;
-refresh();
-setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 3000);
-</script>
-</body>
-</html>`;
+for(const k of ['projects','engines'])$(k).onclick=()=>{tab=k;$('search').value='';tell('');render()};
+$('search').oninput=render;
+refresh();setInterval(()=>{if(!busy&&!$('dialog').open&&!document.hidden) refresh()},5000);
+</script></body></html>`;
 }
