@@ -1,48 +1,26 @@
-# 08 WorkBuddy 插件与创作流程
+# 08 Agent 接入与创作流程
 
-## 1. 插件结构
+## 1. 通用接入
 
-按 WorkBuddy 插件规范（Agent Plugins 1.0.0 加上 `ai.workbuddy` 扩展）组织：
+山雀只提供本机 stdio MCP 服务和独立的 SKILL.md。对话、模型、授权、预览和部署由宿主选择。支持本地进程的 Agent 可以直接接入；仅支持远程 HTTP 的平台需要自行提供本地桥接。Skills 是可选的，不依赖插件市场。
 
-```
-plugin-workbuddy/aige/
-├── .workbuddy-plugin/plugin.json   插件清单：名称、展示名（中英）、connectors[]
-├── mcp.json                        连接器运行配置：stdio，command 为 aige，args 为 ["mcp"]
-├── skills/                         打包时从 engine/skills/ 复制，不在这里单独维护（见 13）
-├── ai.workbuddy/assets/icon.svg
-└── README.md
-```
+### 1.1 配置与验证
 
-- 连接器是本地进程，不需要授权，所以不声明 `auth`。
-- `command` 依赖 AIGE 安装时注册到 PATH 的 `aige` 命令行；**没有安装 AIGE 时**，连接器启动会失败，`aige-guide` 技能需要引导用户安装。
-- 插件用 WorkBuddy 的 plugin-creator 校验脚本检查通过后，再注册和分发。
+在引擎目录先用 Node.js 24+、pnpm 12 执行 `pnpm install --frozen-lockfile`、`pnpm build`。配置名建议用 `shanque-aige`。将下面命令生成的**片段**合并进宿主配置，保留其余服务。命令默认只打印。
 
-### 1.1 安装 aige MCP 连接器（开发期和内网试用，当前唯一可用的方式）
-
-2026-12-12 在 WorkBuddy 5.12.3 上实测：本地插件市场里的 aige 插件能注册、安装、启用，但**连接器不会进入对话**。
-
-| 现象 | 原因 |
+| 宿主配置 | 命令 |
 |---|---|
-| 新对话日志 `skipped plugin mcpServers (plugin:aige:aige, …) because strictMcpConfig is enabled` | 会话里的 MCP 由宿主统一下发，只包含内置插件、启用过的市场连接器和已信任的自定义连接器 |
-| 插件详情里点“山雀编辑器”连接器的“连接”，报“连接器 aige 尚未同步到本机，请稍后重试” | 插件连接器按 ID 去插件市场目录里找运行配置（`wb:connectors:connect` → ConnectorLookup authority=market missing=1），本地创建的插件不在市场目录里，永远找不到 |
-| mcp.json 里写成 `aige` 时，自定义连接器列表里看不到它 | 宿主把插件连接器和 mcp.json 里的连接器都编号成 `custom-mcp:<名字>`，和插件的 aige 同名，被插件那条顶掉 |
+| 通用 JSON（mcpServers，例如 Cursor） | `node tools/mcp-install.mjs print --hub` |
+| TOML（mcp_servers） | `node tools/mcp-install.mjs print --hub --format toml` |
+| VS Code（servers） | `node tools/mcp-install.mjs print --hub --format vscode` |
+| OpenCode（mcp） | `node tools/mcp-install.mjs print --hub --format opencode` |
+| 图形化表单 | 选择 stdio，命令填输出中的 command，按顺序逐项添加 args 和 env。已全局安装时也可执行 `aige mcp`。 |
 
-所以现阶段改用**自定义 MCP 配置**，连接器名字用 `shanque-aige`（不能叫 aige）：
-
-| 步骤 | 操作 | 结果 |
-|---|---|---|
-| 1 | 引擎目录执行 `pnpm install && pnpm build` | 生成 `packages/cli/dist/aige.mjs` |
-| 2 | `node tools/mcp-install.mjs install` | 把 shanque-aige 合并写进 `~/.workbuddy/mcp.json`（不动其他连接器，原文件备份为 `mcp.json.bak-aige`；旧版写的 aige 会被迁移掉） |
-| 3 | `node tools/mcp-install.mjs status` | 按配置真实启动一次，列出全部工具（2026-12-13 main 为 35 个，合并 sim、hades 车道后为 38 个，见第 7 节），并显示是否已信任（读 `~/.workbuddy/mcp-approvals.json`） |
-| 4 | 用户在 WorkBuddy 连接器管理页，点右上角的自定义连接器入口，对 **shanque-aige** 点“信任” | 写入的配置不会自动生效，必须由用户确认。**不要**点插件“山雀-AI游戏编辑器”里的“山雀编辑器”连接器 |
-| 5 | 新开一个对话（列表里看不到 shanque-aige 或信任后仍没有工具时，先重启 WorkBuddy） | 工具列表里出现 project_status 等工具；aige-guide 技能的第 0 步检查通过 |
-
-- 配置写的是 `node <引擎目录>/packages/cli/bin/aige.mjs mcp`，**不依赖 aige 是否在 PATH 里**，也避开了 Windows 上 stdio 连接器不一定能解析 `aige.cmd` 的问题。引擎目录移动后要重新执行第 2 步。
-- 项目放在哪：连接器配置不固定项目目录，agent 新建项目时把 `dir` 设为当前会话的工作空间目录，项目在 WorkBuddy 工作空间里直接可见；会话没有工作空间时 agent 先问用户（07 第 2.1 节）。`--projects-root` 只给自动化测试用，`status` 发现配置里固定了项目目录时会提示重新 install。
-- 卸载：`node tools/mcp-install.mjs uninstall`。
-- 会话里缺少山雀工具时，aige-guide 技能会按上面的步骤引导（技能 0.3.0 起）。
-- install 默认同时注册 aige:// 链接（见 1.2），加 `--no-protocol` 跳过；uninstall 时如果 aige:// 指向本引擎也一起删除；status 会显示注册情况。
-- 插件方式保留源码，但**现阶段不要安装本地插件**：它的连接器卡片点了只会报错，容易误导。已经装了的在插件市场里卸载即可，不影响自定义连接器。等宿主支持本地插件的连接器后再切回；到时候要先 uninstall 自定义配置，避免同一套工具出现两份。
+- `--hub` 共享引擎根目录启动器的登记表和 7274 端口（可用 SHANQUE_HUB_PORT 覆盖）。不带该参数使用默认用户目录和 7210。多引擎工程要使用同一份登记表。
+- 使用 mcpServers 的标准 JSON 可以用 `node tools/mcp-install.mjs install --hub --config "<文件路径>"` 合并，原文件备份为同目录的 `.bak-aige` 后缀文件。把 install 换成 status 可启动真实进程并列出工具；换成 uninstall 仅移除此引擎的条目。不要用它写 JSONC、其他 JSON 结构或 TOML。
+- 内置适配器可将 `--config ...` 换成 `--platform cursor` 或 `--platform workbuddy`。后者在 Windows 默认注册 aige://（可加 --no-protocol），使用自定义连接器入口授权。历史插件目录见 [专用适配说明](../plugin-workbuddy/aige/README.md)。
+- 在宿主内按提示授权、刷新工具或重开会话，确认有 `project_status`。没有内置预览时用浏览器打开 `project_open` 返回的本机 URL。新建工程传当前会话工作空间的绝对路径作为 dir；没有工作空间时先询问。
+- 按需安装 Skills：`node tools/skills/aige-skills.mjs install --skills-dir "<宿主技能目录>"`。用相同目录执行 status / uninstall。通用模式不修改宿主 hook；源码始终保留在引擎的 skills/ 中。仅支持 MCP 的宿主可直接使用工具说明。
 
 ### 1.2 不用终端启动后台：启动器和 aige:// 链接（2026-12-13，launcher 车道）
 
@@ -53,11 +31,11 @@ plugin-workbuddy/aige/
 | 编辑器页面显示“后台已停止” | 点遮罩里的“启动后台”，页面自动重连 |
 | 编辑器地址打不开（“无法连接”，例如第二天打开预览面板里的旧标签） | 打开启动器 `http://127.0.0.1:7210/`（project_open 返回的 `launcherUrl`），在最近项目里点“启动并打开编辑器” |
 | 想关掉后台 | 启动器里点“停止后台”（或编辑器“帮助 → 重启后台”重启） |
-| 启动器也打不开 | 启动器由 WorkBuddy 里的山雀连接器托管：在 WorkBuddy 对话里说“打开山雀项目 xxx”即可；或点 `aige://open?project=<目录>` 链接（安装时注册）；桌面版运行时也托管启动器 |
+| 启动器也打不开 | 启动器由 Agent 里的山雀连接器托管：在 Agent 对话里说“打开山雀项目 xxx”即可；或点 `aige://open?project=<目录>` 链接（安装时注册）；桌面版运行时也托管启动器 |
 
 - 启动器只监听本机，只接受本机页面调用（校验 Host、Origin 和 token），设计见 02 第 2.1 节；编辑器侧见 05 第 12 节。
-- aige:// 链接：`node tools/mcp-install.mjs install` 默认执行 `aige protocol install`，只写当前用户的 `HKCU\Software\Classes\aige`（不需要管理员），命令是 `"<node>" "<引擎>/packages/cli/dist/aige.mjs" open --url "%1"`；桌面版安装器注册 `"AIGE.exe" "%1"`（`/NOPROTOCOL` 跳过），卸载时删除。手动管理：`aige protocol install | uninstall | status`。
-- 只在没有 WorkBuddy 时才需要命令行：`aige launcher --open` 运行启动器并打开页面，`aige open <目录> --browser` 直接打开编辑器。
+- aige:// 链接：WorkBuddy 适配器在 Windows 默认执行 `aige protocol install`，只写当前用户的 `HKCU\Software\Classes\aige`（不需要管理员），命令是 `"<node>" "<引擎>/packages/cli/dist/aige.mjs" open --url "%1"`；桌面版安装器注册 `"AIGE.exe" "%1"`（`/NOPROTOCOL` 跳过），卸载时删除。手动管理：`aige protocol install | uninstall | status`。
+- 也可独立使用命令行：`aige launcher --open` 运行启动器并打开页面，`aige open <目录> --browser` 直接打开编辑器。
 
 ### 1.3 项目目录里的「打开山雀编辑器」快捷方式（2026-12-13 傍晚）
 
@@ -73,15 +51,15 @@ plugin-workbuddy/aige/
 - `project_create` 返回值多一个 `shortcut` 字段（失败为 `null`），hints 提示可以双击；`aige new` 在输出里打印「快捷方式：…」。
 - **打开已有项目也补建**：`project_open` 调 `ensureProjectShortcut()`（已有则直接返回路径，不重复生成），搬移过的项目 / 功能上线前建的项目不会再缺快捷方式；返回值同样带 `shortcut`，工具的 `readOnlyHint` 相应改为 `false`。
 - 快捷方式里含本机绝对路径，模板的 `gitignore.txt` 已把三个文件名写进项目 `.gitignore`，不进 Git。
-- 只在新建时生成；打开已有项目不会补建。回归：`packages/editor-core/test/shortcut.test.ts`（命令与文件）、`tools/e2e-shortcut.mjs`（真实 MCP 创建、读回 .lnk 属性、按 .lnk 命令启动后台、`aige new` 同样生成）。
+- 回归：`packages/editor-core/test/shortcut.test.ts`（命令与文件）、`tools/e2e-shortcut.mjs`（真实 MCP 创建、读回 .lnk 属性、按 .lnk 命令启动后台、`aige new` 同样生成）。
 
 ## 2. 端到端链路
 
 ```
-用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 aige MCP 连接器并在 WorkBuddy 里点“信任”（现阶段见 1.1 节；以后改为安装 WorkBuddy 插件）
+用户安装 AIGE 桌面端（注册 aige 命令行）→ 按第 1.1 节接入 stdio MCP 并启用
 → 用户说“我想做一个类似哈迪斯的游戏”
 → aige-guide 技能 → project_create(template=roguelike-hades，dir=当前会话工作空间) → 返回编辑器 URL
-→ agent 把 URL 打开到预览面板（左边对话，右边编辑器）
+→ agent 把 URL 打开到预览面板或浏览器
 → 按阶段推进；每一步都用 project_status 和检查清单来驱动
 ```
 
@@ -105,7 +83,7 @@ plugin-workbuddy/aige/
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（v0.13.5，2026-12-13 白天更新：新增 aige-share；platformer-2d 模板、2D / 联机 / 设备预览 / 分享工具分工；0.13.3 把 aige-guide 的画质引导改为默认正常画质 + 正常 / 低两档；源码在 `engine/skills/`）
+## 4. 技能清单（源码和版本见 skills/skills.json）
 
 | 技能 | 用途 | 主要工具 |
 |---|---|---|
@@ -114,6 +92,7 @@ plugin-workbuddy/aige/
 | aige-scripting | lint 规则表、SDK 全部 API（含 input.pointer / pointerRay / pointerGround、tables、navigation、audio / ui / save / physics / scene / animation / camera / perf、metrics / defineBot、net / physics2d / camera2d / tilemap / sprites）、玩法模块 modules、编辑器扩展、热重载规则 | sdk_docs、script_check、scene_edit、run_start |
 | aige-debug-loop | run_start(mode) → run_observe(scriptErrors) → run_input（含 pointer 指向世界坐标）→ run_eval → 修复的闭环（最多 3 轮）、run_control 暂停单步、sim_run + job_status、设备预览和联机测试客户端 | run_*、sim_run、job_status |
 | aige-render-perf | 材质（含 tiers 覆盖）、天光、档位验证（perf_profile）、超标处理顺序；`references/tiers.md` 和 `runtime/src/perf.ts`、`core/src/asset.ts` 的实现逐项一致 | material_*、asset_update_meta、run_control、perf_profile、foliage_scatter、world_manage |
+| aige-materials | 材质创建、编辑、贴图与渲染检查 | material_create、material_edit、asset_info |
 | aige-share | 分享给好友的完整流程：五个 target 的产物和门槛、发布要用户当轮同意、拿到 publicUrl 后再分享一次、微信小程序业务域名和小红书小工具 CSP 限制、扫码预览和送审 | project_share、job_status、run_observe |
 
 技能里引用的工具名和参数由 `tools/check-skills-tools.mjs` 对照真实 MCP 检查（docs/13 第 9 节，已接进 pnpm check）。
@@ -130,19 +109,19 @@ plugin-workbuddy/aige/
 
 | 资源 | 生成方式 | 入库方式 |
 |---|---|---|
-| 2D 图片（UI、图标、贴图、概念图） | WorkBuddy 生图 | 保存到 `assets/_inbox/`，或调用 asset_import 并附带 source |
+| 2D 图片（UI、图标、贴图、概念图） | Agent 生图 | 保存到 `assets/_inbox/`，或调用 asset_import 并附带 source |
 | 3D 模型 | 用户使用的外部生成工具 | 拖进编辑器，或放进 Inbox |
 | 音频 | 外部工具 | 同上 |
 
 导入之后，agent 调用 asset_info 查看检查结果；结果为 fail 时，先按建议修复（换预设、压缩），再放进场景。导入预设、规范检查和产物见 06 第 3、4、8 节，agent 侧的流程见 aige-assets 技能。
 
-## 7. MCP 工具一览（2026-12-13）
+## 7. MCP 工具一览
 
-main 上真实 listTools 为 **42 个**（2026-12-13 白天：ui_query / ui_edit、tilemap_edit、project_share 三个新工具，加上此前的 38 个和 project_share 之前的 41 个工具基线；check-skills-tools 覆盖 42 个工具、307 处引用，0 错误 0 警告）。
+当前 stdio 服务提供 **43 个工具**，可用 `node tools/e2e-agent.mjs` 验证工具发现。
 
 | 领域 | 工具 | 技能 |
 |---|---|---|
-| 项目 | project_create、project_open、project_status、project_resolve_conflict、project_validate、project_build、report_export | aige-guide |
+| 项目 | project_create、project_open、project_status、project_resolve_conflict、project_validate、project_build、report_export、module_manage | aige-guide |
 | 场景 | scene_query、scene_edit、scene_manage、editor_undo、editor_view | aige-guide（各技能都用） |
 | 工作流、配表 | workflow_update、table_query、table_write | aige-guide |
 | 大场景 | world_manage、terrain_edit、foliage_scatter、navmesh_bake、job_status | aige-guide、aige-render-perf |

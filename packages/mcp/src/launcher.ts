@@ -6,11 +6,13 @@
 // - 托管：每个 aige mcp 进程启动时尝试占用端口，第一个成功的托管，其他的每 5 秒重试一次（托管者退出后接手）；
 //   也可以单独运行 aige launcher；桌面版主进程拉起一个 aige launcher --standby。
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { engineFingerprint, addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
 import { Hub, cliFor, projectLock, requiredVersion } from './hub';
 import { CoreClient, ensureCoreSession, verifyEngine } from './core-client';
+import { OnlineEngines } from './hub-online';
+import { ProjectHistory } from './hub-history';
 import { launcherPage } from './launcher-page';
 
 export type LauncherHost = 'mcp' | 'cli' | 'desktop';
@@ -77,8 +79,12 @@ export class Launcher {
   hosting = false;
 
   readonly hub:Hub;
+  private online:OnlineEngines;
+  private history:ProjectHistory;
   constructor(readonly o: LauncherOptions) {
     this.hub=new Hub(process.env.AIGE_HOME || path.resolve(path.dirname(o.cliPath),'../../..'),o.version);
+    this.online=new OnlineEngines(this.hub);
+    this.history=new ProjectHistory(this.hub);
     this.cfg = loadLauncherConfig();
     this.port = o.port ?? this.cfg.port;
   }
@@ -147,8 +153,8 @@ export class Launcher {
       const project = (): string => {
         const p = String(body.project ?? u.searchParams.get('project') ?? '').trim().replace(/^"(.*)"$/, '$1');
         if (!p || !path.isAbsolute(p)) throw new HttpError(400, 'VALIDATION_FAILED', 'project 必须是项目目录的绝对路径');
-        const root = path.resolve(p);
-        if (!existsSync(path.join(root, 'project.json'))) throw new HttpError(404, 'NOT_FOUND', '不是山雀项目（目录里没有 project.json）：' + root);
+        const root = existsSync(p) ? realpathSync(p) : path.resolve(p);
+        if (!existsSync(path.join(root, 'project.json')) && !(['/api/hub/history','/api/hub/restore'].includes(u.pathname) && this.hub.projects().includes(root))) throw new HttpError(404, 'NOT_FOUND', '不是山雀项目（目录里没有 project.json）：' + root);
         return root;
       };
       if (u.pathname.startsWith('/api/hub/') && origin && origin!=='http://'+host)
@@ -164,9 +170,12 @@ export class Launcher {
 
   private async route(method: string, p: string, project: () => string, body:Record<string,unknown>, u:URL): Promise<Record<string, unknown>> {
     const hub=this.hub;
+    if(method==='GET' && p==='/api/hub/online') return {versions:await this.online.catalog()};
+    if(method==='GET' && p==='/api/hub/progress') return {progress:this.online.progress};
+    if(method==='GET' && p==='/api/hub/history') return {snapshots:await this.history.list(project())};
     if(method==='GET' && p==='/api/hub/state'){
       const roots=new Set([...hub.projects(),...readRecentProjects().map(r=>r.path)]);
-      if(u.searchParams.has('project'))roots.add(project());
+      if(u.searchParams.has('project') && !roots.has(u.searchParams.get('project')!)) roots.add(project());
       const projects=await Promise.all([...roots].map(async root=>{
         const state=await projectState(root);
         try{
@@ -178,6 +187,17 @@ export class Launcher {
     }
     if(method==='POST' && p.startsWith('/api/hub/')){
       const build=String(body.build??'');
+      if(p==='/api/hub/install') return {engine:await this.online.install(String(body.ref),String(body.commit))};
+      if(p==='/api/hub/backup' || p==='/api/hub/upgrade' || p==='/api/hub/restore'){
+        const dir=project();
+        const mode=p==='/api/hub/backup'?'manual':p==='/api/hub/upgrade'?'upgrade':'restore';
+        if(mode!=='manual' && body.confirm!==true) throw new HttpError(400,'VALIDATION_FAILED','请先确认工程变更');
+        if(mode==='upgrade' && !build) throw new HttpError(400,'VALIDATION_FAILED','请选择目标版本');
+        return this.exclusive(dir,async()=>{
+          if(mode!=='restore') hub.track(dir);
+          return this.history.operate(dir,mode,mode==='restore'?String(body.id):build);
+        });
+      }
       if(p==='/api/hub/register') return {engine:hub.register(String(body.home??''),String(body.name??''))};
       if(p==='/api/hub/default'){hub.prefer(build);return {};}
       if(p==='/api/hub/remove'){hub.remove(build);return {};}

@@ -10,18 +10,13 @@ agent_created: true
 
 ## 0. 每次使用前
 
-1. 如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明连接器没装好。**禁止**用手写项目文件来模拟编辑器操作，按下面的步骤处理，处理完就停止，等用户新开对话：
-   1. 找引擎目录：读本技能目录下 `.aige-install.json` 的 `engineDir`。读不到就告诉用户“没有找到山雀引擎目录，请先按引擎仓库 README 的‘快速开始’安装”，然后停止。
-   2. 在引擎目录执行 `node tools/mcp-install.mjs status`：
-      - 输出“没有 shanque-aige”或“还有旧名字 aige 的配置”：执行 `node tools/mcp-install.mjs install`（把连接器 shanque-aige 写进 `~/.workbuddy/mcp.json`，原文件自动备份）。
-      - 输出“启动失败”或“还没有构建”：在引擎目录执行 `pnpm install && pnpm build`，再执行 install。
-      - 输出“启动成功”和“已信任”：配置没问题，请用户新开对话；仍然没有工具时请用户重启 WorkBuddy 再开新对话。
-      - 输出“启动成功”和“还没有信任”：只差下面第 3 步。
-   3. 告诉用户：“山雀的 MCP 连接器已经配置好，还需要你做两步：① 打开 WorkBuddy 的连接器管理页，点右上角的自定义连接器入口，找到 shanque-aige 点‘信任’；② 新开一个对话再继续。注意不要去点插件‘山雀-AI游戏编辑器’里的‘山雀编辑器’连接器，那条会报‘尚未同步到本机’。”
-   4. 不要把“启用 WorkBuddy 插件市场里的山雀插件”当作解决办法：本地插件的连接器走插件市场同步，本地创建的插件同步不到，连接时报“连接器 aige 尚未同步到本机”（见引擎文档 08 第 1.1 节）。
+1. 如果会话没有 `project_status`，先确认宿主支持本地 stdio MCP，并已启用山雀连接器。不要手写工程文件模拟工具操作。
+   1. 引擎路径可从本技能的 `.aige-install.json` 中读取 `engineDir`；找不到时请用户指定引擎目录。
+   2. 在引擎目录用 `node tools/mcp-install.mjs print --hub` 查看启动配置。按宿主需要选择 `--format json|toml|vscode|opencode`，在宿主中添加或启用连接器。缺少构建时先执行 `pnpm install` 和 `pnpm build`。
+   3. 按宿主提示授权、重载服务或新开会话。若宿主没有预览面板，用系统浏览器打开编辑器。没有部署或生图能力时，请用户选择可用工具或手动完成该步骤。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
 3. 还没有项目时：先问用户想做什么游戏，再用 `project_create` 新建。
-   - **项目放在哪**：`dir` 必填，传**当前会话的工作空间目录**（WorkBuddy 环境信息里的 Workspace Folder，绝对路径），项目建在 `<工作空间>/<name>`，用户在 WorkBuddy 的工作空间里就能直接看到和管理。用户指定了别的目录就用用户的；当前会话没有工作空间目录时，先问用户把项目放在哪个目录，**禁止**自己猜一个目录。**禁止**放进山雀引擎目录（会被拒绝）。
+   - **项目放在哪**：`dir` 必填，传**当前会话的工作空间目录**（绝对路径），项目建在 `<工作空间>/<name>`，用户在宿主的工作空间里就能直接看到和管理。用户指定了别的目录就用用户的；当前会话没有工作空间目录时，先问用户把项目放在哪个目录，**禁止**自己猜一个目录。**禁止**放进山雀引擎目录（会被拒绝）。
    - 编辑器卡顿：`project_status` 的 `editorPages[].stats` 有页面帧率、显卡和 `gfxMode` / `lowGfx`；`software: true` 表示页面没用到显卡（软件渲染），阴影贴图会自动按后端能力降尺寸，编辑视图静止时不重画。**默认画质是正常画质**，不会自动降成低画质；画质只有「正常画质 / 低画质」两档（没有自动档），在编辑器「视口 ▾ → 画质」切换，点了立即生效并记在本机。旧编辑器标签页会一直占用 CPU，升级引擎后要刷新或关掉。
    - 打开已有项目：`project_open` 的 `path` 传项目目录的绝对路径；不知道路径时先在当前工作空间里找带 `project.json` 的子目录，找不到再问用户。
 
@@ -42,9 +37,9 @@ agent_created: true
 
    **2D 项目**：用户要做 2D 游戏（横版、像素风、俯视 2D）时用 `platformer-2d` 起步（不是平台跳跃也可以，删掉玩法脚本保留 2D 设置和图块集），不要用 `blank-3d` 摆扁平的 3D 物体。2D 项目在 XY 平面（+X 右、+Y 上，Z 只排序），编辑器打开时是正交 2D 视图；关卡是 Tilemap：改格子用 `tilemap_edit`（一次调用一个可撤销事务），精灵、2D 相机、2D 碰撞体用 `scene_edit` 加组件；格式和 API 先看 `sdk_docs(topic="2d")`。2D 平台跳跃的闭环：`tilemap_edit` 改关卡 → `run_start` → `run_input`（hold move [1,0] + `also: { jump: "hold" }`）→ `run_eval`（`get('Player','PlayerControl')`）→ `sim_run`（bot.name = "runner"）看通关率；调手感改 tuning 表。
 
-   接着把返回的编辑器 url 打开到预览面板（已有项目用 `project_open`）。
-4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板。
-5. **编辑器打不开时先给用户启动器地址**：用户说编辑器页面“无法连接”、“打不开”、显示“后台已停止”，或问怎么启动后台时，把 `project_open` / `project_status` 返回的 `launcherUrl`（默认 `http://127.0.0.1:7210/?project=<项目目录>`）给用户：在浏览器或预览面板打开，点“启动并打开编辑器”；编辑器页面上的遮罩里直接点“启动后台”也行。**不要**让用户开终端敲命令。自己也可以直接调用 `project_open` 拉起后台，再把 url 打开到预览面板。用户在启动器里点了“停止后台”时，你的下一次工具调用会重新拉起后台，不需要额外操作。
+   接着把返回的编辑器 url 打开到预览面板或浏览器（已有项目用 `project_open`）。
+4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板或浏览器。
+5. **编辑器打不开时先给用户启动器地址**：用户说编辑器页面“无法连接”、“打不开”、显示“后台已停止”，或问怎么启动后台时，把 `project_open` / `project_status` 返回的 `launcherUrl`（默认 `http://127.0.0.1:7210/?project=<项目目录>`）给用户：在浏览器或预览面板打开，点“启动并打开编辑器”；编辑器页面上的遮罩里直接点“启动后台”也行。**不要**让用户开终端敲命令。自己也可以直接调用 `project_open` 拉起后台，再把 url 打开到预览面板或浏览器。用户在启动器里点了“停止后台”时，你的下一次工具调用会重新拉起后台，不需要额外操作。
 
 ## 1. 硬规则
 
@@ -88,7 +83,7 @@ agent_created: true
 | VALIDATION_FAILED | 不符合 Schema、引用无效、参数不合法 | 按 `details`（path + reason）逐条修正后重试；整批操作不会部分生效 |
 | CONFLICT | 文件被外部改过，和编辑器里未写盘的改动冲突 | 调用 `project_status` 查看，问用户保留哪一份，再 `project_resolve_conflict(keep="disk" 或 "memory")` |
 | BUSY | 游戏正在运行、同类长任务正在跑、正在构建，或这个项目已有别的 Core 进程 | 运行中先 `run_stop`；长任务用 `job_status` 等它结束（或 `cancel: true`）；别的 Core 进程按 hints 里的编辑器地址打开 |
-| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板后重试（页面显示“无法连接”时给用户 `launcherUrl`，见第 0 节第 5 条）；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：请用户确认 AIGE 已安装并启动，然后停止 |
+| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板或浏览器后重试（页面显示“无法连接”时给用户 `launcherUrl`，见第 0 节第 5 条）；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：请用户确认 AIGE 已安装并启动，然后停止 |
 | CONFIRM_REQUIRED | 破坏性操作缺少 `confirm: true` | 先 `dry_run` 把影响告诉用户，同意后再带 confirm |
 | SCRIPT_ERROR | `run_start` 时脚本有阻止运行的错误（语法、lint error、清单错误） | 按 `details` 的“文件:行”修改，`script_check` 的 errors 为 0 后再 `run_start` |
 | NOT_RUNNING | `run_input`、`run_eval`、`run_control` 需要游戏正在运行 | 先 `run_start` |

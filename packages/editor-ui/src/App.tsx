@@ -234,7 +234,7 @@ function ViewportView() {
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
       {playing && <WatchBar />}
-      {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在 WorkBuddy 里说：「帮我在场景里摆 10 个箱子」</div>}
+      {count <= 4 && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在已连接山雀的 Agent 中说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
       <WelcomeGuide />

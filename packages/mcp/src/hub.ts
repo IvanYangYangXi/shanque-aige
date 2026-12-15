@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { aigeUserDir, CoreError, engineFingerprint } from '@aige/editor-core';
+import { aigeUserDir, CoreError, engineFingerprint, maintenancePath } from '@aige/editor-core';
 
-export interface Engine { home:string; name:string; version:string; build:string }
+export interface Engine { home:string; name:string; version:string; build:string; ref?:string; commit?:string }
 interface Registry { engines:Engine[]; projects:string[]; preferred?:string }
 export const cliFor=(home:string)=>path.join(home,'packages/cli/dist/aige.mjs');
 const registryFile=()=>path.join(aigeUserDir(),'hub-v1.json');
@@ -66,12 +66,12 @@ export class Hub {
   constructor(readonly home:string,readonly version:string){}
   engines(){
     const db=registry(), build=identify(this.home);
-    const host=build?{home:this.home,name:'当前引擎',version:this.version,build}:undefined;
+    const host:Engine|undefined=build?{...db.engines.find(e=>e.build===build),home:this.home,name:'当前引擎',version:this.version,build}:undefined;
     const all=host?[host,...db.engines.filter(e=>e.build!==host.build)]:db.engines;
     return all.map(e=>({...e,host:e===host,available:identify(e.home)===e.build,
       preferred:e.build===(db.preferred??host?.build)}));
   }
-  register(dir:string,label:string){
+  register(dir:string,label:string,source?:{ref:string;commit:string}){
     if(!path.isAbsolute(dir) || !existsSync(dir)) invalid('请输入已构建引擎的绝对目录');
     const home=realpathSync(dir),build=identify(home,true);
     if(!build) return invalid('找不到完整的 CLI 和编辑器构建，请先构建引擎');
@@ -79,7 +79,7 @@ export class Hub {
     const version=existsSync(manifest)?read(manifest).version:undefined;
     if(typeof version!=='string' || !version) invalid('引擎根目录的 package.json 缺少版本号');
     const db=registry();
-    const engine={home,build,version,name:label.trim().slice(0,60)||path.basename(home)};
+    const engine={home,build,version,...source,name:label.trim().slice(0,60)||path.basename(home)};
     db.engines=[engine,...db.engines.filter(e=>e.build!==build)];
     save(registryFile(),db);
     return engine;
@@ -104,9 +104,10 @@ export class Hub {
     save(registryFile(),db);
   }
   bind(root:string,build:string){
+    if(existsSync(maintenancePath(root))) invalid('工程正在启动或维护，请稍后重试');
     const engine=this.select(build);
     const range=requiredVersion(root);
-    if(!compatible(range,engine.version)) invalid('工程要求 '+range+'，所选版本为 '+engine.version+'。请先在副本中完成迁移。');
+    if(!compatible(range,engine.version)) invalid('工程要求 '+range+'，所选版本为 '+engine.version+'。请使用“升级工程”备份并校验。');
     const previous=projectLock(root);
     if(previous?.build===build) return;
     if(previous) save(lockFile(root)+'.bak',{format:'shanque.engine/1',...previous});
@@ -115,6 +116,7 @@ export class Hub {
   resolve(root:string){
     const lock=projectLock(root),engine=this.select(lock?.build);
     const range=requiredVersion(root);
+    if(lock && lock.version!==engine.version) invalid('版本锁与引擎版本号不匹配');
     if(!compatible(range,engine.version)) invalid('工程需要 '+range+'，请绑定匹配的引擎。');
     return engine;
   }

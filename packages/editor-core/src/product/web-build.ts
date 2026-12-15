@@ -188,7 +188,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
-  // 3. 覆盖写入输出目录，最后只删掉这次没有产出的旧文件（不整个删除目录：WorkBuddy 的沙箱会拦截一次删除 50 个以上文件）
+  // 3. 覆盖写入输出目录，最后只删掉这次没有产出的旧文件（不整个删除目录：部分宿主会限制批量删除）
   await fs.mkdir(outDir, { recursive: true });
   const previous = await walk(outDir, '', () => true);
   const produced = new Set<string>();

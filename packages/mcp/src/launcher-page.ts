@@ -17,6 +17,8 @@ nav button{background:none;border-color:transparent;color:#adbed3}nav button[ari
 h1{margin:0;font-size:26px;letter-spacing:.3px}h2{font-size:17px;margin:0}p{margin:5px 0 18px}
 small,.dim,.path{font-size:13px;color:#9cacc2}.path{overflow-wrap:anywhere;margin-top:6px;font-family:Consolas,monospace}
 input{background:#101721;min-width:0;width:100%}input:focus,select:focus{outline:2px solid #87c4ff}
+#online{margin:18px 0 28px;padding:18px 20px;border:1px solid #365575;border-radius:12px;background:linear-gradient(110deg,#1b3045,#16202e)}
+.release{border-top:1px solid #344458;margin-top:12px;padding-top:12px}.release strong{min-width:76px}
 #search{max-width:240px}#list{display:grid;gap:13px;margin:18px 0}
 article{border-radius:12px;border:1px solid #2a3647;background:#18212e;padding:20px}
 article.focus{border-color:#598abc}.badge{background:#243349;color:#b9d9ff;padding:3px 9px;border-radius:5px;font-size:12px}
@@ -31,12 +33,12 @@ dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}sele
 <body><header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#96cdff"/><path fill="#172c43" d="M4 32Q5 6 20 6T36 32Z"/><path fill="white" d="M8 26Q7 8 20 8T32 26Q31 34 20 34T8 26"/><circle cx="15" cy="17" r="1.6"/><circle cx="25" cy="15" r="1.6"/><path d="M18 18L23 17 21 20Z"/></svg>山雀 Hub</div>
 <nav><button id="projects">工程</button><button id="engines">引擎</button></nav><div class="dim right" id="host"></div></header>
 <main><div class="row"><h1 id="heading"></h1><input class="right" id="search" type="search" aria-label="搜索" placeholder="搜索名称、目录或构建"><button class="primary" id="add"></button></div>
-<p id="desc" class="dim"></p><div id="message" role="status"></div><div id="list"></div><div class="dim" id="summary"></div></main>
+<p id="desc" class="dim"></p><div id="message" role="status"></div><section id="online" hidden></section><div id="list"></div><div class="dim" id="summary"></div></main>
 <dialog id="dialog"><form id="form"><h2 id="title"></h2><p class="dim" id="help"></p><div id="fields"></div><div class="warn" id="error"></div><div class="actions"><button type="button" class="right" id="cancel">取消</button><button class="primary" id="save">保存</button></div></form></dialog>
 <script>
 const boot=${boot}, $=id=>document.getElementById(id);
 const el=(tag,text,cls='')=>{const e=document.createElement(tag); e.textContent=text;e.className=cls;return e};
-let engines=[],projects=[],tab='projects',busy=false,serial=0;
+let releases=[],engines=[],projects=[],tab='projects',busy=false,serial=0;
 const short=id=>id?.slice(0,10)||'';
 const label=e=>e.name+' · '+e.version+' · '+short(e.build);
 $('host').textContent='本机  /  '+location.port+'   ·   Hub '+boot.version;
@@ -46,10 +48,11 @@ async function api(route,data){
   const j=await r.json();if(!j.ok)throw Error(j.error?.message||'操作失败');return j;
 }
 async function action(fn){
-  if(busy)return;busy=true;serial++;$('save').disabled=true;
+  if(busy)return;busy=true;serial++;$('save').disabled=$('cancel').disabled=true;
+  const help=$('help').textContent;
   try{await fn();$('dialog').close();await refresh()}
-  catch(e){if($('dialog').open)$('error').textContent=e.message;else tell(e.message,true)}
-  finally{busy=false;$('save').disabled=false}
+  catch(e){if($('dialog').open){$('help').textContent=help;$('error').textContent=e.message}else tell(e.message,true)}
+  finally{busy=false;$('save').disabled=$('cancel').disabled=false}
 }
 function button(text,fn,cls=''){const b=el('button',text,cls);b.onclick=()=>{if(!busy)fn()};return b}
 function modal(title,help,fields,submit,save='保存'){
@@ -57,12 +60,13 @@ function modal(title,help,fields,submit,save='保存'){
   for(const [id,name,options] of fields){
     const l=el('label',name);l.htmlFor=id;
     const input=el(options?'select':'input','');input.id=id;input.name=id;input.required=id!=='name';
-    if(options)for(const o of options) input.add(new Option(label(o),o.build));
+    if(options)for(const o of options) input.add(new Option(o.text||label(o),o.build));
     $('fields').append(l,input);
   }
   $('form').onsubmit=e=>{e.preventDefault();action(()=>submit(Object.fromEntries(new FormData($('form')))))};
   $('dialog').showModal();
 }
+$('dialog').oncancel=e=>{if(busy)e.preventDefault()};
 $('cancel').onclick=()=>$('dialog').close();
 $('add').onclick=()=>tab==='engines'?
   modal('登记本机引擎','仅添加你信任的已构建目录。启动工程时会执行该目录内的程序。',[['home','引擎根目录（绝对路径）'],['name','显示名称（选填）']],async d=>{await api('hub/register',d);tell('已登记引擎，现可在工程中绑定。')},'登记'):
@@ -72,6 +76,76 @@ function bind(p){
   if(!available.length)return tell('请先登记可用引擎。',true);
   modal('绑定引擎 · '+p.name,'工程要求 '+(p.range||'不限')+'。写入 shanque.engine.json，切换时保留上一份版本锁。切换运行中的工程前请先保存并停止后台。',[['build','选择构建',available]],async d=>{await api('hub/bind',{...d,project:p.path});tell('已保存工程版本绑定。')},'绑定');
   $('build').value=available.find(e=>e.build===p.lock?.build)?.build||available.find(e=>e.preferred)?.build||available[0].build;
+}
+function online(){
+  action(async()=>{
+    tell('正在检查 GitHub 上的版本…');
+    const {versions}=await api('hub/online');
+    releases=versions;tell('已检查 GitHub · '+new Date().toLocaleTimeString());render();
+  });
+}
+function install(v){
+  modal('安装 '+v.ref+' · '+short(v.commit),'从 IvanYangYangXi/shanque-aige 下载此提交，在独立目录安装依赖并构建。需要 Git、Node.js 24+ 和 pnpm 12。已安装的版本和工程绑定会保留。',[],async()=>{
+    const progress=async()=>{try{const r=await api('hub/progress');if(r.progress&&busy)$('help').textContent=r.progress+'…'}catch{}};
+    const timer=setInterval(progress,1000);
+    try{
+      $('help').textContent='正在核对版本…';
+      const {engine}=await api('hub/install',{ref:v.ref,commit:v.commit});
+      tell('已安装 '+label(engine)+'。可设为默认，或在工程页选择“升级工程”。');render();
+    }finally{clearInterval(timer)}
+  },'安装并构建');
+}
+function upgrade(p,selected){
+  const options=engines.filter(e=>e.available&&e.build!==p.lock?.build)
+    .sort((a,b)=>Number(a.build===selected?.build)-Number(b.build===selected?.build)||b.version.localeCompare(a.version,'en',{numeric:true}));
+  if(!options.length)return tell('请先在引擎页安装或登记另一份构建。',true);
+  modal('升级工程 · '+p.name,'当前：'+(selected?label(selected):p.range||'未绑定')+'。先完整备份，再用目标引擎校验副本。通过后会将工程版本要求和版本锁更新为目标构建。请先保存并关闭外部编辑工具。',[['build','目标引擎',options]],async d=>{
+    $('help').textContent='正在完整备份并验证工程副本，请勿修改工程文件…';
+    const r=await api('hub/upgrade',{project:p.path,build:d.build,confirm:true});
+    tell('已升级至 '+label(r.engine)+'，原工程已备份。'+(r.warnings?'校验有 '+r.warnings+' 条警告。':''));
+  },'备份并升级');
+}
+const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
+function backup(p){
+  action(async()=>{
+    tell('正在备份并校验 '+p.name+'…');
+    const {snapshot:s}=await api('hub/backup',{project:p.path});
+    tell('完整备份已保存 · '+s.files+' 个文件 · '+size(s.bytes)+'。可在“回退”中查看。');
+  });
+}
+async function restore(p){
+  try{
+    const {snapshots}=await api('hub/history?project='+encodeURIComponent(p.path));
+    if(!snapshots.length)return tell('还没有可用的备份。',true);
+    const reason={manual:'手动备份',upgrade:'升级前',restore:'回退前'};
+    const items=snapshots.map(s=>({build:s.id,text:new Date(s.at).toLocaleString()+' · '+reason[s.reason]+' · '+(s.version||'未知')+' · '+size(s.bytes)}));
+    modal('回退工程 · '+p.name,'将整体恢复选定时间的文件与版本锁。当前工程会另存为还原点，之后可以恢复。',[['id','选择完整备份',items]],async d=>{
+      $('help').textContent='正在校验备份并恢复工程…';
+      await api('hub/restore',{id:d.id,project:p.path,confirm:true});
+      tell('已恢复完整工程，回退前的状态也已保存。');
+    },'保存当前状态并回退');
+    const detail=el('div','','path');$('fields').append(detail);
+    const show=()=>{const s=snapshots.find(s=>s.id===$('id').value);
+      const after=engines.find(e=>s.pinned===false?e.preferred:e.build===s.build);
+      detail.textContent=s.files+' 个文件 · 备份时构建 '+(short(s.build)||'未知')+' · 回退后'+(s.pinned===false?'跟随当前默认引擎':'使用原绑定')+'：'+(after?.available?label(after):'需重新登记匹配的引擎')+' · 备份编号 '+s.id;};
+    $('id').onchange=show;show();
+  }catch(e){tell(e.message,true)}
+}
+function renderOnline(){
+  const panel=$('online');panel.replaceChildren();panel.hidden=tab!=='engines';
+  if(panel.hidden)return;
+  const top=el('div','','row');
+  top.append(el('h2','GitHub 在线安装'),el('span','IvanYangYangXi / shanque-aige','dim'),button('检查更新',online,'right'));
+  panel.append(top);
+  if(!releases.length)panel.append(el('div','查看 main 最新构建和版本标签。安装到独立目录，可随时切换。','dim'));
+  for(const v of releases){
+    const row=el('div','','row release'),tag=el('code',short(v.commit));tag.title=v.commit;
+    const installed=engines.some(e=>e.available && e.commit===v.commit);
+    const update=engines.some(e=>e.ref===v.ref && e.commit!==v.commit);
+    row.append(el('strong',v.ref),tag,el('span',v.ref==='main'?'开发版':'版本标签','dim'),
+      installed?el('span','已安装','right live'):button(update?'安装更新':'安装',()=>install(v),'right primary'));
+    panel.append(row);
+  }
 }
 function run(p,cmd){
   if(cmd!=='start'&&!confirm((cmd==='stop'?'停止':'重启')+'「'+p.name+'」的后台？请先保存修改。'))return;
@@ -93,6 +167,10 @@ function project(p){
   const text=p.error||(!ok?'构建不可用 · '+short(p.lock?.build):(p.lock?'已绑定 · ':'使用默认 · ')+label(selected));
   foot.append(el('div',text,'info '+(ok?'dim':'warn')));
   if(p.range)top.insertBefore(el('span',p.range,'badge'),top.lastChild);
+  if(!p.running){
+    if(p.exists&&!p.error)foot.append(button('完整备份',()=>backup(p)),button('升级工程',()=>upgrade(p,selected)));
+    foot.append(button('回退',()=>restore(p)));
+  }
   if(p.exists)foot.append(button('绑定版本',()=>bind(p)));
   if(p.running)foot.append(button('停止',()=>run(p,'stop')),button('重启',()=>run(p,'restart')));
   const open=button(p.running?'打开编辑器':'启动工程',()=>run(p,'start'),'primary');open.disabled=!ok;foot.append(open);
@@ -111,11 +189,11 @@ function render(){
   const isProject=tab==='projects',all=isProject?projects:engines;
   for(const k of ['projects','engines'])$(k).setAttribute('aria-selected',String(tab===k));
   $('heading').textContent=isProject?'我的工程':'本机引擎';
-  $('desc').textContent=isProject?'已绑定的工程始终按指定构建打开。':'同版本号的不同构建以指纹区分。默认引擎用于未绑定工程。';
+  $('desc').textContent=isProject?'停止后台后可备份、升级或回退工程。已绑定的工程按指定构建打开。':'同版本号的不同构建以指纹区分。默认引擎用于未绑定工程。';
   $('add').textContent=isProject?'＋ 添加工程':'＋ 登记引擎';
   const q=$('search').value.trim().toLowerCase();
   const shown=all.filter(p=>[p.name,p.path,p.home,p.version,p.lock?.build,p.build].join(' ').toLowerCase().includes(q));
-  $('list').replaceChildren();shown.forEach(isProject?project:engine);
+  renderOnline();$('list').replaceChildren();shown.forEach(isProject?project:engine);
   if(!shown.length)$('list').append(el('div',q?'没有匹配项':isProject?'点击“添加工程”导入已有山雀工程。':'请登记已构建的引擎。','empty dim'));
   $('summary').textContent=projects.length+' 个工程   ·   '+projects.filter(p=>p.running).length+' 个运行中   ·   '+engines.length+' 个引擎构建';
 }

@@ -3,7 +3,7 @@
 // - web-multiplayer：build/share/web-multiplayer（联机构建，Node 应用，server.mjs）；
 // - wechat-miniprogram：build/share/wechat-miniprogram（web-view 壳，指向已发布的链接；打不开时显示备用页）；
 // - xiaohongshu：build/share/xiaohongshu（小工具代码包 ZIP、图标、封面、提交草稿）。
-// 这里只生成本地文件，不发布、不上传；发布由用户在 WorkBuddy 里确认后进行。
+// 这里只生成本地文件，不发布、不上传；发布由用户在已连接山雀的 Agent 中确认后进行。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -94,7 +94,7 @@ export interface ShareResult {
   warnings: string[];
   /** 需要用户自己做的事（扫码、确认发布、填 AppID 等） */
   userSteps: string[];
-  /** 在 WorkBuddy 里可以直接说的话 */
+  /** 在已连接山雀的 Agent 中可以直接说的话 */
   say: string[];
   qr?: { url: string; file: string }[];
   readme: string;
@@ -383,7 +383,7 @@ export function miniProgramFiles(m: { title: string; description: string; url: s
   };
 }
 
-/** 小程序工程的结构检查（对应 WorkBuddy 小程序流程的原生工程约束） */
+/** 小程序工程的结构检查（对应 Agent 小程序流程的原生工程约束） */
 export async function checkMiniProgram(dir: string): Promise<ShareCheck[]> {
   const out: ShareCheck[] = [];
   const cfg = await readJson(path.join(dir, 'project.config.json'));
@@ -527,7 +527,7 @@ export async function runShare(d: ShareDeps, params: ShareParams): Promise<Share
     outDir = publishDir = await buildWebVersion(false);
     say.push('把 ' + outDir + ' 发布为应用');
     userSteps.push('本机试玩确认没问题（编辑器“分享”里点“本机试玩”，或命令行 aige serve "' + outDir + '"）');
-    userSteps.push('在 WorkBuddy 里说“把 ' + rel(root, outDir) + ' 发布为应用”——每次发布都要你在当轮明确同意；再次发布会覆盖同一个链接。只发布 build/share/web 这个目录，不要发布整个 build/share（里面的小程序工程会让发布变成注册小程序）');
+    userSteps.push('在已连接山雀的 Agent 中说“把 ' + rel(root, outDir) + ' 发布为应用”——每次发布都要你在当轮明确同意；再次发布前请核对目标链接。只发布 build/share/web 这个目录，不要发布整个 build/share（含其他渠道产物）');
     if (target === 'wechat-link') {
       userSteps.push('拿到分享链接后，用微信打开链接 → 右上角「…」→「发送给朋友」/「分享到朋友圈」；先发给自己试一次');
       warnings.push('微信里分享卡片的标题取网页标题；没有接入公众号 JS-SDK 时，卡片的图片和描述由微信决定（og:image 不保证生效），见 docs/16 第 3 节');
@@ -542,7 +542,7 @@ export async function runShare(d: ShareDeps, params: ShareParams): Promise<Share
     outDir = publishDir = await buildWebVersion(true);
     say.push('把 ' + outDir + ' 发布为应用（Node 应用，启动命令 node server.mjs）');
     userSteps.push('本机试玩：在这个目录执行 node server.mjs，两个浏览器窗口打开同一个地址');
-    userSteps.push('在 WorkBuddy 里说“把 ' + rel(root, outDir) + ' 发布为应用”（联机版是 Node 应用：同一个端口提供网页和 WebSocket，监听 PORT 环境变量）');
+    userSteps.push('在已连接山雀的 Agent 中说“把 ' + rel(root, outDir) + ' 发布为应用”（联机版是 Node 应用：同一个端口提供网页和 WebSocket，监听 PORT 环境变量）');
   } else if (target === 'wechat-miniprogram') {
     outDir = publishDir = path.join(shareRoot, 'wechat-miniprogram');
     progress(30, '生成小程序工程');
@@ -562,7 +562,7 @@ export async function runShare(d: ShareDeps, params: ShareParams): Promise<Share
     checks.push({ id: 'mp-url', ok: !!url, detail: url ? 'web-view 指向 ' + url : '还没有网页版的 https 链接：小程序会显示备用页' });
     checks.push({ id: 'mp-appid', ok: !!appId, detail: appId ? 'AppID ' + appId : '没有 AppID（touristappid）：只能预览；web-view 需要已认证的非个人主体小程序' });
     if (!url) userSteps.push('先发布网页版（target="web"）拿到 https 分享链接，再用 project_share(target="wechat-miniprogram", publicUrl=<链接>) 重新生成');
-    userSteps.push('在 WorkBuddy 里说“把 ' + rel(root, outDir) + ' 这个小程序生成预览”：WorkBuddy 的小程序流程会注册应用卡，你在预览面板右上角「分享」里选择试用或绑定已有小程序');
+    userSteps.push('在已连接山雀的 Agent 中说“把 ' + rel(root, outDir) + ' 这个小程序生成预览”，或用微信开发者工具导入生成的工程并预览');
     userSteps.push('要在小程序里直接玩：需要你自己的企业/组织主体小程序（试用小程序和个人主体不能用 web-view）→ 微信公众平台「开发管理 → 开发设置 → 业务域名」添加游戏网址的域名 → 下载校验文件放到项目的 ' + SHARE_FILES_DIR + '/ → 重新分享 web 并发布，再把 AppID 传给 project_share(appId=...)');
     userSteps.push('没有满足上面的条件时，小程序显示备用页（封面 + 复制链接），好友复制后在浏览器里玩');
     say.push('把 ' + outDir + ' 这个小程序生成预览');
@@ -623,7 +623,7 @@ export async function runShare(d: ShareDeps, params: ShareParams): Promise<Share
     files.push(...[zipAbs, path.join(outDir, 'icon.png'), path.join(outDir, 'cover.jpg'), path.join(outDir, 'submit.draft.json'), path.join(outDir, 'preview.draft.json'), path.join(outDir, 'check.json')].map((f) => rel(root, f)));
     publishDir = zipAbs;
     if (publicUrl && mode === 'card') qr.push({ url: publicUrl, file: rel(root, path.join(pkgDir, 'qr.png')) });
-    userSteps.push('本地模拟器试运行：在 WorkBuddy 里说“用小红书小工具模拟器打开 ' + rel(root, pkgDir) + '”（redapp dev，不需要登录）');
+    userSteps.push('本地模拟器试运行：在已连接山雀的 Agent 中说“用小红书小工具模拟器打开 ' + rel(root, pkgDir) + '”（redapp dev，不需要登录）');
     userSteps.push('上传和送审要你确认并扫码：登录扫码 → 上传 ZIP、图标、封面 → 生成预览二维码 → 你用手机扫码体验并回复“预览通过，可以送审” → 送审（submitted 只表示已接收，审核通过后才会发布）');
     userSteps.push('名称「' + appName + '」' + charCount(appName) + '/14、简介「' + slogan + '」' + charCount(slogan) + '/14：如果要改，直接告诉我');
     say.push('用 redapp-cli 把 ' + zipAbs + ' 上传到小红书小工具，先生成预览二维码给我扫');

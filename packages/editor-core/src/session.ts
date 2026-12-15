@@ -16,6 +16,8 @@ export interface SessionInfo {
   startedAt: string;
 }
 
+export const maintenancePath = (root:string) => path.join(path.dirname(root), '.'+path.basename(root)+'.shanque-maintenance');
+
 export function sessionPath(projectRoot: string): string {
   return path.join(projectRoot, '.aige', 'session.json');
 }

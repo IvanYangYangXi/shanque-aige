@@ -63,7 +63,7 @@ engine/
 |---|---|---|---|
 | WorkBuddy | `~/.workbuddy/skills/` | `~/.workbuddy/settings.json` | **已实现并已安装**（2026-12-11） |
 | CodeBuddy Code | `~/.codebuddy/skills/` | `~/.codebuddy/settings.json` | 已实现，还没验证 |
-| Codex / Cursor / OpenCode | — | — | 以后再说（Q6） |
+| 通用 Agent | `--skills-dir <宿主技能目录>` | 不写入 | 支持 install / status / check / uninstall，见 08 |
 
 - 安装时，每个技能目录里都会写一个 `.aige-install.json`，记录产品标识、技能名、版本、哈希、引擎路径、安装时间。只有带这个标记的目录才会被覆盖或卸载；如果遇到没有标记的同名目录，安装会**停止**，不会覆盖用户自己的技能。
 - 每个技能都是先复制到临时目录，再替换原目录，中途失败不会留下装了一半的技能。
@@ -104,7 +104,7 @@ hook 配置（安装脚本会自动写入）：
 2. `node tools/skills/aige-skills.mjs bump patch`（按第 4 节的规则选 patch、minor 或 major）。
 3. `pnpm build && node tools/check-skills-tools.mjs`（`pnpm check` 也会跑），工具名和参数要和 MCP 一致。
 4. 提交（pre-commit 会自动执行 verify）。
-5. 本机执行 `install --platform workbuddy`；其他机器拉取代码后，下一次新对话会自动收到更新提示。
+5. 按目标平台执行 install；通用模式通过 status 检查更新，只有已配置 hook 的平台会自动提示。
 
 ## 8. 已验证的场景（2026-12-11，WorkBuddy 5.13.1）
 

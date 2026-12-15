@@ -31,7 +31,7 @@ const DEVICE_PARAMS = {
 export interface McpOptions {
   engineHome: string;
   cliPath: string;
-  /** 只有命令行显式传 --projects-root 时才有（自动化测试、桌面版）；WorkBuddy 里不传，项目目录由 agent 按会话工作空间传入 */
+  /** 只有命令行显式传 --projects-root 时才有（自动化测试、桌面版）；Agent 里不传，项目目录由 agent 按会话工作空间传入 */
   projectsRoot?: string;
   project?: string;
   version: string;
@@ -101,11 +101,11 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       return d;
     }
     if (o.projectsRoot) return o.projectsRoot;
-    throw new CoreError('VALIDATION_FAILED', '缺少 dir：没有指定项目放在哪个目录', [{ path: 'dir', reason: '传当前会话工作空间目录的绝对路径' }], ['在 WorkBuddy 里把 dir 设为当前会话的工作空间目录（Workspace Folder）', '没有工作空间时先问用户把项目放在哪个目录']);
+    throw new CoreError('VALIDATION_FAILED', '缺少 dir：没有指定项目放在哪个目录', [{ path: 'dir', reason: '传当前会话工作空间目录的绝对路径' }], ['在已连接山雀的 Agent 中把 dir 设为当前会话的工作空间目录（Workspace Folder）', '没有工作空间时先问用户把项目放在哪个目录']);
   };
 
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create（dir 传当前会话的工作空间目录）/ project_open（项目目录的绝对路径），把返回的 url 打开到预览面板；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_create（dir 传当前会话的工作空间目录）/ project_open（项目目录的绝对路径），把返回的 url 打开到预览面板或系统浏览器；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -121,7 +121,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     .sort().map((id) => '@aige/' + id) : [];
   server.registerTool('project_create', {
     title: '新建项目',
-    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板打开 url）。模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
+    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板或浏览器打开 url）。模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
     inputSchema: {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
@@ -129,7 +129,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
       template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]).default('blank-3d'),
       dir: o.projectsRoot
         ? z.string().optional().describe('放项目的父目录（绝对路径）；不传则用 ' + o.projectsRoot)
-        : z.string().describe('放项目的父目录（绝对路径，必填）：在 WorkBuddy 里传当前会话的工作空间目录（Workspace Folder），项目建在 <dir>/<name>，工作空间里直接能看到；没有工作空间时先问用户选目录。不能放在山雀引擎目录里'),
+        : z.string().describe('放项目的父目录（绝对路径，必填）：在已连接山雀的 Agent 中传当前会话的工作空间目录（Workspace Folder），项目建在 <dir>/<name>，工作空间里直接能看到；没有工作空间时先问用户选目录。不能放在山雀引擎目录里'),
     },
     annotations: { destructiveHint: false, idempotentHint: false },
   }, wrap(async (a) => {
@@ -141,7 +141,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const info = await c.call('project.info');
     addRecentProject(dest, info.displayName);
     return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), shortcut, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到 WorkBuddy 预览面板（编辑器会实时显示你的修改）',
+      ['把 url 打开到宿主预览面板或系统浏览器（编辑器会实时显示你的修改）',
         shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>，或用启动器打开',
         '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
   }));
@@ -165,7 +165,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const info = await (await core()).call('project.info');
     addRecentProject(dir, info.displayName);
     return ok({ path: dir, url: info.url, launcherUrl: launcherFor(dir), shortcut, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到 WorkBuddy 预览面板', '调用 project_status 查看当前状态',
+      ['把 url 打开到宿主预览面板或系统浏览器', '调用 project_status 查看当前状态',
         shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>',
         '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));

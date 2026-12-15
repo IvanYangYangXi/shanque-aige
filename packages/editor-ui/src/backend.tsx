@@ -137,9 +137,9 @@ export function BackendOverlay() {
           </div>
         ) : (
           <div className="backend-help">
-            <div className="backend-err">启动器也没有运行（{b.error}）。启动器由 WorkBuddy 里的山雀连接器或桌面版托管，任选一种办法：</div>
+            <div className="backend-err">启动器也没有运行（{b.error}）。启动器由 Agent 的山雀 MCP 连接器或桌面版托管，任选一种办法：</div>
             <ol>
-              <li>在 WorkBuddy 对话里说：「打开山雀项目 {project?.name ?? ''}」</li>
+              <li>在已连接山雀的 Agent 对话里说：「打开山雀项目 {project?.name ?? ''}」</li>
               <li>点这个链接（安装时注册了 aige:// 链接才有效）：<a className="link" href={aigeLink}>启动 {project?.displayName ?? '项目'}</a></li>
               <li>在终端运行：<code>aige launcher</code> 并保持运行，然后点击重试。也可以在另一个常驻终端运行 <code>aige core --project "{root}" --idle-exit 0 --log-file</code></li>
             </ol>

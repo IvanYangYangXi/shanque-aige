@@ -2,7 +2,9 @@
 
 > 品牌名“山雀”，项目代号 AIGE（AI Game Editor）。目前在内网试用阶段；M2～M5 已开发完成，待用户验收（[docs/验收清单.md](docs/验收清单.md)）。
 
-山雀是一个**不内置 AI 对话**的 3D / 2D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron；2D 模式见 docs/05 第 13 节）。对话、模型和计费都留在外部 agent（首期是 WorkBuddy）里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
+山雀是一个**不内置 AI 对话**的 3D / 2D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron；2D 模式见 docs/05 第 13 节）。对话、模型和计费都留在外部 Agent 里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
+
+[山雀 Hub：在线安装、更新、工程备份与回退](docs/hub.md) · [接入任意支持本地 stdio 的 Agent](docs/08-Agent接入与创作流程.md)
 
 ## 目录
 
@@ -15,7 +17,7 @@
 | `modules/` | 玩法模块（mod-combat、mod-ai 等 13 个；docs 里叫 engine/modules），只能调用公开 API |
 | `templates/` | 预置模板：blank-3d、roguelike-hades（类哈迪斯肉鸽）、tower-defense（塔防） |
 | `examples/` | 示例项目：third-person-demo（从空白项目只写脚本做出的第三人称平台跳跃） |
-| `plugin-workbuddy/` | WorkBuddy 插件源码 |
+| `plugin-workbuddy/` | 可选的 WorkBuddy 宿主适配器 |
 | `tools/` | 构建、分层检查、自测（e2e-*.mjs、ui-smoke）、模板回归（sim-regress）、复用模块 API 检查（check-module-api）、Skills 与 MCP 一致性检查（check-skills-tools）、MCP 调试（mcp-call）、MCP 连接器安装（mcp-install）、插件同步、开发期命令行注册 |
 | `poc/` | 概念验证代码（不进入产品） |
 
@@ -30,11 +32,11 @@ pnpm build
 pnpm check            # 类型检查 + 分层检查 + 测试 + Skills 校验
 
 # 开发期把 aige 命令行注册到 ~/.local/bin，然后新建并打开项目
-# 插件的 MCP 用 `aige mcp` 启动，aige 必须在 PATH 里；~/.local/bin 不在 PATH 时用 --bin 指到已在 PATH 的目录，
+# 如果使用简写 `aige mcp`，aige 必须在 PATH 里；~/.local/bin 不在 PATH 时用 --bin 指到已在 PATH 的目录，
 # Windows 上可以用 npm 全局目录：node tools/dev-link.mjs --bin "%APPDATA%/npm"
 node tools/dev-link.mjs
 aige new my-game --dir ../projects   # 项目目录里会生成「打开山雀编辑器」快捷方式，双击即可启动后台并打开编辑器
-aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开（--browser 直接用默认浏览器打开）
+aige open ../projects/my-game   # 打印编辑器地址，在浏览器或宿主预览面板打开（--browser 直接用默认浏览器打开）
 aige launcher --open            # 启动器 http://127.0.0.1:7210/：最近项目、启动 / 停止后台（连接器在运行时自动托管，平时不需要这条命令）
 aige new my-hades --dir ../projects --template roguelike-hades   # 类哈迪斯模板（新建后先让 agent navmesh_bake 地牢和野外两个场景）
 aige new my-td --dir ../projects --template tower-defense        # 塔防模板
@@ -50,17 +52,12 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node packages/desktop/no
 cd packages/desktop && node scripts/pack.mjs && cd ../..   # 先 pnpm build；生成 release/AIGE-Setup-0.1.0.exe（--dir 只生成免安装目录）
 node tools/smoke-installed.mjs --exe <安装目录>/AIGE.exe   # 安装版冒烟：经 aige.cmd 的 MCP 新建两个玩法模板、script_check、navmesh_bake、sim_run
 
-# 安装 aige MCP 连接器到 WorkBuddy（必做，否则对话里没有山雀的工具）
-# 以 shanque-aige 为名写进 ~/.workbuddy/mcp.json；然后在 WorkBuddy 连接器管理页右上角的自定义连接器里对 shanque-aige 点“信任”，再新开对话
-# 本地插件的连接器连不上（报“连接器 aige 尚未同步到本机”），不能代替这一步，也不要安装本地插件（见 docs/08 第 1.1 节）
-node tools/mcp-install.mjs install   # 不固定项目目录：对话里新建的项目放在当前会话的工作空间目录下
-# 装好以后不再需要终端：编辑器后台停了点页面上的“启动后台”；编辑器地址打不开时打开启动器 http://127.0.0.1:7210/（project_open 返回的 launcherUrl）
-# install 默认注册 aige:// 链接（HKCU，不需要管理员），--no-protocol 跳过；见 docs/08 第 1.2 节
-node tools/mcp-install.mjs status      # 按配置真实启动一次，应列出 42 个工具，并显示是否已信任
-
-# （暂不要执行）同步并注册 WorkBuddy 插件，等宿主支持本地插件的连接器后再用
-# 注册用 WorkBuddy 内置 plugin-creator 技能的 scripts/validate_plugin.py 和 register_plugin.py，参数是同步后的插件目录
-node tools/plugin-sync.mjs
+# 生成 Agent 的 stdio MCP 配置，按需合并到宿主设置（详见 docs/08）
+node tools/mcp-install.mjs print --hub
+# 其他格式：加 --format toml、--format vscode 或 --format opencode
+# 仅对使用 mcpServers 的 JSON 文件，可直接合并并验证
+node tools/mcp-install.mjs install --config "<宿主 MCP 配置路径>" --hub
+node tools/mcp-install.mjs status --config "<宿主 MCP 配置路径>"
 
 # 各车道的自动化自测（真实 MCP stdio + Playwright 本机 Edge），例如：
 node tools/e2e-scripts.mjs --root ../projects-test     # 脚本闭环 58 项
@@ -84,9 +81,9 @@ node tools/ui-smoke.mjs --url "<编辑器地址>" --project ../projects/m1-demo 
 # 开启提交前检查（克隆后执行一次）
 git config core.hooksPath .githooks
 
-# 把 Skills 安装到 WorkBuddy，并配置新对话自动做版本校验
-node tools/skills/aige-skills.mjs install --platform workbuddy
-node tools/skills/aige-skills.mjs status --platform workbuddy
+# 可选：将 Skills 安装到宿主指定的目录
+node tools/skills/aige-skills.mjs install --skills-dir "<宿主技能目录>"
+node tools/skills/aige-skills.mjs status --skills-dir "<宿主技能目录>"
 
 # 运行预览面板 PoC（默认 http://localhost:5199）
 cd poc/preview-panel && npm install && node make-test-assets.js && node server.js
@@ -113,11 +110,11 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
   - 帧率口径：状态栏是呈现帧率，受 60Hz 垂直同步限制；实测真实显卡（nvidia/ampere）页面 `software:false`、3 级 CSM 2048²、静止 / 拖动 60/60 fps，`renderOnce` JS 耗时 P50 0.1～0.9ms，掉帧来自光栅化阶段（`tools/prof-gpu.mjs`）；SwiftShader 下正常画质静止 59 / 拖动 49 fps
   - 文档新增 [15-多人联机](docs/15-多人联机.md)、[16-分享与发布](docs/16-分享与发布.md)；**协作进度总览在 [docs/开发报告/进度.md](docs/开发报告/进度.md)**（当前状态、待办、维护规则、车道分支表、变更日志，随 git 提交），子代理规则在 [开发约定.md](docs/开发报告/开发约定.md)；画质车道（到 `eec89c6`）已 push 到 origin/main，之后的阴影与渲染车道提交（`5b5ba94` → `c9f3bac`）仍在本机 main，等用户验收通过后 push
   - 发布 / 上传 / 送审、小程序业务域名、小红书 CSP、联机托管 WebSocket、aige:// 注册：见 docs/16 和 docs/10 第 4.9 节
-- **2026-12-13 傍晚（用户反馈「增加编辑器相机移动速度控制」「新建项目目录下增加快捷图标」）**：`视口 ▾ → 相机移动速度`（对数滑块 0.25～400 m/s、± 步进、重置、状态栏常显、记在本机）和项目根目录的「打开山雀编辑器」快捷方式（Windows `.lnk`，CLI `new` / MCP `project_create` 生成）。回归：`tools/e2e-camspeed.mjs`、`tools/e2e-shortcut.mjs`、`pnpm check`。细节见 [05 第 3.0.4 节](docs/05-编辑器.md)、[08 第 1.3 节](docs/08-WorkBuddy插件与创作流程.md)、[验收清单 3.8](docs/验收清单.md)
+- **2026-12-13 傍晚（用户反馈「增加编辑器相机移动速度控制」「新建项目目录下增加快捷图标」）**：`视口 ▾ → 相机移动速度`（对数滑块 0.25～400 m/s、± 步进、重置、状态栏常显、记在本机）和项目根目录的「打开山雀编辑器」快捷方式（Windows `.lnk`，CLI `new` / MCP `project_create` 生成）。回归：`tools/e2e-camspeed.mjs`、`tools/e2e-shortcut.mjs`、`pnpm check`。细节见 [05 第 3.0.4 节](docs/05-编辑器.md)、[08 第 1.3 节](docs/08-Agent接入与创作流程.md)、[验收清单 3.8](docs/验收清单.md)
 - **2026-12-13 傍晚（用户截图「点运行后，阴影有明显问题」）**：编辑视口和运行时是两套 `SceneView` / 相机 / 阴影灯。自动档 T0 走单张自适应阴影，而运行时主相机挂在实体节点下，`SceneView.fitShadows()` 误把 `camera.position` 的本地坐标 0,0,0 当世界坐标，导致 `half` 塌到下限 4m（十几米外的物体完全没阴影）。改为 `updateWorldMatrix(true,false)` + `getWorldPosition()` 后 `half` 恢复 16.45m；诊断新增 `__aige.shadow().runtimeView`，`tools/e2e-shadow.mjs` 第 5 节点运行按世界坐标反算范围防回归。细节见 [05 第 3.0.3 节](docs/05-编辑器.md)、[04 第 7 节](docs/04-引擎运行时.md)、[验收清单 3.9](docs/验收清单.md)
 - **2026-12-13 傍晚（用户反馈「GTAO 转动视角时侧面很多噪点」「接触阴影和 AO 应该可以共存」）**：`GTAONode` 不做空间降噪（`SSAONode` 自带），接上 three 的 `DenoiseNode` 并给「视口 ▾ → 渲染设置」加可关的降噪开关；贴脸 A/B 高频能量 0.270 → 0.177。接触阴影从互斥的 AO 选项拆成独立开关，与 GTAO / SSAO 相乘叠加，取全分辨率避免远处竖条纹；运行时 T3 的 `shadow.contact` 同步实现。`tools/e2e-render-settings.mjs` 第 2.5 节验收共存，Skills 升 0.13.5。细节见 [05 第 3.0.5 节](docs/05-编辑器.md)、[04 第 7.0 节](docs/04-引擎运行时.md)、[验收清单 3.10](docs/验收清单.md)
 - **2026-12-13 夜间（资料库文档「引擎修改反馈-2026-12-13」AIGE-01～07）**：P0 独立运行 / Web 构建统一走 `expandForRuntime` 展开预制体（产物不含 prefab 标记，未解析实例直接报错）；P1 导航烘焙与运行时物理对 `Collider(auto)+Model` 用同一套模型包围盒语义、两个模板 `workflow.json` 非法阶段名改 `core-gameplay`、编辑器 RPC 无响应定位到后台页面 `requestAnimationFrame` 冻结导致 `nextFrames` 永不 resolve（加 watchdog + WS 心跳剔除僵尸连接 + `playing/running` 自愈）；P2 `mod-encounter` 的金币缓存改挂 `World.runtimeData`、`project_open` 幂等补建快捷方式、新建 `nav-reachable` 工作流检查器（detail 给出起终点与连通区域）。`pnpm check` 308 单测、e2e-product 39 / e2e-cross2 42 / e2e-hades 86 / e2e-shadow / e2e-gfx / e2e-render-settings 全过。细节见 [验收清单 3.11](docs/验收清单.md)、[04 第 6 / 12.1 节](docs/04-引擎运行时.md)、[05 第 3.0.3.1 节](docs/05-编辑器.md)
 - **2026-12-13 夜间（验收准备与 AIGE-03 收尾）**：重启仍在跑旧构建的 MCP / Core 进程后，实测 `project_open` 返回 `shortcut` 并生成「打开山雀编辑器.lnk」；发现老项目 `projects/hades-like` 的 `design/workflow.json` 仍是旧模板的非法阶段名 `core`，`WorkflowService.read()` 会把它重置回「立项」并报错，现在用 `STAGE_ALIASES` 原地归一到 `core-gameplay`（`stage` / `stages` 键 / `log` 一起改，只在内存归一，下一次 `workflow_update` 落地），新增 `workflow-alias.test.ts` 3 项。`pnpm typecheck` / `pnpm check` 313 单测 / Skills 0.13.5 校验、`node tools/build.mjs`、e2e-product 39 / e2e-cross2 42 / e2e-hades 86 全过。已打开 `hades-like` 供验收，编辑器地址 `http://127.0.0.1:8667/editor/?token=8792075af47d760afd76b71b181a7f5d`（详见[验收清单 3.11](docs/验收清单.md)）。画质车道到 `eec89c6` 已 push；此后本机的渲染 / 反馈车道提交（含 AIGE-01～08）已于 2026-12-13 夜间用户验收通过后 push 到 `origin/main`
 - **2026-12-13 夜间（测试项目反馈的 AIGE-08，P0 入口级）**：工具栏「▶ 运行 / ■ 停止」与 Ctrl+P 以前直接调 `viewport.startPlay()`，不带脚本 bundle，组件 Schema 注册了但项目脚本系统一个都没执行 —— 同一 Hub 场景、同一脚本 build，点 ▶ 只有 19 个编辑态实体（无 Player、HUD、摇杆、watches 为空、core 日志无「运行开始…脚本 build」），而 MCP `run_start` 有 20 个实体且主角与 HUD 齐全。现在 `togglePlay()` 和 MCP 走同一个 Core 入口 `run.start` / `run.stop`（`prepareScriptsForRun` 下发 bundle + 输入配置、登记 running、写日志），Core 再把 `ui.run` 发回发起调用的那一页，不按活跃度排到旧标签页。新增 `tools/e2e-play-button.mjs` 15 项与 `core-server.test.ts` 定向路由单测；`pnpm check` 314 单测、e2e-product 39 / cross2 42 / shadow / gfx / render-settings / hades 86 全过。细节见 [05 第 9 节](docs/05-编辑器.md)、[验收清单 3.12](docs/验收清单.md)
-- 未完成：PoC-3（集显和手机真机帧率）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天与傍晚新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节
+- 未完成：PoC-3（集显和手机真机帧率）；Agent 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天与傍晚新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节
 动作肉鸽的固定路线、角色改表和模拟步骤见[三房间实作](skills/aige-guide/references/roguelike.md)，低成本模型试做结果见[夜渡灯河验证报告](docs/开发报告/roguelike-agent.md)。

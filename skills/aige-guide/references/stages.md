@@ -89,7 +89,7 @@
 | polish-confirmed | 用户确认打磨完成 | 人工 |
 
 ## 7 发布 ship
-- 步骤：`project_validate`（0 错误）→ `project_build`（输出 `build/web/`，同步执行）→ 看返回的文件数、大小、警告 → `project_status` 确认 build-ok、bundle-size → 用户同意后，用 WorkBuddy 的“发布为应用”把 `build/web` 发布成链接 → 请用户打开链接确认能玩。
+- 步骤：`project_validate`（0 错误）→ `project_build`（输出 `build/web/`，同步执行）→ 看返回的文件数、大小、警告 → `project_status` 确认 build-ok、bundle-size → 用户同意后，用静态网站托管服务把 `build/web` 发布成链接 → 请用户打开链接确认能玩。
 - 要分享给好友（带分享卡片、封面、二维码，或者发到微信、小程序、小红书小工具）时改用 `project_share(target="web")`，产物在 `build/share/web`，流程按 aige-share 技能。
 - 完成标准：
 

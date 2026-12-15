@@ -71,6 +71,12 @@ function args() {
   return o;
 }
 function platformOf(o) {
+  if (!o.platform || o.platform === 'generic') {
+    if (typeof o['skills-dir'] !== 'string') die('请指定 --skills-dir <宿主技能目录> 或 --platform workbuddy|codebuddy');
+    const skillsDir = path.resolve(o['skills-dir']);
+    if (skillsDir === SRC_DIR || skillsDir.startsWith(SRC_DIR + path.sep)) die('不能安装到技能源码内');
+    return {id:'generic',label:'Agent',skillsDir,hook:false};
+  }
   const p = PLATFORMS[o.platform]; if (!p) die('未知或缺少 --platform，可选：' + Object.keys(PLATFORMS).join(', '));
   return Object.assign({ id: o.platform }, p, o['skills-dir'] ? { skillsDir: path.resolve(o['skills-dir']) } : {}, o.settings ? { settings: path.resolve(o.settings) } : {});
 }
@@ -206,7 +212,7 @@ try {
   else if (cmd === 'install') cmdInstall(o);
   else if (cmd === 'uninstall') cmdUninstall(o);
   else if (cmd === 'hash') { const s = loadSource(); for (const [n, v] of Object.entries(s.skills)) console.log(n, v.hash); console.log('total', s.total); }
-  else console.log('用法：aige-skills.mjs <verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy] [--hook] [--no-hook]');
+  else console.log('用法：aige-skills.mjs <verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--skills-dir <目录> | --platform workbuddy|codebuddy] [--hook] [--no-hook]');
 } catch (e) {
   if (o.hook) { emitHook('山雀 Skills 版本校验出错', '[AIGE] Skills 版本校验脚本出错：' + e.message + '。请在用户提到山雀时告知此问题。'); process.exit(0); }
   die(e.stack || String(e));

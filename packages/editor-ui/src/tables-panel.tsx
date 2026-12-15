@@ -135,7 +135,7 @@ export function TablesPanel() {
   return (
     <div className="tables-panel">
       <div className="tables-list">
-        {tables.length === 0 && <div className="empty">还没有配表。在 tables/ 下写 &lt;表名&gt;.schema.json 和 &lt;表名&gt;.table.json，或者在 WorkBuddy 里说：「帮我建一张怪物配表」</div>}
+        {tables.length === 0 && <div className="empty">还没有配表。在 tables/ 下写 &lt;表名&gt;.schema.json 和 &lt;表名&gt;.table.json，或者在已连接山雀的 Agent 中说：「帮我建一张怪物配表」</div>}
         {tables.map((t) => (
           <div key={t.name} className={'row' + (t.name === current ? ' sel' : '')} onClick={() => useLane.setState({ current: t.name })} title={t.file}>
             <span className="name">{t.title ? t.title + ' ' : ''}<span className="muted">{t.name}</span></span>
