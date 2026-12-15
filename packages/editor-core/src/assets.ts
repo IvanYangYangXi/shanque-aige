@@ -146,6 +146,21 @@ export class AssetService {
       if (init?.tags?.length) meta.tags = [...init.tags];
       rewrite = true;
     } else {
+      // Repair incomplete sidecars without changing the GUID or losing custom fields.
+      if (!meta.source || !['created','generated','imported'].includes(meta.source.kind) || !meta.source.at) {
+        const prev=meta.source;
+        meta.source={
+          ...prev,
+          kind: prev && ['created','generated','imported'].includes(prev.kind) ? prev.kind : 'imported',
+          originalName: prev?.originalName ?? path.basename(rel),
+          at: prev?.at ?? st.mtime.toISOString(),
+        };
+        rewrite=true;
+      }
+      if (!Array.isArray(meta.tags) || meta.tags.some(t=>typeof t!=='string')) {
+        meta.tags=Array.isArray(meta.tags) ? meta.tags.filter(t=>typeof t==='string') : [];
+        rewrite=true;
+      }
       const owner = this.index.get(meta.guid);
       // 原位置的文件已经不在了：这是一次移动或重命名，保留 GUID（引用不断）
       if (owner && owner.path !== rel && !(await exists(this.abs(owner.path)))) this.byPath.delete(owner.path);

@@ -351,7 +351,7 @@ export async function extractSlotMaterials(modelGuid: string, keys?: string[]) {
       files.push({ file: new File([blob], e.fileName, { type: 'image/png' }), path: e.fileName });
     }
     const imported = files.length ? await uploadFiles(files) : [];
-    const byName = new Map(imported.map((r) => [r.meta.source.originalName ?? r.name, r.guid] as const));
+    const byName = new Map(imported.map((r) => [r.meta.source?.originalName ?? r.name, r.guid] as const));
     const metaSet: Record<string, string> = {};
     for (const p of plans) {
       const textures: Record<string, string> = {};

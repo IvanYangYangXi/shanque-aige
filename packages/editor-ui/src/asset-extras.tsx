@@ -27,13 +27,13 @@ export const EMPTY_FILTER: AssetFilter = { status: '', source: '', tag: '', unus
 /** 全文：名称、路径、标签、生成提示词、原文件名、预设 */
 export function matchText(a: AssetRecord, q: string): boolean {
   if (!q) return true;
-  const hay = [a.path, a.meta.tags.join(' '), a.meta.source.prompt ?? '', a.meta.source.originalName ?? '', a.meta.preset ?? ''].join('\n').toLowerCase();
+  const hay = [a.path, a.meta.tags.join(' '), a.meta.source?.prompt ?? '', a.meta.source?.originalName ?? '', a.meta.preset ?? ''].join('\n').toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 
 export function matchFilter(a: AssetRecord, f: AssetFilter, unused: Set<string> | null): boolean {
   if (f.status && vstatus(a) !== f.status) return false;
-  if (f.source && a.meta.source.kind !== f.source) return false;
+  if (f.source && a.meta.source?.kind !== f.source) return false;
   if (f.tag && !a.meta.tags.includes(f.tag)) return false;
   if (f.unused && unused && !unused.has(a.guid)) return false;
   return true;
@@ -133,7 +133,7 @@ export function PipelineSection({ a }: { a: AssetRecord }) {
       <div className="comp">
         <div className="comp-title"><span>标签</span></div>
         <input className="wide" defaultValue={a.meta.tags.join(', ')} key={a.version} placeholder="逗号分开" onBlur={(e) => { const t = e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean); if (t.join() !== a.meta.tags.join()) void A.updateMeta(a.guid, { tags: t }); }} />
-        {a.meta.source.prompt && <div className="muted">生成提示词：{a.meta.source.prompt}</div>}
+        {a.meta.source?.prompt && <div className="muted">生成提示词：{a.meta.source?.prompt}</div>}
       </div>
       {a.meta.animations?.length ? <div className="comp"><div className="comp-title"><span>动画片段（{a.meta.animations.length}）</span></div>{a.meta.animations.map((c) => <div key={c.name} className="mono small">{c.name} <span className="muted">{c.duration}s · {c.channels} 通道{c.original !== c.name ? ' · 原名 ' + c.original : ''}</span></div>)}</div> : null}
       {a.type === 'audio' && <div className="comp">

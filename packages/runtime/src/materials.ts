@@ -5,8 +5,10 @@ import * as THREE from 'three/webgpu';
 import {
   clamp, cos, dot, float, fract, mix, normalMap, normalViewGeometry, positionViewDirection, pow, screenCoordinate, sin, texture, time, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
-import { faceDirection } from 'three/tsl';
-import { normalizeMaterial, TEXTURE_SLOTS, tierRuleFor, type MaterialDoc, type QualityTier, type TextureSlot } from '@aige/core';
+import { materialParents } from './material-parents';
+import { bindMaterialPasses, type MaterialPass } from './material-passes';
+import { faceDirection, normalLocal, positionLocal } from 'three/tsl';
+import { isParentFeature, parentForSlot, MATERIAL_PARENTS, normalizeMaterial, TEXTURE_SLOTS, tierRuleFor, type MaterialDoc, type QualityTier, type TextureSlot } from '@aige/core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Node = any;
@@ -26,6 +28,7 @@ export interface FeatureContext {
 }
 
 export interface FeatureOutput {
+  passes?: (base: THREE.NodeMaterial) => MaterialPass[];
   /** 叠加到自发光（unlit 叠加到颜色） */
   emissive?: Node;
   /** 乘到不透明度上 */
@@ -44,6 +47,28 @@ export interface MaterialFeatureImpl {
 
 const impls = new Map<string, MaterialFeatureImpl>();
 export function registerMaterialFeatureImpl(impl: MaterialFeatureImpl): void { impls.set(impl.name, impl); }
+
+registerMaterialFeatureImpl({
+  name: 'outline',
+  structureKeys:['phase','order','slot'],
+  createUniforms: p=>({color:uniform(new THREE.Color(String(p.color))),width:uniform(Number(p.width))}),
+  updateUniforms(u,p) { u.color.value.set(p.color); u.width.value=p.width; },
+  build: (_,u,p)=>({
+    passes(base) {
+      const shell=new THREE.MeshBasicNodeMaterial({side:THREE.BackSide,depthTest:true,depthWrite:true});
+      shell.name='AIGE Outline';
+      shell.positionNode=positionLocal.add(normalLocal.normalize().mul(u.width));
+      shell.colorNode=vec4(u.color,1);
+      shell.maskNode=base.maskNode;
+      shell.alphaTestNode=base.alphaTestNode;
+      shell.opacityNode=base.opacityNode;
+      shell.toneMapped=false;
+      return [{id:'outline',material:shell,order:Number(p.order),phase:p.phase==='before'?'before':'after',
+        slots:Number(p.slot)<0 ? undefined : [Math.trunc(Number(p.slot))],
+        accepts:(o,g,m)=>u.width.value>0 && !m.transparent && !!(o as THREE.Mesh).isMesh && g.hasAttribute('normal')}];
+    },
+  }),
+});
 
 registerMaterialFeatureImpl({
   name: 'rim',
@@ -74,8 +99,8 @@ export interface TextureProvider {
  * WebGPU 的采样器按第一次编译时的贴图创建，之后只替换贴图值不会更新采样器（否则平铺会变成夹边）。
  */
 const SAMPLER = { wrap: THREE.RepeatWrapping, mag: THREE.LinearFilter, min: THREE.LinearMipmapLinearFilter, anisotropy: 4 } as const;
-const WHITE = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+function placeholder(rgba: number[]) {
+  const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
   t.wrapS = t.wrapT = SAMPLER.wrap;
   t.magFilter = SAMPLER.mag;
   t.minFilter = SAMPLER.min;
@@ -83,13 +108,24 @@ const WHITE = (() => {
   t.generateMipmaps = true;
   t.needsUpdate = true;
   return t;
-})();
+}
+const WHITE = placeholder([255, 255, 255, 255]);
+const FLAT_NORMAL = placeholder([128, 128, 255, 255]);
 const sameSampler = (t: THREE.Texture) => t.wrapS === SAMPLER.wrap && t.wrapT === SAMPLER.wrap && t.magFilter === SAMPLER.mag && t.minFilter === SAMPLER.min && t.anisotropy === SAMPLER.anisotropy;
 
+// WebGPU/TSL compile-time switches. Disabled features add no shader nodes or uniforms.
+export function gameplayDefines(d: MaterialDoc): Record<string,1> {
+  const flags: Record<string,1> = {};
+  for(const [name,v] of Object.entries(d.features)) {
+    if(!isParentFeature(name) && v.enabled) flags['AIGE_USE_'+name]=1;
+  }
+  return flags;
+}
+
 function structureKey(d: MaterialDoc): string {
-  const slots = (Object.keys(TEXTURE_SLOTS) as TextureSlot[]).filter((s) => d.textures[s]);
+  const slots = (Object.keys(TEXTURE_SLOTS) as TextureSlot[]).filter((s) => d.textures[s] && (!parentForSlot(s) || parentForSlot(s)===MATERIAL_PARENTS[d.parent]));
   const feats = Object.entries(d.features).filter(([, v]) => v.enabled).map(([k, v]) => k + '(' + (impls.get(k)?.structureKeys ?? []).map((s) => String(v[s])).join(',') + ')');
-  return [d.shading, slots.join('+'), d.alpha.mode, d.doubleSided ? '2s' : '1s', feats.join('+')].join('|');
+  return [d.parent, materialParents[d.parent].structureKey?.(d) ?? '', d.shading, slots.join('+'), d.alpha.mode, d.doubleSided ? '2s' : '1s', feats.join('+')].join('|');
 }
 
 // ---------------- 档位降级（docs/04 第 7.2 节） ----------------
@@ -173,9 +209,11 @@ export class MaterialHandle {
     const c = cos(u.rotation), s = sin(u.rotation);
     const uvN = vec2(p0.x.mul(c).sub(p0.y.mul(s)), p0.x.mul(s).add(p0.y.mul(c))).add(0.5).mul(u.tiling).add(u.offset);
     this.texNodes.clear();
-    const tex = (slot: TextureSlot): Node | null => {
+    const tex = (slot: TextureSlot, coords: Node = uvN): Node | null => {
       if (!d.textures[slot]) return null;
-      const n = texture(WHITE, uvN);
+      // Shared placeholders must not merge independently rebound texture slots.
+      const n = texture(slot === 'normal' ? FLAT_NORMAL : WHITE, coords);
+      n.mergeable = false;
       this.texNodes.set(slot, n);
       return n;
     };
@@ -197,14 +235,18 @@ export class MaterialHandle {
     }
 
     const ctx: FeatureContext = { normal: normalViewGeometry.mul(faceDirection), viewDir: positionViewDirection, uv: uvN, time };
+    const defines=gameplayDefines(d);
+    m.defines={...m.defines,...defines};
+    const factories: NonNullable<FeatureOutput['passes']>[]=[];
     this.featU.clear();
     for (const [name, params] of Object.entries(d.features)) {
-      if (!params.enabled) continue;
+      if (!defines['AIGE_USE_'+name]) continue;
       const impl = impls.get(name);
       if (!impl) { console.warn('[aige] 材质特性没有着色器实现：' + name); continue; }
       const fu = impl.createUniforms(params);
       this.featU.set(name, fu);
       const out = impl.build(ctx, fu, params);
+      if (out.passes) factories.push(out.passes);
       if (out.emissive) emissive = emissive.add(out.emissive);
       if (out.opacity) opacity = opacity.mul(out.opacity);
     }
@@ -229,6 +271,13 @@ export class MaterialHandle {
       m.maskNode = null;
     }
     m.side = d.doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+    const surface=materialParents[d.parent].build?.({base:m,doc:d,tex,baseRgb,tBase,opacity,emissive});
+    const feature=MATERIAL_PARENTS[d.parent].feature;
+    if(surface) {
+      if(feature) this.featU.set(feature,surface.uniforms);
+      m.addEventListener('dispose',()=>{ for(const variant of surface.variants) variant.dispose(); });
+    }
+    if(factories.length) bindMaterialPasses(m,factories.flatMap(create=>create(m)),surface?.variants);
     m.needsUpdate = true;
     this.bindTextures();
     return m;
@@ -240,7 +289,15 @@ export class MaterialHandle {
     u.emissive.value.set(p.emissive); u.emissiveStrength.value = p.emissiveStrength; u.opacity.value = p.opacity;
     u.normalScale.value = p.normalScale; u.aoStrength.value = p.aoStrength; u.cutoff.value = d.alpha.cutoff;
     u.tiling.value.set(...d.mapping.tiling); u.offset.value.set(...d.mapping.offset); u.rotation.value = (d.mapping.rotation * Math.PI) / 180;
-    for (const [name, fu] of this.featU) impls.get(name)?.updateUniforms(fu, d.features[name]!);
+    for (const [name, fu] of this.featU) {
+      if(isParentFeature(name)) {
+        const params=d.features[name]!;
+        for(const [k,n] of Object.entries(fu)) {
+          if (n.value?.isColor) n.value.set(params[k]);
+          else n.value=params[k];
+        }
+      } else impls.get(name)?.updateUniforms(fu, d.features[name]!);
+    }
   }
 
   /** 把贴图槽绑定到实际贴图（异步加载，完成后替换节点的 value，不重新编译） */

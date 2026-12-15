@@ -1,6 +1,6 @@
 // 资源浏览器（底部）和资源属性（右侧）。资源属性只显示资产本身的设置，场景实例的参数在 Details。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ASSET_TYPE_LABEL, listMaterialFeatures, MATERIAL_PARAMS_DEF, TEXTURE_SLOTS, type AssetType, type MaterialDoc, type TextureSlot } from '@aige/core';
+import { ASSET_TYPE_LABEL, MATERIAL_PARENTS, isParentFeature, parentForSlot, listMaterialFeatures, MATERIAL_PARAMS_DEF, TEXTURE_SLOTS, type AssetType, type MaterialDoc, type TextureSlot } from '@aige/core';
 import * as A from './actions';
 import { newScreen, openScreen, setMode, useUi } from './ui-editor';
 import { UI_DIR } from '@aige/core';
@@ -311,7 +311,7 @@ export function AssetInspector() {
     <div className="panel">
       <div className="panel-title">资源属性 <span className="muted">{ASSET_TYPE_LABEL[a.type]}</span></div>
       <div className="details">
-        <div className="asset-head"><Thumb a={a} size={64} /><div><div className="strong">{a.name}</div><div className="muted mono sel-text">{a.path}</div><div className="muted mono sel-text">{a.guid}</div><div className="muted">{(a.size / 1024).toFixed(1)} KB · 来源：{a.meta.source.kind}{a.meta.source.originalName ? '（' + a.meta.source.originalName + '）' : ''}</div></div></div>
+        <div className="asset-head"><Thumb a={a} size={64} /><div><div className="strong">{a.name}</div><div className="muted mono sel-text">{a.path}</div><div className="muted mono sel-text">{a.guid}</div><div className="muted">{(a.size / 1024).toFixed(1)} KB · 来源：{a.meta.source?.kind ?? '未知'}{a.meta.source?.originalName ? '（' + a.meta.source?.originalName + '）' : ''}</div></div></div>
         {a.problems?.length ? <div className="problems">{a.problems.map((p) => <div key={p}>⚠ {p}</div>)}</div> : null}
         {a.type === 'model' && <div className="comp">
           <div className="comp-title"><span>导入设置</span></div>
@@ -344,6 +344,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
   }, [a.guid, a.version]);
   if (!doc) return <div className="muted">读取材质…</div>;
   const edit = (path: string, v: unknown) => A.editMaterial(a.guid, { [path]: v });
+  const parent=MATERIAL_PARENTS[doc.parent ?? 'standard'] ?? MATERIAL_PARENTS.standard;
   const P = MATERIAL_PARAMS_DEF;
   const ormMode = !!doc.textures.orm;
   const separate = !!(doc.textures.roughness || doc.textures.metallic || doc.textures.ao);
@@ -351,6 +352,9 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
     <>
       <div className="comp">
         <div className="comp-title"><span>着色</span></div>
+        <div className="field"><label>母材质</label><select aria-label="母材质" value={doc.parent ?? 'standard'} onChange={e=>edit('parent',e.target.value)}>
+          {Object.entries(MATERIAL_PARENTS).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}
+        </select></div>
         <div className="field"><label>着色方式</label><select value={doc.shading} onChange={(e) => edit('shading', e.target.value)}><option value="pbr">PBR（受光照）</option><option value="unlit">Unlit（不受光照）</option></select></div>
         <div className="field"><label>透明模式</label><select value={doc.alpha.mode} onChange={(e) => edit('alpha.mode', e.target.value)}><option value="opaque">不透明</option><option value="mask">裁剪（mask）</option><option value="dither">抖动半透（dither）</option><option value="blend">真半透（blend）</option></select></div>
         {doc.alpha.mode === 'mask' && <div className="field"><label>裁剪阈值</label><NumberInput value={doc.alpha.cutoff} onCommit={(v) => edit('alpha.cutoff', v)} /></div>}
@@ -363,6 +367,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
       <div className="comp">
         <div className="comp-title"><span>贴图</span></div>
         {(Object.keys(TEXTURE_SLOTS) as TextureSlot[]).map((slot) => {
+          if (parentForSlot(slot)) return null;
           const disabled = (slot === 'orm' && separate) || ((slot === 'roughness' || slot === 'metallic' || slot === 'ao') && ormMode);
           return (
             <div key={slot} className={'field' + (disabled ? ' disabled' : '')} title={TEXTURE_SLOTS[slot].description + (disabled ? '（ORM 和单独贴图二选一）' : '')}>
@@ -373,17 +378,31 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         })}
       </div>
       <div className="comp">
-        <div className="comp-title"><span>UV 映射（所有贴图共用）</span></div>
+        <div className="comp-title"><span>基础 UV 映射</span></div>
         <div className="field"><label>平铺</label><div className="vec2">{[0, 1].map((i) => <NumberInput key={i} axis={'XY'[i]} value={doc.mapping.tiling[i]!} onCommit={(n) => { const t = [...doc.mapping.tiling]; t[i] = n; edit('mapping.tiling', t); }} />)}</div></div>
         <div className="field"><label>偏移</label><div className="vec2">{[0, 1].map((i) => <NumberInput key={i} axis={'XY'[i]} value={doc.mapping.offset[i]!} onCommit={(n) => { const t = [...doc.mapping.offset]; t[i] = n; edit('mapping.offset', t); }} />)}</div></div>
         <div className="field"><label>旋转（度）</label><NumberInput value={doc.mapping.rotation} onCommit={(n) => edit('mapping.rotation', n)} /></div>
       </div>
       {listMaterialFeatures().map((f) => {
+        const special=isParentFeature(f.name);
+        if (special && parent.feature!==f.name) return null;
         const v = (doc.features[f.name] ?? {}) as Record<string, unknown>;
-        const on = !!v.enabled;
+        const on = special || !!v.enabled;
         return (
           <div key={f.name} className="comp">
-            <div className="comp-title" title={f.description}><span><input type="checkbox" checked={on} onChange={(e) => edit('features.' + f.name + '.enabled', e.target.checked)} /> {f.label}</span><span className="muted">特性</span></div>
+            <div className="comp-title" title={f.description}><span>{!special && <input type="checkbox" checked={on} onChange={(e) => edit('features.' + f.name + '.enabled', e.target.checked)} />} {f.label}</span><span className="muted">{special ? '母材质参数' : '通用特性'}</span></div>
+            {on && f.name === 'outline' && <div className="muted">{doc.alpha.mode==='blend'
+              ? '主体为半透明，已跳过描边。'
+              : '材质 ID 为 -1 时应用到全部可用分区。每个选中的非透明分区额外绘制一次背面。'}</div>}
+            {on && f.name === 'roadSurface' && <>
+              <div className="muted">ID 0 为主体，ID 1 为半透明路缘。路缘宽度为 0 时只绘制主体。底纹用 UV0。方向层用 UV1，横跨路宽，纵向沿曲线重复。路口仅保留底纹。</div>
+              {parent.slots.map(slot =>
+                <div key={slot} className="field" title={TEXTURE_SLOTS[slot].description}>
+                  <label>{TEXTURE_SLOTS[slot].label}</label>
+                  <AssetPicker kind="texture" value={doc.textures[slot] ?? null} onCommit={v=>edit('textures.'+slot,v)}/>
+                </div>)}
+              <div className="muted">方向层 Alpha 控制叠色。路缘遮罩和基础色 Alpha 控制边缘过渡，宽度 0 关闭。</div>
+            </>}
             {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={f.def.fields[k]!.label ?? k} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} onPreview={(nv) => A.previewMaterial(a.guid, 'features.' + f.name + '.' + k, nv)} />)}
           </div>
         );

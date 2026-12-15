@@ -1,8 +1,10 @@
+import { applyMaterialPartitions } from '../material-partitions';
 // 样条和区域体的显示（编辑器里可见，运行时隐藏）；样条取样函数运行时也能用。
+import { roadVariants } from '../road-material';
 import * as THREE from 'three/webgpu';
 import { type Vec3, type CurveData, add3, splinePoint, splineHandles } from '@aige/core';
 
-export interface SplineData extends CurveData { material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
+export interface SplineData extends CurveData { startJunction?:string|null; endJunction?:string|null; worldUV?:boolean; material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
 export interface RegionData { shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: string; label: string; filterTag: string; color: string }
 
 /** 沿样条分段取 n+1 个点（本地坐标） */
@@ -24,6 +26,29 @@ function line(points: THREE.Vector3[], color: string, loop: boolean): THREE.Line
   return l;
 }
 
+/** 同一世界位置对应同一 UV，路口与道路保持独立网格，不需要重叠或抖动。 */
+export function projectRoadUV(mesh:THREE.Mesh) {
+  const pos=mesh.geometry.getAttribute('position'), uv=mesh.geometry.getAttribute('uv');
+  const p=new THREE.Vector3();
+  for(let i=0;i<pos.count;i++) {
+    p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
+    uv.setXY(i,p.x/4,p.z/4);
+  }
+  uv.needsUpdate=true;
+}
+
+function useWorldUV(mesh:THREE.Mesh) {
+  const previous=new THREE.Matrix4();
+  let version=-1;
+  mesh.onBeforeRender=()=>{
+    const pos=mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    if(version===pos.version && previous.equals(mesh.matrixWorld)) return;
+    projectRoadUV(mesh);
+    previous.copy(mesh.matrixWorld);
+    version=pos.version;
+  };
+}
+
 function surface(vertices:number[], faces:number[], uv:number[], color:string, id:string, material?:THREE.Material) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
@@ -31,20 +56,24 @@ function surface(vertices:number[], faces:number[], uv:number[], color:string, i
   geo.setIndex(faces);
   geo.computeVertexNormals();
   const mat = material ?? new THREE.MeshStandardNodeMaterial({ color, side: THREE.DoubleSide, roughness: 0.95 });
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh: THREE.Mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.userData.pick = id;
   mesh.userData.disposeRoad = () => { mesh.geometry.dispose(); if (!material) mat.dispose(); };
   return mesh;
 }
 
-export function makeRoad(s: SplineData, id: string, material?:THREE.Material): THREE.Mesh | null {
+export function makeRoad(s: SplineData, id: string, material?:THREE.Material, preview?:THREE.Mesh): THREE.Mesh | null {
   if (!s.road || !s.width || s.points.length < 2) return null;
   const segments = s.points.length - (s.closed ? 0 : 1);
   const points = sampleSpline(s, segments*16), handles = splineHandles(s);
   const vertices: number[] = [], faces: number[] = [], uv:number[]=[];
   const last = points.length - 1;
-  const normals:number[]=[];
+  const variants=material && roadVariants.get(material);
+  const edgeWidth:number=preview?.userData.edgeWidth ?? variants?.width ?? 0;
+  const stride=edgeWidth>0 ? 4 : 2;
+  const normals:number[]=[], direction:number[]=[], band:number[]=[], edges:number[]=[];
+  const total=points.reduce((sum,p,i)=>i ? sum+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...points[i-1]!)) : 0,0);
   let length=0;
   let previous=new THREE.Vector3(0,0,1);
   for (const [i, [x, y, z]] of points.entries()) {
@@ -71,14 +100,26 @@ export function makeRoad(s: SplineData, id: string, material?:THREE.Material): T
     side.applyAxisAngle(tangent,THREE.MathUtils.degToRad(angle));
     // 按道路局部标架生成连续法线，避免折弯处内侧三角形翻转导致黑斑。
     const normal=side.clone().cross(tangent).normalize();
-    normals.push(...normal.toArray(),...normal.toArray());
-    side.multiplyScalar(width/2);
-    vertices.push(x+side.x,y+.035+side.y,z+side.z,x-side.x,y+.035-side.y,z-side.z);
-    uv.push(0,length/s.width,1,length/s.width);
-    const j = i * 2;
-    if (i) faces.push(j-2, j, j-1, j, j+1, j-1);
+    const inset=Math.min(.45,edgeWidth/width);
+    const across=edgeWidth>0 ? [0,inset,1-inset,1] : [0,1];
+    const distance=Math.min(s.startJunction ? length : 1e6,s.endJunction ? total-length : 1e6);
+    for(const [k,u] of across.entries()) {
+      const offset=(.5-u)*width;
+      vertices.push(x+side.x*offset,y+.035+side.y*offset,z+side.z*offset);
+      normals.push(...normal.toArray());
+      uv.push(u,length/s.width);
+      direction.push(u,length);
+      band.push(distance,k===0 || k===stride-1 ? 0 : 1);
+      if(i && k) {
+        const j=i*stride+k-1;
+        const dest=stride===4 && k!==2 ? edges : faces;
+        dest.push(j-stride,j,j-stride+1,j,j+1,j-stride+1);
+      }
+    }
   }
   // 急弯内侧可能跨过曲率中心。让面朝向与标架一致，避免双面材质反转法线。
+  const centerCount=faces.length;
+  for(const index of edges) faces.push(index);
   const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), up=new THREE.Vector3();
   for(let j=0;j<faces.length;j+=3) {
     const ia=faces[j]!, ib=faces[j+1]!, ic=faces[j+2]!;
@@ -87,13 +128,34 @@ export function makeRoad(s: SplineData, id: string, material?:THREE.Material): T
       faces[j+1]=ic; faces[j+2]=ib;
     }
   }
+  if (preview) {
+    const geo=preview.geometry;
+    for (const [name,values] of [['position',vertices],['normal',normals],['uv',uv],['uv1',direction],['uv2',band]] as const) {
+      const attr=geo.getAttribute(name) as THREE.BufferAttribute;
+      attr.set(values);
+      attr.needsUpdate=true;
+    }
+    geo.index!.set(faces);
+    geo.index!.needsUpdate=true;
+    geo.computeBoundingSphere();
+    if (geo.boundingBox) geo.computeBoundingBox();
+    return preview;
+  }
   const road=surface(vertices,faces,uv,s.color,id,material);
   road.geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  road.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(direction,2));
+  road.geometry.setAttribute('uv2',new THREE.Float32BufferAttribute(band,2));
+  road.userData.edgeWidth=edgeWidth;
+  if(variants) applyMaterialPartitions(road,[
+    {count:centerCount,material:variants.center},
+    {count:edges.length,material:variants.edge},
+  ]);
+  if(s.worldUV!==false) useWorldUV(road);
   road.userData.roadSurface=true;
   return road;
 }
 
-export interface JunctionData { ports:Vec3[]; radius:number; color:string; material?:string|null }
+export interface JunctionData { worldUV?:boolean; ports:Vec3[]; radius:number; color:string; material?:string|null }
 
 /** 按方位排序，路口每个开口保留精确截面，相邻边线用相切圆角过渡。 */
 export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) {
@@ -104,8 +166,18 @@ export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) 
   }).sort((a,b)=>a.angle-b.angle);
   if (arms.length<3) return null;
   const outline:THREE.Vector2[]=[];
+  const variants=material && roadVariants.get(material);
+  const width=variants?.width ?? 0;
+  const openings=new Set<number>();
+  const insets=new Map<number,THREE.Vector2>();
   arms.forEach((a,i)=>{
     const b=arms[(i+1)%arms.length]!;
+    // A port is a shared cross-section. Only its two sides receive a strip.
+    const move=a.left.clone().sub(a.right);
+    move.setLength(Math.min(width,move.length()*.45));
+    openings.add(outline.length);
+    insets.set(outline.length,a.right.clone().add(move));
+    insets.set(outline.length+1,a.left.clone().sub(move));
     outline.push(a.right,a.left);
     const det=a.d.cross(b.d);
     if (det<1e-5) return;
@@ -119,8 +191,34 @@ export function makeJunction(s:JunctionData,id:string,material?:THREE.Material) 
       corner,corner.clone().addScaledVector(b.d,trim));
     outline.push(...curve.getPoints(10));
   });
-  const faces=THREE.ShapeUtils.triangulateShape(outline,[]).flatMap(f=>[f[0]!,f[2]!,f[1]!]);
-  return surface(outline.flatMap(p=>[p.x,0.035,p.y]),faces,outline.flatMap(p=>[p.x/4,p.y/4]),s.color,id,material);
+  const n=outline.length;
+  const inner=width>0 ? outline.map((p,i)=>{
+    const port=insets.get(i);
+    if(port) return port;
+    const prev=outline[(i+n-1)%n]!, next=outline[(i+1)%n]!;
+    const before=p.clone().sub(prev).normalize(), after=next.clone().sub(p).normalize();
+    const bisector=before.clone().add(after);
+    const scale=width/Math.max(.25,1+before.dot(after));
+    return p.clone().addScaledVector(new THREE.Vector2(-bisector.y,bisector.x),scale);
+  }) : outline;
+  const faces=THREE.ShapeUtils.triangulateShape(inner,[]).flatMap(f=>[f[0]!,f[2]!,f[1]!]);
+  const centerCount=faces.length;
+  const points=width>0 ? inner.concat(outline) : inner;
+  if(width>0) for(let i=0;i<n;i++) {
+    if(openings.has(i)) continue;
+    const j=(i+1)%n;
+    faces.push(n+i,i,n+j,n+j,i,j);
+  }
+  const mesh=surface(points.flatMap(p=>[p.x,0.035,p.y]),faces,points.flatMap(p=>[p.x/4,p.y/4]),s.color,id,material);
+  if(variants && width>0) {
+    mesh.geometry.setAttribute('uv2',new THREE.Float32BufferAttribute(points.flatMap((_,i)=>[0,i<n?1:0]),2));
+    applyMaterialPartitions(mesh,[
+      {count:centerCount,material:material!},
+      {count:faces.length-centerCount,material:variants.junctionEdge},
+    ]);
+  }
+  if(s.worldUV!==false) useWorldUV(mesh);
+  return mesh;
 }
 
 function curveGroup() {
@@ -197,6 +295,7 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
   const ring=new THREE.Mesh(new THREE.TorusGeometry(1.09,.052,8,48),rollMat);
   const spoke=new THREE.Mesh(new THREE.BoxGeometry(.09,1.09,.09).translate(0,.545,0),rollMat);
   const knob=new THREE.Mesh(new THREE.SphereGeometry(.145,12,8),rollMat);
+  knob.userData.rollKnob=true;
   const controls=[arrow,stem,ring,spoke,knob];
   for (const obj of controls) {
     obj.renderOrder=14;
@@ -235,21 +334,19 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
       const offsets=handles[side].slice();
       offsets[index]=pos.clone().sub(new THREE.Vector3(...s.points[index]!)).toArray();
       next[side]=offsets;
-    } else next.points[index]=pos.toArray();
+    } else if (angle===undefined) next.points[index]=pos.toArray();
     if(angle!==undefined) next.roll=s.points.map((_,i)=>i===index?angle:s.roll?.[i]??0);
     place(next,index);
     const road=g.parent?.children.find(c=>c.userData.roadSurface) as THREE.Mesh|undefined;
-    if(road) {
-      const updated=makeRoad(next,id,road.material as THREE.Material);
-      if(updated) { road.geometry.dispose(); road.geometry=updated.geometry; }
-    }
+    if(road) makeRoad(next,id,undefined,road);
+    if (angle!==undefined) return;
     const h=splineHandles(next);
     path.geometry.setFromPoints(sampleSpline(next,Math.max(16,s.points.length*16)).map(p=>new THREE.Vector3(...p)));
     path.geometry.computeBoundingSphere();
     for (const child of g.children) {
       const data=child.userData.guide ?? child.userData.handle;
       if (data?.index===index && !data.axis && !data.side) child.position.set(...next.points[index]!);
-      if (!data?.side) continue;
+      if (!data?.side || Math.min(Math.abs(index-data.index),next.points.length-Math.abs(index-data.index))>1) continue;
       const a=new THREE.Vector3(...next.points[data.index]!);
       const b=a.clone().add(new THREE.Vector3(...h[data.side as 'incoming'|'outgoing'][data.index]!));
       if (child instanceof THREE.Line) child.geometry.setFromPoints([a,b]);
