@@ -14,8 +14,11 @@ process.env.ELECTRON_BUILDER_BINARIES_MIRROR ??= 'https://npmmirror.com/mirrors/
 
 await import('./build.mjs');
 
-const stage = path.join(dir, 'stage');
-rmSync(stage, { recursive: true, force: true });
+// ZIP 发布使用隔离的暂存目录，不与本地 Electron 打包互相覆盖。
+const stage = process.env.SHANQUE_ZIP_STAGE && process.argv.includes('--stage-only')
+  ? path.resolve(process.env.SHANQUE_ZIP_STAGE) : path.join(dir, 'stage');
+if (stage === path.join(dir, 'stage')) rmSync(stage, { recursive: true, force: true });
+else if (existsSync(stage)) throw Error('暂存目录已存在');
 const eng = path.join(stage, 'engine');
 const need = (p) => { if (!existsSync(p)) { console.error('缺少 ' + p + '：先在仓库根目录执行 pnpm build'); process.exit(1); } return p; };
 const noMap = (src) => !src.endsWith('.map');
@@ -25,6 +28,12 @@ const copy = (rel, filter = skipDev) => cpSync(need(path.join(repo, rel)), path.
 // 1. 引擎文件。安装后的目录结构和仓库一致（engine/ = 仓库根目录的子集），Core 按 aige.mjs 往上三级找引擎根目录（packages/cli/src/main.ts 的 engineHome）
 //    packages/cli/dist：aige.mjs + 同目录的 Worker 入口 nav-worker.mjs（navmesh_bake）、sim-worker.mjs（sim_run）
 copy('packages/cli/dist', noMap);
+copy('packages/cli/bin');
+copy('skills');
+copy('tools/skills');
+copy('tools/mcp-install.mjs');
+copy('tools/start-hub.mjs');
+copy('Open-Shanque-Launcher.cmd');
 for (const f of ['aige.mjs', 'nav-worker.mjs', 'sim-worker.mjs']) need(path.join(eng, 'packages/cli/dist', f));
 //    编辑器界面（含 player/ 独立运行时、basis/ KTX2 转码器）
 copy('packages/editor-ui/dist', noMap);
@@ -95,8 +104,8 @@ const r = await build({
     asar: true,
     npmRebuild: false,
     nodeGypRebuild: false,
-    // 不签名、不改 exe 资源（避免下载 winCodeSign；图标用 Electron 默认）
-    win: { target: onlyDir ? 'dir' : 'nsis', signAndEditExecutable: false },
+    // 写入山雀图标；证书签名由发布环境配置。
+    win: { target: onlyDir ? 'dir' : 'nsis', icon: path.join(repo, 'assets/shanque.ico'), signAndEditExecutable: true },
     nsis: {
       oneClick: true,
       perMachine: false,

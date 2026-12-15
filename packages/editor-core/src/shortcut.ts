@@ -29,7 +29,8 @@ export function shortcutCommand(o: ProjectShortcutOptions): { target: string; ar
   }
   // 开发版 / MCP：当前 Node 直接跑 aige.mjs
   const args = '"' + cli + '" open --browser "' + project + '"';
-  return { target: process.execPath, args, icon: process.execPath };
+  const icon = path.resolve(path.dirname(cli), '../../editor-ui/dist/shanque.ico');
+  return { target: process.execPath, args, icon: existsSync(icon) ? icon : process.execPath };
 }
 
 /** PowerShell 单引号字面量（路径里可能有空格和中文） */

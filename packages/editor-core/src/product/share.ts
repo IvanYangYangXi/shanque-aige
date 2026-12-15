@@ -243,7 +243,7 @@ export function decorateIndexHtml(html: string, m: WebMeta): string {
     '<script src="share-shim.js"></script>',
     '<!-- aige-share:end -->',
   ].filter(Boolean).join('\n');
-  html = html.replace(/<link rel="icon" href="data:,">\n?/, '');
+  html = html.replace(/<link rel="icon" href="(?:data:,|\.\/shanque\.png)">\n?/, '');
   html = html.replace(/<title>[\s\S]*?<\/title>/, '<title>' + t + '</title>\n' + head);
   // 微信老版本取正文第一张 ≥ 300px 的图片做分享缩略图（新版本不保证，见 docs/16）
   html = html.replace(/<body>\n?/, '<body>\n<!-- aige-share:begin -->\n<img src="icon-512.png" alt="" width="512" height="512" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">\n<!-- aige-share:end -->\n');

@@ -34,7 +34,7 @@ function runCli(args: string[], timeoutMs = 60000): Promise<string> {
 
 function createStartWindow(): void {
   if (startWin && !startWin.isDestroyed()) { startWin.focus(); return; }
-  startWin = new BrowserWindow({
+  startWin = new BrowserWindow({ icon: path.join(__dirname, 'shanque.png'),
     width: 980, height: 660, title: '山雀 AIGE', backgroundColor: '#16191e', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: false },
   });
@@ -53,7 +53,7 @@ async function openProject(dir: string): Promise<{ url: string }> {
   let name = path.basename(abs);
   try { name = JSON.parse(readFileSync(path.join(abs, 'project.json'), 'utf8')).displayName ?? name; } catch { /* 用目录名 */ }
   await addRecent(abs, name);
-  const win = new BrowserWindow({ width: 1600, height: 960, title: name + ' · 山雀 AIGE', backgroundColor: '#16191e', webPreferences: { contextIsolation: true } });
+  const win = new BrowserWindow({ icon: path.join(__dirname, 'shanque.png'), width: 1600, height: 960, title: name + ' · 山雀 AIGE', backgroundColor: '#16191e', webPreferences: { contextIsolation: true } });
   win.maximize();
   editorWins.set(abs, win);
   currentProject = abs;
@@ -78,7 +78,7 @@ function startLauncher(): void {
 
 function openPlayerWindow(url: string): void {
   if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(url)) return; // 只打开本机 Core 的播放器地址
-  const win = new BrowserWindow({ width: 1280, height: 720, title: '运行 · 山雀 AIGE', backgroundColor: '#111317', autoHideMenuBar: true, webPreferences: { contextIsolation: true } });
+  const win = new BrowserWindow({ icon: path.join(__dirname, 'shanque.png'), width: 1280, height: 720, title: '运行 · 山雀 AIGE', backgroundColor: '#111317', autoHideMenuBar: true, webPreferences: { contextIsolation: true } });
   win.setMenu(null);
   void win.loadURL(url);
 }

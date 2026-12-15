@@ -12,4 +12,5 @@ await Promise.all([
   build({ ...common, entryPoints: [path.join(dir, 'src/main.ts')], outfile: path.join(dist, 'main.cjs') }),
   build({ ...common, entryPoints: [path.join(dir, 'src/preload.ts')], outfile: path.join(dist, 'preload.cjs') }),
 ]);
+cpSync(path.join(dir, '../../assets/shanque.png'), path.join(dist, 'shanque.png'));
 cpSync(path.join(dir, 'src/start.html'), path.join(dist, 'start.html'));

@@ -17,9 +17,26 @@
 
 ## GitHub 在线安装与更新
 
-在「引擎 → 检查更新」查看官方仓库 `IvanYangYangXi/shanque-aige` 的 main 和版本标签（如 v0.2.0）。main 是开发版，短提交号用于区分同版本的更新。首次点「安装」，已有同一来源的新提交时点「安装更新」。重复安装同一提交会复用可用构建。
+「引擎」页可以选择 **预编译 ZIP** 或 **Git 源码**，再点「检查更新」。同一版本的更新并排安装，原来的构建和工程绑定保留。没有已发布的安装包时，选择 Git 源码。切换安装方式不会自动下载。
 
-当前采用源码安装：本机需要 Git、Node.js 24+ 和 pnpm 12，网络需能访问 GitHub 和依赖源。Hub 会重新核对远端引用，下载固定提交，在配置目录的 `engines/` 下按锁文件安装依赖、构建并验证 CLI 版本和构建指纹。失败的安装不登记，旧版仍可用。安装会执行官方仓库的构建代码。没有发布标签时仍可使用 main。
+| 方式 | 版本来源 | 要求 |
+|---|---|---|
+| 预编译 ZIP | 官方 GitHub Releases 的正式 vX.Y.Z，按版本倒序，排除草稿、预发布和缺少配对清单的资产 | Windows x64。首次可直接下载 Release 里的 shanque-engine-win32-x64.zip，解压到可写目录，双击 Open-Shanque-Launcher.cmd。包内附 Node 运行时，不需要 Git 和 pnpm。 |
+| Git 源码 | main 稳定开发线、release/X.Y 维护线、固定的数字标签。排除未合入的功能和修复分支。 | Git、Node.js 24+、pnpm 12 和网络。复核提交后按锁文件构建，校验 CLI 与清单版本。 |
+
+ZIP 安装会核对平台、版本、长度、SHA-256、包内清单及 CLI，然后登记。清单和包来自同一官方发布页，摘要验证用于检查完整性，不是独立签名。Release API 首次查询最近 50 条，限流时尝试 latest 正式包清单。维护分支和正式版本的规则见 [分支与发布规范](git-release.md)。
+
+### 用户或 Agent 使用命令行
+
+在引擎根目录执行（便携包可将 node 换成 `.\runtime\node.exe`）。list 输出 JSON；install 返回引擎位置及指纹。Git 安装可加 `--commit <完整提交号>` 固定查询时的选择；远端变化后拒绝安装。默认与根目录 Hub 共享登记表，AIGE_USER_DIR 可覆盖。
+
+```sh
+node packages/cli/dist/aige.mjs engine list --source git
+node packages/cli/dist/aige.mjs engine install main --source git
+node packages/cli/dist/aige.mjs engine list --source zip
+# 仅在上一步列出了对应正式版本时使用，以下版本为示例
+node packages/cli/dist/aige.mjs engine install v0.2.1 --source zip
+```
 
 安装完成后，可设为默认，或逐个升级工程。Hub 自身仍由原来的入口运行；更新当前启动器需重新构建并重启。多台机器协作时请登记匹配的构建，版本号相同不代表指纹相同。
 

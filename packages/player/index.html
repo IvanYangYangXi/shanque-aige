@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-aige-player="template">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#111317">
 <title>山雀 · AIGE</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="./shanque.png">
 <style>
 html,body{margin:0;height:100%;background:#111317;color:#d8dde6;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;overflow:hidden}
 /* 手机：iOS Safari 地址栏会变高变矮，用 100dvh；禁止双击缩放、长按菜单、选中文字、下拉回弹 */
@@ -38,6 +38,17 @@ body.device-sim{background:#0b0d10}
 <div id="overlay"><div class="title">山雀 · AIGE</div><div class="sub" id="status">加载中…</div></div>
 <div id="errors"></div>
 <div id="badge"></div>
-<script type="module" src="./player.js"></script>
+<script>
+  // 引擎目录里是模板。先判断入口，再加载模块，避免双击时触发 file:// 模块限制。
+  const template = document.documentElement.dataset.aigePlayer === 'template';
+  const statusEl = document.getElementById('status');
+  if (template && (location.protocol === 'file:' || !new URLSearchParams(location.search).get('token'))) {
+    statusEl.textContent = '这是引擎的播放器模板。请从山雀 Hub 启动工程，在编辑器中选择「运行 → 独立窗口」。';
+  } else if (location.protocol === 'file:') {
+    statusEl.textContent = '请在此目录运行 aige serve .，然后打开命令行显示的本机网址。';
+  } else {
+    import('./player.js').catch(() => { statusEl.textContent = '无法加载播放器，请检查 player.js 是否完整并重新构建。'; });
+  }
+</script>
 </body>
 </html>

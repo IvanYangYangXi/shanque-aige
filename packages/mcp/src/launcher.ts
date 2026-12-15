@@ -6,7 +6,7 @@
 // - 托管：每个 aige mcp 进程启动时尝试占用端口，第一个成功的托管，其他的每 5 秒重试一次（托管者退出后接手）；
 //   也可以单独运行 aige launcher；桌面版主进程拉起一个 aige launcher --standby。
 import http from 'node:http';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { engineFingerprint, addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
 import { Hub, cliFor, projectLock, requiredVersion } from './hub';
@@ -139,6 +139,12 @@ export class Launcher {
         Object.assign(headers, { 'access-control-allow-origin': String(origin), vary: 'Origin', 'access-control-allow-headers': 'content-type, x-aige-launcher-token', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-max-age': '600' });
       }
       if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
+      if (u.pathname === '/shanque.png') {
+        const icon=path.join(this.hub.home,'packages/editor-ui/dist/shanque.png');
+        if(!existsSync(icon)){res.writeHead(204);res.end();return;}
+        const bytes=readFileSync(icon);
+        res.writeHead(200,{'content-type':'image/png','cache-control':'no-cache'});res.end(bytes);return;
+      }
       if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
       if (u.pathname === '/api/ping') { this.send(res, 200, { hub:true, name: LAUNCHER_NAME, pid: process.pid, host: this.o.host, version: this.o.version, port: this.port } satisfies LauncherPing, headers); return; }
       if (u.pathname === '/' || u.pathname === '/index.html') {
@@ -170,7 +176,12 @@ export class Launcher {
 
   private async route(method: string, p: string, project: () => string, body:Record<string,unknown>, u:URL): Promise<Record<string, unknown>> {
     const hub=this.hub;
-    if(method==='GET' && p==='/api/hub/online') return {versions:await this.online.catalog()};
+    const source=()=> {
+      const kind=body.source??u.searchParams.get('source')??'git';
+      if(kind!=='git' && kind!=='zip') throw new HttpError(400,'VALIDATION_FAILED','请选择 Git 源码或预编译 ZIP');
+      return kind as 'git'|'zip';
+    };
+    if(method==='GET' && p==='/api/hub/online') return {versions:await this.online.catalog(source())};
     if(method==='GET' && p==='/api/hub/progress') return {progress:this.online.progress};
     if(method==='GET' && p==='/api/hub/history') return {snapshots:await this.history.list(project())};
     if(method==='GET' && p==='/api/hub/state'){
@@ -187,7 +198,7 @@ export class Launcher {
     }
     if(method==='POST' && p.startsWith('/api/hub/')){
       const build=String(body.build??'');
-      if(p==='/api/hub/install') return {engine:await this.online.install(String(body.ref),String(body.commit))};
+      if(p==='/api/hub/install') return {engine:await this.online.install(String(body.ref),String(body.commit??''),source())};
       if(p==='/api/hub/backup' || p==='/api/hub/upgrade' || p==='/api/hub/restore'){
         const dir=project();
         const mode=p==='/api/hub/backup'?'manual':p==='/api/hub/upgrade'?'upgrade':'restore';

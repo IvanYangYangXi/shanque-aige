@@ -1,0 +1,68 @@
+name: Windows engine release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check tag and maintenance line
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^(\d+\.\d+)\.\d+$') { throw "Invalid tag" }
+          $line = $Matches[1]
+          git merge-base --is-ancestor HEAD "origin/release/$line"
+          if ($LASTEXITCODE -ne 0) { throw "Tag must belong to release/$line" }
+          if ((Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version -ne $version) { throw "Desktop version mismatch" }
+      - run: npm install --global pnpm@12.29.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm check
+      - run: node tools/e2e-agent.mjs
+      - name: Package and smoke test
+        shell: pwsh
+        run: |
+          $options = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'push') { $options += '--release' }
+          node tools/pack-engine.mjs @options
+          if ($LASTEXITCODE -ne 0) { throw "Package failed" }
+          node tools/e2e-release.mjs @options
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shanque-engine-win32-x64
+          path: build/releases/*/shanque-engine-win32-x64.*
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shanque-engine-win32-x64
+          path: assets
+      - name: Publish verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/*/shanque-engine-win32-x64.{zip,json} --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "山雀 $GITHUB_REF_NAME"

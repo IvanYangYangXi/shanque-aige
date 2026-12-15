@@ -61,7 +61,7 @@ function Toolbar() {
   const mode = useUi((s) => s.mode);
   return (
     <div className="toolbar">
-      <span className="brand" title={project?.root}>山雀 · {project?.displayName ?? '…'}</span>
+      <span className="brand" title={project?.root}><img src="./shanque.png" alt="" width="22" height="22" style={{verticalAlign:'middle',marginRight:6}}/>山雀 · {project?.displayName ?? '…'}</span>
       <div className="group mode-switch">
         <button className={mode === 'scene' ? 'on' : ''} title="场景编辑（3D 视口）" onClick={() => setMode('scene')}>场景</button>
         <button className={mode === 'ui' ? 'on' : ''} title="游戏界面编辑（ui/*.ui.json：HUD、菜单、对话框）" onClick={() => setMode('ui')}>界面</button>

@@ -6,6 +6,8 @@
 
 [山雀 Hub：在线安装、更新、工程备份与回退](docs/hub.md) · [接入任意支持本地 stdio 的 Agent](docs/08-Agent接入与创作流程.md)
 
+开发前先读 [AGENTS.md](AGENTS.md) 和 [Git 分支与发布规范](docs/git-release.md)。Windows x64 可使用正式 Release 的便携 ZIP；需要修改源码时选择 Git。
+
 ## 目录
 
 | 目录 | 内容 |

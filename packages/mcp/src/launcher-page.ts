@@ -3,12 +3,12 @@ export function launcherPage(o: { token: string; version: string; host: string; 
   return String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>山雀 Hub · 山雀 AIGE · 启动器</title>
+<link rel="icon" href="/shanque.png"><title>山雀 Hub · 山雀 AIGE · 启动器</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef3fa;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color-scheme:dark}
 header,.row,nav,.actions,.status,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{padding:18px 5%;background:#151d29;border-bottom:1px solid #293546;gap:32px}
-.brand{font-size:20px;font-weight:650;letter-spacing:.3px}svg{width:37px;height:37px}
+.brand{font-size:20px;font-weight:650;letter-spacing:.3px}
 nav{gap:4px}button,input,select{font:inherit;color:inherit;border:1px solid #344356;border-radius:7px;padding:8px 14px;background:#202b39}
 button{cursor:pointer;white-space:nowrap}button:hover{border-color:#8abef7;background:#2b394c}button:disabled{opacity:.45;cursor:default}
 button.primary{color:#0d2136;background:#92c8ff;border-color:transparent;font-weight:600}button.primary:hover{background:#badaff}
@@ -30,7 +30,7 @@ dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}sele
 [hidden]{display:none!important}.empty{padding:38px 18px;text-align:center;border:1px dashed #354963;border-radius:10px}
 @media(max-width:690px){header{gap:14px;padding:12px 4%}main{padding:22px 4%}header .right{display:none}#search{order:3;max-width:none}.actions .info{flex-basis:100%}article{padding:15px}button{padding:8px 11px}}
 </style></head>
-<body><header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#96cdff"/><path fill="#172c43" d="M4 32Q5 6 20 6T36 32Z"/><path fill="white" d="M8 26Q7 8 20 8T32 26Q31 34 20 34T8 26"/><circle cx="15" cy="17" r="1.6"/><circle cx="25" cy="15" r="1.6"/><path d="M18 18L23 17 21 20Z"/></svg>山雀 Hub</div>
+<body><header><div class="brand"><img src="/shanque.png" width="38" height="38" alt="">山雀 Hub</div>
 <nav><button id="projects">工程</button><button id="engines">引擎</button></nav><div class="dim right" id="host"></div></header>
 <main><div class="row"><h1 id="heading"></h1><input class="right" id="search" type="search" aria-label="搜索" placeholder="搜索名称、目录或构建"><button class="primary" id="add"></button></div>
 <p id="desc" class="dim"></p><div id="message" role="status"></div><section id="online" hidden></section><div id="list"></div><div class="dim" id="summary"></div></main>
@@ -38,7 +38,7 @@ dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}sele
 <script>
 const boot=${boot}, $=id=>document.getElementById(id);
 const el=(tag,text,cls='')=>{const e=document.createElement(tag); e.textContent=text;e.className=cls;return e};
-let releases=[],engines=[],projects=[],tab='projects',busy=false,serial=0;
+let source='zip',checked=false,releases=[],engines=[],projects=[],tab='projects',busy=false,serial=0;
 const short=id=>id?.slice(0,10)||'';
 const label=e=>e.name+' · '+e.version+' · '+short(e.build);
 $('host').textContent='本机  /  '+location.port+'   ·   Hub '+boot.version;
@@ -80,20 +80,23 @@ function bind(p){
 function online(){
   action(async()=>{
     tell('正在检查 GitHub 上的版本…');
-    const {versions}=await api('hub/online');
+    const {versions}=await api('hub/online?source='+source);checked=true;
     releases=versions;tell('已检查 GitHub · '+new Date().toLocaleTimeString());render();
   });
 }
 function install(v){
-  modal('安装 '+v.ref+' · '+short(v.commit),'从 IvanYangYangXi/shanque-aige 下载此提交，在独立目录安装依赖并构建。需要 Git、Node.js 24+ 和 pnpm 12。已安装的版本和工程绑定会保留。',[],async()=>{
+  const zip=source==='zip';
+  modal('安装 '+v.ref+(zip?' · 预编译 ZIP':' · '+short(v.commit)),zip?
+    '从 GitHub Releases 下载 Windows x64 便携包，校验 SHA-256 后独立安装。内含 Node.js，无需 Git 或 pnpm。':
+    '从 IvanYangYangXi/shanque-aige 下载此提交，在独立目录安装依赖并构建。需要 Git、Node.js 24+ 和 pnpm 12。',[],async()=>{
     const progress=async()=>{try{const r=await api('hub/progress');if(r.progress&&busy)$('help').textContent=r.progress+'…'}catch{}};
     const timer=setInterval(progress,1000);
     try{
       $('help').textContent='正在核对版本…';
-      const {engine}=await api('hub/install',{ref:v.ref,commit:v.commit});
+      const {engine}=await api('hub/install',{ref:v.ref,commit:v.commit,source});
       tell('已安装 '+label(engine)+'。可设为默认，或在工程页选择“升级工程”。');render();
     }finally{clearInterval(timer)}
-  },'安装并构建');
+  },zip?'下载并安装':'安装并构建');
 }
 function upgrade(p,selected){
   const options=engines.filter(e=>e.available&&e.build!==p.lock?.build)
@@ -137,12 +140,19 @@ function renderOnline(){
   const top=el('div','','row');
   top.append(el('h2','GitHub 在线安装'),el('span','IvanYangYangXi / shanque-aige','dim'),button('检查更新',online,'right'));
   panel.append(top);
-  if(!releases.length)panel.append(el('div','查看 main 最新构建和版本标签。安装到独立目录，可随时切换。','dim'));
+  const modes=el('div','','row release');
+  for(const [key,name] of [['zip','预编译 ZIP'],['git','Git 源码']]){
+    const b=button(name,()=>{source=key;checked=false;releases=[];renderOnline();online()},source===key?'primary':'');
+    b.setAttribute('aria-pressed',String(source===key));modes.append(b);
+  }
+  modes.append(el('span',source==='zip'?'正式版 · Windows x64 · 免编译':'稳定主线、维护分支与标签 · 本机构建','dim'));
+  panel.append(modes);
+  if(checked&&!releases.length)panel.append(el('p','当前平台暂无正式 ZIP，请切换到 Git 源码。','warn'));
   for(const v of releases){
     const row=el('div','','row release'),tag=el('code',short(v.commit));tag.title=v.commit;
-    const installed=engines.some(e=>e.available && e.commit===v.commit);
-    const update=engines.some(e=>e.ref===v.ref && e.commit!==v.commit);
-    row.append(el('strong',v.ref),tag,el('span',v.ref==='main'?'开发版':'版本标签','dim'),
+    const installed=engines.some(e=>e.available && (source==='zip'?e.source==='zip'&&e.ref===v.ref:e.source!=='zip'&&e.commit===v.commit));
+    const update=engines.some(e=>source==='zip' ? e.source==='zip' && e.ref?.split('.').slice(0,2).join('.')===v.ref.split('.').slice(0,2).join('.') && e.ref.localeCompare(v.ref,'en',{numeric:true})<0 : e.source!=='zip' && e.ref===v.ref && e.commit!==v.commit);
+    row.append(el('strong',v.ref),tag,el('span',source==='zip'?'GitHub Release':v.ref==='main'?'稳定主线':v.ref.startsWith('release/')?'版本维护':'版本标签','dim'),
       installed?el('span','已安装','right live'):button(update?'安装更新':'安装',()=>install(v),'right primary'));
     panel.append(row);
   }

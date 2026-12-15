@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { aigeUserDir, CoreError, engineFingerprint, maintenancePath } from '@aige/editor-core';
 
-export interface Engine { home:string; name:string; version:string; build:string; ref?:string; commit?:string }
+export interface Engine { home:string; name:string; version:string; build:string; ref?:string; commit?:string; source?:'git'|'zip' }
 interface Registry { engines:Engine[]; projects:string[]; preferred?:string }
 export const cliFor=(home:string)=>path.join(home,'packages/cli/dist/aige.mjs');
 const registryFile=()=>path.join(aigeUserDir(),'hub-v1.json');
@@ -71,7 +71,7 @@ export class Hub {
     return all.map(e=>({...e,host:e===host,available:identify(e.home)===e.build,
       preferred:e.build===(db.preferred??host?.build)}));
   }
-  register(dir:string,label:string,source?:{ref:string;commit:string}){
+  register(dir:string,label:string,source?:{ref:string;commit:string;source:'git'|'zip'}){
     if(!path.isAbsolute(dir) || !existsSync(dir)) invalid('请输入已构建引擎的绝对目录');
     const home=realpathSync(dir),build=identify(home,true);
     if(!build) return invalid('找不到完整的 CLI 和编辑器构建，请先构建引擎');
