@@ -6,7 +6,7 @@ import type { AssetLibrary } from '../src/assets';
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { chunkKey, heightToU16, normalizeWorldSettings, TerrainChunk, TerrainField, createScene } from '@aige/core';
-import { splinePoint, splitSpline, type CurveData } from "@aige/core";
+import { splinePoint, splitSpline, splinePitch, pitchHandles, splineHandles, type CurveData } from "@aige/core";
 import { makeRegionGizmo, makeRoad, makeJunction, makeSplineGizmo, projectRoadUV } from '../src/world/gizmos';
 import { buildTerrainGeometry } from '../src/world/terrain-view';
 import { WorldStreamer } from '../src/world/streamer';
@@ -228,7 +228,35 @@ it('道路绕三维切线倾斜，法线与横截面垂直，闭合接缝连续'
   expect(splitSpline(s,0).roll).toEqual([30,15,0,-20]);
   const gizmo=makeSplineGizmo(s,'r');
   gizmo.userData.selectAnchor(1);
-  expect(new Set(gizmo.children.filter(o=>o.visible).map(o=>o.userData.handle?.axis))).toEqual(new Set([undefined,'y','roll']));
+  expect(new Set(gizmo.children.filter(o=>o.visible).map(o=>o.userData.handle?.axis))).toEqual(new Set([undefined,'y','roll','pitch']));
+});
+
+it('沿切线俯仰支持首尾与中间锚点，保持切线长度、侧倾、坐标与道路预览一致',()=>{
+  const s={points:[[0,0,0],[6,2,4],[12,3,8]] as [number,number,number][],roll:[10,15,-5],road:true,width:4,tension:.5,closed:false,color:'#888888'};
+  const old=splineHandles(s);
+  for(const i of [0,1,2])for(const angle of [-42,0,37]){
+    const h=pitchHandles(s,i,angle);
+    expect(splinePitch({...s,...h},i)).toBeCloseTo(angle);
+    for(const side of ['incoming','outgoing'] as const)for(let j=0;j<3;j++){
+      expect(Math.hypot(...h[side][j]!)).toBeCloseTo(Math.hypot(...old[side][j]!));
+      if(i!==j) expect(h[side][j]).toEqual(old[side][j]);
+    }
+  }
+  const zero={...s,tension:0};
+  expect(splinePitch({...zero,...pitchHandles(zero,1,18)},1)).toBeCloseTo(18);
+  const road=makeRoad(s,'r')!, gizmo=makeSplineGizmo(s,'r');
+  new THREE.Group().add(road,gizmo);
+  gizmo.userData.selectAnchor(1);
+  const knob=gizmo.children.find(c=>c.userData.pitchKnob)!;
+  expect(knob.visible).toBe(true);
+  const pos=road.geometry.getAttribute('position');
+  for(const angle of [-30,32]){
+    gizmo.userData.previewCurve(1,undefined,knob.position,undefined,angle);
+    const expected=makeRoad({...s,...pitchHandles(s,1,angle)},'r')!;
+    expect(pos.array).toEqual(expected.geometry.getAttribute('position').array);
+    expect(gizmo.children.find(c=>c.userData.handle?.index===1 && !c.userData.handle.axis && !c.userData.handle.side)!.position.toArray()).toEqual([6,2,4]);
+  }
+  expect(s.roll).toEqual([10,15,-5]);
 });
 
 it('拖动旋转球不移动锚点，连续预览保留网格和顶点缓冲',()=>{

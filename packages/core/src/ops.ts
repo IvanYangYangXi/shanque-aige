@@ -1,5 +1,6 @@
 // 场景批量编辑（scene_edit 的语义，docs/07 第 4 节）。一批操作要么全部生效，要么全部不生效。
-import { syncRoadLinks } from './world/road-links';
+import type { WorldSettings } from './world/format';
+import { roadOwner, syncRoadLinks } from './world/road-links';
 import { newId } from './ids';
 import { deepClone } from './json';
 import { fillEntityDefaults, getComponentDef, listComponentDefs, normalizeComponent, type Issue, type Vec3 } from './schema';
@@ -441,6 +442,18 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
     if (nextFolders.length) after.outlinerFolders = nextFolders; else delete after.outlinerFolders;
     settings = { before: settingsBefore, after };
     doc.settings = deepClone(after);
+  }
+  // 与删除共用同一个设置快照，撤销时精确恢复原来的显隐、强度和关联。
+  const world=settingsBefore.world as WorldSettings|undefined;
+  if(world?.heightLayers?.length) {
+    const removed=new Set(changes.filter(c=>roadOwner(c.before) && !roadOwner(c.after)).map(c=>c.id));
+    if(removed.size && world.heightLayers.some(l=>l.owner && removed.has(l.owner))){
+      const heightLayers=world.heightLayers.map(l=>l.owner && removed.has(l.owner)
+        ? {...l,visible:false,detached:true} : l);
+      const after={...doc.settings,world:{...world,heightLayers}};
+      settings={before:settingsBefore,after};
+      doc.settings=deepClone(after);
+    }
   }
   if (changes.length === 0 && !settings) warnings.push('这批操作没有产生任何变化');
   doc.entities = work;

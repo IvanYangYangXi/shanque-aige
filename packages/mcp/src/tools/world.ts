@@ -55,6 +55,7 @@ export function registerWorldTools(server: McpServer, ctx: ToolCtx): void {
     inputSchema: {
       scene: z.string().optional(),
       label: z.string().optional().describe('撤销历史里的说明'),
+      heightLayer: z.string().optional().describe('雕刻目标：world_manage info 返回的可见且非道路的 heightLayers[].id，省略时写基础高度。纹理绘制使用 ops[].layer。'),
       ops: z.array(z.record(z.string(), z.unknown())).min(1).max(200),
     },
     annotations: { destructiveHint: true },

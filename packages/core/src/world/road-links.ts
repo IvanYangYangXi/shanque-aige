@@ -3,6 +3,10 @@ import type { Vec3 } from '../schema';
 import { invert, multiply, transformPoint, worldMatrixOf, type TRS } from '../transform';
 import { diff3, splineHandles, times3, type CurveData } from './curve';
 
+export function roadOwner(e?:EntityData|null) {
+  return !!(e?.components.RoadJunction || (e?.components.Spline as {road?:boolean})?.road);
+}
+
 export const junctionShapes = { tee:'丁字', fork:'Y 形', cross:'十字' };
 export type JunctionShape = keyof typeof junctionShapes;
 export function junctionPorts(shape:JunctionShape):Vec3[] {

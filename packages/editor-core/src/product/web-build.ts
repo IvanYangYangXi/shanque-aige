@@ -145,7 +145,11 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     // 普通场景以磁盘当前内容为准（ProjectService 的场景缓存可能还没刷新，不能发布旧数据）；
     // 大场景的实体分散在 chunks/ 里，只能用 getScene 合并后的 doc。
     const doc = st.large ? st.doc : parseScene(text);
-    const baked = serializeScene(await expandForRuntime(p, s, doc));
+    const runtimeDoc=await expandForRuntime(p,s,doc);
+    // 运行时只读合成高度，剔除编辑元数据时不可改动工程文档。
+    const world=runtimeDoc.settings?.world as Record<string,unknown>|undefined;
+    const baked = serializeScene(world?.heightLayers ? {...runtimeDoc,
+      settings:{...runtimeDoc.settings,world:{...world,heightLayers:undefined}}} : runtimeDoc);
     sceneText.set(s, baked);
     if (st.large) largeScenes.add(s);
     for (const layer of worldSettingsOf(doc)?.layers ?? []) {
@@ -214,7 +218,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     await write('project/' + s, sceneText.get(s)!);
     if (!largeScenes.has(s)) continue;
     const dir = path.posix.dirname(s);
-    const files = [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))];
+    const files = [...(await walk(root, dir + '/terrain', rel => !rel.endsWith('.height.png.layers'))), ...(await walk(root, dir + '/foliage', () => true))];
     for (const f of files) await copy(path.join(root, f), 'project/' + f);
     const settings = worldSettingsOf((await p.getScene(s)).doc);
     if (settings) await write('project/' + dir + '/terrain/index.json', JSON.stringify({

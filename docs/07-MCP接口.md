@@ -119,8 +119,8 @@ M2-1 已实现（2026-12-13）：新增 script_check、run_input、run_eval（�
 
 | 工具 | 参数要点 | 返回 |
 |---|---|---|
-| world_manage | action：create（name、chunks=[x,z]、chunkSize、baseHeight、noise）/ info / configure（set: { layers, foliage, streaming, nav }，可撤销） | 区块数、世界范围、高度范围、图层（paint 用序号）、植被类型和数量、导航状态（是否过期） |
-| terrain_edit | ops：raise / lower（amount 米）、smooth / flatten（strength，flatten 的 height）、set、noise（amount、scale、seed）、paint（layer、strength）、import（file、range、region）；笔刷位置用 center、points（一笔，点之间自动插值）或 region | 修改的区块、高度范围、贴回地面的植被区块；txn |
+| world_manage | action：create（name、chunks=[x,z]、chunkSize、baseHeight、noise）/ info / configure（set: { layers, foliage, streaming, nav }，可撤销） | 区块数、世界范围、高度范围、材质图层（paint 用序号）、heightLayers（雕刻用 id）、植被类型和数量、导航状态（是否过期） |
+| terrain_edit | ops：raise / lower（amount 米）、smooth / flatten（strength，flatten 的 height）、set、noise（amount、scale、seed）、paint（layer、strength）、import（file、range、region）；可选顶层 heightLayer 指定可见非道路雕刻层 ID，省略写入基础高度；笔刷位置用 center、points（一笔，点之间自动插值）或 region | 修改的区块、高度范围、贴回地面的植被区块；txn |
 | foliage_scatter | types（定义或修改植被类型）；rules：type、density（株/m²）、region / polygon、slope、height、layer { index, min }、minSpacing、scale、seed；action：add / replace / erase（erase: region、polygon、polygons、types） | 每条规则的候选数、放下数、按原因的拒绝数；总株数；txn |
 | navmesh_bake | scene、nav（临时覆盖参数）、wait | job（job_id、状态）；完成后 result 带覆盖统计和缓存路径 |
 | job_status | job_id、wait_ms（最多等这么久）、cancel；不传 job_id 列出最近的任务 | status：running / done / failed / cancelled，progress（0～100）、message、result、error |
