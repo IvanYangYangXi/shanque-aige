@@ -4,6 +4,7 @@
 // 编辑视口和运行时共用这个控制器（Viewport 与 PlayRuntime 各自建一个实例，SceneView 也是各自的）。
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import { ShadowBounds } from './shadow-bounds';
 
 /** 阴影方案的最小配置：级数、贴图边长、最远覆盖距离；nearMapSize 可单独给第一级更高精度。档位配置（TierSettings['shadow']）天然兼容。 */
 export type ShadowConfig = { cascades: number; mapSize: number; maxFar: number; nearMapSize?: number };
@@ -24,7 +25,12 @@ export class ShadowController {
   private nearMapSize = 0;
   private baseMapSize = 0;
   /** 每个可投影实体的世界包围盒：每级按深度范围筛选后收紧阴影相机（内容驱动覆盖） */
-  private casterBoxes: THREE.Box3[] = [];
+  private readonly bounds = new ShadowBounds();
+  private readonly viewMatrix = new THREE.Matrix4();
+  private readonly lightMatrix = new THREE.Matrix4();
+  private readonly eye = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
   /** ?noclip=1 只按内容定 maxFar、不收紧每级阴影相机（A/B 旋钮） */
   private clipEnabled = true;
   /** 合并后的内容框，只用于诊断 */
@@ -83,9 +89,10 @@ export class ShadowController {
   setClipEnabled(v: boolean): void { this.clipEnabled = v; }
 
   setCasterBoxes(boxes: THREE.Box3[]): void {
-    this.casterBoxes = boxes.map((b) => b.clone());
+    this.bounds.setBoxes(boxes);
     this.contentBox = null;
-    for (const b of this.casterBoxes) {
+    for (const b of boxes) {
+      if (b.isEmpty()) continue;
       if (!this.contentBox) this.contentBox = b.clone();
       else this.contentBox.union(b);
     }
@@ -141,39 +148,23 @@ export class ShadowController {
    * 只收紧不扩张，保持方形与 texel 一致（CSM 用 texelWidth/texelHeight 做对齐，左右不对称会引起闪烁）。
    */
   private clipToContent(camera: THREE.Camera): void {
-    if (!this.clipEnabled || !this.casterBoxes.length || !this.csm) return;
+    if (!this.clipEnabled || !this.bounds.size || !this.csm) return;
     const cam = (this.csm.camera as THREE.Camera | undefined) ?? camera;
-    const worldToCam = new THREE.Matrix4().copy(cam.matrixWorld).invert();
+    this.bounds.updateDepth(this.viewMatrix.copy(cam.matrixWorld).invert());
     const splitFar = Math.min((cam as THREE.PerspectiveCamera).far, this.maxFar);
-    const boxes = this.casterBoxes.map((b) => {
-      const corners: THREE.Vector3[] = [], depths: number[] = [];
-      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-        const w = new THREE.Vector3(x, y, z);
-        corners.push(w);
-        depths.push(-w.clone().applyMatrix4(worldToCam).z);
-      }
-      return { corners, near: Math.min(...depths), far: Math.max(...depths) };
-    });
-    const up = new THREE.Vector3(0, 1, 0);
     for (const [i, l] of this.csm.lights.entries()) {
       const sh = l.shadow;
       if (!sh) continue;
       const prev = (this.csm.breaks[i - 1] ?? 0) * splitFar;
       const cur = (this.csm.breaks[i] ?? 1) * splitFar;
-      const picked = boxes.filter((b) => b.far >= prev && b.near <= cur);
-      if (!picked.length) continue; // 该级没有内容就保留原视锥范围
       const shadowCam = sh.camera as THREE.OrthographicCamera;
       l.updateMatrixWorld();
       l.target.updateMatrixWorld();
-      const eye = new THREE.Vector3().setFromMatrixPosition(l.matrixWorld);
-      const tgt = new THREE.Vector3().setFromMatrixPosition(l.target.matrixWorld);
-      const worldToLight = new THREE.Matrix4().lookAt(eye, tgt, up).invert();
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const b of picked) for (const c of b.corners) {
-        const v = c.clone().applyMatrix4(worldToLight);
-        minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
-        minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
-      }
+      const eye = this.eye.setFromMatrixPosition(l.matrixWorld);
+      const tgt = this.target.setFromMatrixPosition(l.target.matrixWorld);
+      const worldToLight = this.lightMatrix.lookAt(eye, tgt, this.up).invert();
+      if (!this.bounds.project(worldToLight, prev, cur)) continue;
+      const { minX, maxX, minY, maxY } = this.bounds;
       const curHalf = (shadowCam.right - shadowCam.left) / 2;
       if (curHalf <= 0) continue;
       // 2 个 texel 余量防止接触处被裁；下限 2m 避免极小内容把阴影相机压成点
@@ -185,7 +176,8 @@ export class ShadowController {
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
       const left = cx - half, right = cx + half, bottom = cy - half, top = cy + half;
-      if (Math.abs(shadowCam.left - left) < 1e-4 && Math.abs(shadowCam.right - right) < 1e-4) continue;
+      if (Math.abs(shadowCam.left - left) < 1e-4 && Math.abs(shadowCam.right - right) < 1e-4 &&
+          Math.abs(shadowCam.bottom - bottom) < 1e-4 && Math.abs(shadowCam.top - top) < 1e-4) continue;
       shadowCam.left = left; shadowCam.right = right; shadowCam.bottom = bottom; shadowCam.top = top;
       shadowCam.updateProjectionMatrix();
     }

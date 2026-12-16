@@ -1,0 +1,17 @@
+{
+  "name": "@aige/mod-storykit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "剧情分镜 · 轨道排序、对白、运镜、表演与灯光预览，按时间精确采样",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts",
+    "plugin": {
+      "api": 1,
+      "kind": "tools",
+      "provides": ["story.timeline", "story.direction"],
+      "tags": ["cinema", "storyboard", "camera"]
+    }
+  }
+}

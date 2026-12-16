@@ -15,6 +15,7 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "paths": {
+      "@aige/mod-storykit": ["./mod-storykit/src/index.ts"],
       "@aige/mod-levelkit": ["./mod-levelkit/src/index.ts"],
       "@aige/mod-expedition": ["./mod-expedition/src/index.ts"],
       "@aige/mod-response": ["./mod-response/src/index.ts"],
