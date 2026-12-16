@@ -1,0 +1,16 @@
+{
+  "name": "@aige/mod-levelkit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "关卡设计器 · 网格绘制、净宽检测、入口至目标连通性、三维白模生成",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts",
+    "plugin": {
+      "api": 1, "kind": "tools",
+      "provides": ["level.design", "level.clearance"],
+      "tags": ["blockout", "navigation", "3d"]
+    }
+  }
+}

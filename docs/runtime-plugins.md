@@ -57,5 +57,6 @@
 
 - [mod-response](../modules/mod-response/README.md)：格挡累积、反击窗口及属性倍率。
 - [mod-expedition](../modules/mod-expedition/README.md)：撤离与阵亡结算。
+- [mod-levelkit](../modules/mod-levelkit/README.md)：关卡绘制、净宽和路径检查、三维白模生成；[配套 Skill](../skills/aige-levelkit/SKILL.md)。以现有编辑器事务和命令接口接入，移除后保留生成的标准场景实体。
 - 宿主实现：packages/scripting/src/plugin.ts 与 modules.ts；目录和变更预览在 packages/editor-core/src/module-manager.ts；筛选在 packages/editor-ui/src/module-dialog.tsx。运行时与编辑器构建共用解析器。
 - 当前限制：目录按需扫描本机模块；大规模远程分发还需要签名、锁文件、维护人、弃用迁移与缓存失效治理。

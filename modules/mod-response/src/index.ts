@@ -7,3 +7,11 @@ export function respond(kind: number, previous: number, weight: number, dodge: b
 export function advantage(element: number, weak: number, resist: number): number {
   return element === weak ? 1.55 : element === resist ? 0.69 : 1;
 }
+
+/** A contact cue must never appear before a fast attack's actionable window. */
+export function cueWindow(instant: boolean): number { return instant ? .255 : .32; }
+export function reactionReward(mode: 'dodge' | 'guard' | 'assist') {
+  const factor = mode === 'assist' ? 2 : 1;
+  return { energy: mode === 'dodge' ? 6 : factor * 12, stacks: mode === 'dodge' ? 0 : factor,
+    counterScale: mode === 'dodge' ? 2.5 : 3.6 * factor };
+}
