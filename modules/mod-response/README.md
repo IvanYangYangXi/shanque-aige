@@ -1,0 +1,11 @@
+# @aige/mod-response · 0.1.0
+
+API 1 · gameplay · combat.response。无依赖、持久状态或资源句柄。项目负责输入时机与伤害落点。包只处理成功反应，时间单位为秒。
+
+```ts
+import { respond, advantage } from '@aige/mod-response';
+const r = respond(3, 1, 2, false); // 首领已积 1，本次积 2，眩晕 2.3s 并清零
+const damage = Math.round(20 * advantage(0, 0, 1)); // 31
+```
+
+kind 0/1 为普通、2 精英、3 首领。previous 是非负层数，weight 取 1 或 2。dodge 不增加层数。返回 count、stun、counter、immunity。属性分别为攻击、弱点、抗性索引，倍率为 1.55、0.69 或 1。数值是本版本预设；调用方自行决定输入窗口与应用时机。移除前删除对应脚本引用，无存档迁移。

@@ -15,6 +15,8 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "paths": {
+      "@aige/mod-expedition": ["./mod-expedition/src/index.ts"],
+      "@aige/mod-response": ["./mod-response/src/index.ts"],
       "@aige/sdk": [
         "../packages/sdk/types/index.d.ts"
       ],
