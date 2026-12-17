@@ -48,11 +48,26 @@ export async function deployWithMcp(opts:DeployOptions,invoke:Invoke) {
   return {ref:opts.ref,healthy:true,endpoint:plan.endpoint};
 }
 
-async function runClient(opts:DeployOptions,provider:OAuthClientProvider){
+/** Explicit opt-in for operator-managed environments; never fall back from OAuth silently. */
+export async function runSupabaseEnv(opts:DeployOptions){
+  const token=process.env.SUPABASE_ACCESS_TOKEN?.trim();
+  if(!token||!/^sbp_[a-zA-Z0-9_-]+$/.test(token))
+    throw new Error('请在本机环境变量 SUPABASE_ACCESS_TOKEN 设置 Supabase 个人访问令牌。');
+  if(!opts.readOnly)migration(opts.ref,opts.games,opts.origins);
+  try{
+    return await runClient(opts,{requestInit:{headers:{Authorization:'Bearer '+token},redirect:'error'}});
+  }catch(e){
+    const msg=(e as Error).message??'';
+    if(/^(已有同名函数|已提交部署|当前授权没有工具|授权项目与目标不符|无法确认云端资源列表)/.test(msg))throw e;
+    throw new Error('Supabase 环境授权未完成，请检查令牌有效期、项目权限、网络及云端部署状态。');
+  }
+}
+
+async function runClient(opts:DeployOptions,transportOptions:ConstructorParameters<typeof StreamableHTTPClientTransport>[1]){
   const plan=connectionPlan(opts.ref,'other',opts.readOnly);
   const client=new Client({name:'Shanque Cloud',version:'0.2.0'});
   try{
-    await client.connect(new StreamableHTTPClientTransport(new URL(plan.url),{authProvider:provider}));
+    await client.connect(new StreamableHTTPClientTransport(new URL(plan.url),transportOptions));
     const {tools}=await client.listTools();
     return await deployWithMcp(opts,async(name,args)=>{
       const tool=tools.find(t=>t.name===name);
@@ -113,7 +128,7 @@ export async function startSupabaseOAuth(opts:DeployOptions) {
         const result=await auth(provider,{serverUrl:plan.url,authorizationCode:code});
         if(result!=='AUTHORIZED')throw new Error();
         redirect='';verifier='';stage='MCP';
-        const status=await runClient(opts,provider);
+        const status=await runClient(opts,{authProvider:provider});
         ok=true;
         message='山雀云 · '+opts.ref+(status.readOnly?' 已完成只读核对。':' 服务已部署并通过健康检查：'+plan.endpoint);
       }catch(e){

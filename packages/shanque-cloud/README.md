@@ -55,9 +55,26 @@ const mine = await leaderboard.me('wealth');
 
 ## 官方 Supabase MCP 模式
 
-在编辑器中打开「山雀云 → 连接 Supabase」，填写公开项目编号及游戏上线的来源（例如 https://example.org，不能带游戏子路径）。优先使用当前 Agent 平台的官方 MCP。可由山雀 MCP 的 cloud_supabase 生成 connect、migration、function 或 verify 结果；Agent 按实际 Supabase 工具 schema 操作。技能名为 `aige-cloud`，平台说明在 skills/aige-cloud/references/clients.md。
+在编辑器中打开「山雀云 → 连接 Supabase」，填写公开项目编号及游戏上线的来源（例如 https://example.org，不能带游戏子路径）。按使用习惯选择下面任一方式。可由山雀 MCP 的 cloud_supabase 生成 connect、migration、function 或 verify 结果；Agent 按实际 Supabase 工具 schema 操作。技能名为 `aige-cloud`，平台说明在 skills/aige-cloud/references/clients.md。
 
-没有远程连接器时，展开备用授权，或从引擎目录执行命令（需先构建）：
+### 方式一：本机环境变量（经常管理服务器）
+
+Windows 点「打开山雀云配置工具」，或运行下方第一条命令。可以一次指定多个游戏目录。--return-url 可省略；填写时使用已部署的同源确认页。助手只打开设置，点「只读检查」不部署，点「核对并部署」才会执行部署。命令随窗口关闭结束。
+
+```sh
+aige cloud setup <游戏目录...> --ref <ref> --origin https://example.org --return-url https://example.org/confirm/
+aige cloud authorize <游戏目录...> --ref <ref> --origin https://example.org --env --read-only
+```
+
+1. 在助手打开 [Supabase 个人令牌](https://supabase.com/dashboard/account/tokens)，创建个人访问令牌。它继承账号权限，不是项目的 anon、service_role 或 publishable key。
+2. 点「打开 Windows 环境变量」，在用户变量中新建 SUPABASE_ACCESS_TOKEN，值仅填在系统对话框。保存后返回助手点击「只读检查」。其他系统使用宿主的环境配置功能。用户变量会被同一用户的新进程继承，建议限定在受信任的管理环境；不要放入游戏构建、命令行参数或聊天。
+3. 助手会重新读取 Windows 用户变量。旧终端或 Agent 需重启才能继承更改。命令行显式传 --env 才使用该方式；部署前核对目标，再去掉 --read-only。仍会校验项目、迁移历史和已有函数。撤销时在令牌页删除令牌，并在系统移除变量、重启相关进程。
+
+「自托管数据库」是另一项独立设置：选择当前项目的直连或 Session pooler 主机，输入数据库密码。只读 SELECT 1 通过后，点「测试并保存」可写入当前用户的 AIGE_DATABASE_URL（5432、verify-full），新启动的自托管服务生效。可用 `aige cloud db-check --ref <ref>` 复查。不会授权线上部署，不会切换 GitHub Pages 游戏的服务地址。不要混用自托管账号库与 Supabase Auth。
+
+### 方式二：平台 MCP 或临时浏览器 OAuth（按需授权）
+
+用当前 Agent 平台连接。没有远程连接器时，可从助手切换到浏览器 OAuth、展开编辑器里的备用授权，或执行下列命令（需先构建）：
 
 ```sh
 aige cloud connect --ref <ref> --platform lightai
@@ -72,5 +89,5 @@ prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK �
 
 ### 邮箱确认与重发
 
-Supabase Auth 的 Confirm email 决定注册是否需要确认。Authentication → Email Templates → Confirm sign up 模板决定邮件显示的内容。推荐游戏内填码：正文写 `<p>你的注册验证码：<strong>{{ .Token }}</strong></p>`，输入后调用 auth.verifySignup(email, code)。兼容确认链接时用 `{{ .ConfirmationURL }}`，并在 URL Configuration 登记准确回跳 URL；未指定或未获允许时使用 Site URL。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径，不含域名。Edge 使用登记过的来源拼接该路径。邮件模板更新不改变已发送的邮件。只用最新邮件，重发有频率限制。
+Supabase Auth 的 Confirm email 决定注册是否需要确认。Authentication → Email Templates → Confirm sign up 模板决定邮件显示的内容。若默认邮件服务锁定模板，保留链接并先配置回跳地址，无需为链接确认升级套餐。使用自定义 SMTP 或允许编辑的套餐时，可选择游戏内填码：正文写 `<p>你的注册验证码：<strong>{{ .Token }}</strong></p>`，输入后调用 auth.verifySignup(email, code)。兼容确认链接时用 `{{ .ConfirmationURL }}`，并在 URL Configuration 登记准确回跳 URL；未指定或未获允许时使用 Site URL。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径，不含域名。Edge 使用登记过的来源拼接该路径。邮件模板更新不改变已发送的邮件。只用最新邮件，重发有频率限制。
 已有线上函数升级使用 `aige cloud authorize ... --previous-sha256 <上次已部署的 index.js 的 SHA-256>`；入口不匹配时停止。请保留部署产物以便后续比对。

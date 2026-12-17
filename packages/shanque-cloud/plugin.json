@@ -13,6 +13,7 @@
     "profile",
     "friends",
     "achievements",
-    "supabase-mcp"
+    "supabase-mcp",
+    "supabase-environment"
   ]
 }

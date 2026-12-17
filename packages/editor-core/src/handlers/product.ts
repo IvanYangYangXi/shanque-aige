@@ -12,7 +12,7 @@ import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest, deviceView } f
 import { CoreError } from '../errors';
 import { atomicWrite } from '../fsutil';
 import type { CoreServer, LogEntry } from '../server';
-import { authorizeSupabase, supabaseTask } from '../product/supabase';
+import { openCloudSetup, authorizeSupabase, supabaseTask } from '../product/supabase';
 import { configureCloud } from '../product/cloud';
 import { ErrorLog } from '../product/logs';
 import { exportReport } from '../product/report';
@@ -86,6 +86,13 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
   let authResult:{ok:boolean;message:string}|null=null;
   const methods: Record<string, M<C>> = {
     ...base,
+    'cloud.supabase.setup': async (params,c) => {
+      if(c.role!=='editor')throw new CoreError('VALIDATION_FAILED','请在编辑器打开配置窗口');
+      const home=s.opts.engineHome??path.resolve(s.opts.uiDir,'..','..','..');
+      const {project}=await s.updateCloud();
+      if(!project.enabled||project.gameId!==params.gameId)throw new CoreError('VALIDATION_FAILED','请先保存并启用当前游戏的山雀云设置');
+      return openCloudSetup(home,{ref:String(params.ref),origin:String(params.origin),dirs:[p.root],readOnly:params.readOnly===true});
+    },
     'cloud.supabase.authorize': async (params,c) => {
       if(c.role!=='editor')throw new CoreError('VALIDATION_FAILED','请在编辑器的山雀云面板发起授权');
       if(params.status===true)return {pending:authorizing||!!authorization,result:authResult};

@@ -8,6 +8,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const watch = process.argv.includes('--watch');
 const r = (...p) => path.join(root, ...p);
 
+mkdirSync(r('packages/cli/dist'), { recursive: true });
+cpSync(r('packages/shanque-cloud/windows/setup.ps1'), r('packages/cli/dist/cloud-setup.ps1'));
 const uiDist = r('packages/editor-ui/dist');
 rmSync(uiDist, { recursive: true, force: true });
 mkdirSync(uiDist, { recursive: true });

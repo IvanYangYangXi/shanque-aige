@@ -21,6 +21,14 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
     },2000);
     return ()=>clearInterval(timer);
   },[authorizeUrl]);
+  async function setup(){
+    setBusy(true);
+    try{
+      await getRpc().call('cloud.supabase.setup',{ref,origin,gameId,readOnly});
+      say('配置窗口已打开。完成后可回这里检查游戏服务。');
+    }catch(e){say((e as Error).message);}
+    finally{setBusy(false);}
+  }
   async function authorize(){
     setBusy(true);say('正在向 Supabase 申请授权地址…');
     try{
@@ -52,13 +60,16 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
     </select></label>
     <label className="check"><input type="checkbox" disabled={busy} checked={readOnly} onChange={e=>setReadOnly(e.target.checked)}/>只读检查（不部署）</label>
     {!plan?<p>输入项目编号，生成仅限该项目的官方 MCP 地址。请在 Agent 平台完成 OAuth，此处不需要数据库密码或密钥。</p>:<>
-      <b>1　配置当前平台的 MCP</b><p>{plan.steps}</p>
+      <label>游戏站点来源（域名和端口，不含路径）<input disabled={busy} value={origin} onChange={e=>setOrigin(e.target.value.trim())}/></label>
+      <b>本机环境变量 · 适合反复管理</b>
+      <p>用已有个人令牌连接官方 MCP，或为自托管服务配置 PostgreSQL。凭据仅在本机配置。</p>
+      <button disabled={busy||!origin} onClick={setup}>打开山雀云配置工具（Windows）</button>
+      <b>浏览器 OAuth · 无需配置环境变量</b><p>{plan.steps}</p>
       <textarea aria-label="MCP 配置" readOnly value={plan.config} rows={plan.config===plan.url?3:5}/>
       <div className="share-actions"><button onClick={()=>copy(plan.url)}>复制地址</button>
         {plan.config!==plan.url&&<button onClick={()=>copy(plan.config)}>复制配置</button>}
         <a target="_blank" rel="noreferrer" href={plan.docs}>官方说明 ↗</a></div>
-      <b>2　授权后回到同一个 Agent</b>
-      <label>游戏站点来源（域名和端口，不含路径）<input disabled={busy} value={origin} onChange={e=>setOrigin(e.target.value.trim())}/></label>
+      <b>授权后回到同一个 Agent</b>
       <button onClick={()=>copy('使用 aige-cloud，先检查当前平台的 Supabase MCP。'+plan.verify+
         (readOnly?'只读检查，勿修改。':'请为游戏 '+gameId+' 和来源 '+origin+' 准备迁移与函数，检查已有部署，按我的授权范围执行并验证。'))}>复制给 Agent 的指令</button>
       <details><summary>当前平台没有 Supabase 连接器？</summary>
@@ -66,7 +77,7 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
         <button disabled={busy||!origin} onClick={authorize}>{readOnly?'浏览器授权并检查':'浏览器授权并部署'}</button>
         {authorizeUrl&&<a href={authorizeUrl} target="_blank" rel="noreferrer">　打开授权页面 ↗</a>}
       </details>
-      <b>3　验证云端服务</b>
+      <b>验证云端服务</b>
       <div className="share-actions"><button disabled={busy||!origin} onClick={verify}>检查连接</button>
         {!readOnly&&verified===signature&&<button className="primary" onClick={()=>useEndpoint(plan.endpoint)}>应用到当前游戏</button>}</div>
     </>}

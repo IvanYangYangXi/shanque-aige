@@ -3,7 +3,8 @@ import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { connectionPlan, type Platform } from '@aige/shanque-cloud/connect';
 import { checkHealth, migration, functionInput, type GameBinding } from '@aige/shanque-cloud/deployment';
-import { startSupabaseOAuth } from '@aige/shanque-cloud/oauth';
+export { openCloudSetup, checkDatabaseEnvironment } from '@aige/shanque-cloud/environment';
+import { startSupabaseOAuth, runSupabaseEnv } from '@aige/shanque-cloud/oauth';
 import { cloudInfo } from './cloud';
 export { connectionPlan, detectPlatform, platforms } from '@aige/shanque-cloud/connect';
 
@@ -51,9 +52,15 @@ export async function gameBinding(dir:string):Promise<GameBinding>{
   return {gameId:info.project.gameId,features:info.project.features};
 }
 
-export async function authorizeSupabase(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false,previousSha256?:string){
+async function deploymentOptions(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false,previousSha256?:string){
   const sql=await supabaseTask(home,{action:'migration',ref,games,origins});
   const fn=await supabaseTask(home,{action:'function',ref});
   if(!('query' in sql)||!sql.name||!('files' in fn)||!fn.files)throw new Error('无法准备部署材料');
-  return startSupabaseOAuth({ref,games,origins,readOnly,previousSha256,name:sql.name,code:fn.files[0].content});
+  return {ref,games,origins,readOnly,previousSha256,name:sql.name,code:fn.files[0].content};
+}
+export async function authorizeSupabase(...args:Parameters<typeof deploymentOptions>){
+  return startSupabaseOAuth(await deploymentOptions(...args));
+}
+export async function deploySupabaseEnv(...args:Parameters<typeof deploymentOptions>){
+  return runSupabaseEnv(await deploymentOptions(...args));
 }

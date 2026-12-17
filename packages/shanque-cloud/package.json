@@ -7,6 +7,7 @@
   "exports": {
     "./server": "./src/server.ts",
     "./config": "./src/config.ts",
+    "./environment": "./src/environment.ts",
     "./oauth": "./src/oauth.ts",
     "./connect": "./src/connect.ts",
     "./deployment": "./src/deployment.ts",

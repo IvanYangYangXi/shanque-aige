@@ -16,7 +16,7 @@ export function connectionPlan(ref:string, platform:Platform='other', readOnly=f
   let config=url, steps='在当前平台的 MCP 管理入口新增远程服务器，选择 Streamable HTTP，完成 Supabase 浏览器授权。';
   const name='supabase-'+ref;
   switch(platform) {
-    case 'lightai': steps='在 Light AI 当前版本的连接器或 MCP 管理入口查找 Supabase，使用支持 OAuth 的远程 HTTP 连接。若没有该入口，可展开下方的山雀临时授权。';break;
+    case 'lightai': steps='在 Light AI 当前版本的连接器或 MCP 管理入口查找 Supabase，使用支持 OAuth 的远程 HTTP 连接。也可选择山雀临时授权或本机环境变量。';break;
     case 'workbuddy': steps='在 WorkBuddy 连接器管理中查找 Supabase，或用自定义连接器添加远程 HTTP 地址。按界面完成信任、OAuth 和重载。';break;
     case 'codebuddy': steps='在当前 CodeBuddy 客户端的 MCP 设置中添加远程 HTTP 服务，按提示完成 OAuth。';break;
     case 'codex': config='codex mcp add '+name+' --url "'+url+'"\ncodex mcp login '+name;steps='在 Codex CLI 执行，按浏览器提示授权，使用 codex mcp list 确认。';break;

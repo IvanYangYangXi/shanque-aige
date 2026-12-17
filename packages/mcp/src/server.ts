@@ -4,7 +4,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { supabaseTask, detectPlatform, platforms, addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, ensureProjectShortcut, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { openCloudSetup, supabaseTask, detectPlatform, platforms, addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, ensureProjectShortcut, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
 import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
@@ -172,6 +172,15 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
         '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));
 
+  server.registerTool('cloud_supabase_setup', {
+    title:'山雀云 · 打开 Windows 连接助手',
+    description:'为当前工程弹出本机窗口，由用户选择环境变量或官方 OAuth。只打开窗口，不接收凭据、不自动部署。',
+    inputSchema:{ref:z.string().regex(/^[a-z0-9]{20}$/),origin:z.string().url(),returnUrl:z.string().url().optional(),readOnly:z.boolean().optional()},
+  },wrap(async a=>{
+    if(!current)throw new CoreError('VALIDATION_FAILED','请先打开工程，或使用 aige cloud setup 指定游戏目录');
+    return ok(await openCloudSetup(o.engineHome,{...a,dirs:[current]}),['由用户在本机完成配置，检查通过后另行验证游戏服务。']);
+  }));
+
   server.registerTool('cloud_supabase', {
     title: '山雀云 · Supabase MCP 接入',
     description: 'connect：按当前 Agent 客户端生成项目专属 MCP 配置和 OAuth 指引，不读取凭据。migration / function：生成待审核的 SQL / Edge Function 入参，不代替平台的 Supabase MCP 执行。verify：检查已部署服务的游戏、项目与来源。未打开项目可显式传 games。',
@@ -184,7 +193,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     annotations: { readOnlyHint:true },
   }, wrap(async a=>ok(await supabaseTask(o.engineHome,{
     ...a, platform:a.platform??detectPlatform(server.server.getClientVersion()?.name),
-  },current??undefined), ['优先当前 Agent 平台的 Supabase MCP；未提供时可用 aige cloud authorize。见 aige-cloud。'])));
+  },current??undefined), ['可选当前平台的 Supabase MCP / OAuth 或本机环境变量。Windows 可用 cloud_supabase_setup。见 aige-cloud。'])));
 
   server.registerTool('cloud_settings', {
     title: '山雀云插件',

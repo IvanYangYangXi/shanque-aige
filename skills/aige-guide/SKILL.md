@@ -1,7 +1,8 @@
 ---
 name: aige-guide
 description: 山雀-AI游戏编辑器（代号 AIGE）的总入口和创作流程向导。用户提到“山雀”“山雀编辑器”“AIGE”时使用；用户要用山雀新建或继续一个游戏项目、问“下一步做什么”、要推进立项/核心玩法/配表/关卡/美术/打磨/发布这些阶段时也使用。在山雀中创建或编辑道路、独立曲线、路口、地形高度层、地表纹理、植被和区域时也使用。不适用于 Unreal/UE、PUBGM UGC 或其他引擎的工作。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 创作向导
@@ -10,7 +11,7 @@ agent_created: true
 
 ## 0. 每次使用前
 
-1. 先看当前宿主和可用工具（包括按需发现的工具），按真实前缀查找 `project_status`。山雀云 / Supabase 连接、授权和云端部署先走 **aige-cloud**，无需等待编辑器打开。没有编辑器工具时，按当前 Agent 平台的 MCP 管理入口查找或启用 shanque-aige：
+1. 先看当前宿主和可用工具（包括按需发现的工具），按真实前缀查找 `project_status`。山雀云 / Supabase 连接、授权和云端部署先走 **aige-cloud**，按用户选择使用本机环境变量或 MCP / OAuth；Windows 可直接打开连接助手，无需等待编辑器打开。没有编辑器工具时，按当前 Agent 平台的 MCP 管理入口查找或启用 shanque-aige：
    - 本地编辑器需要 stdio：命令为 node，参数为引擎目录下 packages/cli/bin/aige.mjs 的绝对路径和 mcp。引擎目录可取技能安装标记 .aige-install.json 的 engineDir；没有标记则查当前工程或已安装的 aige。刷新后以真实工具调用验证；不要用手写场景来模拟编辑器操作。
    - **仅当宿主为 WorkBuddy**：在引擎源码目录用 `node tools/mcp-install.mjs status --platform workbuddy` 核对。需要安装时使用同脚本 install 子命令，按连接器管理页提示信任自定义 shanque-aige；不要选同名市场占位。其他平台按其原生方式配置，不能写到 WorkBuddy。不能热加载时再新开对话。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。

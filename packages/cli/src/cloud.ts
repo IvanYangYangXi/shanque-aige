@@ -3,14 +3,24 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { openInBrowser } from './launcher-cli';
-import { authorizeSupabase, gameBinding, supabaseTask, platforms, cloudInfo, configureCloud, serveCloud, CoreError } from '@aige/editor-core';
+import { openCloudSetup, checkDatabaseEnvironment, deploySupabaseEnv, authorizeSupabase, gameBinding, supabaseTask, platforms, cloudInfo, configureCloud, serveCloud, CoreError } from '@aige/editor-core';
 
 export async function cloudCommand(args:string[],home:string) {
   const {positionals:[action,...dirs],values:v}=parseArgs({args,allowPositionals:true,options:{
+    env:{type:'boolean'},'return-url':{type:'string'},
     'previous-sha256':{type:'string'},'no-open':{type:'boolean'},ref:{type:'string'},platform:{type:'string'},'read-only':{type:'boolean'},out:{type:'string'},
     data:{type:'string'},port:{type:'string'},host:{type:'string'},endpoint:{type:'string'},
     origin:{type:'string',multiple:true},
   }});
+  if(action==='setup'){
+    await openCloudSetup(home,{ref:v.ref??'',origin:v.origin?.[0]??'',dirs,readOnly:v['read-only'],returnUrl:v['return-url']},true);
+    return;
+  }
+  if(action==='db-check'){
+    await checkDatabaseEnvironment(v.ref??'');
+    console.log('数据库连接正常（只读检查）');
+    return;
+  }
   if(action==='connect'||action==='prepare'||action==='verify'||action==='authorize'){
     const ref=v.ref??'', platform=platforms.find(p=>p===v.platform)??'other';
     const plan=await supabaseTask(home,{action:'connect',ref,platform,readOnly:v['read-only']});
@@ -18,6 +28,11 @@ export async function cloudCommand(args:string[],home:string) {
     const games=await Promise.all(dirs.map(d=>gameBinding(path.resolve(d))));
     const options={ref,platform,games,origins:v.origin};
     if(action==='authorize'){
+      if(v.env){
+        const result=await deploySupabaseEnv(home,ref,games,v.origin??[],!!v['read-only'],v['previous-sha256']);
+        console.log(result.readOnly?'已完成只读核对：'+ref:'已通过部署健康检查：'+ref);
+        return;
+      }
       const flow=await authorizeSupabase(home,ref,games,v.origin??[],!!v['read-only'],v['previous-sha256']);
       console.log('Supabase 官方授权入口（10 分钟有效）：'+flow.url);
       if(!v['no-open'])openInBrowser(flow.url);
