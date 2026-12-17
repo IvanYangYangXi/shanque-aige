@@ -27,7 +27,7 @@ export async function writeTsconfigBase(root: string, engineHome: string): Promi
   for (const m of mods) paths[m.name] = [m.entry.split(path.sep).join('/')];
   const cfg = {
     compilerOptions: {
-      target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022'], types: [],
+      target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [],
       strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, isolatedModules: true,
       paths,
     },

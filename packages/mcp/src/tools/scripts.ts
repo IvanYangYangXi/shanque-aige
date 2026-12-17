@@ -111,7 +111,11 @@ update 抛异常时只停用这个系统，报错带“文件:行”（run_obser
 | metrics.finish(outcome, data?) | 本局结束（例如 'win' / 'lose'）；sim_run 收到后结束这一局；通关时间、死亡率由它统计 |
 | defineBot({ name, think(bot), choose?(bot, req), init?, params?, description? }) | 文件顶层注册 Bot；bot.moveTo / attackNearest / keepDistance / moveAway / wander / hold / press / nearest / all / choose；只能通过 input.json 的动作操作游戏 |
 
-## 禁止（lint 会拦，script_check 报告）
+## Web 扩展与账号（可选）
+在系统 init 里用 const h = web.current()；无头返回 null。h.window 提供 DOM、localStorage、原生计时器等，h.container 挂 UI，h.canvas 为游戏画布，h.three / h.scene / h.camera() / h.object(id) 复用渲染器。dispose 释放监听和资源。任意 HTTP / WS 用 http.fetch(url, options) / http.socket(url)，真实时间 clock.now()，取消延时 const cancel = clock.after(ms, fn)。
+用 cloud_settings({project:{enabled:true}}) 启用山雀云，再运行或构建：await auth.register(name,password) / login / guest() / current() / logout()；推荐 const file = await openSave(() => ({ gold: 10 })); file.data.gold++; file.changed() 自动保存，退出前 await file.flush()，dispose 时 file.dispose()。自行控制版本时 const s = await cloud.load('main'); await cloud.save(data, s.revision, 'main')，409 需重读。排行榜 leaderboard.submit(board,score) / top(board,limit) / me(board)，stats.track(metric,amount) / get()、rewards.checkIn()、achievements.unlock(id) / list()、profile.set(nickname,avatar) / get()、friends.add(id) / list() / remove(id)。以上均返回 Promise。完整示例选 farm-3d。自有兼容服务用 gameServices(base)。用 Node 24 启动构建目录的 server.mjs。
+
+## 确定性脚本的裸全局限制（浏览器需求使用上面的扩展）
 导入 @aige/sdk 以外的模块（three、node:*、DOM）；window / document / fetch 等全局；Math.random（用 rng）；Date.now / new Date() / performance.now（用 time）；setTimeout 等定时器（在组件里存倒计时）；eval / new Function；在函数里调用 defineComponent / defineSystem。console.* 和顶层 let / 可变对象给警告。
 `;
 

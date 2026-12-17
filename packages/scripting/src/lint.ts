@@ -15,11 +15,11 @@ const STATE_CTORS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet', 'Array', 'Objec
 export interface LintRule { code: string; severity: 'error' | 'warning'; hint: string }
 export const LINT_RULES: Record<string, LintRule> = {
   'aige/no-restricted-import': { code: 'aige/no-restricted-import', severity: 'error', hint: '引擎能力只从 @aige/sdk 取；距离之类的数学直接计算，例如 Math.hypot(dx, dz)' },
-  'aige/no-dom': { code: 'aige/no-dom', severity: 'error', hint: '无头模拟里没有这些；游戏 UI 以后由 SDK 提供' },
+  'aige/no-dom': { code: 'aige/no-dom', severity: 'error', hint: '浏览器能力用 SDK 的 http.fetch / http.socket 或 web.current()?.window；无头时 web.current() 为 null' },
   'aige/no-math-random': { code: 'aige/no-math-random', severity: 'error', hint: '用 rng.next() / rng.range()（可复现）' },
-  'aige/no-date-now': { code: 'aige/no-date-now', severity: 'error', hint: '用 time.elapsed（游戏时间）' },
+  'aige/no-date-now': { code: 'aige/no-date-now', severity: 'error', hint: '游戏时间用 time.elapsed；浏览器真实毫秒用 clock.now()' },
   'aige/no-global-alias': { code: 'aige/no-global-alias', severity: 'error', hint: '直接写 Math.xxx，不要把 Math、Date、performance 赋值给变量或当参数传递' },
-  'aige/no-timers': { code: 'aige/no-timers', severity: 'error', hint: '在组件里存倒计时，每步减 dt' },
+  'aige/no-timers': { code: 'aige/no-timers', severity: 'error', hint: '模拟倒计时减 dt；真实延时用 clock.after(ms, fn)，dispose 时取消' },
   'aige/no-eval': { code: 'aige/no-eval', severity: 'error', hint: '不能动态执行代码' },
   'aige/define-at-top-level': { code: 'aige/define-at-top-level', severity: 'error', hint: '把 defineComponent / defineSystem 放到文件顶层' },
   'aige/no-console': { code: 'aige/no-console', severity: 'warning', hint: '用 debug.log（带文件行号）' },

@@ -31,7 +31,7 @@ export async function runShareCommand(rest: string[], env: { home: string; cliPa
   } else {
     const p = await ProjectService.open(dir);
     const playerDir = path.join(env.home, 'packages', 'editor-ui', 'dist', 'player');
-    try { r = await runShare({ project: p, playerDir, build: (o) => buildWeb(p, { playerDir, outDir: o.outDir, keep: keepShareFiles }) }, params); } finally { await p.close(); }
+    try { r = await runShare({ project: p, playerDir, build: (o) => buildWeb(p, { playerDir, compileWith: env.home, outDir: o.outDir, keep: keepShareFiles }) }, params); } finally { await p.close(); }
   }
   const out = process.stdout;
   out.write('分享产物：' + r.outDir + '（' + r.durationMs + 'ms）\n');

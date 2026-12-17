@@ -10,15 +10,16 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOW = {
   core: [],
+  'shanque-cloud': [],
   tables: ['core'],
-  sdk: ['core', 'tables'],
+  sdk: ['core', 'tables', 'shanque-cloud'],
   scripting: ['core', 'sdk'],
   runtime: ['core', 'sdk'],
   // 无头模拟（只在 Node 里运行；只能用 runtime 的逻辑部分 @aige/runtime/logic，docs/04 第 11 节）
   sim: ['core', 'runtime', 'sdk', 'tables'],
   // 资产格式解析与转换（只在 Node 里运行，可以用 three 的加载器读 FBX/OBJ；docs/06）
   'asset-convert': ['core'],
-  'editor-core': ['core', 'asset-convert', 'scripting', 'sdk', 'tables', 'sim'],
+  'editor-core': ['shanque-cloud', 'core', 'asset-convert', 'scripting', 'sdk', 'tables', 'sim'],
   // 编辑器扩展 API（docs/05 第 8 节）：只有类型和注册表，玩法模块的 editor/ 依赖它
   'editor-sdk': [],
   // editor-ui、player 只能用 sim 里的纯逻辑部分（@aige/sim/drive 等：perf_profile 在页面里用 Bot 驱动）

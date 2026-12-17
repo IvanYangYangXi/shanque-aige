@@ -9,6 +9,7 @@ export type DebugShape =
 
 /** 宿主提供的服务：日志带原始调用栈（由宿主映射成“文件:行”），辅助线绘制 */
 export interface HostServices {
+  web?: import('./web').WebHost;
   log(level: DebugLevel, args: unknown[], stack: string): void;
   draw?(shape: DebugShape): void;
 }

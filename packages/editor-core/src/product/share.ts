@@ -525,7 +525,9 @@ export async function runShare(d: ShareDeps, params: ShareParams): Promise<Share
 
   if (target === 'web' || target === 'wechat-link') {
     outDir = publishDir = await buildWebVersion(false);
-    say.push('把 ' + outDir + ' 发布为应用');
+    const accounts = await exists(path.join(outDir, 'game-services.json'));
+    say.push('把 ' + outDir + ' 发布为应用' + (accounts ? '（Node 24，node server.mjs，持久卷挂载到 AIGE_DATA_DIR）' : ''));
+    if (accounts) userSteps.push('账号与存档需要运行 Node 服务，不能只上传静态文件。可直接用 Dockerfile 构建并为 /data 挂持久卷。');
     userSteps.push('本机试玩确认没问题（编辑器“分享”里点“本机试玩”，或命令行 aige serve "' + outDir + '"）');
     userSteps.push('在 WorkBuddy 里说“把 ' + rel(root, outDir) + ' 发布为应用”——每次发布都要你在当轮明确同意；再次发布会覆盖同一个链接。只发布 build/share/web 这个目录，不要发布整个 build/share（里面的小程序工程会让发布变成注册小程序）');
     if (target === 'wechat-link') {

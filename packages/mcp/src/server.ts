@@ -170,6 +170,19 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
         '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));
 
+  server.registerTool('cloud_settings', {
+    title: '山雀云插件',
+    description: '不传 project 时读取当前游戏的山雀云设置和本机默认值；传 project 只更新给出的字段，重启试玩或重新构建生效。游戏 ID 决定独立存档与榜单。endpoint 是服务根地址，不填凭据。',
+    inputSchema: { project: z.object({
+      enabled: z.boolean().optional(), gameId: z.string().optional(),
+      mode: z.enum(['inherit','standalone','remote']).optional(), endpoint: z.string().optional(),
+      features: z.object({
+        guests:z.boolean().optional(), saves:z.boolean().optional(), leaderboard:z.boolean().optional(),
+        stats:z.boolean().optional(), rewards:z.boolean().optional(), achievements:z.boolean().optional(), friends:z.boolean().optional(),
+      }).optional(),
+    }).optional() },
+  }, wrap(async (a) => ok(await (await core()).call('cloud.settings',a), ['用 sdk_docs(topic="sdk") 查看登录、排行和存档示例'])));
+
   server.registerTool('project_status', {
     title: '项目状态',
     description: '当前项目、场景、工作流阶段、问题列表（冲突、解析错误）、编辑器页面是否打开、最近的撤销历史和下一步建议。',

@@ -31,6 +31,7 @@ agent_created: true
 
    | 模板 | 适合 | 带了什么 |
    |---|---|---|
+   | `farm-3d` | 3D 农场经营、登录和云存档示例 | 可换后端的山雀云插件、种植、建造、订单、排行与签到 |
    | `blank-3d` | 其他所有 3D 类型（第三人称、3D 平台跳跃、收集等） | 地面、天光、主相机、默认 input.json |
    | `platformer-2d` | 2D 游戏（横版平台跳跃、2D 动作、像素风） | 2D 项目（`dimension: "2d"`）、Tilemap 关卡和图块集、精灵和帧动画、2D 相机跟随、角色跑跳（单向平台）、金币、巡逻的史莱姆、终点、HUD、手感配表 tuning、Bot（`sim_run` 的 bot.name = "runner"） |
    | `roguelike-hades` | 俯视角动作肉鸽（类哈迪斯） | Hub、关卡链、野外区域、9 张配表、玩法模块（@aige/mod-*）都已带好 |

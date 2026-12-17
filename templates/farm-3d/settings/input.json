@@ -1,0 +1,46 @@
+{
+  "format": "aige.input/1",
+  "actions": {
+    "move": {
+      "type": "axis2",
+      "keys": [
+        {
+          "up": "KeyW",
+          "down": "KeyS",
+          "left": "KeyA",
+          "right": "KeyD"
+        },
+        {
+          "up": "ArrowUp",
+          "down": "ArrowDown",
+          "left": "ArrowLeft",
+          "right": "ArrowRight"
+        }
+      ]
+    },
+    "jump": {
+      "type": "button",
+      "keys": [
+        "Space"
+      ]
+    },
+    "interact": {
+      "type": "button",
+      "keys": [
+        "KeyE"
+      ]
+    },
+    "attack": {
+      "type": "button",
+      "keys": [
+        "Mouse0"
+      ]
+    },
+    "dash": {
+      "type": "button",
+      "keys": [
+        "ShiftLeft"
+      ]
+    }
+  }
+}

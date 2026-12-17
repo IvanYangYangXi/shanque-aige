@@ -11,6 +11,7 @@ export interface ScriptErrorReport { buildId: number; system: string; phase: 'in
 export interface ScriptLogReport { buildId: number; level: DebugLevel; msg: string; stack: string; system: string | null; count: number }
 
 export interface ScriptHostCallbacks {
+  web?: sdk.WebHost;
   /** 系统出错（已停用）；stack 里 bundle 的行号已经减去 new Function 的偏移 */
   onError(e: ScriptErrorReport): void;
   /** debug.log / warn / error / assert、console.*（带原始调用栈，由 Core 映射成“文件:行”） */
@@ -89,6 +90,7 @@ export class ScriptHost {
 
   constructor(private world: World, private cb: ScriptHostCallbacks) {
     bindWorld(world, {
+      web: cb.web,
       log: (level, args, stack) => this.log(level, fmt(args), stack),
       draw: (shape) => cb.onDraw?.(shape),
     });

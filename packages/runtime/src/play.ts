@@ -14,6 +14,9 @@ import { preloadTilesets, tilesetNow } from './two-d/tilesets';
 import { render2DSystem } from './two-d/play2d';
 
 export interface PlayOptions {
+  cloud?: import('@aige/core').CloudRuntimeConfig;
+  container?: HTMLElement;
+  canvas?: HTMLCanvasElement;
   seed?: number;
   timeScale?: number;
   gravity?: Vec3;
@@ -56,6 +59,13 @@ export class PlaySession {
     this.timeScale = opts.timeScale ?? 1;
   }
 
+  private browserHost() {
+    const { container, canvas } = this.opts;
+    if (!container || !canvas || typeof window === 'undefined') return undefined;
+    return { window, canvas, container, cloud: this.opts.cloud, three: THREE, scene: this.view.scene,
+      camera: () => this.view.mainCamera(), object: (id: string) => this.view.nodes.get(id)?.node };
+  }
+
   static async start(doc: SceneDoc, opts: PlayOptions = {}): Promise<PlaySession> {
     const s = new PlaySession(JSON.parse(JSON.stringify(doc)) as SceneDoc, opts);
     s.view.load(s.doc);
@@ -91,6 +101,7 @@ export class PlaySession {
     s.world = world;
     if (opts.scripts) {
       s.scripts = new ScriptHost(world, {
+        web: s.browserHost(),
         onError: (e) => opts.scriptEvents?.onError(e),
         onLog: (e) => opts.scriptEvents?.onLog(e),
         onApplied: (id) => opts.scriptEvents?.onApplied?.(id),
@@ -117,6 +128,7 @@ export class PlaySession {
     if (!this.world) return;
     if (!this.scripts) {
       this.scripts = new ScriptHost(this.world, {
+        web: this.browserHost(),
         onError: (e) => this.opts.scriptEvents?.onError(e),
         onLog: (e) => this.opts.scriptEvents?.onLog(e),
         onApplied: (id) => this.opts.scriptEvents?.onApplied?.(id),

@@ -119,7 +119,7 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
     devicePixelRatio: () => mobile.dpr(),
     simulateTouch: q.touch,
     assetUrl: (g) => { const a = byGuid.get(g); return a ? assetUrlFor(assetBase, a) : null; },
-    project: m.name, scene: sceneRel,
+    project: m.name, cloud: m.cloud, scene: sceneRel,
     loadScene: loadSceneDoc,
     forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
     onTierChange: (t, reason) => log('info', '性能档位 ' + t + '：' + reason, 'runtime'),

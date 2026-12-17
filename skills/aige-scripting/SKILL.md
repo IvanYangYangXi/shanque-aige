@@ -20,7 +20,7 @@ agent_created: true
 | 规则 | 级别 | 拦截什么 | 改成 |
 |---|---|---|---|
 | aige/no-restricted-import | error | 除 `@aige/sdk`、project.json 声明的玩法模块、scripts/ 内相对路径以外的所有导入（three、`@dimforge/*`、`node:*`、`@aige/sdk/host`、`import()`、`require()`） | 引擎能力只从 `@aige/sdk` 取 |
-| aige/no-dom | error | window、document、navigator、localStorage、fetch、WebSocket、Worker、requestAnimationFrame、globalThis、process、Buffer 等全局 | 用 SDK 的 ui / save / audio；无头模拟里没有这些 |
+| aige/no-dom | error | window、document、navigator、localStorage、fetch、WebSocket、Worker、requestAnimationFrame、globalThis、process、Buffer 等全局 | 原生扩展用 web.current()?.window；自有接口用 http.fetch / http.socket；无头返回 null |
 | aige/no-math-random | error | `Math.random` 的任何写法 | `rng.next()` / `rng.range()` |
 | aige/no-date-now | error | `Date.now`、无参数 `new Date()`、`performance.now` | `time.elapsed` |
 | aige/no-global-alias | error | 把 Math、Date、performance 赋值给变量或当参数传 | 直接写 `Math.xxx` |
@@ -173,3 +173,6 @@ defineSystem({
 - 组件结构变了：新增字段填默认值；删除字段直接删；字段类型变了或 enum 当前值不在选项里重置为默认值（warn）；删除的组件数据留在实体上不再被处理。新增组件不会自动加到已有实体上（用 scene_edit 加，或脚本里 `e.add`）。
 - 因为报错被停用的系统在下一次热重载成功后恢复；需要从干净状态开始时才 `run_stop` 再 `run_start`。
 - 配表（`table_write` 或外部修改）运行中立即替换数据，保留游戏状态；脚本要每次 `tables.get` 才能拿到新值。
+## 山雀云（可选）
+先用 `cloud_settings` 读取当前游戏。需要账号、存档、排行榜时传 `project: { enabled: true }`；只传需要调整的字段。mode=inherit 继承本机默认、standalone 随包启动、remote 指向自有服务根地址。保留已有 gameId；同一项目重建不要改 ID。开启后重新启动试玩或构建。不要往配置和脚本里填密钥。
+在系统 init 内确认 web.current() 非空，再用 auth.current() 或 auth.guest()；openSave(() => ({coins:0})) 返回的对象在改动后调用 changed()，退出前等待 flush()，dispose 时释放。排行榜用 leaderboard.submit / top / me，签到用 rewards.checkIn()。详细签名查 sdk_docs(topic="sdk")。真实时间 clock.now() / clock.after(ms, fn)。预置不适用时可改用自有服务。无头模拟只测试纯逻辑，登录与同步在浏览器验证。

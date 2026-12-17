@@ -1,0 +1,16 @@
+{
+  "id": "shanque-cloud",
+  "name": "山雀云",
+  "version": "0.1.0",
+  "config": "settings/cloud.json",
+  "capabilities": [
+    "auth",
+    "save",
+    "leaderboard",
+    "stats",
+    "rewards",
+    "profile",
+    "friends",
+    "achievements"
+  ]
+}

@@ -7,6 +7,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { describeComponents, describeMaterials, ENGINE_VERSION, queryScene, type AssetType, type EditOp, type SceneQuery } from '@aige/core';
+import { openGameService } from '@aige/shanque-cloud/server';
+import { cloudInfo } from './product/cloud';
 import { INBOX } from './assets';
 import { CoreError } from './errors';
 import { atomicWrite, resolveInside } from './fsutil';
@@ -132,7 +134,23 @@ export class CoreServer {
     return 'http://127.0.0.1:' + this.port + '/editor/?token=' + this.token;
   }
 
+  private gameService?: Awaited<ReturnType<typeof openGameService>>;
+  private activeCloud = '';
+  async updateCloud() {
+    const info = await cloudInfo(this.project.root);
+    const { legacy, runtime } = info;
+    const key = JSON.stringify({legacy,runtime});
+    if (this.activeCloud !== key) {
+      const previous = this.gameService;
+      this.gameService = legacy || (runtime && !runtime.endpoint)
+        ? await openGameService(path.join(this.project.root,'.aige','game-data'),runtime?[runtime]:undefined) : undefined;
+      this.activeCloud = key;
+      await previous?.close();
+    }
+    return info;
+  }
   async start(): Promise<void> {
+    await this.updateCloud();
     this.http = http.createServer((req, res) => { void this.handleHttp(req, res); });
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
     this.http.on('upgrade', (req, socket, head) => {
@@ -194,6 +212,7 @@ export class CoreServer {
     await this.scripts.stop();
     await this.project.close();
     await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
+    await this.gameService?.close();
     this.wss?.close();
     if (this.opts.writeSessionFile !== false) await removeSession(this.project.root, this.pid);
     this.onStop?.();
@@ -222,6 +241,7 @@ export class CoreServer {
     if (u.searchParams.get('token') === this.token) headers['set-cookie'] = 'aige_token=' + this.token + '; Path=/; HttpOnly; SameSite=Strict';
     try {
       if (u.pathname === '/') { res.writeHead(302, { ...headers, location: '/editor/' }); res.end(); return; }
+      if (this.gameService && u.pathname.startsWith('/api/game/')) return this.gameService.handle(req, res, u.pathname);
       if (u.pathname === '/api/health') { this.json(res, 200, { ok: true, name: 'aige-core', project: this.project.manifest.name, pid: this.pid, engineVersion: ENGINE_VERSION }, headers); return; }
       if (u.pathname === '/api/upload' && req.method === 'POST') { await this.handleUpload(req, res, u, headers); return; }
       if (u.pathname === '/editor' ) { res.writeHead(302, { ...headers, location: '/editor/' + u.search }); res.end(); return; }

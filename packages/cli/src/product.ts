@@ -36,7 +36,7 @@ export async function runProductCommand(cmd: string, rest: string[], env: Produc
     const playerDir = path.join(env.home, 'packages', 'editor-ui', 'dist', 'player');
     const r = await withProject<WebBuildResult>(dir, env,
       (call) => call('project.build', { target: 'web', outDir: values.out, scenes: values.scene, multiplayer: values.multiplayer }),
-      (p) => buildWeb(p, { playerDir, outDir: values.out, scenes: values.scene, multiplayer: values.multiplayer }));
+      (p) => buildWeb(p, { playerDir, compileWith: env.home, outDir: values.out, scenes: values.scene, multiplayer: values.multiplayer }));
     process.stdout.write('Web 构建完成：' + r.outDir + '\n  场景 ' + r.scenes.length + ' 个；资产 ' + r.assets.included + ' 个（裁剪掉 ' + r.assets.excluded + ' 个，使用处理过的产物 ' + r.assets.processed + ' 个）；脚本 ' + (r.scripts ? 'build ' + r.scripts.buildId : '无') + '\n  ' + r.files + ' 个文件，' + mb(r.bytes) + '，' + r.durationMs + 'ms\n');
     for (const w of r.warnings) process.stdout.write('  警告：' + w + '\n');
     if (r.multiplayer) process.stdout.write('  联机：server.mjs + package.json（最多 ' + r.multiplayer.maxPlayers + ' 人）；启动：cd 到输出目录执行 ' + r.multiplayer.start + '\n');

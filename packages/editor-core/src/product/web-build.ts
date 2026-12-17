@@ -5,12 +5,14 @@
 // - 生成 index.html 和 game.json。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { cloudInfo } from './cloud';
 import { netServerFileFor, writeNetServer } from './net-build';
 import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, heightToU16, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
 import { expandForRuntime, tablesExt } from '../tables-ext';
+import { ScriptBuilder, writeTsconfigBase } from '@aige/scripting';
 import { uiDocs } from '../ui-docs';
 
 const GUID_RE = /\ba_[0-9A-HJKMNP-TV-Z]{26}\b/g;
@@ -28,6 +30,7 @@ export interface WebBuildOptions {
   outDir?: string;
   /** 要发布的场景；默认读 settings/build.json 的 scenes，再没有就是全部场景 */
   scenes?: string[];
+  compileWith?: string;
   getScriptBundle?: (root: string) => Promise<ScriptBundle | null>;
   resolveProcessed?: (root: string, rec: AssetRecord) => Promise<ProcessedAsset | null>;
   /** 写进 game.json 的错误上报地址（默认不写，即关闭） */
@@ -123,6 +126,17 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   if (!outDir.startsWith(buildRoot + path.sep)) throw new CoreError('VALIDATION_FAILED', '输出目录必须在项目的 build/ 下：' + outDir);
   if (!(await exists(path.join(o.playerDir, 'player.js')))) throw new CoreError('NOT_FOUND', '运行时播放器还没有构建：' + o.playerDir, [], ['在引擎目录执行 pnpm build']);
 
+  // CLI without a running Core: rebuild before parsing scenes with project components.
+  if (o.compileWith) {
+    const builder = new ScriptBuilder({ root, engineHome: o.compileWith });
+    try {
+      await builder.loadPrevious();
+      await writeTsconfigBase(root, o.compileWith);
+      const result = await builder.ensureBuilt();
+      if (result.status === 'failed') throw new CoreError('VALIDATION_FAILED', '脚本构建失败',
+        result.diagnostics.map(d => ({ path: d.file + ':' + d.line, reason: d.message + ' ' + (d.hint ?? '') })));
+    } finally { await builder.dispose(); }
+  }
   // 1. 场景
   const all = await p.listScenes();
   const buildCfg = await readJson(path.join(root, 'settings', 'build.json'));
@@ -282,6 +296,16 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     orientation: p.manifest.orientation ?? 'any',
   };
   const mp = o.multiplayer ?? p.manifest.multiplayer?.enabled === true;
+  const {runtime,legacy}=await cloudInfo(root);
+  if (runtime) manifest.cloud=runtime;
+  const embedded=legacy || (runtime && !runtime.endpoint);
+  if (embedded && !mp) {
+    await copy(path.join(path.dirname(netServerFileFor(o.playerDir)), 'game-server.mjs'), 'server.mjs');
+    await write('game-services.json', JSON.stringify({ accounts: true, cloud:runtime }));
+    await write('package.json', JSON.stringify({ private: true, scripts: { start: 'node server.mjs' }, engines: { node: '>=24' } }, null, 2));
+    await write('Dockerfile', ['FROM node:24-alpine', 'WORKDIR /app', 'COPY . .', 'RUN mkdir -p /data && chown node /data',
+      'ENV HOST=0.0.0.0 PORT=8080 AIGE_DATA_DIR=/data', 'USER node', 'VOLUME ["/data"]', 'EXPOSE 8080', 'CMD ["node","server.mjs"]', ''].join('\n'));
+  } else if (mp && embedded) warnings.push('联机服务器未内置账号服务，请另配 gameServices 地址');
   if (mp) manifest.multiplayer = netSettingsOf({ ...(p.manifest.multiplayer ?? {}), enabled: true });
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');

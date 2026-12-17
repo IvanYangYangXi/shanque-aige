@@ -1,0 +1,27 @@
+{
+  "format": "aige.project/1",
+  "name": "farm-3d",
+  "displayName": "暖阳牧场物语 3D",
+  "engine": {
+    "version": "^0.1.0"
+  },
+  "template": {
+    "id": "farm-3d",
+    "version": "0.1.0"
+  },
+  "startScene": "scenes/main.scene.json",
+  "modules": {},
+  "units": {
+    "meter": 1,
+    "up": "+Y",
+    "forward": "-Z"
+  },
+  "orientation": "any",
+  "multiplayer": {
+    "enabled": false,
+    "maxPlayers": 4,
+    "avatar": {
+      "speed": 5
+    }
+  }
+}

@@ -503,3 +503,71 @@ export declare const net: {
   stats(): Record<string, number>;
 };
 
+
+/** Browser-only bridge. Headless simulation and manifest discovery never acquire a browser. */
+export interface WebHost {
+  cloud?: { gameId:string; endpoint:string; features:Record<string,boolean> };
+  window: Window & typeof globalThis;
+  canvas: HTMLCanvasElement;
+  container: HTMLElement;
+  /** Native objects from the running renderer; never start a second render loop. */
+  three: any;
+  scene: any;
+  camera(): any;
+  object(id: string): any;
+}
+
+export interface GameUser { id: string; name: string; guest: boolean }
+export interface CloudSlot<T> { revision: number; updatedAt: number; data: T | null }
+
+export declare const web: { current(): WebHost | null };
+export declare const clock: { now(): number; after(ms: number, fn: () => void): () => void };
+export declare const http: { fetch(url: string, options?: RequestInit): Promise<Response>; socket(url: string, protocols?: string | string[]): WebSocket };
+export declare class ServiceError extends Error { readonly status: number; constructor(status: number, message: string) }
+export declare const auth: {
+  current(): Promise<GameUser | null>;
+  register(name: string, password: string): Promise<GameUser>;
+  login(name: string, password: string): Promise<GameUser>;
+  guest(): Promise<GameUser>;
+  logout(): Promise<{ ok: boolean }>;
+};
+export declare const cloud: {
+  load<T>(slot?: string): Promise<CloudSlot<T>>;
+  save<T>(data: T, revision: number, slot?: string, keepalive?: boolean): Promise<{ revision: number; updatedAt: number }>;
+};
+export type PublicProfile = { id:string; nickname:string; avatar:string };
+export type Friend = PublicProfile & { status:'sent'|'received'|'friend' };
+export type Ranking = PublicProfile & { score:number; rank:number };
+export type Badge = {id:string; at:number};
+export type CheckIn = {day:string; claimed:boolean; days:number};
+export type Counters = Record<string,number>;
+export declare const leaderboard: {
+  submit(board:string,score:number):Promise<Ranking>;
+  top(board:string,limit?:number):Promise<Ranking[]>;
+  me(board:string):Promise<Ranking|null>;
+};
+export declare const rewards: { checkIn():Promise<CheckIn> };
+export declare const profile: { get():Promise<PublicProfile>; set(nickname:string,avatar?:string):Promise<PublicProfile> };
+export declare const friends: { list():Promise<Friend[]>; add(id:string):Promise<Friend[]>; remove(id:string):Promise<Friend[]> };
+export declare const achievements: { list():Promise<Badge[]>; unlock(badge:string):Promise<Badge[]> };
+export declare const stats: { get():Promise<Counters>; track(metric:string,amount?:number):Promise<Counters> };
+export declare function gameServices(base?: string): {
+  auth: typeof auth; cloud: typeof cloud; leaderboard:typeof leaderboard; rewards:typeof rewards;
+  profile:typeof profile; friends:typeof friends; achievements:typeof achievements; stats:typeof stats;
+};
+
+/** Managed save: one writer per slot; coalesces edits made while a write is in flight. */
+export type SyncState = 'pending' | 'saved' | 'offline' | 'conflict' | 'expired' | 'rejected';
+export interface SaveOptions {
+  slot?: string;
+  delayMs?: number;
+  onState?: (state: SyncState) => void;
+  service?: typeof cloud;
+}
+export interface ManagedSave<T> {
+  data: T;
+  changed(): void;
+  flush(keepalive?: boolean): Promise<boolean>;
+  dispose(): void;
+}
+export declare function openSave<T>(initial: () => T, options?: SaveOptions): Promise<ManagedSave<T>>;

@@ -6,6 +6,7 @@ export function bindKeyboard(target: HTMLElement, input: () => InputState | null
   const down = (e: KeyboardEvent) => {
     const inp = input();
     if (!inp || !focused() || e.repeat) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,textarea,select'))) return;
     inp.keyDown(e.code);
     if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
   };

@@ -16,4 +16,5 @@ export { defineBot } from './bot';
 export type { BotDef, BotContext, BotFilter, BotChoice, BotTarget, MetricsSnapshot } from '@aige/core';
 export { Spline, RoadJunction, RegionVolume, splinePoint, splineHandles } from '@aige/core';
 export * from './runtime';
+export * from './web';
 export { physics2d, sprites, tilemap, camera2d, collisions2d, Sprite, SpriteAnimator, Tilemap, Camera2D, Parallax, RigidBody2D, Collider2D, CharacterController2D, Joint2D, SPRITE_EVENT, SPRITE_END_EVENT, COLLISION2D_ENTER, COLLISION2D_EXIT, type Collision2DEvent, type MoveResult2D, type QueryFilter2D, type RayHit2D } from './two-d';

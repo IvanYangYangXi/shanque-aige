@@ -12,6 +12,7 @@ import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest, deviceView } f
 import { CoreError } from '../errors';
 import { atomicWrite } from '../fsutil';
 import type { CoreServer, LogEntry } from '../server';
+import { configureCloud } from '../product/cloud';
 import { ErrorLog } from '../product/logs';
 import { exportReport } from '../product/report';
 import { buildWeb, getScriptBundle } from '../product/web-build';
@@ -81,6 +82,10 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
 
   const methods: Record<string, M<C>> = {
     ...base,
+    'cloud.settings': async params => {
+      if(params.project || params.defaults) await configureCloud(p.root,params);
+      return s.updateCloud();
+    },
 
     hello: async (params, c) => {
       const r = await base.hello!(params, c);
@@ -199,6 +204,9 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
       if (target !== 'web') throw new CoreError('VALIDATION_FAILED', '目前只支持 target=web');
       if (building) throw new CoreError('BUSY', '正在构建，稍后再试');
       await p.flush();
+      const scripts = await s.scripts.rebuild();
+      if (scripts.status === 'failed') throw new CoreError('SCRIPT_ERROR', '构建失败，请先修正脚本',
+        scripts.diagnostics.filter(d => d.severity === 'error').map(d => ({ path: d.file + ':' + d.line, reason: d.message })));
       const job = buildWeb(p, {
         playerDir: path.join(s.opts.uiDir, 'player'),
         outDir: str(params.outDir),
@@ -242,7 +250,7 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
       format: GAME_MANIFEST_FORMAT, name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name,
       engineVersion: ENGINE_VERSION, startScene: p.manifest.startScene, scenes: await p.listScenes(),
       assets: [...p.assets.index.values()].map((a) => ({ guid: a.guid, type: a.type, path: a.path, version: a.version, meta: a.meta })),
-      settings, scripts: bundle ? { buildId: bundle.buildId, code: bundle.code, components: bundle.components ?? [] } : null,
+      cloud: (await s.updateCloud()).runtime, settings, scripts: bundle ? { buildId: bundle.buildId, code: bundle.code, components: bundle.components ?? [] } : null,
       orientation: p.manifest.orientation ?? 'any',
     };
   }

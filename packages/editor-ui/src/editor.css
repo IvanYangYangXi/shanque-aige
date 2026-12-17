@@ -497,3 +497,16 @@ input.wide { width: 100%; }
 .height-stack .height-row input[type=text] { flex:1; width:0; min-width:36px; }
 .height-stack .height-row input[type=number] { width:52px; }
 .height-stack small { color:var(--muted); }
+
+dialog.sqcloud{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(540px,94vw);padding:20px;box-shadow:0 12px 60px #0007}
+dialog.sqcloud::backdrop{background:#070b1288}
+.sqcloud :is(header,footer,.switches,.check){display:flex;align-items:center;gap:8px}
+.sqcloud strong{font-size:18px}
+.sqcloud .switches{margin:16px 0}
+.sqcloud fieldset{padding:0;border:none;margin:12px 0}
+.sqcloud fieldset:disabled{opacity:.5}
+.sqcloud :is(input:not([type=checkbox]),select){display:block;width:100%;margin-top:5px;padding:7px;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px}
+.sqcloud p{font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.sqcloud .flags{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.sqcloud footer{margin-top:16px;color:var(--err)}
+.sqcloud footer button{white-space:nowrap;padding:6px 14px}

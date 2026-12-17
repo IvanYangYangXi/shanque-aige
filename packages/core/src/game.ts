@@ -24,7 +24,13 @@ export interface GameScripts {
   components?: unknown[];
 }
 
+export interface CloudRuntimeConfig {
+  gameId: string;
+  endpoint: string;
+  features: Record<string, boolean>;
+}
 export interface GameManifest {
+  cloud?: CloudRuntimeConfig;
   format: typeof GAME_MANIFEST_FORMAT;
   name: string;
   displayName: string;

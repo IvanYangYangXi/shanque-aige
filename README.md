@@ -13,7 +13,8 @@
 | `tools/skills/` | Skills 的校验、版本号、安装和会话启动校验脚本 |
 | `packages/` | 引擎和编辑器源码（core、sdk、runtime、scripting、tables、asset-convert、sim、editor-core、editor-ui、editor-sdk、mcp、cli、player、desktop） |
 | `modules/` | 玩法模块（mod-combat、mod-ai 等 13 个；docs 里叫 engine/modules），只能调用公开 API |
-| `templates/` | 预置模板：blank-3d、roguelike-hades（类哈迪斯肉鸽）、tower-defense（塔防） |
+| [山雀云 · Shanque Cloud](packages/shanque-cloud/README.md) | 可选插件：共享账号、独立存档、排行榜、好友、成就、签到、统计；SQLite / PostgreSQL |
+| `templates/` | 预置模板：blank-3d、roguelike-hades（类哈迪斯肉鸽）、tower-defense（塔防）、platformer-2d、[farm-3d（牧场、账号与存档）](docs/17-Web服务与牧场模板.md) |
 | `examples/` | 示例项目：third-person-demo（从空白项目只写脚本做出的第三人称平台跳跃） |
 | `plugin-workbuddy/` | WorkBuddy 插件源码 |
 | `tools/` | 构建、分层检查、自测（e2e-*.mjs、ui-smoke）、模板回归（sim-regress）、复用模块 API 检查（check-module-api）、Skills 与 MCP 一致性检查（check-skills-tools）、MCP 调试（mcp-call）、MCP 连接器安装（mcp-install）、插件同步、开发期命令行注册 |
@@ -37,6 +38,7 @@ aige new my-game --dir ../projects   # 项目目录里会生成「打开山雀�
 aige open ../projects/my-game   # 打印编辑器地址，在浏览器或 WorkBuddy 预览面板打开（--browser 直接用默认浏览器打开）
 aige launcher --open            # 启动器 http://127.0.0.1:7210/：最近项目、启动 / 停止后台（连接器在运行时自动托管，平时不需要这条命令）
 aige new my-hades --dir ../projects --template roguelike-hades   # 类哈迪斯模板（新建后先让 agent navmesh_bake 地牢和野外两个场景）
+aige new my-farm --dir ../projects --template farm-3d             # 牧场模板（Node 24，带账号服务）
 aige new my-td --dir ../projects --template tower-defense        # 塔防模板
 aige build web ../projects/my-game [--serve]   # Web 构建，输出到 <项目>/build/web；--serve 或 aige serve <目录> 本机试玩
 aige report ../projects/my-game                # 导出问题报告 zip（日志 + 项目摘要，不含资产），在 <项目>/build/reports/

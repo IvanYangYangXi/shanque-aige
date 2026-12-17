@@ -3,6 +3,7 @@ import path from 'node:path';
 import { newId, parseProject, parseScene, serializeScene, toFileText } from '@aige/core';
 import { resolveModules } from '@aige/scripting';
 import { CoreError } from './errors';
+import { initializeCloud } from './product/cloud';
 import { atomicWrite } from './fsutil';
 
 export interface CreateProjectOptions {
@@ -50,6 +51,7 @@ export async function createProject(o: CreateProjectOptions): Promise<string> {
   pj.displayName = o.displayName ?? o.name;
   await atomicWrite(pjPath, toFileText(pj));
 
+  await initializeCloud(dest);
   const scenesDir = path.join(dest, 'scenes');
   const walk = async (dir: string): Promise<string[]> => {
     const out: string[] = [];

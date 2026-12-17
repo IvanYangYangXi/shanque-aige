@@ -41,6 +41,8 @@ const simWorkerOpts = { ...nodeOpts, entryPoints: [r('packages/sim/src/worker.ts
 // 联机服务器（docs/15）：单文件，Web 构建开联机时复制成 build/web/server.mjs（不依赖 node_modules，ws 的可选原生加速包不打进去）
 const netServerOpts = { ...nodeOpts, entryPoints: [r('packages/net-server/src/main.ts')], outfile: r('packages/cli/dist/net-server.mjs'), sourcemap: false, minify: true, plugins: [] };
 
+const gameServerOpts = { ...nodeOpts, entryPoints: [r('packages/editor-core/src/product/game-main.ts')], outfile: r('packages/cli/dist/game-server.mjs'), sourcemap: false, plugins: [] };
+
 const threeWebgpu = {
   name: 'three-webgpu',
   setup(b) {
@@ -74,10 +76,10 @@ const shareOpts = {
 };
 
 if (watch) {
-  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(shareOpts)]);
+  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(gameServerOpts), context(shareOpts)]);
   await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(shareOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(gameServerOpts), build(shareOpts)]);
 
 }

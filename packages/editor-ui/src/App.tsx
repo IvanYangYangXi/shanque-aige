@@ -15,6 +15,7 @@ import type { SceneDoc } from '@aige/core';
 import { ExtMenu, ExtPanelBody, ExtPanelTabs } from './extensions';
 import { DEFAULT_GFX_MODE, GFX_LABEL, GFX_MODES } from './gfx-mode';
 import { HelpMenu, WelcomeGuide } from './onboarding';
+import { CloudButton } from './cloud-dialog';
 import { ModuleButton } from './module-dialog';
 import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
@@ -87,6 +88,7 @@ function Toolbar() {
       {mode === 'scene' && <WorldToolbar />}
       {mode === 'scene' && <TwoDToolbar />}
       <ModuleButton />
+      <CloudButton />
       <ExtMenu />
       <HelpMenu />
       <ShareButton />

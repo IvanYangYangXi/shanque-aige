@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ENGINE_VERSION } from '@aige/core';
 import { addRecentProject, createProject, createProjectShortcut, CoreError, installCrashLogging, probeSession, readSession, startCore } from '@aige/editor-core';
+import { cloudCommand } from './cloud';
+import { publishWeb } from './publish';
 import { runProductCommand } from './product';
 import { runShareCommand } from './share-cli';
 import { openInBrowser, parseAigeUrl, runLauncherCommand, runProtocolCommand } from './launcher-cli';
@@ -26,6 +28,9 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige serve <目录> [--port N] [--multiplayer]   本机静态服务（试玩 Web 构建）；--multiplayer 同时跑联机服务器（docs/15）
   aige report [项目目录] [--note <描述>] [--upload]   导出问题报告（zip，不含资产）
   aige share <web|web-multiplayer|wechat-link|wechat-miniprogram|xiaohongshu> [项目目录] [--url <已发布的链接>]   生成分享产物（不发布）
+  aige publish fly <Web 构建目录> --app <已有应用> --region <三字区域> [--dry-run]
+  aige cloud serve <Web 目录...> [--port 7390] [--data <目录>] [--origin gameId=https://站点]
+  aige cloud info|enable|disable [项目目录] [--endpoint <服务器根地址>]
   aige version
 `;
 
@@ -145,6 +150,12 @@ async function main() {
       return;
     case 'share':
       await runShareCommand(rest, { home, cliPath });
+      return;
+    case 'cloud':
+      await cloudCommand(rest);
+      return;
+    case 'publish':
+      await publishWeb(rest);
       return;
     case 'version':
     case '--version':

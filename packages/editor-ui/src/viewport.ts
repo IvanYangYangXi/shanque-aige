@@ -14,6 +14,7 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
 import { AssetLibrary, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
+import { getRpc } from './actions';
 import { camSpeedLabel, EditorCamera } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 import { attachWorldTools } from './world-tools';
@@ -432,6 +433,7 @@ export class Viewport {
     const tierParam = new URLSearchParams(location.search).get('tier');
     // PlayRuntime 外壳（渲染管线、档位、相机、动画音频 UI……）里面是 PlaySession（脚本、输入注入、求值、物理）
     this.playRt = await PlayRuntime.start(doc, {
+      cloud: (await getRpc().call<{runtime?:import('@aige/core').CloudRuntimeConfig}>('cloud.settings')).runtime,
       seed, timeScale, assets: this.assets, scripts, input, scriptEvents, log: (level, msg) => addLocalLog(level, msg, 'runtime'),
       renderer: this.rinfo, container: this.container, canvas: this.canvas,
       assetUrl: (g) => { const a = get().assets.find((x) => x.guid === g); return a ? assetUrl(a) : null; },
