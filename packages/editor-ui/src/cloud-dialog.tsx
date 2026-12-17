@@ -37,7 +37,7 @@ export function CloudButton() {
           <button className={global&&!setup?'on':''} onClick={()=>{showSetup(false);editGlobal(true)}}>引擎默认服务</button>
           <button className={setup?'on':''} onClick={()=>showSetup(true)}>连接 Supabase</button>
         </div>
-        {setup?<SupabaseSetup gameId={p.gameId} endpoint={p.endpoint} useEndpoint={endpoint=>{
+        {setup?<SupabaseSetup gameId={p.gameId} endpoint={p.mode==='inherit'?info.defaults.endpoint:p.endpoint} useEndpoint={endpoint=>{
           change({mode:'remote',endpoint,enabled:true,emailOnly:true});
           editGlobal(false);showSetup(false);
         }}/>:global?<section>

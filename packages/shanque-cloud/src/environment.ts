@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import { access } from 'node:fs/promises';
+import { ADDRCONFIG } from 'node:dns';
+import { lookup } from 'node:dns/promises';
 import path from 'node:path';
 import postgres from 'postgres';
 import { connectionPlan } from './connect';
@@ -20,7 +22,13 @@ export async function checkDatabaseEnvironment(ref:string){
   try{
     const sql=postgres(url,{max:1,connect_timeout:10,prepare:false,ssl:'verify-full',onnotice:()=>{}});
     try{await sql.unsafe('SELECT 1');}finally{await sql.end({timeout:1});}
-  }catch{throw new Error('未能连接数据库，请检查主机、密码、网络和 TLS 证书。');}
+  }catch(e){
+    const code=(e as {code?:string}).code;
+    if(code==='28P01')throw new Error('数据库密码不正确。');
+    if(code&&['ENOTFOUND','EAI_AGAIN','ENETUNREACH','EHOSTUNREACH','ETIMEDOUT','CONNECT_TIMEOUT','ECONNREFUSED'].includes(code))
+      throw new Error('数据库地址不可达。');
+    throw new Error('未能连接数据库，请检查主机、密码、网络和 TLS 证书。');
+  }
 }
 
 export interface SetupOptions {
@@ -30,15 +38,22 @@ export async function openCloudSetup(home:string,options:SetupOptions,waitForClo
   const {ref,origin,returnUrl,dirs}=options;
   if(!dirs.length)throw new Error('请指定至少一个游戏工程或 Web 构建目录。');
   const plan=connectionPlan(ref,'other',!!options.readOnly);
-  const u=new URL(origin);
-  if(u.origin!==origin||!(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))
-    throw new Error('请填写站点来源（协议和域名，不含路径）。');
+  if(origin){
+    const u=new URL(origin);
+    if(u.origin!==origin||!(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))
+      throw new Error('请填写站点来源（协议和域名，不含路径）。');
+  }
   if(returnUrl&&(!returnUrl.startsWith(origin+'/')||new URL(returnUrl).origin!==origin||!/^\/[a-zA-Z0-9_/-]+$/.test(returnUrl.slice(origin.length))))
     throw new Error('请填写同一站点的确认页地址，不含参数。');
   if(process.platform!=='win32')throw new Error('原生配置窗口目前支持 Windows。其他平台可使用 cloud authorize --env 或浏览器 OAuth。');
   const dist=path.resolve(home,'packages/cli/dist'), script=path.join(dist,'cloud-setup.ps1');
   await access(script);
-  const config={ref,origin,returnUrl,dirs:dirs.map(d=>path.resolve(d)),readOnly:!!options.readOnly,
+  // Use the local resolver's configured address families; never try passwords against guessed regions.
+  const direct=await Promise.race([
+    lookup('db.'+ref+'.supabase.co',{hints:ADDRCONFIG}).then(()=>true,()=>false),
+    new Promise<boolean>(resolve=>setTimeout(()=>resolve(false),1800).unref()),
+  ]);
+  const config={ref,origin,returnUrl,direct,dirs:dirs.map(d=>path.resolve(d)),readOnly:!!options.readOnly,
     mcp:plan.url,node:process.execPath,cli:path.join(dist,'aige.mjs')};
   const shell=path.join(process.env.SystemRoot??'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
   await new Promise<void>((resolve,reject)=>{

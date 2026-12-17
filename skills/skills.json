@@ -2,8 +2,8 @@
   "format": "aige.skills/1",
   "product": "山雀-AI游戏编辑器",
   "codename": "AIGE",
-  "version": "0.19.2",
-  "contentHash": "sha256:fb270bc3b7e551d0adad5e65175f848fb50b3b69a8eb46c53921a89e1b6c7703",
+  "version": "0.19.3",
+  "contentHash": "sha256:be7dd78c9aec65a510fc4739d67e4c253fb260e8cabb6d41be9a37fbc8f71886",
   "skills": [
     "aige-guide",
     "aige-assets",
@@ -22,6 +22,6 @@
     "aige-render-perf": "sha256:661bd5ae6464e7cbe6120d5b9e8fe95f3a49d983f5bad19094a150c3fddef5e5",
     "aige-share": "sha256:73accbbf055fbe47101fd8fad05b7d42d3de512a20cd89e3c19490481874549f",
     "aige-materials": "sha256:bcee7e82322f6c9c82def7a44e37071d6e21f8412f7a0029876ac8763eda5be2",
-    "aige-cloud": "sha256:e19402cd544b05972c929f1fff3ef3a94adcb47ea1aad1b6f9fcec0fc33a3998"
+    "aige-cloud": "sha256:f4c41c649c87bd7f259062f53041b1804d4a92860e2f6e2fa6db540e2a34acec"
   }
 }

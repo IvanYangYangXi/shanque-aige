@@ -12,9 +12,9 @@ metadata:
 ## 先沿用用户选择
 
 - 日常管理可选**本机环境变量**，也可选**当前 Agent 的 MCP / 浏览器 OAuth**。用户已选就沿用，不主动换方式或反复弹授权。尚未决定且需要配置时，说明两者差别，让用户在窗口选择。只看公开健康状态用 verify 即可。
-- Windows 请求弹窗：当前工程用 `cloud_supabase_setup(ref="项目编号", origin="https://play.example.org")`，可传 returnUrl（已有同源确认页）和 readOnly。多游戏或没有山雀 MCP 时运行 `aige cloud setup <工程或 Web 目录...> --ref <编号> --origin https://play.example.org [--return-url https://play.example.org/confirm/]`。命令在窗口关闭后才退出，后台保持运行。打开窗口不代表配置完成。
+- Windows 请求弹窗：当前已绑定工程用 `cloud_supabase_setup()`，多游戏或无山雀 MCP 用 `aige cloud setup <目录...>`。自动识别项目，缺失才补 ref（CLI --ref）；需要线上管理再补 origin（--origin），可传 returnUrl（--return-url）和 readOnly（--read-only）。保持后台运行，窗口打开不代表已连接。管理入口在「更多选项 → 管理线上服务」。
 - 环境方式：个人访问令牌由用户在系统里配置为 SUPABASE_ACCESS_TOKEN。用 `aige cloud authorize <目录...> --ref <编号> --origin <来源> --env --read-only` 核对；有部署授权时去掉 --read-only，继续按第 2 节核对范围。当前进程未继承新变量时用窗口的「只读检查」或重启宿主。不要输出、索取或把凭据写到项目、命令行参数和 MCP 参数。环境模式失败时报告原因，保留用户选择。
-- AIGE_DATABASE_URL 只给自托管 Node 使用。窗口的「自托管数据库」用直连或 Session pooler 的 Host 和密码测试后保存。它不授权部署 Edge、修改邮件模板或迁移身份。线上游戏已经使用 Supabase Auth 时，保持该身份源。
+- AIGE_DATABASE_URL 只给自托管 Node 使用。让用户在窗口输入数据库密码，点「连接并保存」。已有同项目配置可沿用。网络无法直连时自动查找 Session pooler；仅在缺地址时，引导用户从 Supabase → Connect → Direct → Session pooler 复制 Host，回窗口点「粘贴地址」。不要猜区域或让用户在聊天发连接串。它不授权部署 Edge、修改邮件模板或迁移身份。线上游戏已经使用 Supabase Auth 时，保持该身份源。
 
 ## 1. 选择 OAuth 时，在当前平台找工具
 
@@ -26,7 +26,7 @@ metadata:
 
 ## 选择 OAuth 但当前平台没有远程连接器时
 
-不必换平台或要求用户提交密钥。若山雀云已安装，优先用编辑器「山雀云 → 连接 Supabase → 当前平台没有 Supabase 连接器？」或 CLI。只读核对加 --read-only。写操作先用 prepare 生成本次材料，确认用户已指定目标和部署范围；已有授权不重复询问。
+不必换平台或要求用户提交密钥。若山雀云已安装，优先用编辑器「山雀云 → 连接 Supabase → 更多选项 → 当前平台没有 Supabase 连接器？」或 CLI。只读核对加 --read-only。写操作先用 prepare 生成本次材料，确认用户已指定目标和部署范围；已有授权不重复询问。
 
 ```sh
 aige cloud authorize <游戏目录...> --ref <项目编号> --origin <游戏站点来源>

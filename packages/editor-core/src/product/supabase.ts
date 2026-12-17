@@ -3,10 +3,30 @@ import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { connectionPlan, type Platform } from '@aige/shanque-cloud/connect';
 import { checkHealth, migration, functionInput, type GameBinding } from '@aige/shanque-cloud/deployment';
-export { openCloudSetup, checkDatabaseEnvironment } from '@aige/shanque-cloud/environment';
+import { openCloudSetup as launchSetup, type SetupOptions } from '@aige/shanque-cloud/environment';
+export { checkDatabaseEnvironment } from '@aige/shanque-cloud/environment';
 import { startSupabaseOAuth, runSupabaseEnv } from '@aige/shanque-cloud/oauth';
 import { cloudInfo } from './cloud';
 export { connectionPlan, detectPlatform, platforms } from '@aige/shanque-cloud/connect';
+
+export async function setupProjectRef(dirs:string[]){
+  const refs=new Set<string>();
+  for(const dir of dirs){
+    const data=await fs.readFile(path.resolve(dir,'game.json'),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;});
+    const endpoint=data===undefined?(await cloudInfo(path.resolve(dir))).runtime?.endpoint:JSON.parse(data).cloud?.endpoint;
+    const ref=typeof endpoint==='string'?/^https:\/\/([a-z0-9]{20})\.supabase\.co(?:\/|$)/.exec(endpoint)?.[1]:undefined;
+    if(ref)refs.add(ref);
+  }
+  if(refs.size>1)throw new Error('游戏绑定了不同的 Supabase 项目，请分别打开。');
+  return [...refs][0];
+}
+
+export async function openCloudSetup(home:string,input:Omit<SetupOptions,'ref'|'origin'>&{ref?:string;origin?:string},wait=false){
+  const ref=input.ref||await setupProjectRef(input.dirs);
+  if(!ref)throw new Error('未识别到 Supabase 项目，请指定项目编号。');
+  const origin=input.origin||(input.returnUrl?new URL(input.returnUrl).origin:'');
+  return launchSetup(home,{...input,ref,origin},wait);
+}
 
 export interface SupabaseRequest {
   action:'connect'|'migration'|'function'|'verify';
@@ -53,6 +73,7 @@ export async function gameBinding(dir:string):Promise<GameBinding>{
 }
 
 async function deploymentOptions(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false,previousSha256?:string){
+  if(readOnly&&!origins.length)return {ref,games,origins,readOnly,previousSha256,name:'',code:''};
   const sql=await supabaseTask(home,{action:'migration',ref,games,origins});
   const fn=await supabaseTask(home,{action:'function',ref});
   if(!('query' in sql)||!sql.name||!('files' in fn)||!fn.files)throw new Error('无法准备部署材料');

@@ -4,7 +4,8 @@ import { getRpc } from './actions';
 
 type Props={gameId:string;endpoint:string;useEndpoint:(url:string)=>void};
 export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
-  const [ref,setRef]=useState(/^https:\/\/([a-z0-9]{20})\.supabase\.co\//.exec(endpoint)?.[1]??'');
+  const detected=/^https:\/\/([a-z0-9]{20})\.supabase\.co(?:\/|$)/.exec(endpoint)?.[1]??'';
+  const [ref,setRef]=useState(detected);
   const [host,setHost]=useState<Platform>('other');
   const [readOnly,setReadOnly]=useState(false);
   const [origin,setOrigin]=useState(location.origin);
@@ -25,7 +26,7 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
     setBusy(true);
     try{
       await getRpc().call('cloud.supabase.setup',{ref,origin,gameId,readOnly});
-      say('配置窗口已打开。完成后可回这里检查游戏服务。');
+      say('已打开本机连接助手。');
     }catch(e){say((e as Error).message);}
     finally{setBusy(false);}
   }
@@ -54,16 +55,17 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
     finally{setBusy(false);}
   }
   return <section className="sq-setup" onChange={()=>say('')}>
-    <label>Supabase 项目编号<input disabled={busy} value={ref} placeholder="Project Ref · 20 位" onChange={e=>setRef(e.target.value.trim())}/></label>
+    {detected?<p>已识别项目 · {ref||detected}</p>:<label>Supabase 项目编号<input disabled={busy} value={ref} placeholder="Project Ref · 20 位" onChange={e=>setRef(e.target.value.trim())}/></label>}
+    <button className="primary" disabled={busy||!plan} onClick={setup}>连接数据库（Windows）</button>
+    <details><summary>更多选项 · 线上管理与授权</summary>
+    <div className="sq-setup">
+    {detected&&<label>Supabase 项目编号<input disabled={busy} value={ref} placeholder="Project Ref · 20 位" onChange={e=>setRef(e.target.value.trim())}/></label>}
     <label>当前 Agent 平台<select value={host} onChange={e=>setHost(e.target.value as Platform)}>
       {platforms.map(p=><option key={p} value={p}>{platformLabels[p]}</option>)}
     </select></label>
     <label className="check"><input type="checkbox" disabled={busy} checked={readOnly} onChange={e=>setReadOnly(e.target.checked)}/>只读检查（不部署）</label>
-    {!plan?<p>输入项目编号，生成仅限该项目的官方 MCP 地址。请在 Agent 平台完成 OAuth，此处不需要数据库密码或密钥。</p>:<>
+    {plan&&<>
       <label>游戏站点来源（域名和端口，不含路径）<input disabled={busy} value={origin} onChange={e=>setOrigin(e.target.value.trim())}/></label>
-      <b>本机环境变量 · 适合反复管理</b>
-      <p>用已有个人令牌连接官方 MCP，或为自托管服务配置 PostgreSQL。凭据仅在本机配置。</p>
-      <button disabled={busy||!origin} onClick={setup}>打开山雀云配置工具（Windows）</button>
       <b>浏览器 OAuth · 无需配置环境变量</b><p>{plan.steps}</p>
       <textarea aria-label="MCP 配置" readOnly value={plan.config} rows={plan.config===plan.url?3:5}/>
       <div className="share-actions"><button onClick={()=>copy(plan.url)}>复制地址</button>
@@ -81,6 +83,8 @@ export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
       <div className="share-actions"><button disabled={busy||!origin} onClick={verify}>检查连接</button>
         {!readOnly&&verified===signature&&<button className="primary" onClick={()=>useEndpoint(plan.endpoint)}>应用到当前游戏</button>}</div>
     </>}
+    </div>
+    </details>
     <div role="status">{message}</div>
   </section>;
 }

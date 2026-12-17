@@ -3,11 +3,12 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setupProjectRef } from '../src/product/supabase';
 import { serveStatic, serveCloud, type StaticServer } from '../src/product/static-server';
 
 let server: StaticServer | undefined, root: string;
 afterEach(async () => {
-  await server?.close(); vi.unstubAllEnvs();
+  await server?.close(); server=undefined; vi.unstubAllEnvs();
   if (root) await rm(root,{recursive:true,force:true});
 });
 
@@ -123,4 +124,18 @@ test('email-only games share a normalized email account, keep separate progress 
   await call('journey/logout',{});
   expect((await call('ranch/guest',{})).guest).toBe(true);
   expect((await call('ranch/save/main')).data).toBeNull();
+});
+
+test('cloud setup recognizes a shared project without mistaking another project or unrelated domain for it',async()=>{
+  root=await mkdtemp(path.join(tmpdir(),'aige-setup-'));
+  const a=path.join(root,'a'),b=path.join(root,'b');
+  await Promise.all([mkdir(a),mkdir(b)]);
+  const bind=(dir:string,host:string)=>writeFile(path.join(dir,'game.json'),JSON.stringify({cloud:{endpoint:'https://'+host+'/functions/v1/shanque-cloud'}}));
+  const ref='abcdefghijklmnopqrst',host=ref+'.supabase.co';
+  await Promise.all([bind(a,host),bind(b,host)]);
+  expect(await setupProjectRef([a,b])).toBe(ref);
+  await bind(b,host+'.example.org');
+  expect(await setupProjectRef([b])).toBeUndefined();
+  await bind(b,'zyxwvutsrqponmlkjihg.supabase.co');
+  await expect(setupProjectRef([a,b])).rejects.toThrow('不同');
 });

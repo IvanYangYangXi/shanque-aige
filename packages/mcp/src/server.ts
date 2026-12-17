@@ -174,8 +174,8 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('cloud_supabase_setup', {
     title:'山雀云 · 打开 Windows 连接助手',
-    description:'为当前工程弹出本机窗口，由用户选择环境变量或官方 OAuth。只打开窗口，不接收凭据、不自动部署。',
-    inputSchema:{ref:z.string().regex(/^[a-z0-9]{20}$/),origin:z.string().url(),returnUrl:z.string().url().optional(),readOnly:z.boolean().optional()},
+    description:'为当前工程打开简易数据库向导，自动识别已绑定项目。线上管理需 origin，支持环境变量或官方 OAuth。只打开窗口，不接收凭据、不自动部署。',
+    inputSchema:{ref:z.string().regex(/^[a-z0-9]{20}$/).optional(),origin:z.string().url().optional(),returnUrl:z.string().url().optional(),readOnly:z.boolean().optional()},
   },wrap(async a=>{
     if(!current)throw new CoreError('VALIDATION_FAILED','请先打开工程，或使用 aige cloud setup 指定游戏目录');
     return ok(await openCloudSetup(o.engineHome,{...a,dirs:[current]}),['由用户在本机完成配置，检查通过后另行验证游戏服务。']);

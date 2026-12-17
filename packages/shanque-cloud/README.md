@@ -55,11 +55,21 @@ const mine = await leaderboard.me('wealth');
 
 ## 官方 Supabase MCP 模式
 
-在编辑器中打开「山雀云 → 连接 Supabase」，填写公开项目编号及游戏上线的来源（例如 https://example.org，不能带游戏子路径）。按使用习惯选择下面任一方式。可由山雀 MCP 的 cloud_supabase 生成 connect、migration、function 或 verify 结果；Agent 按实际 Supabase 工具 schema 操作。技能名为 `aige-cloud`，平台说明在 skills/aige-cloud/references/clients.md。
+在编辑器打开「山雀云 → 连接 Supabase → 连接数据库（Windows）」。已绑定的游戏会自动识别项目，命令行只需 `aige cloud setup <游戏目录...>`。未绑定时补充 --ref，部署时另需游戏站点来源 --origin（例如 https://example.org，不含游戏子路径）。
+
+### 连接数据库
+
+输入创建 Supabase 项目时设置的数据库密码，点击「连接并保存」。助手先用 TLS 只读测试，通过后才写入当前用户的 AIGE_DATABASE_URL，新启动的自托管 Node 服务生效。已保存的同项目密码可留空沿用。只做测试用 --read-only。数据库密码不能部署 Edge 函数，也不改变现有游戏的 Supabase Auth 登录方式。
+
+默认按项目编号直连。若网络不支持直连，优先复用已保存的连接池主机；已有管理授权时可通过官方接口查询主库的 Session pooler。若仍缺地址，从 Supabase → Connect → Direct → Session pooler 复制 Host 或带密码占位符的 URI，点「粘贴地址」。只提取主机，端口固定为 5432，用户名、数据库名与密码转义由助手处理。不要选 Transaction pooler。
+
+### 线上管理
+
+展开「更多选项 → 管理线上服务」，按使用习惯选择下面任一方式。可由山雀 MCP 的 cloud_supabase 生成 connect、migration、function 或 verify 结果；Agent 按实际 Supabase 工具 schema 操作。技能名为 `aige-cloud`，平台说明在 skills/aige-cloud/references/clients.md。
 
 ### 方式一：本机环境变量（经常管理服务器）
 
-Windows 点「打开山雀云配置工具」，或运行下方第一条命令。可以一次指定多个游戏目录。--return-url 可省略；填写时使用已部署的同源确认页。助手只打开设置，点「只读检查」不部署，点「核对并部署」才会执行部署。命令随窗口关闭结束。
+Windows 从编辑器进入连接助手，或运行下方第一条命令。可以一次指定多个游戏目录。--return-url 可省略；填写时使用已部署的同源确认页。助手只打开设置，点「只读检查」不部署，点「核对并部署」才会执行部署。命令随窗口关闭结束。
 
 ```sh
 aige cloud setup <游戏目录...> --ref <ref> --origin https://example.org --return-url https://example.org/confirm/
@@ -69,8 +79,6 @@ aige cloud authorize <游戏目录...> --ref <ref> --origin https://example.org 
 1. 在助手打开 [Supabase 个人令牌](https://supabase.com/dashboard/account/tokens)，创建个人访问令牌。它继承账号权限，不是项目的 anon、service_role 或 publishable key。
 2. 点「打开 Windows 环境变量」，在用户变量中新建 SUPABASE_ACCESS_TOKEN，值仅填在系统对话框。保存后返回助手点击「只读检查」。其他系统使用宿主的环境配置功能。用户变量会被同一用户的新进程继承，建议限定在受信任的管理环境；不要放入游戏构建、命令行参数或聊天。
 3. 助手会重新读取 Windows 用户变量。旧终端或 Agent 需重启才能继承更改。命令行显式传 --env 才使用该方式；部署前核对目标，再去掉 --read-only。仍会校验项目、迁移历史和已有函数。撤销时在令牌页删除令牌，并在系统移除变量、重启相关进程。
-
-「自托管数据库」是另一项独立设置：选择当前项目的直连或 Session pooler 主机，输入数据库密码。只读 SELECT 1 通过后，点「测试并保存」可写入当前用户的 AIGE_DATABASE_URL（5432、verify-full），新启动的自托管服务生效。可用 `aige cloud db-check --ref <ref>` 复查。不会授权线上部署，不会切换 GitHub Pages 游戏的服务地址。不要混用自托管账号库与 Supabase Auth。
 
 ### 方式二：平台 MCP 或临时浏览器 OAuth（按需授权）
 
