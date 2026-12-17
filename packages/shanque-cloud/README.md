@@ -48,7 +48,7 @@ const mine = await leaderboard.me('wealth');
 4. GitHub Pages：项目 mode=remote 并填 HTTPS 根地址，重新构建后只托管静态产物。在山雀云服务器登记相同构建，附加 --origin 游戏ID=https://用户名.github.io，按游戏逐个登记。浏览器限制跨站 Cookie 时，优先把游戏和 API 放同一站点或反向代理 /api/game/。跨站登录按浏览器站点分区，跨域名不保证免登录。
 5. 远端服务接口前缀为 /api/game/{gameId}，示例 GET health、GET me、POST register/login/guest/logout、GET/POST save/{slot}。不要把服务端连接配置放在构建目录。编辑器本地测试使用项目 .aige/game-data，和部署环境分开。
 
-## 邮箱与免登录
+## 本地服务与自建 Node 服务的邮箱格式校验
 项目 settings/cloud.json 中设置 `emailOnly: true`，并启用 `features.guests`。编辑器内也可勾选「仅允许邮箱注册和登录」。服务器对注册、登录和已登录身份执行相同的限制；不影响其他沿用用户名的项目。此模式使用山雀账号密码和邮箱格式校验，不验证邮箱所有权，不依赖 Supabase Auth 或短信。
 自定义网页可加载构建的 packages/cli/dist/shanque-cloud.js，用 `ShanqueCloud.createGameClient('/api/game/'+gameId)` 获得与 SDK 相同的接口。浏览器只需公开的服务地址。
 多目录部署时可设置 AIGE_GAME_ORIGINS 为按游戏 ID 映射的 HTTPS 来源数组（JSON 对象），用 AIGE_REQUIRE_POSTGRES=1 要求提供数据库连接，缺失时阻止退回 SQLite。
@@ -99,5 +99,29 @@ prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK �
 
 ### 邮箱确认与重发
 
-牧场模板和游戏馆只提供邮件链接确认。启用 Confirm email，注册模板中保留 `{{ .ConfirmationURL }}`。在 URL Configuration 中为 Site URL 和 Redirect URLs 配置已发布的确认页完整地址，不能指向 localhost。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径。确认后返回游戏以密码登录。其他项目如使用 auth.verifySignup，请单独配置只包含数字验证码的模板和相应界面。
+牧场模板和游戏馆使用 **邮件链接确认 + 密码登录**。注册后打开最新邮件中的确认链接，看到确认结果后回游戏输入原邮箱和密码。已经确认的账号直接登录。不要在同一界面再要求填写验证码。
+
+#### 配置 Supabase Auth
+
+1. 先发布确认页，直接打开网址，检查页面和返回游戏的入口。可参考[游戏馆确认页源码](https://github.com/IvanYangYangXi/Game_Play/blob/main/confirm/index.html)。处理成功、过期和缺少参数三种状态，尽早清除地址中的认证参数，不记录或转发令牌。
+2. 在 Authentication → Sign In / Providers 启用邮箱注册和 **Confirm email**。在 Emails → Confirm sign up 保留 `{{ .ConfirmationURL }}` 链接。若内置邮件模板锁定，使用默认链接即可。
+3. 在 Authentication → URL Configuration 中保存以下设置，重新打开页面核对。下表使用山雀游戏馆举例，其他部署请换成自己的域名和路径。
+
+| 设置 | 游戏馆示例 | 用途 |
+| --- | --- | --- |
+| 山雀云游戏站点来源（origin） | `https://ivanyangyangxi.github.io` | 只含协议、主机和必要的端口，登记在山雀云 |
+| Site URL | `https://ivanyangyangxi.github.io/Game_Play/confirm/` | 未提供回跳地址或地址未获允许时的默认落点，公网不能保留 localhost |
+| Redirect URLs | `https://ivanyangyangxi.github.io/Game_Play/confirm/` | 添加完整确认页地址，保留末尾斜杠与其他应用已有条目 |
+| SDK 的 confirmPath | `/Game_Play/confirm/` | 注册和重发传同一个同源路径，函数用已登记的来源拼成完整地址 |
+
+同一 Supabase 项目共用 Site URL。已有其他应用时先确认默认落点是否适合所有应用，优先新增精确回跳地址。牧场模板按游戏目录的同级 `confirm/` 计算路径，改变目录布局时同步调整。连接助手、数据库迁移和健康检查不会替你配置邮件模板、发信服务或 URL 白名单。
+
+#### 重发与验收
+
+- `auth.register(email, password, confirmPath)` 返回 `email_pending` 或登录返回 `email_unconfirmed` 时，保留邮箱、清空密码并提示收信。玩家也可从「未收到确认邮件？」进入。
+- 重发调用 `auth.resendSignup(email, confirmPath)`。仅对待确认的注册使用，不传密码，不创建游戏会话。请求期间禁止重复点击。注册待确认、重发成功或 HTTP 429 后，游戏界面倒计时 60 秒。项目发信额度可能需要更长时间恢复。
+- 测试时用待确认的邮箱，等倒计时结束，点一次「重新发送确认邮件」。核对 Auth 日志中 `POST /resend` 的结果、实际收件、最新链接落点、密码登录及刷新后的会话。HTTP 200 只表示请求已受理。已确认、地址填错或未发起注册时不能据此判断邮件已投递。
+- 若旧链接失效，先尝试密码登录。仍未确认再重发。若跳回本机或页面打不开，检查 Site URL、白名单、部署路径和末尾斜杠。若返回 `mail_restricted`，检查收件人是否为团队成员。若返回 `rate_limited`，等待额度恢复，避免循环重试。
+- [内置发信服务](https://supabase.com/docs/guides/auth/auth-smtp)仅适合团队测试，目前整个项目每小时最多 2 封。对外开放前在 Authentication → Emails → SMTP Settings 配置自定义 SMTP，核对[项目限流](https://supabase.com/docs/guides/auth/rate-limits)并用非团队测试邮箱验收。发信凭证只填入服务端配置。
+
 已有线上函数升级使用 `aige cloud authorize ... --previous-sha256 <上次已部署的 index.js 的 SHA-256>`；入口不匹配时停止。请保留部署产物以便后续比对。

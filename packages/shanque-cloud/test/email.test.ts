@@ -15,6 +15,7 @@ test('signup, resend, and verification use separate GoTrue calls; no session fro
   expect(user).toEqual({id:'user',name:email,guest:false});
   expect(send.mock.calls.map(([url])=>new URL(String(url)).pathname)).toEqual(['/auth/v1/signup','/auth/v1/resend','/auth/v1/verify']);
   expect(new URL(String(send.mock.calls[0][0])).searchParams.get('redirect_to')).toBe(target);
+  expect(new URL(String(send.mock.calls[1][0])).searchParams.get('redirect_to')).toBe(target);
   expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toEqual({type:'signup',email});
   expect(JSON.parse(String(send.mock.calls[2][1]?.body))).toEqual({type:'email',email,token:'012345'});
 });

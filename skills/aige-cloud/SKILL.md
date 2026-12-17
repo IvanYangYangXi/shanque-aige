@@ -40,5 +40,6 @@ aige cloud authorize <游戏目录...> --ref <项目编号> --origin <游戏站�
 2. 先准备可审查的材料：`cloud_supabase(action="migration", ref="项目编号", origins=["https://play.example.com"])` 生成 SQL；`cloud_supabase(action="function", ref="项目编号")` 生成函数参数。这些工具不修改云端。多游戏或仅有 CLI 时也可执行 `aige cloud prepare 游戏目录1 游戏目录2 --ref 项目编号 --origin https://play.example.com --out 构建目录外的路径`。不能联网时仍可生成并验证本地材料。
 3. 按用户授权和实际 Supabase 工具 schema，通过 apply_migration 应用缺失的迁移；先按 name 核对已应用记录。已有同名 shanque-cloud 函数先用 get_edge_function 比对，不能误覆盖另一个应用。deploy_edge_function 使用生成的入口及全部文件；此适配器的公开注册、登录、预检和健康接口不要求平台 JWT，由函数内部验证山雀会话。若目标平台不支持所需参数，明确说明阻塞点。超时后先查询远端状态，勿重复提交。
 4. `cloud_supabase(action="verify", ref="项目编号", origins=["https://play.example.com"])` 或 `aige cloud verify` 校验目标和来源；全部 healthy 后才将返回的 endpoint 写到当前项目的 remote 服务地址（`cloud_settings` 的 project 字段），启用 emailOnly、guests 和 saves，保留其他功能设置。重新构建，按授权发布。游戏脚本不要连接 MCP 地址。未验证时保持原服务。
-5. 默认发信服务不允许编辑 Confirm sign up 模板时，保留链接，核对 Authentication → URL Configuration 的 Redirect URLs（完整确认页，含末尾斜杠）及 Site URL。不要覆盖其他游戏的回跳项。自定义 SMTP 或支持模板编辑的套餐可用 `{{ .Token }}` 配合游戏验码；更改后让玩家重发。
-6. 从实际游戏域名验证免登录、邮箱注册/确认、登录、退出、刷新续玩、两款游戏共用账号但进度独立。第三方 Cookie 受限时推荐同源代理。不能执行的验收明确列出；区分准备完成、OAuth 已连、迁移已执行、服务可达和游戏已上线。
+5. 牧场和游戏馆只用邮件链接。先部署同源确认页，再到 Supabase Authentication 开启邮箱注册及 Confirm email，Confirm sign up 模板保留 `{{ .ConfirmationURL }}`。URL Configuration 的 Site URL 应为线上可访问的默认落点，Redirect URLs 添加完整确认页地址（含路径与末尾斜杠）。保留其他应用的条目，共用项目先核对默认落点。注册和重发传同一 confirmPath。参考 [山雀云配置](https://github.com/IvanYangYangXi/shanque-aige/blob/main/packages/shanque-cloud/README.md#邮箱确认与重发)。
+6. 内置发信只供团队测试，公开注册前配置自定义 SMTP 和发信额度。健康检查不验证投递。用获准的待确认测试邮箱，从「未收到确认邮件？」进入，倒计时结束后重发一次。核对请求、实际收件、最新链接、确认页和密码登录。已确认账号直接登录。429 时等待，勿自动重发；不要记录确认链接中的令牌。
+7. 从实际游戏域名验证免登录、退出、刷新续玩、两款游戏共用账号但进度独立。第三方 Cookie 受限时推荐同源代理。分别报告连接、迁移、部署、健康检查、邮件投递与登录，未执行的验收明确列出。

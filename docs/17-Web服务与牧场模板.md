@@ -18,7 +18,9 @@ async function enter(name: string, password: string) {
 }
 ```
 
-新建账号可改用 auth.register，游客用 auth.guest。内置登录用独立的账号名和密码，不验证邮箱或手机号的所有权。服务器用 scrypt 保存口令校验值、HttpOnly Cookie 维持会话，库中仅保存会话摘要。服务器时间戳以毫秒记录，存档限制 512 KiB。应用自行决定存档和记录的结构。模板记录游玩时长、操作、收获和最近 200 条动态。此预置适合单人跨设备续玩，经济数据由客户端计算。
+新建账号可改用 auth.register，游客用 auth.guest。使用 Supabase Auth 时，注册可能返回待确认状态。请先打开邮件中的链接，再回游戏用密码登录。未收到邮件时，填写原邮箱并在倒计时结束后重发。详见[邮箱确认、重发与回跳设置](../packages/shanque-cloud/README.md#邮箱确认与重发)。
+
+内置登录用独立的账号名和密码，不验证邮箱或手机号的所有权。服务器用 scrypt 保存口令校验值、HttpOnly Cookie 维持会话，库中仅保存会话摘要。服务器时间戳以毫秒记录，存档限制 512 KiB。应用自行决定存档和记录的结构。模板记录游玩时长、操作、收获和最近 200 条动态。此预置适合单人跨设备续玩，经济数据由客户端计算。
 
 自定义版本控制：`const slot = await cloud.load<MyData>('main')`，提交 `await cloud.save(data, slot.revision, 'main')`。版本冲突返回 409，禁止盲目覆盖。openSave 的 pending / saved / offline / conflict / expired / rejected 可用于界面。使用兼容后端时 `const {auth, cloud} = gameServices(base)`，把 cloud 传给 openSave 的 service 选项。协议见 packages/shanque-cloud/src/server.ts。接入不同协议可直接用 http.fetch 或 http.socket。
 

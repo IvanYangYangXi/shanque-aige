@@ -136,5 +136,7 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 
 ### 山雀云 · 按 Agent 平台连接 Supabase
 
+发布邮箱注册前，请按[邮箱确认与重发](packages/shanque-cloud/README.md#邮箱确认与重发)配置默认回跳、允许的确认页和发信服务。牧场与游戏馆只用确认链接，确认后回游戏用密码登录。
+
 编辑器「山雀云 → 连接 Supabase」可选择平台 MCP / 浏览器 OAuth 或环境变量。Windows 也可用 `aige cloud setup` 打开原生连接助手。[使用方法](packages/shanque-cloud/README.md) · [平台连接指引](skills/aige-cloud/references/clients.md)。
 安装或更新引擎技能：`node tools/skills/aige-skills.mjs install --platform lightai`，也支持 workbuddy、codebuddy、claude、cursor、codex。按实际宿主选择；安装技能本身不会给 Supabase 授权。

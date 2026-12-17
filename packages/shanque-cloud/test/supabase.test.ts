@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { detectPlatform, connectionPlan, platforms } from '../src/connect';
 import { migration } from '../src/deployment';
 import { pgStatement } from '../src/schema';
+import type { Authenticate } from '../src/email';
 import { edgeHandler } from '../src/edge';
 import { deployWithMcp } from '../src/oauth';
 
@@ -36,7 +37,7 @@ test('Supabase migration and Edge HTTP contract with a PostgreSQL database and s
   try{
     const query=migration(ref,opts.games,[origin]);
     await pg.exec(query);await pg.exec(query);
-    const auth=vi.fn(async()=>({id:crypto.randomUUID(),name:'player@example.org',guest:false}));
+    const auth=vi.fn<Authenticate>(async mode=>mode==='resend'?null:({id:crypto.randomUUID(),name:'player@example.org',guest:false}));
     const handler=edgeHandler({query:async(text,args)=>(await pg.query<Record<string,unknown>>(pgStatement(text),args)).rows,close:()=>pg.close()},ref,auth);
     let cookie='';
     const req=async (path:string,body?:unknown,source=origin)=>{
@@ -51,6 +52,17 @@ test('Supabase migration and Edge HTTP contract with a PostgreSQL database and s
     expect((await req('first/health',undefined,'https://other.example.org')).status).toBe(403);
     expect((await req('first/register',{name:'12345678900'})).status).toBe(400);
     expect(auth).not.toHaveBeenCalled();
+    const resend = {name:' Player@example.org ',confirmPath:'/games/confirm/'};
+    expect((await req('first/resend',resend,'https://other.example.org')).status).toBe(403);
+    expect((await req('first/resend',{name:'invalid'})).status).toBe(400);
+    expect(auth).not.toHaveBeenCalled();
+    const accepted = await req('first/resend',resend);
+    expect(accepted.status).toBe(200);
+    expect(accepted.data).toEqual({ok:true});
+    expect(auth).toHaveBeenCalledTimes(1);
+    expect(auth).toHaveBeenCalledWith('resend','player@example.org','',origin+'/games/confirm/');
+    expect(cookie).toBe('');
+    expect((await req('first/me')).data.user).toBeNull();
     const user=await req('first/login',{name:'player@example.org',password:crypto.randomUUID()});
     expect(user.status).toBe(200);
     expect((await req('second/me')).data.user).toEqual(user.data);
