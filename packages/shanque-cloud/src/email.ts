@@ -16,7 +16,7 @@ export function emailAuth(base:string, headers:()=>Record<string,string>, send=f
     if(res.status===429)throw new CloudError(429,'发送或验证次数过多，请稍后再试。','rate_limited');
     if(!res.ok){
       switch(data?.error_code??data?.code){
-        case 'email_not_confirmed':throw new CloudError(403,'邮箱尚未确认。请输入最新邮件里的验证码，或点击邮件链接后用密码登录。','email_unconfirmed');
+        case 'email_not_confirmed':throw new CloudError(403,'邮箱尚未确认。请按最新注册邮件中的说明完成验证。','email_unconfirmed');
         case 'user_already_exists':throw new CloudError(409,'该邮箱已注册，请直接登录。','already_registered');
         case 'weak_password':throw new CloudError(400,'密码不符合要求，请增加长度或使用多种字符。','weak_password');
         case 'email_address_not_authorized':throw new CloudError(403,'当前邮件服务不能向此邮箱发信，请联系管理员配置 SMTP。','mail_restricted');
@@ -29,7 +29,7 @@ export function emailAuth(base:string, headers:()=>Record<string,string>, send=f
     }
     if(mode==='resend')return null;
     if(mode==='register'&&!data?.access_token)
-      throw new CloudError(403,'请查收注册邮件。输入验证码，或点击邮件链接后返回密码登录。','email_pending');
+      throw new CloudError(403,'请查收最新注册邮件，按邮件中的说明完成验证。','email_pending');
     if(!data?.access_token||!data.user?.id||data.user.email?.toLowerCase()!==email)throw new CloudError(401,'未能确认邮箱身份，请重新登录。');
     return {id:data.user.id,name:email,guest:false};
   };

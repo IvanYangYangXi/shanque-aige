@@ -99,5 +99,5 @@ prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK �
 
 ### 邮箱确认与重发
 
-Supabase Auth 的 Confirm email 决定注册是否需要确认。Authentication → Email Templates → Confirm sign up 模板决定邮件显示的内容。若默认邮件服务锁定模板，保留链接并先配置回跳地址，无需为链接确认升级套餐。使用自定义 SMTP 或允许编辑的套餐时，可选择游戏内填码：正文写 `<p>你的注册验证码：<strong>{{ .Token }}</strong></p>`，输入后调用 auth.verifySignup(email, code)。兼容确认链接时用 `{{ .ConfirmationURL }}`，并在 URL Configuration 登记准确回跳 URL；未指定或未获允许时使用 Site URL。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径，不含域名。Edge 使用登记过的来源拼接该路径。邮件模板更新不改变已发送的邮件。只用最新邮件，重发有频率限制。
+牧场模板和游戏馆只提供邮件链接确认。启用 Confirm email，注册模板中保留 `{{ .ConfirmationURL }}`。在 URL Configuration 中为 Site URL 和 Redirect URLs 配置已发布的确认页完整地址，不能指向 localhost。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径。确认后返回游戏以密码登录。其他项目如使用 auth.verifySignup，请单独配置只包含数字验证码的模板和相应界面。
 已有线上函数升级使用 `aige cloud authorize ... --previous-sha256 <上次已部署的 index.js 的 SHA-256>`；入口不匹配时停止。请保留部署产物以便后续比对。

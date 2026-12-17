@@ -34,7 +34,6 @@ function start(host:WebHost,world:World){
     }catch{/* Password and guest play remain available during a rolling upgrade. */}
   }
   const resend=$('[data-do=resend]') as HTMLButtonElement;
-  const codeField=form.elements.namedItem('otp') as HTMLInputElement;
   const emailField=form.elements.namedItem('account') as HTMLInputElement;
   const passField=form.elements.namedItem('password') as HTMLInputElement;
   let confirming=false,nextSend=0,cancelTick=()=>{};
@@ -49,20 +48,19 @@ function start(host:WebHost,world:World){
     confirming=mode==='confirm';register=mode==='register';
     for(const b of form.querySelectorAll<HTMLButtonElement>('.tabs button'))b.classList.toggle('active',b.dataset.do===mode);
     $('.confirmation').hidden=!confirming;$('.password').hidden=confirming;
-    codeField.required=confirming;codeField.disabled=!confirming;codeField.value='';
     passField.disabled=confirming;
     passField.autocomplete=register?'new-password':'current-password';
     $('[data-do=confirm]').hidden=!supportsEmail||confirming||staticOnly;
-    $('.enter').textContent=confirming?'验证并进入牧场':register?'注册并进入牧场':'进入牧场';
+    $('.enter').textContent=confirming?'已确认，去登录':register ? (supportsEmail ? '发送确认邮件' : '注册并进入牧场'):'进入牧场';
     $('.error').textContent=tip;
-    if(confirming){passField.value='';codeField.focus();countdown();}
+    if(confirming){passField.value='';emailField.focus();countdown();}
   }
   async function sendAgain(){
     if(busy||clock.now()<nextSend||!emailField.reportValidity())return;
     busy=true;resend.disabled=true;$('.error').textContent='正在重新发送…';
     try{
       await auth.resendSignup(emailField.value.trim(),confirmPath);
-      codeField.value='';nextSend=clock.now()+60000;
+      nextSend=clock.now()+60000;
       $('.error').textContent='若邮箱仍待确认，请查收最新邮件。已确认可点「登录」。';
     }catch(e){$('.error').textContent=(e as Error).message;if((e as {status?:number}).status===429)nextSend=clock.now()+60000;}
     finally{busy=false;countdown();}
@@ -141,8 +139,7 @@ function start(host:WebHost,world:World){
         catch { localGuest=true;account={id:'device',name:'本机游客',guest:true}; }
       } else if(mode==='resume') account=await auth.current();
       else {
-        account=confirming?await auth.verifySignup(name,codeField.value):
-          register?await auth.register(name,password,confirmPath):await auth.login(name,password);
+        account=register?await auth.register(name,password,confirmPath):await auth.login(name,password);
         if((await auth.current())?.id!==account.id)throw new Error('浏览器未能保留登录状态，请在系统浏览器中打开游戏。');
       }
       local=localGuest||offline||!flags?.saves;
@@ -163,7 +160,7 @@ function start(host:WebHost,world:World){
       const code=(err as {code?:string}).code;
       if(code==='email_pending'||code==='email_unconfirmed'){
         if(code==='email_pending')nextSend=clock.now()+60000;
-        authMode('confirm',(err as Error).message);return;
+        authMode('confirm','请点击最新邮件中的确认链接，再回到游戏用邮箱和密码登录。');return;
       }
       if(mode==='resume'&&!host.cloud?.endpoint&&[404,405].includes((err as {status?:number}).status??0)){
         staticOnly=true;
@@ -278,13 +275,13 @@ function start(host:WebHost,world:World){
     $('.guide div').innerHTML=['用锄头开垦 3 块菜地','播下种子并浇水湿润','睡觉推进天数并收获作物','砍树建造【高压长水管】','建造【高脚鸡舍】养小白鸡'].map((v,i)=>'<div class="'+(goals[i]?'done':'')+'">'+(goals[i]?'☑ ':'☐ ')+v+'</div>').join('');
     $('.tools').innerHTML=[['⛏️','锄头',''],[goods[s.crop][0],goods[s.crop][1],'×'+s.seeds[s.crop]],['🚿','水壶',s.water],['🟢','长水管',s.built[0]?'':'🔒'],['🪓','斧头',''],['🔨','十字镐','']].map(([a,b,c],i)=>'<button data-do="tool:'+i+'" class="'+(tool===i?'selected':'')+'" title="'+(i+1)+' · '+b+'"><span>'+a+'</span>'+b+(c!==''?'<i>'+c+'</i>':'')+'</button>').join('');
   }
-  form.onsubmit=e=>{e.preventDefault();void enter('form');};
+  form.onsubmit=e=>{e.preventDefault();if(busy)return; if(confirming){authMode('login');passField.focus();return;} void enter('form');};
   root.onclick=e=>{
     const button=(e.target as Element).closest('button');
     if(e.target===$('.shade'))show();
     if(!button||!button.dataset.do||busy)return;
     const [op,arg]=button.dataset.do.split(':'),i=Number(arg);
-    if(op==='confirm'){authMode(op,'输入邮箱和验证码，若邮件中是链接，请先确认再点「登录」。');return;}
+    if(op==='confirm'){authMode(op,'填写注册邮箱，选择「重新发送确认邮件」。');return;}
     if(op==='resend'){void sendAgain();return;}
     if(op==='login'||op==='register'){authMode(op);return;}
     if(op==='guest'){void enter('guest');return;}
