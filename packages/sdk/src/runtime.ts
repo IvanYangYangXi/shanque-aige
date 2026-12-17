@@ -7,7 +7,7 @@ export {
   defineAnimGraph, getAnimGraph,
   CameraFollow, Highlight, AudioSource, Animator, CharacterController, SpawnPoint, Portal, HudBar,
   type AnimGraphDef, type AnimStateDef, type AnimTransitionDef, type AnimCondition, type AnimParamValue,
-  type AudioApi, type AudioBus, type PlayAudioOptions, type SoundHandle,
+  type AudioApi, type AudioBus, type PlayAudioOptions, type SpeechOptions, type SoundHandle,
   type UiApi, type BarOptions, type ActionSlot, type CardOption, type DialogOptions, type TextOptions,
   type SaveApi, type PhysicsApi, type RayHit, type QueryFilter, type MoveResult,
   type SceneApi, type AnimationApi, type CameraApi, type PerfApi, type Tier,

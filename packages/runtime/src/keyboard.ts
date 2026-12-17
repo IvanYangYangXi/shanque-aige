@@ -7,7 +7,7 @@ export function bindKeyboard(target: HTMLElement, input: () => InputState | null
     const inp = input();
     if (!inp || !focused() || e.repeat) return;
     inp.keyDown(e.code);
-    if (/^(Arrow|Space|Tab)/.test(e.code) || (e.code === 'AltLeft' && Object.values(inp.getConfig().actions).some(a => a.keys.includes(e.code)))) e.preventDefault();
+    if (/^(Arrow|Space|Tab)/.test(e.code) || (/^Alt(Left|Right)$/.test(e.code) && Object.values(inp.getConfig().actions).some(a => a.keys.includes(e.code)))) e.preventDefault();
   };
   const up = (e: KeyboardEvent) => { input()?.keyUp(e.code); };
   const mdown = (e: PointerEvent) => { input()?.keyDown('Mouse' + e.button); };

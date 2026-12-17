@@ -1,6 +1,6 @@
 # @aige/mod-response · 0.1.0
 
-API 1 · gameplay · combat.response。无依赖、持久状态或资源句柄。项目负责输入时机与伤害落点。包只处理成功反应，时间单位为秒。
+API 1 · gameplay · combat.response。无依赖、持久状态或资源句柄。项目负责输入时机与伤害落点。包提供判定窗口配置和反应奖励，时间单位为秒。传入难度 0 / 1 / 2 调用 defenseWindow(d) 取得格挡持续、精准闪避与保护时间，cueWindow(instant,d) 取得闪光时机。未传难度时沿用原阈值，避免影响其他工程。
 
 ```ts
 import { respond, advantage } from '@aige/mod-response';
