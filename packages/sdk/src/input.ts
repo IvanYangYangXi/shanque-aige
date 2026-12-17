@@ -23,6 +23,12 @@ export const input = {
   released: (action: string): boolean => activeWorld('input.released').input.released(action),
   /** 鼠标在游戏视口里的像素坐标（左上角为原点）；不在视口里、无头模拟时为 null */
   pointer: (): [number, number] | null => activeWorld('input.pointer').input.pointer(),
+  /** 请求隐藏并锁定指针；传 false 交还鼠标。浏览器可能要求先单击视口。 */
+  setPointerLock: (on: boolean): void => activeWorld('input.setPointerLock').input.setPointerLock(on),
+  /** 本固定步实际持有鼠标锁；无头和注入时为 false。 */
+  pointerLocked: (): boolean => activeWorld('input.pointerLocked').input.pointerLocked(),
+  /** 本固定步累计的相对鼠标位移，向右 / 下为正；未锁定时为 [0, 0]。 */
+  pointerDelta: (): [number, number] => activeWorld('input.pointerDelta').input.pointerDelta(),
   /** 从主相机穿过鼠标位置的世界射线；没有鼠标或主相机时为 null */
   pointerRay: (): { origin: [number, number, number]; dir: [number, number, number] } | null => activeWorld('input.pointerRay').input.pointerRay(),
   /** 鼠标指着的地面位置：射线和水平面 y = planeY（默认 0）的交点；没有鼠标、看不到这个平面时为 null */

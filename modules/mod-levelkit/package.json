@@ -1,0 +1,16 @@
+{
+  "name": "@aige/mod-levelkit",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "多层关卡设计器 · 分区、成对楼梯和传送、主支路与回环、净宽检测及三维白模",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts",
+    "plugin": {
+      "api": 1, "kind": "tools",
+      "provides": ["level.design", "level.clearance", "level.multifloor"],
+      "tags": ["blockout", "navigation", "3d"]
+    }
+  }
+}

@@ -20,6 +20,7 @@ import { detectTier, loadStoredTier, PerfGovernor, saveStoredTier, TIER_SETTINGS
 import type { RendererInfo } from './renderer';
 import { fitOrthoCamera } from './two-d/view2d';
 import { TouchControls } from './touch-controls';
+import { bindPointerLock } from './pointer-lock';
 
 export interface PlayRuntimeOptions extends PlayOptions {
   renderer: RendererInfo;
@@ -81,6 +82,7 @@ export class PlayRuntime {
   private anim!: ReturnType<typeof createAnimationModule>;
   private hud!: ReturnType<typeof hudBarSystem>;
   private restoreServices: (() => void) | null = null;
+  private releasePointerLock: (() => void) | null = null;
   private tierListeners = new Set<(t: Tier, r: string) => void>();
   private sceneListeners = new Set<(s: string) => void>();
   private sounds = new Map<string, { stop(): void }>();
@@ -195,6 +197,7 @@ export class PlayRuntime {
     this.debug ??= new PhysicsDebugDraw(s.view.scene);
     if (this.debug.lines.parent !== s.view.scene) s.view.scene.add(this.debug.lines);
     this.rig = createCameraRig({ view: s.view, dom: o.canvas, physics: () => s.physics?.api ?? null, batcher: this.batcher });
+    this.releasePointerLock = bindPointerLock(o.canvas, world.input, () => !this.paused && !s.paused);
     this.anim = createAnimationModule(s.view, (l, m) => o.log?.(l, m));
     this.hud = hudBarSystem(this.ui);
     world.addSystem(this.rig.system);
@@ -379,9 +382,12 @@ export class PlayRuntime {
   }
 
   // ---------------- 帧循环 ----------------
-  pause(on = true): void { this.paused = on; }
+  pause(on = true): void {
+    this.paused = on;
+    if (on) this.world?.input.setPointerLock(false);
+  }
   /** 暂停状态下单步推进 n 个固定步（1/60 秒） */
-  step(n = 1): void { this.paused = true; this.stepQueue += Math.max(1, Math.floor(n)); }
+  step(n = 1): void { this.pause(); this.stepQueue += Math.max(1, Math.floor(n)); }
 
   /** dt：真实经过的秒数 */
   frame(dt: number): void {
@@ -534,6 +540,8 @@ export class PlayRuntime {
   }
 
   private detach(): void {
+    this.releasePointerLock?.();
+    this.releasePointerLock = null;
     this.restoreServices?.();
     this.restoreServices = null;
     this.rig?.dispose();

@@ -1,0 +1,17 @@
+{
+  "name": "@aige/mod-particlekit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "粒子工坊 · 分阶段模块栈、确定性模拟、预算池与实时三维预览",
+  "aige": {
+    "entry": "src/index.ts",
+    "editor": "editor/index.ts",
+    "plugin": {
+      "api": 1,
+      "kind": "presentation",
+      "provides": ["fx.particles", "fx.stack"],
+      "tags": ["vfx", "particles", "simulation"]
+    }
+  }
+}
