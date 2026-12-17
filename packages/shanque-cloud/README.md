@@ -61,6 +61,8 @@ const mine = await leaderboard.me('wealth');
 
 输入创建 Supabase 项目时设置的数据库密码，点击「连接并保存」。助手先用 TLS 只读测试，通过后才写入当前用户的 AIGE_DATABASE_URL，新启动的自托管 Node 服务生效。已保存的同项目密码可留空沿用。只做测试用 --read-only。数据库密码不能部署 Edge 函数，也不改变现有游戏的 Supabase Auth 登录方式。
 
+已知 Session pooler 时可给 setup 传 `--host <主机名>`，只接受 Supabase 连接池域名。连接助手与 Node 服务在 verify-full 下为 Supabase 数据库额外加载官方生产根证书，保留主机名与证书链校验，不更改系统信任库。证书来源及指纹见 src/supabase-tls.ts；更新时比对官方 Dashboard → Database → SSL Configuration 的下载文件。
+
 默认按项目编号直连。若网络不支持直连，优先复用已保存的连接池主机；已有管理授权时可通过官方接口查询主库的 Session pooler。若仍缺地址，从 Supabase → Connect → Direct → Session pooler 复制 Host 或带密码占位符的 URI，点「粘贴地址」。只提取主机，端口固定为 5432，用户名、数据库名与密码转义由助手处理。不要选 Transaction pooler。
 
 ### 线上管理

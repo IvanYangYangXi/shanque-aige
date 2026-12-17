@@ -4,6 +4,7 @@ import { ADDRCONFIG } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import path from 'node:path';
 import postgres from 'postgres';
+import { databaseTls } from './supabase-tls';
 import { connectionPlan } from './connect';
 
 export function databaseTarget(ref:string, value:string){
@@ -20,19 +21,33 @@ export function databaseTarget(ref:string, value:string){
 export async function checkDatabaseEnvironment(ref:string){
   const url=databaseTarget(ref,process.env.AIGE_DATABASE_URL??'');
   try{
-    const sql=postgres(url,{max:1,connect_timeout:10,prepare:false,ssl:'verify-full',onnotice:()=>{}});
+    const sql=postgres(url,{max:1,connect_timeout:10,prepare:false,...databaseTls(url),onnotice:()=>{}});
     try{await sql.unsafe('SELECT 1');}finally{await sql.end({timeout:1});}
-  }catch(e){
-    const code=(e as {code?:string}).code;
-    if(code==='28P01')throw new Error('数据库密码不正确。');
-    if(code&&['ENOTFOUND','EAI_AGAIN','ENETUNREACH','EHOSTUNREACH','ETIMEDOUT','CONNECT_TIMEOUT','ECONNREFUSED'].includes(code))
-      throw new Error('数据库地址不可达。');
-    throw new Error('未能连接数据库，请检查主机、密码、网络和 TLS 证书。');
-  }
+  }catch(e){throw databaseFailure(e);}
+}
+
+// Only return fixed diagnostics. Driver messages can contain account or connection details.
+export function databaseFailure(err:unknown){
+  const {code='',message=''}=(err??{}) as {code?:string;message?:string};
+  if(/tenant or user not found|tenant not found/i.test(message))
+    return new Error('[DB_POOL] 连接池与项目不匹配，请从当前项目复制 Session pooler 的 Host。');
+  if(/too many (?:failed|authentication)|circuit breaker|temporarily banned/i.test(message))
+    return new Error('[DB_LIMIT] 连接暂时受限，请稍后再试。');
+  if(code==='28P01'||/password authentication failed/i.test(message))
+    return new Error('[DB_PASSWORD] 数据库密码不正确。');
+  if(/CERT_|_CERT|SELF_SIGNED|UNABLE_TO_VERIFY|^ERR_TLS|^ERR_SSL/.test(code))
+    return new Error('[DB_TLS] 数据库证书校验失败，请检查系统时间和连接池地址。');
+  if(['ENOTFOUND','EAI_AGAIN'].includes(code))
+    return new Error('[DB_DNS] 数据库地址不可达。请核对主机名和 DNS。');
+  if(['ENETUNREACH','EHOSTUNREACH','ETIMEDOUT','CONNECT_TIMEOUT','ECONNREFUSED','ECONNRESET','CONNECTION_CLOSED'].includes(code))
+    return new Error('[DB_NETWORK] 数据库地址不可达。请检查网络是否允许连接 5432 端口。');
+  if(code==='53300'||/max clients|pool size/i.test(message))
+    return new Error('[DB_CAPACITY] 连接池已满，请先关闭不用的连接。');
+  return new Error('[DB_UNKNOWN] 数据库检查未通过，请查看项目运行状态。');
 }
 
 export interface SetupOptions {
-  ref:string; origin:string; dirs:string[]; readOnly?:boolean; returnUrl?:string;
+  ref:string; origin:string; dirs:string[]; readOnly?:boolean; returnUrl?:string; poolHost?:string;
 }
 export async function openCloudSetup(home:string,options:SetupOptions,waitForClose=false){
   const {ref,origin,returnUrl,dirs}=options;
@@ -48,12 +63,15 @@ export async function openCloudSetup(home:string,options:SetupOptions,waitForClo
   if(process.platform!=='win32')throw new Error('原生配置窗口目前支持 Windows。其他平台可使用 cloud authorize --env 或浏览器 OAuth。');
   const dist=path.resolve(home,'packages/cli/dist'), script=path.join(dist,'cloud-setup.ps1');
   await access(script);
+  const poolHost=options.poolHost?.trim().toLowerCase();
+  if(poolHost&&!/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(poolHost))
+    throw new Error('请只提供 Supabase Session pooler 的主机名。');
   // Use the local resolver's configured address families; never try passwords against guessed regions.
   const direct=await Promise.race([
     lookup('db.'+ref+'.supabase.co',{hints:ADDRCONFIG}).then(()=>true,()=>false),
     new Promise<boolean>(resolve=>setTimeout(()=>resolve(false),1800).unref()),
   ]);
-  const config={ref,origin,returnUrl,direct,dirs:dirs.map(d=>path.resolve(d)),readOnly:!!options.readOnly,
+  const config={ref,origin,returnUrl,direct,poolHost,dirs:dirs.map(d=>path.resolve(d)),readOnly:!!options.readOnly,
     mcp:plan.url,node:process.execPath,cli:path.join(dist,'aige.mjs')};
   const shell=path.join(process.env.SystemRoot??'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
   await new Promise<void>((resolve,reject)=>{

@@ -13,7 +13,7 @@ export async function cloudCommand(args:string[],home:string) {
     origin:{type:'string',multiple:true},
   }});
   if(action==='setup'){
-    await openCloudSetup(home,{ref:v.ref??'',origin:v.origin?.[0]??'',dirs,readOnly:v['read-only'],returnUrl:v['return-url']},true);
+    await openCloudSetup(home,{ref:v.ref??'',origin:v.origin?.[0]??'',dirs,readOnly:v['read-only'],returnUrl:v['return-url'],poolHost:v.host},true);
     return;
   }
   if(action==='db-check'){

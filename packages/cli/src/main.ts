@@ -30,7 +30,7 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige share <web|web-multiplayer|wechat-link|wechat-miniprogram|xiaohongshu> [项目目录] [--url <已发布的链接>]   生成分享产物（不发布）
   aige publish fly <Web 构建目录> --app <已有应用> --region <三字区域> [--dry-run]
   aige cloud connect --ref <项目编号> [--platform lightai|workbuddy|codebuddy|codex|claude|cursor|vscode|gemini|opencode|chatgpt|other] [--read-only]
-  aige cloud setup <项目或Web目录...> [--ref <项目编号>] [--origin <游戏来源>] [--return-url <确认页>] [--read-only]   Windows 配置窗口
+  aige cloud setup <项目或Web目录...> [--ref <项目编号>] [--origin <游戏来源>] [--return-url <确认页>] [--host <Session pooler 主机>] [--read-only]   Windows 配置窗口
   aige cloud db-check --ref <项目编号>   只读检查本机 AIGE_DATABASE_URL
   aige cloud authorize <项目或Web目录...> --ref <项目编号> --origin <游戏来源> [--read-only] [--no-open] [--env] [--previous-sha256 <已部署入口哈希>]
   aige cloud prepare|verify <项目或Web目录...> --ref <项目编号> --origin <游戏来源> [--out <输出目录>]

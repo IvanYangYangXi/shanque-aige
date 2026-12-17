@@ -140,6 +140,7 @@ if(!$LayoutCheck){
     }catch{}
   }
 }
+if($cfg.poolHost){[void](Use-Pool $cfg.poolHost)}
 if(!$cfg.direct -and (Ui HostName).Text -eq $direct){Show-Pool}
 (Ui Paste).Add_Click({
   try{
@@ -223,7 +224,17 @@ $timer.Add_Tick({
         }elseif((Ui HostName).Text -eq $direct -and $script:errTask.Result -match '数据库地址不可达'){
           Show-Pool
           Say $(if((Ui Pool).Visibility -eq 'Visible'){'直连不可用，请粘贴连接池地址。'}else{'已切换为连接池，请再点一次连接。'})
-        }else{Say '连接失败，原配置未更改。请检查密码、网络或证书。'}
+        }elseif($script:errTask.Result -match '\[(DB_[A-Z]+)\]'){
+          switch($Matches[1]){
+            'DB_TLS' {Say '数据库证书校验失败。请检查系统时间和连接池地址。'}
+            'DB_POOL' {(Ui Pool).Visibility='Visible';Say '连接池与项目不匹配，请重新粘贴当前项目的 Session pooler 地址。'}
+            'DB_LIMIT' {Say '数据库暂时限制连接，请稍后再试。'}
+            'DB_CAPACITY' {Say '连接池已满，请先关闭不用的数据库连接。'}
+            'DB_DNS' {Say '主机名解析失败。请检查网络和连接池地址。'}
+            'DB_NETWORK' {Say '无法连接数据库。请检查网络是否允许访问 5432 端口。'}
+            default {Say '数据库检查未通过，请查看 Supabase 项目运行状态。'}
+          }
+        }else{Say '连接检查未完成。请检查引擎安装和数据库设置。'}
       }
       elseif($script:errTask.Result -match '已有同名函数'){Say '已有不同版本的同名函数，已停止。请先比对云端入口。'}
       else{Say '操作未完成。请核对授权、项目权限、网络及云端状态。'}

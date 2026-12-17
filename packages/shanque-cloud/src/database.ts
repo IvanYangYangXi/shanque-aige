@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import postgres from 'postgres';
+import { databaseTls } from './supabase-tls';
 
 type Param = string | number;
 export type Row = Record<string,unknown>;
@@ -26,7 +27,10 @@ export async function postgresStore(execute: Store['query'], close: Store['close
 }
 export async function openDatabase(dir: string, connection?: string): Promise<Store> {
   if (connection) {
-    const sql = postgres(connection, { prepare:false, max:4, connect_timeout:10, onnotice:()=>{} });
+    let sql;
+    try {
+      sql = postgres(connection, { ...databaseTls(connection), prepare:false, max:4, connect_timeout:10, onnotice:()=>{} });
+    } catch { throw new Error('山雀云 PostgreSQL 连接格式无效'); }
     try {
       return await postgresStore(async (text, params=[]) => Array.from(await sql.unsafe(text,params)),
         () => sql.end({timeout:3}));

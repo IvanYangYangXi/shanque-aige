@@ -1,5 +1,8 @@
 import { expect, test, vi } from 'vitest';
-import { databaseTarget, openCloudSetup } from '../src/environment';
+import { X509Certificate } from 'node:crypto';
+import postgres from 'postgres';
+import { databaseTls, supabaseRoot } from '../src/supabase-tls';
+import { databaseFailure, databaseTarget, openCloudSetup } from '../src/environment';
 import { runSupabaseEnv } from '../src/oauth';
 
 const ref='abcdefghijklmnopqrst',origin='https://games.example.org';
@@ -61,4 +64,29 @@ test('environment mode uses the scoped remote MCP and only reads metadata in rea
     expect(scoped).toBe(true);
     expect(invoked).toEqual(Object.keys(responses));
   }finally{vi.unstubAllEnvs();vi.unstubAllGlobals();}
+});
+
+test('the actual pg driver verifies the Supabase host and trusts its production CA only on Supabase',async()=>{
+  const root=new X509Certificate(supabaseRoot);
+  expect(root.ca&&root.verify(root.publicKey)).toBe(true);
+  expect(root.fingerprint256).toBe('80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+  for(const host of ['aws-1-ap-southeast-1.pooler.supabase.com','db.'+ref+'.supabase.co']){
+    const address=(h:string)=>'postgresql://postgres@'+h+':5432/postgres?sslmode=verify-full';
+    const url=address(host),sql=postgres(url,{...databaseTls(url),prepare:false});
+    try{
+      expect(sql.options.ssl).toMatchObject({rejectUnauthorized:true,servername:host,ca:expect.arrayContaining([supabaseRoot])});
+      expect(databaseTls(address(host+'.example.org'))).toEqual({});
+    }finally{await sql.end();}
+  }
+});
+test('database diagnostics separate certificate, network, password and project failures without exposing server details',()=>{
+  for(const [code,detail,expected] of [
+    ['SELF_SIGNED_CERT_IN_CHAIN','','DB_TLS'],['ERR_TLS_CERT_ALTNAME_INVALID','','DB_TLS'],
+    ['28P01','','DB_PASSWORD'],['ENOTFOUND','','DB_DNS'],['ETIMEDOUT','','DB_NETWORK'],
+    ['XX000','Tenant or user not found','DB_POOL'],['XX000','','DB_UNKNOWN']
+  ]){
+    const error=databaseFailure({code,message:detail+' private account details'});
+    expect(error.message).toContain('['+expected+']');
+    expect(error.message).not.toContain('private account details');
+  }
 });
