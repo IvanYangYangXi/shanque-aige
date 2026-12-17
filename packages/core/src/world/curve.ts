@@ -24,6 +24,48 @@ export function splineHandles(s: CurveData) {
     outgoing: auto.map((v,i) => s.outgoing?.[i] ?? v) };
 }
 
+// 沿曲线前进方向量取俯仰。端点只取实际使用的句柄，零切线退回邻点连线。
+export function splineDirection(s:CurveData,i:number,h=splineHandles(s)):Vec3 {
+  const n=s.points.length;
+  const a=h.outgoing[i]!, b=h.incoming[i]!;
+  const t=!s.closed && i===0?a:!s.closed && i===n-1?times3(b,-1):diff3(a,b);
+  if(Math.hypot(...t)>1e-8) return t;
+  const p=s.points[i]!, prev=s.points[i-1]??(s.closed?s.points[n-1]!:p);
+  const next=s.points[i+1]??(s.closed?s.points[0]!:p);
+  const line=diff3(next,prev);
+  return Math.hypot(...line)>1e-8?line:[1,0,0];
+}
+
+export function splinePitch(s:CurveData,i:number,h=splineHandles(s)) {
+  const [x,y,z]=splineDirection(s,i,h);
+  return Math.atan2(y,Math.hypot(x,z))*180/Math.PI;
+}
+
+/** 在切线的竖直平面内旋转入/出句柄。保留各自的长度、夹角及锚点；不改变侧倾。 */
+export function pitchHandles(s:CurveData,i:number,degrees:number) {
+  const h=splineHandles(s);
+  const dir=splineDirection(s,i,h), [x,y,z]=dir, run=Math.hypot(x,z);
+  const dx=run>1e-8?x/run:1, dz=run>1e-8?z/run:0;
+  const angle=Math.max(-89,Math.min(89,degrees))*Math.PI/180-Math.atan2(y,run);
+  const cos=Math.cos(angle), sin=Math.sin(angle);
+  const rotate=(v:Vec3):Vec3=>{
+    const f=v[0]*dx+v[2]*dz, d=f*(cos-1)-v[1]*sin;
+    return [v[0]+dx*d,f*sin+v[1]*cos,v[2]+dz*d];
+  };
+  const last=s.points.length-1;
+  const useIn=!!s.closed||i>0, useOut=!!s.closed||i<last;
+  const flat=(!useIn||Math.hypot(...h.incoming[i]!)<1e-8)&&(!useOut||Math.hypot(...h.outgoing[i]!)<1e-8);
+  for(const side of ['incoming','outgoing'] as const){
+    const incoming=side==='incoming';
+    if(incoming ? !useIn : !useOut) continue;
+    const neighbor=s.points[(i+(incoming?-1:1)+last+1)%(last+1)]!;
+    const length=Math.hypot(...diff3(neighbor,s.points[i]!))/3;
+    const v=flat?times3(dir,(incoming?-1:1)*length/Math.hypot(...dir)):h[side][i]!;
+    h[side][i]=rotate(v);
+  }
+  return h;
+}
+
 /** 按段号和段内参数取样，供编辑器、道路和轨迹脚本共用。 */
 export function splinePoint(s: CurveData, segment: number, t: number, h = splineHandles(s)): Vec3 {
   const j = (segment + 1) % s.points.length, a = s.points[segment], b = s.points[j];

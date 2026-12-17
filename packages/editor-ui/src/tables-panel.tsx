@@ -135,7 +135,7 @@ export function TablesPanel() {
   return (
     <div className="tables-panel">
       <div className="tables-list">
-        {tables.length === 0 && <div className="empty">还没有配表。在 tables/ 下写 &lt;表名&gt;.schema.json 和 &lt;表名&gt;.table.json，或者在 WorkBuddy 里说：「帮我建一张怪物配表」</div>}
+        {tables.length === 0 && <div className="empty">还没有配表。在 tables/ 下写 &lt;表名&gt;.schema.json 和 &lt;表名&gt;.table.json，或者在已连接山雀的 Agent 中说：「帮我建一张怪物配表」</div>}
         {tables.map((t) => (
           <div key={t.name} className={'row' + (t.name === current ? ' sel' : '')} onClick={() => useLane.setState({ current: t.name })} title={t.file}>
             <span className="name">{t.title ? t.title + ' ' : ''}<span className="muted">{t.name}</span></span>
@@ -280,9 +280,9 @@ export function SceneSwitcher() {
     if (v && v !== scene) await call('scene.manage', { action: 'switch', path: v });
   };
   return (
-    <div className="group">
+    <div className="group scene-picker">
       <TerrainDialog />
-      <select className="scene-switch" value={scene ?? ''} title="当前场景" onChange={(e) => void onChange(e.target.value)}>
+      <select className="scene-switch" aria-label="当前场景" value={scene ?? ''} title="当前场景" onChange={(e) => void onChange(e.target.value)}>
         {project.scenes.map((s) => <option key={s} value={s}>{s.replace(/^scenes\//, '').replace(/\.scene\.json$/, '')}{s === project.startScene ? '（启动）' : ''}</option>)}
         <option value="+">+ 新建普通场景…</option>
         <option value="+terrain">+ 新建地形场景…</option>

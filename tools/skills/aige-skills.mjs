@@ -75,6 +75,12 @@ function args() {
   return o;
 }
 function platformOf(o) {
+  if (!o.platform || o.platform === 'generic') {
+    if (typeof o['skills-dir'] !== 'string') die('请指定 --skills-dir <宿主技能目录> 或 --platform workbuddy|codebuddy');
+    const skillsDir = path.resolve(o['skills-dir']);
+    if (skillsDir === SRC_DIR || skillsDir.startsWith(SRC_DIR + path.sep)) die('不能安装到技能源码内');
+    return {id:'generic',label:'Agent',skillsDir,hook:false};
+  }
   const p = PLATFORMS[o.platform]; if (!p) die('未知或缺少 --platform，可选：' + Object.keys(PLATFORMS).join(', '));
   return Object.assign({ id: o.platform }, p, o['skills-dir'] ? { skillsDir: path.resolve(o['skills-dir']) } : {}, o.settings ? { settings: path.resolve(o.settings) } : {});
 }

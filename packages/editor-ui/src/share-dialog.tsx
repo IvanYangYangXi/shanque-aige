@@ -1,5 +1,5 @@
 // 工具栏“分享”（docs/16 第 5 节）：选渠道 → 一键构建 → 产物位置、检查结果、二维码（本机 / 局域网 / 已发布链接）、
-// 接下来要在 WorkBuddy 里说的话。只生成本地文件；发布和上传由用户在 WorkBuddy 里确认后进行。
+// 接下来要在已连接山雀的 Agent 中说的话。只生成本地文件；发布和上传由用户在已连接山雀的 Agent 中确认后进行。
 import { useEffect, useState } from 'react';
 import * as A from './actions';
 import { addLocalLog, toast } from './store';
@@ -130,7 +130,7 @@ export function ShareDialog() {
             {pubQr && res.publicUrl && <div className="share-qr"><b>已发布的链接</b><img src={pubQr} alt="分享链接二维码" /><span className="mono">{res.publicUrl}</span></div>}
           </div>
           <div className="share-steps"><b>接下来</b><ol>{res.userSteps.map((s, i) => <li key={i}>{s}</li>)}</ol></div>
-          <div className="share-say"><b>在 WorkBuddy 里说</b>{res.say.map((s, i) => <div key={i} className="share-row"><span className="share-quote">“{s}”</span><button onClick={() => void copy(s)}>复制</button></div>)}</div>
+          <div className="share-say"><b>在已连接山雀的 Agent 中说</b>{res.say.map((s, i) => <div key={i} className="share-row"><span className="share-quote">“{s}”</span><button onClick={() => void copy(s)}>复制</button></div>)}</div>
           <div className="muted">说明文件：{res.readme}（耗时 {res.durationMs}ms）。这里只生成了本地文件，没有发布或上传任何东西。</div>
         </div>}
       </div>

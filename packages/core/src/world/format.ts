@@ -50,7 +50,7 @@ export interface FoliageType {
   obstacleRadius: number;
 }
 
-export interface HeightLayer {id:string; name:string; visible:boolean; opacity:number; owner?:string}
+export interface HeightLayer {id:string; name:string; visible:boolean; opacity:number; owner?:string; detached?:boolean}
 
 export interface WorldSettings {
   heightLayers?:HeightLayer[];

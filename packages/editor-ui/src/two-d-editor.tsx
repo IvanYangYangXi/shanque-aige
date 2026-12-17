@@ -1,7 +1,8 @@
 // 编辑器的 2D 模式（docs/05 第 13 节）：正交 XY 视图（中键 / 右键拖动平移、滚轮按光标缩放）、XY 网格、网格吸附、
 // Tilemap 工具（调色板、笔刷、矩形、油漆桶、橡皮、吸管、图层；规则图块自动拼接、多图块按权重的随机笔刷），一笔 = 一个事务（走 Core 的 tilemap.edit）、帧动画预览。
 // 2D 项目（project.json dimension = "2d"）打开时自动进入；工具栏“2D / 3D”手动切换。模式状态在这里，不进全局 store。
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useToolbarMenu } from './toolbar-menu';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
 import { applyTileEdits, cellRandom, defaultsOf, getComponentDef, getTwoDBackend, pickWeighted, TileGrid, type SpriteClip, type TileEditOp, type TileLayer, type TilesetDoc } from '@aige/core';
@@ -425,7 +426,7 @@ export function TwoDToolbar() {
   const s = useTwoD();
   const doc = useStore((x) => x.doc);
   const assets = useStore((x) => x.assets);
-  const [open, setOpen] = useState(false);
+  const {open, setOpen, ref} = useToolbarMenu();
   const ent = tilemapOf(s.target);
   const layers = ent ? tmData(ent.components.Tilemap).layers : [];
   const ts = s.tileset?.doc;
@@ -445,17 +446,17 @@ export function TwoDToolbar() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [s.enabled]);
   return (
-    <div className="group menu-wrap two-d-bar">
-      <button className={s.enabled ? 'on' : ''} title={'切换 2D / 3D 视图' + (s.project2D ? '（这是 2D 项目）' : '')} onClick={() => editor?.setEnabled(!s.enabled)}>{s.enabled ? '2D' : '3D'}</button>
+    <div ref={ref} className="group menu-wrap two-d-bar">
+      <button className={s.enabled ? 'on' : ''} title={'切换 2D / 3D 视图' + (s.project2D ? '（这是 2D 项目）' : '')} onClick={() => { setOpen(false); editor?.setEnabled(!s.enabled); }}>{s.enabled ? '2D' : '3D'}</button>
       {s.enabled && <>
         <select title="网格吸附（移动手柄）" value={s.snap} onChange={(e) => setSt({ snap: e.target.value as Snap2D })}>
           <option value="pixel">吸附：像素（1/{s.ppu} 米）</option><option value="tile">吸附：格子（1 米）</option><option value="off">吸附：关</option>
         </select>
-        <button className={s.tool !== 'none' ? 'on' : ''} title="Tilemap 工具：调色板、笔刷、矩形、油漆桶、橡皮、吸管（一笔 = 一个可撤销事务）" onClick={() => { setOpen(!open); if (s.tool === 'none' && ent) setSt({ tool: 'brush' }); }}>Tilemap</button>
+        <button className={s.tool !== 'none' ? 'on' : ''} title="Tilemap 工具：调色板、笔刷、矩形、油漆桶、橡皮、吸管（一笔 = 一个可撤销事务）" aria-expanded={open} onClick={() => { setOpen(!open); if (s.tool === 'none' && ent) setSt({ tool: 'brush' }); }}>Tilemap</button>
         <button className={s.animPreview ? 'on' : ''} title="在编辑视图里预览帧动画（SpriteAnimator 的默认片段）" onClick={() => setSt({ animPreview: !s.animPreview })}>动画</button>
         <button title="显示全部内容" onClick={() => editor?.frameAll()}>全部</button>
       </>}
-      {open && s.enabled && <div className="menu tile-menu" onMouseLeave={() => setOpen(false)}>
+      {open && s.enabled && <div className="menu tile-menu">
         {!ent ? <div className="menu-note">场景里没有 Tilemap：用 MCP 的 tilemap_edit(create=…) 新建，或把图块集从资源浏览器拖进视口</div> : <>
           <div className="menu-note">{ent.name}{ts ? '（' + ts.tileSize.join('×') + ' 像素，' + ts.count + ' 个图块）' : '（没有图块集）'}</div>
           <div className="item tools">{TOOLS.map(([t, l, k]) => <button key={t} className={s.tool === t ? 'on' : ''} title={l + '（' + k + '）'} onClick={() => setSt({ tool: s.tool === t ? 'none' : t })}>{l}</button>)}</div>

@@ -159,7 +159,11 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     // 普通场景以磁盘当前内容为准（ProjectService 的场景缓存可能还没刷新，不能发布旧数据）；
     // 大场景的实体分散在 chunks/ 里，只能用 getScene 合并后的 doc。
     const doc = st.large ? st.doc : parseScene(text);
-    const baked = serializeScene(await expandForRuntime(p, s, doc));
+    const runtimeDoc=await expandForRuntime(p,s,doc);
+    // 运行时只读合成高度，剔除编辑元数据时不可改动工程文档。
+    const world=runtimeDoc.settings?.world as Record<string,unknown>|undefined;
+    const baked = serializeScene(world?.heightLayers ? {...runtimeDoc,
+      settings:{...runtimeDoc.settings,world:{...world,heightLayers:undefined}}} : runtimeDoc);
     sceneText.set(s, baked);
     if (st.large) largeScenes.add(s);
     for (const layer of worldSettingsOf(doc)?.layers ?? []) {
@@ -202,7 +206,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     for (const g of more) queue.push({ guid: g, from: rec.path });
   }
 
-  // 3. 覆盖写入输出目录，最后只删掉这次没有产出的旧文件（不整个删除目录：WorkBuddy 的沙箱会拦截一次删除 50 个以上文件）
+  // 3. 覆盖写入输出目录，最后只删掉这次没有产出的旧文件（不整个删除目录：部分宿主会限制批量删除）
   await fs.mkdir(outDir, { recursive: true });
   const previous = await walk(outDir, '', () => true);
   const produced = new Set<string>();
@@ -228,7 +232,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     await write('project/' + s, sceneText.get(s)!);
     if (!largeScenes.has(s)) continue;
     const dir = path.posix.dirname(s);
-    const files = [...(await walk(root, dir + '/terrain', () => true)), ...(await walk(root, dir + '/foliage', () => true))];
+    const files = [...(await walk(root, dir + '/terrain', rel => !rel.endsWith('.height.png.layers'))), ...(await walk(root, dir + '/foliage', () => true))];
     for (const f of files) await copy(path.join(root, f), 'project/' + f);
     const settings = worldSettingsOf((await p.getScene(s)).doc);
     if (settings) await write('project/' + dir + '/terrain/index.json', JSON.stringify({
@@ -310,7 +314,9 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');
   if (html.includes('./shanque-128.png')) await copy(path.join(o.playerDir, 'shanque-128.png'), 'shanque-128.png');
-  await write('index.html', html);
+  await write('index.html', html.replace('data-aige-player="template"', 'data-aige-player="game"'));
+  const icon=path.join(o.playerDir,'shanque.png');
+  if(await exists(icon)) await copy(icon,'shanque.png');
   await copy(path.join(o.playerDir, 'player.js'), 'player.js');
   let multiplayer: WebBuildResult['multiplayer'] = null;
   if (mp) {

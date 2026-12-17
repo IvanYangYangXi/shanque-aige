@@ -100,7 +100,7 @@ describe('Web 构建', () => {
     await fs.writeFile(path.join(dir, 'scenes/main.scene.json'), JSON.stringify(scene, null, 2));
     playerDir = path.join(tmp, 'player');
     await fs.mkdir(playerDir, { recursive: true });
-    await fs.writeFile(path.join(playerDir, 'index.html'), '<title>山雀 · AIGE</title>');
+    await fs.writeFile(path.join(playerDir, 'index.html'), '<html data-aige-player="template"><title>山雀 · AIGE</title>');
     await fs.writeFile(path.join(playerDir, 'player.js'), '// player');
   });
   afterAll(async () => { await p?.close(); });
@@ -116,6 +116,7 @@ describe('Web 构建', () => {
     await expect(fs.stat(path.join(out, 'project/assets/textures/unused.png'))).rejects.toThrow();
     await expect(fs.stat(path.join(out, 'project/scenes/main.scene.json'))).resolves.toBeTruthy();
     expect(await fs.readFile(path.join(out, 'index.html'), 'utf8')).toContain('<title>web</title>');
+    expect(await fs.readFile(path.join(out, 'index.html'), 'utf8')).toContain('data-aige-player="game"');
     expect(r.scripts).toBeNull();
     expect(r.warnings).toEqual([]);
   });
@@ -244,7 +245,7 @@ describe('预制体实例：发布产物和 player.boot 都拿到展开后的场
     p = await ProjectService.open(dir);
     playerDir = path.join(tmp, 'player-prefab');
     await fs.mkdir(playerDir, { recursive: true });
-    await fs.writeFile(path.join(playerDir, 'index.html'), '<title>山雀 · AIGE</title>');
+    await fs.writeFile(path.join(playerDir, 'index.html'), '<html data-aige-player="template"><title>山雀 · AIGE</title>');
     await fs.writeFile(path.join(playerDir, 'player.js'), '// player');
   });
   afterAll(async () => { await p?.close(); });
