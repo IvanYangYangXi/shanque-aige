@@ -42,5 +42,9 @@
         "ShiftLeft"
       ]
     }
+  },
+  "touch": {
+    "enabled": "off",
+    "controls": []
   }
 }
