@@ -523,10 +523,12 @@ export interface CloudSlot<T> { revision: number; updatedAt: number; data: T | n
 export declare const web: { current(): WebHost | null };
 export declare const clock: { now(): number; after(ms: number, fn: () => void): () => void };
 export declare const http: { fetch(url: string, options?: RequestInit): Promise<Response>; socket(url: string, protocols?: string | string[]): WebSocket };
-export declare class ServiceError extends Error { readonly status: number; constructor(status: number, message: string) }
+export declare class ServiceError extends Error { readonly status: number; readonly code?:string; constructor(status: number, message: string, code?:string) }
 export declare const auth: {
   current(): Promise<GameUser | null>;
-  register(name: string, password: string): Promise<GameUser>;
+  register(name: string, password: string, confirmPath?:string): Promise<GameUser>;
+  verifySignup(name:string,otp:string): Promise<GameUser>;
+  resendSignup(name:string,confirmPath?:string): Promise<{ok:boolean}>;
   login(name: string, password: string): Promise<GameUser>;
   guest(): Promise<GameUser>;
   logout(): Promise<{ ok: boolean }>;

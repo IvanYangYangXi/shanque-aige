@@ -3,7 +3,7 @@ import type { ClientConfig } from './config';
 import type { Store } from './database';
 
 type Identity = { id:string; name:string; guest:boolean };
-type Authenticate = (mode:'login'|'register',email:string,password:string)=>Promise<Identity>;
+import type { Authenticate } from './email';
 const lifetime=30*86400;
 const hash=async (s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,'0')).join('');
 
@@ -31,7 +31,7 @@ export function edgeHandler(db:Store,project:string,authenticate:Authenticate) {
       if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
       const post=req.method==='POST';
       if(!post && req.method!=='GET')return fail(405,'不支持该方法');
-      if(!post && route==='health')return send(200,{project,provider:'shanque-cloud-v1',gameId:game,features:cfg.features});
+      if(!post && route==='health')return send(200,{project,provider:'shanque-cloud-v1',emailVerification:true,gameId:game,features:cfg.features});
       if(!origin)return fail(403,'需要游戏站点来源');
       const cookie='sq_'+project;
       const sid=req.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1);
@@ -54,7 +54,7 @@ export function edgeHandler(db:Store,project:string,authenticate:Authenticate) {
         await db.query('DELETE FROM sessions WHERE hash=?',[digest]);
         setCookie('');return send(200,{ok:true});
       }
-      if(post&&(route==='login'||route==='register'||route==='guest')){
+      if(post&&(route==='login'||route==='register'||route==='verify'||route==='resend'||route==='guest')){
         let account:Identity;
         if(route==='guest'){
           if(!cfg.features.guests)return fail(403,'未启用游客');
@@ -64,8 +64,20 @@ export function edgeHandler(db:Store,project:string,authenticate:Authenticate) {
         }else{
           const email=typeof body.name==='string'?body.name.trim().toLowerCase():'';
           if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254)return fail(400,'请输入有效的邮箱地址');
-          if(typeof body.password!=='string'||body.password.length<6||body.password.length>128)return fail(400,'密码需 6–128 位');
-          account=await authenticate(route,email,body.password);
+          let redirect:string|undefined;
+          if(typeof body.confirmPath==='string' && /^\/[a-zA-Z0-9_\/-]{1,240}$/.test(body.confirmPath) && !body.confirmPath.includes('//'))
+            redirect=origin+body.confirmPath;
+          if(route==='resend'){
+            await authenticate('resend',email,'',redirect);
+            return send(200,{ok:true});
+          }
+          const value=route==='verify'?body.otp:body.password;
+          if(route==='verify'){
+            if(typeof value!=='string'||!/^\d{6,10}$/.test(value))return fail(400,'请输入邮件中的 6–10 位数字验证码。');
+          }else if(typeof value!=='string'||value.length<6||value.length>128)return fail(400,'密码需 6–128 位');
+          const verified=await authenticate(route,email,String(value),redirect);
+          if(!verified)return fail(401,'请先确认邮箱。');
+          account=verified;
         }
         await db.query('INSERT INTO users VALUES(?,?,?,NULL,NULL) ON CONFLICT(id) DO NOTHING',[account.id,account.name,account.guest?1:0]);
         const next=crypto.randomUUID()+crypto.randomUUID();
@@ -78,7 +90,7 @@ export function edgeHandler(db:Store,project:string,authenticate:Authenticate) {
       if(body.owner!==undefined&&body.owner!==user.id)return fail(409,'账号已切换，请重新载入');
       return send(200,await action(db,cfg,user.id,route,post,body));
     }catch(e){
-      return e instanceof CloudError?fail(e.status,e.message):fail(500,'山雀云暂不可用，请检查数据库迁移和函数配置');
+      return e instanceof CloudError?send(e.status,{error:e.message,code:e.code}):fail(500,'山雀云暂不可用，请检查数据库迁移和函数配置');
     }
   };
 }

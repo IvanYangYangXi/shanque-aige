@@ -24,6 +24,7 @@ beforeAll(async () => {
   playerDir = path.join(tmp, 'ui', 'player');
   await fs.mkdir(playerDir, { recursive: true });
   await fs.copyFile(PLAYER_HTML, path.join(playerDir, 'index.html'));
+  await fs.copyFile(path.resolve(__dirname, '../../../brand/shanque-128.png'), path.join(playerDir, 'shanque-128.png'));
   await fs.writeFile(path.join(playerDir, 'player.js'), '// player');
   await fs.writeFile(path.join(playerDir, 'share.js'), '// share page');
   await fs.writeFile(path.join(playerDir, 'share-shim.js'), '// shim');

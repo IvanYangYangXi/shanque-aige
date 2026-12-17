@@ -21,6 +21,52 @@ function start(host:WebHost,world:World){
   const $=(q:string)=>root.querySelector<HTMLElement>(q)!;
   const form=$('form') as HTMLFormElement, abort=new w.AbortController(), opt={signal:abort.signal};
   const view=valley(host,world);
+  const confirmPath=new URL('../confirm/',w.location.href).pathname;
+  let supportsEmail=false;
+  async function checkEmailSupport(){
+    const cfg=host.cloud;
+    if(!cfg?.endpoint?.endsWith('/functions/v1/shanque-cloud'))return;
+    try{
+      const res=await w.fetch(cfg.endpoint+'/api/game/'+cfg.gameId+'/health',{cache:'no-store',signal:w.AbortSignal.timeout(10000)});
+      const health=res.ok?await res.json():null;
+      supportsEmail=health?.gameId===cfg.gameId&&health.emailVerification===true;
+      $('[data-do=confirm]').hidden=!supportsEmail||confirming||staticOnly;
+    }catch{/* Password and guest play remain available during a rolling upgrade. */}
+  }
+  const resend=$('[data-do=resend]') as HTMLButtonElement;
+  const codeField=form.elements.namedItem('otp') as HTMLInputElement;
+  const emailField=form.elements.namedItem('account') as HTMLInputElement;
+  const passField=form.elements.namedItem('password') as HTMLInputElement;
+  let confirming=false,nextSend=0,cancelTick=()=>{};
+  function countdown(){
+    cancelTick();
+    const seconds=Math.ceil((nextSend-clock.now())/1000);
+    resend.disabled=seconds>0;
+    resend.textContent=seconds>0?'重新发送（'+seconds+' 秒）':'重新发送确认邮件';
+    if(seconds>0)cancelTick=clock.after(1000,countdown);
+  }
+  function authMode(mode:string,tip=''){
+    confirming=mode==='confirm';register=mode==='register';
+    for(const b of form.querySelectorAll<HTMLButtonElement>('.tabs button'))b.classList.toggle('active',b.dataset.do===mode);
+    $('.confirmation').hidden=!confirming;$('.password').hidden=confirming;
+    codeField.required=confirming;codeField.disabled=!confirming;codeField.value='';
+    passField.disabled=confirming;
+    passField.autocomplete=register?'new-password':'current-password';
+    $('[data-do=confirm]').hidden=!supportsEmail||confirming||staticOnly;
+    $('.enter').textContent=confirming?'验证并进入牧场':register?'注册并进入牧场':'进入牧场';
+    $('.error').textContent=tip;
+    if(confirming){passField.value='';codeField.focus();countdown();}
+  }
+  async function sendAgain(){
+    if(busy||clock.now()<nextSend||!emailField.reportValidity())return;
+    busy=true;resend.disabled=true;$('.error').textContent='正在重新发送…';
+    try{
+      await auth.resendSignup(emailField.value.trim(),confirmPath);
+      codeField.value='';nextSend=clock.now()+60000;
+      $('.error').textContent='若邮箱仍待确认，请查收最新邮件。已确认可点「登录」。';
+    }catch(e){$('.error').textContent=(e as Error).message;if((e as {status?:number}).status===429)nextSend=clock.now()+60000;}
+    finally{busy=false;countdown();}
+  }
   let s=fresh(), user:GameUser|null=null, busy=false, conflict=false, ready=false, register=false;
   let modal='',tool=0, close=false, sound=true, angle=0, elapsed=0, swing=0, held=false, timeAt=0;
   let dest:{x:number;z:number;target?:Target}|null=null, stick=[0,0], audio:AudioContext|undefined;
@@ -94,7 +140,11 @@ function start(host:WebHost,world:World){
         try { if(staticOnly)throw new Error('本机存档');account=await auth.guest(); }
         catch { localGuest=true;account={id:'device',name:'本机游客',guest:true}; }
       } else if(mode==='resume') account=await auth.current();
-      else account=register?await auth.register(name,password):await auth.login(name,password);
+      else {
+        account=confirming?await auth.verifySignup(name,codeField.value):
+          register?await auth.register(name,password,confirmPath):await auth.login(name,password);
+        if((await auth.current())?.id!==account.id)throw new Error('浏览器未能保留登录状态，请在系统浏览器中打开游戏。');
+      }
       local=localGuest||offline||!flags?.saves;
       if(!account){$('.error').textContent='';return;}
       const loaded=await openSave(fresh,{service:local?localSlot(account.id):cloud,onState(state) {
@@ -110,6 +160,11 @@ function start(host:WebHost,world:World){
       record('登录牧场');view.refresh(s);hud();view.frame(s,0,false,angle,nearest(),close,tool,0);host.canvas.focus();
       toast(s.history.length>1?'欢迎回来！':'点击菜地开垦 · WASD 行走，空格互动');
     } catch(err) {
+      const code=(err as {code?:string}).code;
+      if(code==='email_pending'||code==='email_unconfirmed'){
+        if(code==='email_pending')nextSend=clock.now()+60000;
+        authMode('confirm',(err as Error).message);return;
+      }
       if(mode==='resume'&&!host.cloud?.endpoint&&[404,405].includes((err as {status?:number}).status??0)){
         staticOnly=true;
         for(const field of form.querySelectorAll<HTMLElement>('.tabs,label,.enter'))field.hidden=true;
@@ -127,6 +182,7 @@ function start(host:WebHost,world:World){
     try {
       if(!await save()){toast('进度尚未同步，请稍后重试');return;}
       if(!localGuest)await auth.logout();
+      authMode('login');
       file?.dispose();file=undefined;ready=false;user=null;show();clearToast();$('.toast').hidden=true;
       $('.sky').hidden=false;$('.hud').hidden=true;$('.error').textContent='';
       tool=0;close=false;angle=0;periodic=0;lastGo='';register=false;
@@ -228,13 +284,9 @@ function start(host:WebHost,world:World){
     if(e.target===$('.shade'))show();
     if(!button||!button.dataset.do||busy)return;
     const [op,arg]=button.dataset.do.split(':'),i=Number(arg);
-    if(op==='login'||op==='register'){
-      register=op==='register';
-      for(const b of form.querySelectorAll('.tabs button'))b.classList.toggle('active',b===button);
-      $('.enter').textContent=register?'注册并进入牧场':'进入牧场';
-      $("[name=password]").setAttribute('autocomplete',register?'new-password':'current-password');
-      $('.error').textContent='';return;
-    }
+    if(op==='confirm'){authMode(op,'输入邮箱和验证码，若邮件中是链接，请先确认再点「登录」。');return;}
+    if(op==='resend'){void sendAgain();return;}
+    if(op==='login'||op==='register'){authMode(op);return;}
     if(op==='guest'){void enter('guest');return;}
     if(!ready)return;
     if(op==='guide'){$('.guide div').hidden=!$('.guide div').hidden;button.textContent='📋 牧场起步指南 '+($('.guide div').hidden?'▸':'▾');return;}
@@ -327,8 +379,10 @@ function start(host:WebHost,world:World){
   }
   $('[data-do=guest]').hidden=!flags?.guests;
   if(local)$('.login p').textContent='游戏进度保存在本机';
+  authMode('login');
+  void checkEmailSupport();
   void enter('resume');
-  return {step,dispose(){file?.dispose();clearToast();abort.abort();void audio?.close();view.dispose();root.remove();}};
+  return {step,dispose(){cancelTick();file?.dispose();clearToast();abort.abort();void audio?.close();view.dispose();root.remove();}};
 }
 
 defineSystem({

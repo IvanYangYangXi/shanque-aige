@@ -69,3 +69,8 @@ aige cloud verify <游戏目录...> --ref <ref> --origin https://example.org
 prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK 的 OAuth、PKCE 和临时回环回调，默认自动打开浏览器；--no-open 仅输出本地入口，--read-only 只检查。授权信息只在内存使用。写入操作在核对项目后进行，跳过已应用迁移，不替换无法确认版本的同名函数。中断时先检查迁移和函数列表。verify 检查项目、游戏、来源和健康接口，不代表已做真人登录验收。通过后把返回的 endpoint 应用到游戏的远程模式，保存并重新构建。多款游戏共同登记时只对指定游戏更新设置，追加允许的来源；不同来源的游戏分开登记。
 
 此模式由 Supabase Auth 处理邮箱注册与密码登录，按项目设置发送确认邮件，公开注册前配置邮件服务和回跳地址。边缘函数从平台内置环境读取连接，访问 shanque 私有架构。登录后山雀云独立管理 HttpOnly 会话（30 天或主动退出）；管理后台撤销 Supabase Auth 身份不会自动清除已有山雀会话。与自建 Node 模式的密码账号不自动互通，勿直接将不同身份源混用。跨站 Cookie 受限时优先同源代理。函数不要求入口 JWT，注册、登录、游客和健康接口公开；玩家数据接口在函数内检查会话和功能权限。生产使用前按需要配置注册频控、代理和成绩校验。
+
+### 邮箱确认与重发
+
+Supabase Auth 的 Confirm email 决定注册是否需要确认。Authentication → Email Templates → Confirm sign up 模板决定邮件显示的内容。推荐游戏内填码：正文写 `<p>你的注册验证码：<strong>{{ .Token }}</strong></p>`，输入后调用 auth.verifySignup(email, code)。兼容确认链接时用 `{{ .ConfirmationURL }}`，并在 URL Configuration 登记准确回跳 URL；未指定或未获允许时使用 Site URL。auth.register 和 auth.resendSignup 的可选最后一项是同源回跳路径，不含域名。Edge 使用登记过的来源拼接该路径。邮件模板更新不改变已发送的邮件。只用最新邮件，重发有频率限制。
+已有线上函数升级使用 `aige cloud authorize ... --previous-sha256 <上次已部署的 index.js 的 SHA-256>`；入口不匹配时停止。请保留部署产物以便后续比对。

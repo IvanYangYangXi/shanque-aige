@@ -7,7 +7,7 @@ import { authorizeSupabase, gameBinding, supabaseTask, platforms, cloudInfo, con
 
 export async function cloudCommand(args:string[],home:string) {
   const {positionals:[action,...dirs],values:v}=parseArgs({args,allowPositionals:true,options:{
-    'no-open':{type:'boolean'},ref:{type:'string'},platform:{type:'string'},'read-only':{type:'boolean'},out:{type:'string'},
+    'previous-sha256':{type:'string'},'no-open':{type:'boolean'},ref:{type:'string'},platform:{type:'string'},'read-only':{type:'boolean'},out:{type:'string'},
     data:{type:'string'},port:{type:'string'},host:{type:'string'},endpoint:{type:'string'},
     origin:{type:'string',multiple:true},
   }});
@@ -18,7 +18,7 @@ export async function cloudCommand(args:string[],home:string) {
     const games=await Promise.all(dirs.map(d=>gameBinding(path.resolve(d))));
     const options={ref,platform,games,origins:v.origin};
     if(action==='authorize'){
-      const flow=await authorizeSupabase(home,ref,games,v.origin??[],!!v['read-only']);
+      const flow=await authorizeSupabase(home,ref,games,v.origin??[],!!v['read-only'],v['previous-sha256']);
       console.log('Supabase 官方授权入口（10 分钟有效）：'+flow.url);
       if(!v['no-open'])openInBrowser(flow.url);
       const result=await flow.done;

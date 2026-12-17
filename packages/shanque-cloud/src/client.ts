@@ -37,7 +37,7 @@ export function cloudModules(request: Request) {
 export interface GameUser { id: string; name: string; guest: boolean }
 export interface CloudSlot<T> { revision: number; updatedAt: number; data: T | null }
 export class ServiceError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?:string) { super(message); }
 }
 
 /** Default service uses same-origin HttpOnly sessions. Provide a different base for a compatible backend. */
@@ -46,16 +46,16 @@ export function createGameClient(resolveBase: string | (() => string), getWindow
   async function request<T>(route: string, body?: unknown, keepalive = false): Promise<T> {
     const prefix = typeof resolveBase === 'string' ? resolveBase : resolveBase();
     const w = getWindow();
-    if (owner && body && !['login','register','guest','logout'].includes(route)) body = { ...body, owner };
+    if (owner && body && !['login','register','verify','resend','guest','logout'].includes(route)) body = { ...body, owner };
     const res = await w.fetch(prefix + '/' + route, {
       credentials: 'include', cache: 'no-store', keepalive,
       signal: w.AbortSignal.timeout(12000),
       ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
     const json = await res.json().catch(() => null);
-    if (!res.ok || !json) throw new ServiceError(res.status, json?.error ?? '账号服务不可用');
+    if (!res.ok || !json) throw new ServiceError(res.status, json?.error ?? '账号服务不可用',json?.code);
     if (route === 'me') owner = json.user?.id;
-    if (['login', 'register', 'guest'].includes(route)) owner = json.id;
+    if (['login', 'register', 'verify', 'guest'].includes(route)) owner = json.id;
     if (route === 'logout') owner = undefined;
     return json as T;
   }
@@ -63,7 +63,9 @@ export function createGameClient(resolveBase: string | (() => string), getWindow
     ...cloudModules(request),
     auth: {
       current: () => request<{ user: GameUser | null }>('me').then(r => r.user),
-      register: (name: string, password: string) => request<GameUser>('register', { name, password }),
+      register: (name: string, password: string, confirmPath?:string) => request<GameUser>('register', { name, password, confirmPath }),
+      verifySignup: (name:string, otp:string) => request<GameUser>('verify',{name,otp:otp.trim()}),
+      resendSignup: (name:string, confirmPath?:string) => request<{ok:boolean}>('resend',{name,confirmPath}),
       login: (name: string, password: string) => request<GameUser>('login', { name, password }),
       guest: () => request<GameUser>('guest', {}),
       logout: () => request<{ ok: boolean }>('logout', {}),

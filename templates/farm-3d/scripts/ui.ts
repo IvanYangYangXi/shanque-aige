@@ -16,8 +16,11 @@ export const markup = `<style>${css}</style>
 <h2>🦊🌱 暖阳牧场物语 3D</h2><p>登录后自动同步存档，并记录你的牧场日常</p>
 <div class="tabs"><button type="button" class="active" data-do="login">登录</button><button type="button" data-do="register">注册</button></div>
 <label>邮箱<input type="email" name="account" placeholder="请输入邮箱地址" required autocomplete="email" inputmode="email" maxlength="254"></label>
-<label>密码<input name="password" type="password" required placeholder="至少 6 位" autocomplete="current-password" minlength="6" maxlength="128"></label>
+<label class="password">密码<input name="password" type="password" required placeholder="至少 6 位" autocomplete="current-password" minlength="6" maxlength="128"></label>
+<div class="confirmation" hidden><label>注册验证码<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]{6,10}" placeholder="输入最新邮件中的数字" disabled></label>
+<button type="button" class="link" data-do="resend">重新发送确认邮件</button></div>
 <button class="green enter" type="submit">进入牧场</button>
+<button type="button" class="link" data-do="confirm" hidden>已有验证码 / 未收到确认邮件</button>
 <button type="button" class="link" data-do="guest">免登录游玩</button>
 <div class="error" role="status"></div>
 <p class="legal">山雀云 · 邮箱账号可跨设备续玩。<br>免登录进度与邮箱存档分开。</p>

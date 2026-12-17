@@ -51,9 +51,9 @@ export async function gameBinding(dir:string):Promise<GameBinding>{
   return {gameId:info.project.gameId,features:info.project.features};
 }
 
-export async function authorizeSupabase(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false){
+export async function authorizeSupabase(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false,previousSha256?:string){
   const sql=await supabaseTask(home,{action:'migration',ref,games,origins});
   const fn=await supabaseTask(home,{action:'function',ref});
   if(!('query' in sql)||!sql.name||!('files' in fn)||!fn.files)throw new Error('无法准备部署材料');
-  return startSupabaseOAuth({ref,games,origins,readOnly,name:sql.name,code:fn.files[0].content});
+  return startSupabaseOAuth({ref,games,origins,readOnly,previousSha256,name:sql.name,code:fn.files[0].content});
 }

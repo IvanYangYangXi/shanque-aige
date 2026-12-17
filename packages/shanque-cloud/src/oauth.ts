@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
@@ -7,7 +7,7 @@ import { connectionPlan } from './connect';
 import { checkHealth, functionInput, migration, type GameBinding } from './deployment';
 
 export interface DeployOptions {
-  ref:string; games:GameBinding[]; origins:string[]; code:string; name:string; readOnly?:boolean;
+  previousSha256?:string; ref:string; games:GameBinding[]; origins:string[]; code:string; name:string; readOnly?:boolean;
 }
 export type Invoke=(tool:string,args:Record<string,unknown>)=>Promise<unknown>;
 export async function deployWithMcp(opts:DeployOptions,invoke:Invoke) {
@@ -27,14 +27,20 @@ export async function deployWithMcp(opts:DeployOptions,invoke:Invoke) {
   const applied=history.some(x=>x.name===opts.name);
   if(opts.readOnly)return {ref:opts.ref,readOnly:true,applied,hasFunction:!!existing};
   const query=migration(opts.ref,opts.games,opts.origins);
-  // Never replace an existing function blindly. Reuse the same adapter when adding games.
+  // An upgrade is allowed only when the operator provided an exact hash of the previously deployed file.
+  let deploy=!existing;
   if(existing){
     const old=await invoke('get_edge_function',{function_slug:fn.name}) as {files?:Array<{content?:string}>;verify_jwt?:boolean};
-    if(old?.verify_jwt!==false||!old.files?.some(f=>f.content?.trim()===opts.code.trim()))
-      throw new Error('已有同名函数且不能确认版本一致，请先比对云端函数，未覆盖。');
+    const current=old?.files?.length===1?old.files[0].content:undefined;
+    if(old?.verify_jwt!==false||!current)throw new Error('已有同名函数且无法核对入口，未覆盖。');
+    if(current.trim()!==opts.code.trim()){
+      const hash=createHash('sha256').update(current).digest('hex');
+      if(!opts.previousSha256||hash!==opts.previousSha256)throw new Error('已有同名函数且代码与预期版本不符，未覆盖。');
+      deploy=true;
+    }
   }
   if(!applied)await invoke('apply_migration',{name:opts.name,query});
-  if(!existing)await invoke('deploy_edge_function',fn);
+  if(deploy)await invoke('deploy_edge_function',fn);
   for(const game of opts.games)for(const origin of opts.origins){
     const result=await checkHealth(opts.ref,game.gameId,origin);
     if(!result.healthy)throw new Error('已提交部署，但健康检查未通过。请稍后执行 cloud verify，不要重复提交。');

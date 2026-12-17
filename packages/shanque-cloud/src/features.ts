@@ -3,7 +3,7 @@ import type { Store, Row } from './database';
 
 export type ScorePolicy = (input: { gameId: string; userId: string; board: string; score: number }) => Promise<boolean> | boolean;
 export class CloudError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?:string) { super(message); }
 }
 const invalid = (msg='参数错误'):never => { throw new CloudError(400,msg); };
 const requireKey = (v: unknown) => typeof v === 'string' && keyPattern.test(v) ? v : invalid('名称只允许 1–48 位字母、数字、短横线、下划线');
