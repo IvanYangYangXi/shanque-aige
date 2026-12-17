@@ -1,0 +1,12 @@
+header{flex-wrap:wrap;gap:10px}.brand small{display:block;letter-spacing:.06em;margin-top:7px;font-weight:400}
+button,input{font:inherit;color:inherit;padding:8px 13px;border:1px solid transparent;background:none;border-radius:7px}
+button{cursor:pointer}button:hover{border-color:var(--gold)}button:disabled{opacity:.55}
+#join,#submit{background:var(--gold);color:#091924;font-weight:bold}
+#signin{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+#account{width:min(92vw,390px);padding:26px;border:1px solid #f2ca8e55;background:#10242c;color:var(--paper);border-radius:16px}
+#account::backdrop{background:#030b11bb}#close{float:right;font-size:23px;padding:0 10px}
+#account h2{margin:0 0 18px}#accountEmail{overflow-wrap:anywhere;color:var(--muted);margin-bottom:12px}
+#account input{display:block;width:100%;background:#091821;border-color:#ffffff33;margin:6px 0 14px}
+#feedback,#network{color:var(--gold);font-size:14px}#network{text-align:center}
+#submit{display:block;width:100%;margin:18px 0 10px}
+@media(max-width:420px){.brand{gap:7px;letter-spacing:.05em}.brand small{font-size:11px}nav button{padding:7px 9px}}

@@ -10,6 +10,9 @@ const r = (...p) => path.join(root, ...p);
 
 mkdirSync(r('packages/cli/dist'), { recursive: true });
 cpSync(r('packages/shanque-cloud/windows/setup.ps1'), r('packages/cli/dist/cloud-setup.ps1'));
+for (const file of ['workshop.js', 'account.js', 'account.html', 'account.css']) {
+  cpSync(r('packages/shanque-cloud/browser/' + file), r('packages/cli/dist/' + file));
+}
 const uiDist = r('packages/editor-ui/dist');
 rmSync(uiDist, { recursive: true, force: true });
 mkdirSync(uiDist, { recursive: true });

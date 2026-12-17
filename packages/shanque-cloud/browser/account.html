@@ -1,0 +1,16 @@
+<header><div class="brand"><div>山雀游戏工坊<small>ShanQue Game Play</small></div></div><nav><button id="signin">登录</button> <button id="join">注册</button></nav></header>
+<div id="network" role="status"></div>
+<dialog id="account"><form>
+<button type="button" id="close" aria-label="关闭">×</button>
+<h2 id="formTitle"></h2>
+<div id="accountEmail" data-for="profile"></div>
+<label data-for="login register forgot">邮箱账号<input id="email" type="email" autocomplete="email" required maxlength="254"></label>
+<label data-for="verify reset">邮箱验证码<input id="otp" autocomplete="one-time-code" required></label>
+<label data-for="login register reset">密码<input id="password" type="password" minlength="6" maxlength="128" required></label>
+<label data-for="profile">工坊用户名<input id="nickname" maxlength="24" required><small>游戏默认使用这个名字，也可以在游戏内另取昵称。</small></label>
+<div id="feedback" role="status"></div><button id="submit">登录</button>
+<button type="button" id="logout" data-for="profile">退出登录</button>
+<button type="button" data-mode="login" data-for="register forgot reset pending verify">返回登录</button>
+<button type="button" data-mode="register" data-for="login">注册账号</button>
+<button type="button" data-mode="forgot" data-for="login">忘记密码？</button>
+</form></dialog>
