@@ -44,13 +44,13 @@ async function start(dirs:string[],port:number,host:string,opts?:Hosting) {
     const cloud=manifest?.cloud;
     if (opts && !cloud) throw new Error('目录未启用山雀云：'+root);
     if (cloud) {
-      const {gameId,features}=parseSettings(cloud,'');
+      const {gameId,features,emailOnly}=parseSettings(cloud,'');
       if (sites.has(gameId)) throw new Error('游戏 ID 重复：'+gameId);
       const origins=(opts?.origins?.[gameId]??[]).map(value=>{
         if(!endpointOf(value) || new URL(value).origin!==value)throw new Error('请只填写站点来源，不含路径');
         return value;
       });
-      games.push({gameId,features,endpoint:'',origins,validateScore:opts?.validateScore});
+      games.push({gameId,features,emailOnly,endpoint:'',origins,validateScore:opts?.validateScore});
       sites.set(gameId,root);
       names.set(gameId, String(manifest.displayName || manifest.name || gameId));
     } else {

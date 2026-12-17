@@ -38,6 +38,7 @@ copy('modules');
 copy('packages/shanque-cloud/plugin.json');
 copy('packages/shanque-cloud/README.md');
 need(path.join(eng,'packages/cli/dist/game-server.mjs'));
+need(path.join(eng,'packages/cli/dist/shanque-cloud.js'));
 copy('examples');
 writeFileSync(path.join(eng, 'package.json'), JSON.stringify({ name: 'aige-engine', version: JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8')).version, private: true, description: '山雀-AI游戏编辑器 安装版引擎目录' }, null, 2) + '\n');
 

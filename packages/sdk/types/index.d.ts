@@ -506,7 +506,7 @@ export declare const net: {
 
 /** Browser-only bridge. Headless simulation and manifest discovery never acquire a browser. */
 export interface WebHost {
-  cloud?: { gameId:string; endpoint:string; features:Record<string,boolean> };
+  cloud?: { emailOnly?:boolean; gameId:string; endpoint:string; features:Record<string,boolean> };
   window: Window & typeof globalThis;
   canvas: HTMLCanvasElement;
   container: HTMLElement;

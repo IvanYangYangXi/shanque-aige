@@ -1,4 +1,5 @@
 {
   "enabled": true,
+  "emailOnly": true,
   "mode": "inherit"
 }

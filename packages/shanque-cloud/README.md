@@ -47,3 +47,8 @@ const mine = await leaderboard.me('wealth');
 3. 国内云：CloudBase 云托管可运行同一 Node 容器，建议接外部 PostgreSQL，配置 HOST=0.0.0.0 和平台端口 PORT。这里复用容器与数据库协议，不调用 CloudBase 原生认证 SDK。
 4. GitHub Pages：项目 mode=remote 并填 HTTPS 根地址，重新构建后只托管静态产物。在山雀云服务器登记相同构建，附加 --origin 游戏ID=https://用户名.github.io，按游戏逐个登记。浏览器限制跨站 Cookie 时，优先把游戏和 API 放同一站点或反向代理 /api/game/。跨站登录按浏览器站点分区，跨域名不保证免登录。
 5. 远端服务接口前缀为 /api/game/{gameId}，示例 GET health、GET me、POST register/login/guest/logout、GET/POST save/{slot}。不要把服务端连接配置放在构建目录。编辑器本地测试使用项目 .aige/game-data，和部署环境分开。
+
+## 邮箱与免登录
+项目 settings/cloud.json 中设置 `emailOnly: true`，并启用 `features.guests`。编辑器内也可勾选「仅允许邮箱注册和登录」。服务器对注册、登录和已登录身份执行相同的限制；不影响其他沿用用户名的项目。此模式使用山雀账号密码和邮箱格式校验，不验证邮箱所有权，不依赖 Supabase Auth 或短信。
+自定义网页可加载构建的 packages/cli/dist/shanque-cloud.js，用 `ShanqueCloud.createGameClient('/api/game/'+gameId)` 获得与 SDK 相同的接口。浏览器只需公开的服务地址。
+多目录部署时可设置 AIGE_GAME_ORIGINS 为按游戏 ID 映射的 HTTPS 来源数组（JSON 对象），用 AIGE_REQUIRE_POSTGRES=1 要求提供数据库连接，缺失时阻止退回 SQLite。

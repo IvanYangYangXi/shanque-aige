@@ -33,3 +33,45 @@ export function cloudModules(request: Request) {
     },
   };
 }
+
+export interface GameUser { id: string; name: string; guest: boolean }
+export interface CloudSlot<T> { revision: number; updatedAt: number; data: T | null }
+export class ServiceError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+/** Default service uses same-origin HttpOnly sessions. Provide a different base for a compatible backend. */
+export function createGameClient(resolveBase: string | (() => string), getWindow: () => Window & typeof globalThis = () => window) {
+  let owner: string | undefined;
+  async function request<T>(route: string, body?: unknown, keepalive = false): Promise<T> {
+    const prefix = typeof resolveBase === 'string' ? resolveBase : resolveBase();
+    const w = getWindow();
+    if (owner && body && !['login','register','guest','logout'].includes(route)) body = { ...body, owner };
+    const res = await w.fetch(prefix + '/' + route, {
+      credentials: 'include', cache: 'no-store', keepalive,
+      signal: w.AbortSignal.timeout(12000),
+      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json) throw new ServiceError(res.status, json?.error ?? '账号服务不可用');
+    if (route === 'me') owner = json.user?.id;
+    if (['login', 'register', 'guest'].includes(route)) owner = json.id;
+    if (route === 'logout') owner = undefined;
+    return json as T;
+  }
+  return {
+    ...cloudModules(request),
+    auth: {
+      current: () => request<{ user: GameUser | null }>('me').then(r => r.user),
+      register: (name: string, password: string) => request<GameUser>('register', { name, password }),
+      login: (name: string, password: string) => request<GameUser>('login', { name, password }),
+      guest: () => request<GameUser>('guest', {}),
+      logout: () => request<{ ok: boolean }>('logout', {}),
+    },
+    cloud: {
+      load: <T>(slot = 'main') => request<CloudSlot<T>>('save/' + encodeURIComponent(slot)),
+      save: <T>(data: T, revision: number, slot = 'main', keepalive = false) =>
+        request<{ revision: number; updatedAt: number }>('save/' + encodeURIComponent(slot), { data, revision, owner }, keepalive),
+    },
+  };
+}

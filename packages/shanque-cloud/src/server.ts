@@ -10,6 +10,13 @@ import { promisify } from 'node:util';
 
 const derive = promisify(scrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
+// Validate both account creation and restored sessions at the game boundary.
+export function validEmail(name: string) {
+  const [local, domain, extra] = name.split('@');
+  return extra === undefined && !!local && local.length <= 64 && name.length <= 254 &&
+    /^[a-z0-9_+.-]+$/i.test(local) && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') &&
+    !!domain && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain);
+}
 const lifetime = 30 * 86400;
 type User = { id: string; name: string; guest: number };
 const profile = ({ id, name, guest }: User) => ({ id, name, guest: !!guest });
@@ -55,7 +62,7 @@ export function createService(db: Store, dir: string, games?: Registration[]) {
       const sid = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(cookie + '='))?.slice(cookie.length + 1) ?? '';
       const hash = digest(sid);
       const [user] = await db.query('SELECT u.id,u.name,u.guest FROM users u JOIN sessions s ON u.id=s.uid WHERE s.hash=? AND s.expires>?',[hash,now]) as User[];
-      const active = user && (!user.guest || game.features.guests) ? user : undefined;
+      const active = user && (user.guest ? game.features.guests : !game.emailOnly || validEmail(user.name)) ? user : undefined;
       if (!post && route === 'me') return send(200, { user: active ? profile(active) : null });
       if (!post) {
         if(!active)return fail(401,'请先登录');
@@ -101,7 +108,8 @@ export function createService(db: Store, dir: string, games?: Registration[]) {
         await db.query('INSERT INTO users VALUES(?,?,1,NULL,NULL)',[id,account.name]);
       } else {
         const name = typeof body.name === 'string' ? body.name.trim().normalize('NFKC').toLowerCase() : '';
-        if (!/^[\p{L}\p{N}_.+@-]{2,80}$/u.test(name) || name.startsWith('cozyguest-')) return fail(400, '请输入 2–80 位账号，可用汉字、字母、数字和 ._+@-');
+        if (game.emailOnly && !validEmail(name)) return fail(400,'请输入有效的邮箱地址');
+        if (!game.emailOnly && (!/^[\p{L}\p{N}_.+@-]{2,80}$/u.test(name) || name.startsWith('cozyguest-'))) return fail(400, '请输入 2–80 位账号，可用汉字、字母、数字和 ._+@-');
         if (typeof body.password !== 'string' || body.password.length < 6 || body.password.length > 128) return fail(400, '密码长度应为 6–128 位');
         const [found] = await db.query('SELECT * FROM users WHERE name=? AND guest=0',[name]) as (User & { salt: string; verifier: Uint8Array | string })[];
         const salt = found?.salt ?? randomBytes(16).toString('hex');

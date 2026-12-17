@@ -4,7 +4,7 @@ import { toast } from './store';
 
 const labels = { guests:'游客登录',saves:'云存档',leaderboard:'排行榜',stats:'游玩统计',rewards:'每日签到',achievements:'成就',friends:'跨游戏好友' };
 type Settings = {
-  enabled:boolean; gameId:string; mode:'inherit'|'standalone'|'remote'; endpoint:string;
+  enabled:boolean; emailOnly:boolean; gameId:string; mode:'inherit'|'standalone'|'remote'; endpoint:string;
   features:Record<keyof typeof labels,boolean>;
 };
 type Info = { project:Settings; defaults:{endpoint:string}; legacy:boolean };
@@ -42,6 +42,7 @@ export function CloudButton() {
           <label className="check"><input type="checkbox" checked={p.enabled} onChange={e=>change({enabled:e.target.checked})}/>启用账号与云服务</label>
           {info.legacy&&<p>此项目使用旧版账号库。启用新版游戏 ID 会创建独立存档空间，旧档保留。</p>}
           <fieldset disabled={!p.enabled}>
+            <label className="check"><input type="checkbox" checked={p.emailOnly} onChange={e=>change({emailOnly:e.target.checked})}/>仅允许邮箱注册和登录</label>
             <label>游戏 ID<input value={p.gameId} maxLength={48} onChange={e=>change({gameId:e.target.value})}/></label>
             <p>存档、排行和成就按 ID 分开。上线后请保持 ID 不变。</p>
             <label>服务来源<select value={p.mode} onChange={e=>change({mode:e.target.value as Settings['mode']})}>

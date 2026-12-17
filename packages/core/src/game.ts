@@ -25,6 +25,7 @@ export interface GameScripts {
 }
 
 export interface CloudRuntimeConfig {
+  emailOnly?: boolean;
   gameId: string;
   endpoint: string;
   features: Record<string, boolean>;

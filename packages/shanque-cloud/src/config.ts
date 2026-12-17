@@ -4,11 +4,11 @@ export const keyPattern = /^[a-zA-Z0-9_-]{1,48}$/;
 export const features = ['saves', 'leaderboard', 'stats', 'rewards', 'achievements', 'friends', 'guests'] as const;
 export type Feature = typeof features[number];
 export type CloudSettings = {
-  enabled: boolean; gameId: string; mode: 'inherit' | 'standalone' | 'remote';
+  enabled: boolean; emailOnly: boolean; gameId: string; mode: 'inherit' | 'standalone' | 'remote';
   endpoint: string; features: Record<Feature, boolean>;
 };
 export type CloudDefaults = { endpoint: string };
-export type ClientConfig = { gameId: string; endpoint: string; features: CloudSettings['features'] };
+export type ClientConfig = { emailOnly?: boolean; gameId: string; endpoint: string; features: CloudSettings['features'] };
 
 export function endpointOf(value: unknown): string {
   if (value === '' || value == null) return '';
@@ -30,10 +30,10 @@ export function parseSettings(data: unknown, fallbackId: string): CloudSettings 
   if (mode === 'remote' && !endpoint) throw new Error('请填写服务地址');
   const settings = {} as CloudSettings['features'];
   for (const key of features) settings[key] = v.features?.[key] === undefined ? true : v.features[key] === true;
-  return { enabled: v.enabled === true, gameId, mode, endpoint, features: settings };
+  return { enabled: v.enabled === true, emailOnly: v.emailOnly === true, gameId, mode, endpoint, features: settings };
 }
 export function resolveCloud(config: CloudSettings, defaults: CloudDefaults): ClientConfig | undefined {
   if (!config.enabled) return;
   const endpoint = config.mode === 'inherit' ? defaults.endpoint : config.mode === 'remote' ? config.endpoint : '';
-  return { gameId: config.gameId, features: config.features, endpoint };
+  return { emailOnly: config.emailOnly, gameId: config.gameId, features: config.features, endpoint };
 }

@@ -15,12 +15,12 @@ export const markup = `<style>${css}</style>
 <div class="sky"><form class="card login">
 <h2>🦊🌱 暖阳牧场物语 3D</h2><p>登录后自动同步存档，并记录你的牧场日常</p>
 <div class="tabs"><button type="button" class="active" data-do="login">登录</button><button type="button" data-do="register">注册</button></div>
-<label>账号<input name="account" placeholder="用户名、邮箱或手机号" required autocomplete="username" minlength="2" maxlength="80"></label>
+<label>邮箱<input type="email" name="account" placeholder="请输入邮箱地址" required autocomplete="email" inputmode="email" maxlength="254"></label>
 <label>密码<input name="password" type="password" required placeholder="至少 6 位" autocomplete="current-password" minlength="6" maxlength="128"></label>
 <button class="green enter" type="submit">进入牧场</button>
-<button type="button" class="link" data-do="guest">没有账号？点此一键体验（独立游客牧场）</button>
+<button type="button" class="link" data-do="guest">免登录游玩</button>
 <div class="error" role="status"></div>
-<p class="legal">山雀版 · 独立账号与存档，请在这里注册新账号。<br>正式账号可跨设备续玩，游客退出后无法找回。</p>
+<p class="legal">山雀云 · 邮箱账号可跨设备续玩。<br>免登录进度与邮箱存档分开。</p>
 </form></div>
 <div class="toast" hidden></div>`;
 const btn=(op:string,label:string,ok=true,style='green')=>'<button class="'+style+'" data-do="'+op+'" '+(ok?'':'disabled')+'>'+label+'</button>';
@@ -64,7 +64,7 @@ export function panel(s:Farm,user:GameUser,what:string,flags?:Record<string,bool
       (flags?.leaderboard?btn('board','🏆 排行榜'):'')+(flags?.rewards?btn('checkin','📅 每日签到',true,''):'')+'</div><br><div class="stats">'+
       ['游戏天数','金币','收获次数','操作总数','游玩时长','记录条数'].map((k,i)=>'<div><b>'+['第 '+s.day+' 天',s.coins,s.harvests,s.actions,Math.floor(s.seconds/60)+' 分',s.history.length][i]+'</b>'+k+'</div>').join('')+'</div><h4>最近动态</h4><div class="records">'+
       s.history.slice(0,12).map(([ts,msg])=>{const d=new Date(ts);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes())+' · '+escape(msg);}).join('<br>')+'</div>'+
-      '<div class="row">'+btn('close','继续经营')+btn('save','立即保存',true,'')+(flags?btn('logout','退出登录',true,''):'')+'</div>';
+      '<div class="row">'+btn('close','继续经营')+btn('save','立即保存',true,'')+(flags?btn('logout',user.guest?'返回登录页':'退出登录',true,''):'')+'</div>';
   } else if(what==='sleep'){
     title='🌙 结束这一天';
     body='<p>已浇水的作物会生长一天，体力将恢复，今日订单会刷新。还有 '+s.beds.filter(b=>b.plant>=0&&!b.wet).length+' 块种植地没浇水。</p><div class="row">'+btn('next','睡到明天')+btn('close','再逛逛',true,'')+'</div>';

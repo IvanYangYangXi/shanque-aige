@@ -83,3 +83,44 @@ test('shared host routes only registered games and enforces per-game switches',a
   expect((await fetch(api+'first/me',preflight)).status).toBe(204);
   expect((await fetch(api+'second/me',preflight)).status).toBe(403);
 });
+
+test('email-only games share a normalized email account, keep separate progress and reject phone signups', async () => {
+  root=await mkdtemp(path.join(tmpdir(),'aige-email-'));
+  vi.stubEnv('AIGE_DATABASE_URL','');
+  const dirs=[];
+  for (const gameId of ['ranch','journey']) {
+    const dir=path.join(root,gameId);dirs.push(dir);
+    await mkdir(dir);
+    await writeFile(path.join(dir,'game.json'),JSON.stringify({cloud:{gameId,emailOnly:true}}));
+  }
+  server=await serveCloud(dirs,0,'127.0.0.1',{dataDir:path.join(root,'data')});
+  let cookie='';
+  const call=async (route:string,body?:unknown,status=200) => {
+    const res=await fetch(server!.url+'api/game/'+route,{
+      method:body?'POST':'GET',headers:{cookie,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,
+    });
+    expect(res.status).toBe(status);
+    const update=res.headers.get('set-cookie');
+    if(update)cookie=update.split(';')[0];
+    return await res.json() as any;
+  };
+  const password=randomUUID(),name='Test+T@Example.org';
+  for(const invalid of ['13000000000','nickname','broken@','a..b@example.org','foo@abc..org']){
+    await call('ranch/register',{name:invalid,password},400);
+    await call('journey/login',{name:invalid,password},400);
+  }
+  const a=await call('ranch/register',{name,password});
+  expect(a.name).toBe(name.toLowerCase());
+  await call('ranch/save/main',{revision:0,data:{coins:250}});
+  expect((await call('journey/me')).user.id).toBe(a.id);
+  expect((await call('journey/save/main')).data).toBeNull();
+  await call('journey/save/main',{revision:0,data:{chapter:3}});
+  await call('ranch/logout',{});
+  expect((await call('journey/me')).user).toBeNull();
+  expect((await call('journey/login',{name:name.toLowerCase(),password})).id).toBe(a.id);
+  expect((await call('ranch/save/main')).data).toEqual({coins:250});
+  expect((await call('journey/save/main')).data).toEqual({chapter:3});
+  await call('journey/logout',{});
+  expect((await call('ranch/guest',{})).guest).toBe(true);
+  expect((await call('ranch/save/main')).data).toBeNull();
+});

@@ -174,7 +174,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     title: '山雀云插件',
     description: '不传 project 时读取当前游戏的山雀云设置和本机默认值；传 project 只更新给出的字段，重启试玩或重新构建生效。游戏 ID 决定独立存档与榜单。endpoint 是服务根地址，不填凭据。',
     inputSchema: { project: z.object({
-      enabled: z.boolean().optional(), gameId: z.string().optional(),
+      enabled: z.boolean().optional(), emailOnly: z.boolean().optional(), gameId: z.string().optional(),
       mode: z.enum(['inherit','standalone','remote']).optional(), endpoint: z.string().optional(),
       features: z.object({
         guests:z.boolean().optional(), saves:z.boolean().optional(), leaderboard:z.boolean().optional(),

@@ -5,7 +5,9 @@ import { markup, pad, panel } from './ui';
 
 function start(host:WebHost,world:World){
   const w=host.window, doc=w.document, root=doc.createElement('div'), services=gameServices(), {auth,cloud}=services;
-  const flags=host.cloud?.features, offline=!flags, local=offline||!flags?.saves;
+  const flags=host.cloud?.features, offline=!flags;
+  let staticOnly=false;
+  let local=offline||!flags?.saves, localGuest=false;
   const localSlot=(id:string):typeof cloud=>{
     const key='farm:'+w.location.pathname+':'+(host.cloud?.gameId??'local')+':'+id;
     const read=()=>JSON.parse(w.localStorage.getItem(key)??'null')??{revision:0,updatedAt:0,data:null};
@@ -41,7 +43,7 @@ function start(host:WebHost,world:World){
     if(conflict)key='conflict';
     modal=key;held=false;dest=null;stick=[0,0];$('.stick i').style.transform='';
     $('.shade').hidden=!key;
-    if(key && user) $('.panel').innerHTML=panel(s,user,key,flags);
+    if(key && user) $('.panel').innerHTML=panel(s,user,key,localGuest?{}:flags);
     if(key==='board') void rankings('wealth');
   }
   let requestId=0;
@@ -85,7 +87,15 @@ function start(host:WebHost,world:World){
     busy=true;$('.error').textContent='正在连接牧场…';
     const data=new w.FormData(form), name=String(data.get('account')), password=String(data.get('password'));
     try {
-      const account=offline?{id:'offline',name:'本机玩家',guest:false}:mode==='resume'?await auth.current():mode==='guest'?await auth.guest():register?await auth.register(name,password):await auth.login(name,password);
+      let account:GameUser|null;
+      localGuest=false;
+      if(offline) account={id:'offline',name:'本机玩家',guest:false};
+      else if(mode==='guest'){
+        try { if(staticOnly)throw new Error('本机存档');account=await auth.guest(); }
+        catch { localGuest=true;account={id:'device',name:'本机游客',guest:true}; }
+      } else if(mode==='resume') account=await auth.current();
+      else account=register?await auth.register(name,password):await auth.login(name,password);
+      local=localGuest||offline||!flags?.saves;
       if(!account){$('.error').textContent='';return;}
       const loaded=await openSave(fresh,{service:local?localSlot(account.id):cloud,onState(state) {
         if(state==='conflict'||state==='expired'||state==='rejected'){
@@ -96,11 +106,19 @@ function start(host:WebHost,world:World){
       if(abort.signal.aborted){loaded.dispose();return;}
       if(loaded.data && (loaded.data.version!==1 || loaded.data.beds?.length!==36))throw new Error('存档版本不兼容，未覆盖原存档');
       user=account;file=loaded;s=loaded.data;form.reset();ready=true;timeAt=clock.now();
-      $('.sky').hidden=true;$('.hud').hidden=false;$('[data-do=profile]').textContent='👤 '+(user.guest?'cozyguest':user.name);
+      $('.sky').hidden=true;$('.hud').hidden=false;$('[data-do=profile]').textContent='👤 '+(user.guest?'游客':user.name);
       record('登录牧场');view.refresh(s);hud();view.frame(s,0,false,angle,nearest(),close,tool,0);host.canvas.focus();
       toast(s.history.length>1?'欢迎回来！':'点击菜地开垦 · WASD 行走，空格互动');
     } catch(err) {
-      $('.error').textContent=err instanceof Error && err.name!=='TypeError'?err.message:'连接失败，请稍后重试';
+      if(mode==='resume'&&!host.cloud?.endpoint&&[404,405].includes((err as {status?:number}).status??0)){
+        staticOnly=true;
+        for(const field of form.querySelectorAll<HTMLElement>('.tabs,label,.enter'))field.hidden=true;
+        $('.login p').textContent='当前为单机版，进度保存在此浏览器';
+        $('.legal').textContent='连接山雀云后可使用邮箱账号跨设备续玩。';
+        $('.error').textContent='';
+        return;
+      }
+      $('.error').textContent=mode==='resume'?'暂时无法连接，仍可免登录游玩':err instanceof Error && err.name!=='TypeError'?err.message:'连接失败，请稍后重试';
     } finally {busy=false;}
   }
   async function logout(){
@@ -108,7 +126,7 @@ function start(host:WebHost,world:World){
     busy=true;
     try {
       if(!await save()){toast('进度尚未同步，请稍后重试');return;}
-      await auth.logout();
+      if(!localGuest)await auth.logout();
       file?.dispose();file=undefined;ready=false;user=null;show();clearToast();$('.toast').hidden=true;
       $('.sky').hidden=false;$('.hud').hidden=true;$('.error').textContent='';
       tool=0;close=false;angle=0;periodic=0;lastGo='';register=false;
@@ -141,9 +159,9 @@ function start(host:WebHost,world:World){
     return best;
   }
   function changed(msg:string) {
-    if(flags?.stats) void services.stats.track('actions').catch(()=>{});
-    if(flags?.achievements&&s.harvests===1&&msg.startsWith('收获')) void services.achievements.unlock('first-harvest').catch(()=>{});
-    if(flags?.leaderboard){
+    if(!localGuest&&flags?.stats) void services.stats.track('actions').catch(()=>{});
+    if(!localGuest&&flags?.achievements&&s.harvests===1&&msg.startsWith('收获')) void services.achievements.unlock('first-harvest').catch(()=>{});
+    if(!localGuest&&flags?.leaderboard){
       if(msg.includes('金币 +'))void services.leaderboard.submit('wealth',s.coins).catch(()=>{});
       if(msg.startsWith('收获')||msg.startsWith('散养鲜蛋')||msg.startsWith('金合欢蜜'))void services.leaderboard.submit('harvest',s.harvests).catch(()=>{});
     }
