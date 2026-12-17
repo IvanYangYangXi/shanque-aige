@@ -6,7 +6,7 @@
 // - 托管：每个 aige mcp 进程启动时尝试占用端口，第一个成功的托管，其他的每 5 秒重试一次（托管者退出后接手）；
 //   也可以单独运行 aige launcher；桌面版主进程拉起一个 aige launcher --standby。
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { engineFingerprint, addRecentProject, CoreError, isLocalOrigin, LAUNCHER_NAME, launcherUrl, loadLauncherConfig, pidAlive, probeSession, projectDisplayName, readLastExit, readRecentProjects, readSession, writeLastExit, type LauncherConfig } from '@aige/editor-core';
 import { Hub, cliFor, projectLock, requiredVersion } from './hub';
@@ -133,7 +133,14 @@ export class Launcher {
         Object.assign(headers, { 'access-control-allow-origin': String(origin), vary: 'Origin', 'access-control-allow-headers': 'content-type, x-aige-launcher-token', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-max-age': '600' });
       }
       if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
-      if (u.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+      if (u.pathname === '/favicon.ico' || u.pathname === '/shanque-128.png') {
+        const icon = path.resolve(path.dirname(this.o.cliPath), '../../editor-ui/dist/shanque-128.png');
+        const png = await fs.readFile(icon).catch(() => null);
+        if (!png) { res.writeHead(404, headers); res.end(); return; }
+        res.writeHead(200, { ...headers, 'content-type': 'image/png' });
+        res.end(png);
+        return;
+      }
       if (u.pathname === '/api/ping') { this.send(res, 200, { hub:true, name: LAUNCHER_NAME, pid: process.pid, host: this.o.host, version: this.o.version, port: this.port } satisfies LauncherPing, headers); return; }
       if (u.pathname === '/' || u.pathname === '/index.html') {
         if (req.method !== 'GET') throw new HttpError(405, 'VALIDATION_FAILED', '只支持 GET');

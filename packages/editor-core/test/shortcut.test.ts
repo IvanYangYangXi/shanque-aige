@@ -14,7 +14,7 @@ describe('项目快捷方式', () => {
     const c = shortcutCommand({ projectDir: dir, cliPath: CLI });
     expect(c.args).toContain('open --browser "' + path.resolve(dir) + '"');
     expect(c.target).toBe(process.execPath); // 开发版没有 resources/bin/aige.cmd
-    expect(c.icon).toBe(process.execPath);
+    expect(c.icon).toBe(process.platform === 'win32' ? path.resolve(__dirname, '../../../brand/shanque.ico') : process.execPath);
   });
 
   it('在项目根目录生成快捷方式文件（Windows .lnk / 其他平台可执行脚本）', async () => {

@@ -16,6 +16,7 @@ mkdirSync(r('packages/sdk/dist/types'), { recursive: true });
 cpSync(r('packages/sdk/types/index.d.ts'), r('packages/sdk/dist/types/index.d.ts'));
 
 const copyStatic = () => {
+  cpSync(r('brand/shanque-128.png'), path.join(uiDist, 'shanque-128.png'));
   cpSync(r('packages/editor-ui/index.html'), path.join(uiDist, 'index.html'));
   cpSync(r('packages/editor-ui/src/editor.css'), path.join(uiDist, 'editor.css'));
   // KTX2 转码器（basis_transcoder.js / .wasm），运行时 KTX2Loader 从 ./basis/ 加载
@@ -78,7 +79,7 @@ const playerOpts = {
   entryPoints: [r('packages/player/src/main.ts')],
   outfile: path.join(playerDist, 'player.js'),
   sourcemap: watch ? 'linked' : false,
-  plugins: [threeWebgpu, { name: 'copy-player', setup(b) { b.onEnd(() => { mkdirSync(playerDist, { recursive: true }); cpSync(r('packages/player/index.html'), path.join(playerDist, 'index.html')); }); } }],
+  plugins: [threeWebgpu, { name: 'copy-player', setup(b) { b.onEnd(() => { mkdirSync(playerDist, { recursive: true }); cpSync(r('brand/shanque-128.png'), path.join(playerDist, 'shanque-128.png')); cpSync(r('packages/player/index.html'), path.join(playerDist, 'index.html')); }); } }],
 };
 
 // 分享版网页的两个小脚本（docs/16）：share-shim.js（微信适配、音频解锁）、share.js（分享页二维码），project_share 从这里复制

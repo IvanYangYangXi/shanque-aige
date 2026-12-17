@@ -28,7 +28,7 @@ copy('packages/cli/dist', noMap);
 for (const f of ['aige.mjs', 'nav-worker.mjs', 'sim-worker.mjs']) need(path.join(eng, 'packages/cli/dist', f));
 //    编辑器界面（含 player/ 独立运行时、basis/ KTX2 转码器）
 copy('packages/editor-ui/dist', noMap);
-for (const f of ['index.html', 'editor.js', 'editor.css', 'player/index.html', 'player/player.js', 'basis/basis_transcoder.wasm']) need(path.join(eng, 'packages/editor-ui/dist', f));
+for (const f of ['index.html', 'shanque-128.png', 'player/shanque-128.png', 'editor.js', 'editor.css', 'player/index.html', 'player/player.js', 'basis/basis_transcoder.wasm']) need(path.join(eng, 'packages/editor-ui/dist', f));
 //    SDK 类型声明：项目的 .aige/tsconfig.base.json 把 @aige/sdk 指到这里（类型检查用）
 copy('packages/sdk/dist/types');
 //    模板（只取目录，*.gen.mjs 是开发时的生成脚本）、玩法模块（project.json 的 modules 引用 <引擎>/modules/*）、示例
@@ -36,6 +36,8 @@ for (const t of readdirSync(path.join(repo, 'templates'), { withFileTypes: true 
 for (const t of ['blank-3d', 'roguelike-hades', 'tower-defense']) need(path.join(eng, 'templates', t, 'project.json'));
 copy('modules');
 copy('packages/shanque-cloud/plugin.json');
+copy('packages/shanque-cloud/shanque-128.png');
+copy('brand/shanque.ico');
 copy('skills');
 copy('tools/skills');
 need(path.join(eng,'packages/cli/dist/shanque-edge.js'));
@@ -102,8 +104,8 @@ const r = await build({
     asar: true,
     npmRebuild: false,
     nodeGypRebuild: false,
-    // 不签名、不改 exe 资源（避免下载 winCodeSign；图标用 Electron 默认）
-    win: { target: onlyDir ? 'dir' : 'nsis', signAndEditExecutable: false },
+    // 写入 Windows 程序图标，首次打包时 electron-builder 可能需要下载资源编辑工具。
+    win: { target: onlyDir ? 'dir' : 'nsis', icon: path.join(repo, 'brand/shanque.ico') },
     nsis: {
       oneClick: true,
       perMachine: false,

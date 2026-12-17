@@ -309,6 +309,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   if (mp) manifest.multiplayer = netSettingsOf({ ...(p.manifest.multiplayer ?? {}), enabled: true });
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');
+  if (html.includes('./shanque-128.png')) await copy(path.join(o.playerDir, 'shanque-128.png'), 'shanque-128.png');
   await write('index.html', html);
   await copy(path.join(o.playerDir, 'player.js'), 'player.js');
   let multiplayer: WebBuildResult['multiplayer'] = null;

@@ -1,6 +1,7 @@
 {
   "id": "shanque-cloud",
   "name": "山雀云",
+  "icon": "./shanque-128.png",
   "version": "0.2.0",
   "config": "settings/cloud.json",
   "capabilities": [

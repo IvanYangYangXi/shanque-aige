@@ -22,14 +22,16 @@ export function shortcutCommand(o: ProjectShortcutOptions): { target: string; ar
   // 安装版：resources/bin/aige.cmd 自带 ELECTRON_RUN_AS_NODE=1，用 AIGE.exe 里的 Node 跑命令行
   // cli 是 resources/engine/packages/cli/dist/aige.mjs，往上五级是 resources
   const resources = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(cli)))));
+  const icon = path.resolve(path.dirname(cli), '../../../brand/shanque.ico');
+  const useBrand = process.platform === 'win32' && existsSync(icon);
   const shim = path.join(resources, 'bin', 'aige.cmd');
   if (existsSync(shim)) {
     const exe = path.resolve(path.dirname(shim), '..', '..', 'AIGE.exe');
-    return { target: shim, args: 'open --browser "' + project + '"', icon: existsSync(exe) ? exe : shim };
+    return { target: shim, args: 'open --browser "' + project + '"', icon: useBrand ? icon : existsSync(exe) ? exe : shim };
   }
   // 开发版 / MCP：当前 Node 直接跑 aige.mjs
   const args = '"' + cli + '" open --browser "' + project + '"';
-  return { target: process.execPath, args, icon: process.execPath };
+  return { target: process.execPath, args, icon: useBrand ? icon : process.execPath };
 }
 
 /** PowerShell 单引号字面量（路径里可能有空格和中文） */

@@ -4,6 +4,16 @@
 
 山雀是一个**不内置 AI 对话**的 3D / 2D 游戏编辑器和引擎（Web 技术栈：three.js + Rapier + recast + Electron；2D 模式见 docs/05 第 13 节）。对话、模型和计费都留在外部 agent（首期是 WorkBuddy）里，山雀通过 MCP 和 Skills 提供“做游戏”的能力：创作流程引导、策划和配表、资产管理、3D 场景编辑（2.5D 俯视角优先）、运行调试、无头模拟，以及性能分档。
 
+## 山雀品牌
+
+<img src="./brand/shanque_emo.png" width="96" height="96" alt="山雀标志，蓝底白色小鸟">
+
+**山雀（Shanque）** 是从游戏创作到玩家试玩共用的品牌。蓝色方框里的白色山雀微微歪着头，身体和双脚之间的轮廓呼应了 AIGE 的首字母 A。
+
+用 **山雀 Hub** 管理引擎版本和工程，在 **山雀引擎（AIGE）** 里制作和调试游戏。WorkBuddy 插件和 MCP 让外部助手接入编辑器。游戏可以选用 **山雀云** 提供账号、存档和排行榜，再通过[游戏馆](https://ivanyangyangxi.github.io/Game_Play/)分享给玩家。
+
+[品牌原图](https://github.com/IvanYangYangXi/artifexnexus/blob/main/packages/ui/src/icon/shanque_emo.png)保存在 `brand/shanque_emo.png`。网页、桌面窗口和 MCP 使用 128 像素版，Windows 程序与快捷方式使用多尺寸 ICO。山雀云插件自带 PNG，WorkBuddy 的 `ai.workbuddy/assets/icon.svg` 内嵌同一份 PNG，离线安装也可显示。更新标志时请一并同步这些文件和游戏馆的副本，保留各款游戏自己的封面和分享图。
+
 ## 目录
 
 | 目录 | 内容 |

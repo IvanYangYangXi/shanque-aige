@@ -4,11 +4,12 @@ export function launcherPage(o: { token: string; version: string; host: string; 
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>山雀 Hub · 山雀 AIGE · 启动器</title>
+<link rel="icon" href="./shanque-128.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef3fa;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color-scheme:dark}
 header,.row,nav,.actions,.status,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{padding:18px 5%;background:#151d29;border-bottom:1px solid #293546;gap:32px}
-.brand{font-size:20px;font-weight:650;letter-spacing:.3px}svg{width:37px;height:37px}
+.brand{font-size:20px;font-weight:650;letter-spacing:.3px}
 nav{gap:4px}button,input,select{font:inherit;color:inherit;border:1px solid #344356;border-radius:7px;padding:8px 14px;background:#202b39}
 button{cursor:pointer;white-space:nowrap}button:hover{border-color:#8abef7;background:#2b394c}button:disabled{opacity:.45;cursor:default}
 button.primary{color:#0d2136;background:#92c8ff;border-color:transparent;font-weight:600}button.primary:hover{background:#badaff}
@@ -28,7 +29,7 @@ dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}sele
 [hidden]{display:none!important}.empty{padding:38px 18px;text-align:center;border:1px dashed #354963;border-radius:10px}
 @media(max-width:690px){header{gap:14px;padding:12px 4%}main{padding:22px 4%}header .right{display:none}#search{order:3;max-width:none}.actions .info{flex-basis:100%}article{padding:15px}button{padding:8px 11px}}
 </style></head>
-<body><header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#96cdff"/><path fill="#172c43" d="M4 32Q5 6 20 6T36 32Z"/><path fill="white" d="M8 26Q7 8 20 8T32 26Q31 34 20 34T8 26"/><circle cx="15" cy="17" r="1.6"/><circle cx="25" cy="15" r="1.6"/><path d="M18 18L23 17 21 20Z"/></svg>山雀 Hub</div>
+<body><header><div class="brand"><img src="./shanque-128.png" width="37" height="37" alt="">山雀 Hub</div>
 <nav><button id="projects">工程</button><button id="engines">引擎</button></nav><div class="dim right" id="host"></div></header>
 <main><div class="row"><h1 id="heading"></h1><input class="right" id="search" type="search" aria-label="搜索" placeholder="搜索名称、目录或构建"><button class="primary" id="add"></button></div>
 <p id="desc" class="dim"></p><div id="message" role="status"></div><div id="list"></div><div class="dim" id="summary"></div></main>

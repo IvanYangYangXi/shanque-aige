@@ -28,9 +28,9 @@ export function CloudButton() {
   }
   const local=p?.mode==='standalone'||(p?.mode==='inherit'&&!info?.defaults.endpoint);
   return <>
-    <button onClick={()=>{showSetup(false);editGlobal(false);set(undefined);dialog.current?.showModal();void request();}}>山雀云</button>
+    <button onClick={()=>{showSetup(false);editGlobal(false);set(undefined);dialog.current?.showModal();void request();}}><img src="./shanque-128.png" width="16" height="16" style={{verticalAlign:"middle",marginRight:4}} alt=""/>山雀云</button>
     <dialog ref={dialog} className="sqcloud" onKeyDown={e=>e.stopPropagation()}>
-      <header><strong>山雀云</strong><span className="muted">Shanque Cloud</span><span className="grow"/><button onClick={()=>dialog.current?.close()}>关闭</button></header>
+      <header><img src="./shanque-128.png" width="24" height="24" alt=""/><strong>山雀云</strong><span className="muted">Shanque Cloud</span><span className="grow"/><button onClick={()=>dialog.current?.close()}>关闭</button></header>
       {info&&p&&<>
         <div className="switches">
           <button className={!global&&!setup?'on':''} onClick={()=>{showSetup(false);editGlobal(false)}}>当前游戏</button>
