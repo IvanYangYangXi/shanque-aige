@@ -1,6 +1,7 @@
 // 编辑器视口的设备预览（docs/05 第 3.2 节）：自由 / 16:9 / 4:3 / 21:9 / 手机平板预设，横竖屏，安全区和刘海遮罩，模拟触屏。
 // 设备表在 @aige/core 的 devices.ts（界面编辑器的预览分辨率用同一份）。编辑模式和运行中都可用；选择记在 localStorage。
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useToolbarMenu } from './toolbar-menu';
 import { create } from 'zustand';
 import { DEVICES, deviceKey, deviceView, parseDeviceKey, type DeviceView, type Orientation } from '@aige/core';
 import { layoutDeviceStage } from '@aige/runtime';
@@ -77,16 +78,16 @@ export function handleDeviceKey(e: KeyboardEvent): boolean {
 /** 工具栏的“设备 ▾”菜单 */
 export function DeviceMenu() {
   const s = useDevice();
-  const [open, setOpen] = useState(false);
+  const {open, setOpen, ref} = useToolbarMenu();
   const v = currentDevice();
   const cur = parseDeviceKey(s.key).id;
   const short = !v ? '自由' : v.kind === 'ratio' ? v.label : v.label.replace(/（.*$/, '') + (v.orientation === 'portrait' ? ' 竖' : ' 横');
   const check = (label: string, on: boolean, fn: () => void, hint?: string) => <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>;
   return (
-    <div className="group menu-wrap device-menu">
-      <button className={v ? 'on' : ''} title="设备预览：按手机 / 平板 / 比例显示视口（Shift+P 开关，Shift+O 横竖屏）" data-testid="device-btn" onClick={() => setOpen(!open)}>📱 {short} ▾</button>
+    <div ref={ref} className="group menu-wrap device-menu">
+      <button className={v ? 'on' : ''} title="设备预览：按手机 / 平板 / 比例显示视口（Shift+P 开关，Shift+O 横竖屏）" data-testid="device-btn" aria-expanded={open} onClick={() => setOpen(!open)}><svg width="13" height="16" viewBox="0 0 16 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="1" width="10" height="18" rx="2"/><path d="M6 16h4"/></svg><span>{short}</span> ▾</button>
       {v && (v.kind === 'phone' || v.kind === 'tablet') && <button title="横竖屏切换（Shift+O）" data-testid="device-rotate" onClick={rotateDevice}>⟲</button>}
-      {open && <div className="menu device-list" onMouseLeave={() => setOpen(false)}>
+      {open && <div className="menu device-list">
         {DEVICES.map((d) => (
           <div key={d.id} className={'item' + (cur === d.id ? ' on' : '')} data-device={d.id} onClick={() => { setDevice({ device: d.id }); if (d.kind === 'free' || d.kind === 'ratio') setOpen(false); }}>
             {cur === d.id ? '● ' : '○ '}{d.label}{d.kind === 'phone' || d.kind === 'tablet' ? <span className="muted"> {d.size[0]}×{d.size[1]} @{d.dpr}x</span> : null}

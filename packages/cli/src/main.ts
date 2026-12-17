@@ -11,7 +11,7 @@ import { publishWeb } from './publish';
 import { runProductCommand } from './product';
 import { runShareCommand } from './share-cli';
 import { openInBrowser, parseAigeUrl, runLauncherCommand, runProtocolCommand } from './launcher-cli';
-import { ensureCore, runMcpServer } from '@aige/mcp';
+import { ensureCore, runMcpServer, Hub, OnlineEngines } from '@aige/mcp';
 
 const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
 
@@ -19,6 +19,8 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige new <项目名> [--dir <父目录>] [--display-name <显示名>] [--template blank-3d]
   aige open [项目目录] [--idle-exit 秒] [--browser]   启动（或复用）编辑器核心，打印编辑器地址（--browser 用默认浏览器打开）
   aige open --url aige://open?project=<目录>   aige:// 链接的处理命令（启动后台并在浏览器打开编辑器）
+  aige engine list --source git|zip
+  aige engine install <main|release/X.Y|vX.Y.Z> --source git|zip [--commit SHA]   下载并登记，输出 JSON
   aige launcher [--port N] [--open]   运行启动器（默认 http://127.0.0.1:7210/，不用终端启动 / 停止项目后台）
   aige protocol install|uninstall|status   注册 aige:// 链接（Windows，当前用户）
   aige core --project <目录> [--port N] [--idle-exit 秒] [--log-file] [--detach]
@@ -140,6 +142,21 @@ async function main() {
     case 'mcp': {
       const { values } = parseArgs({ args: rest, options: { project: { type: 'string' }, 'projects-root': { type: 'string' } } });
       await runMcpServer({ engineHome: home, cliPath, projectsRoot: values['projects-root'] ? path.resolve(values['projects-root']) : process.env.AIGE_PROJECTS_ROOT ? path.resolve(process.env.AIGE_PROJECTS_ROOT) : undefined, project: values.project, version: ENGINE_VERSION });
+      return;
+    }
+    case 'engine': {
+      const {values,positionals:[action,ref]}=parseArgs({args:rest,allowPositionals:true,
+        options:{source:{type:'string'},commit:{type:'string'}}});
+      const source=values.source;
+      if(source!=='git' && source!=='zip') throw new CoreError('VALIDATION_FAILED','请指定 --source git 或 --source zip');
+      // 根目录启动器使用独立登记表；显式指定的配置目录优先。
+      process.env.AIGE_USER_DIR ||= path.join(home,'.aige','hub');
+      const service=new OnlineEngines(new Hub(home,ENGINE_VERSION));
+      if(action==='list') {console.log(JSON.stringify(await service.catalog(source),null,2));return;}
+      if(action!=='install' || !ref) throw new CoreError('VALIDATION_FAILED','用法：aige engine install <版本> --source git|zip');
+      let commit=values.commit;
+      if(source==='git' && !commit) commit=(await service.catalog(source)).find(r=>r.ref===ref)?.commit;
+      console.log(JSON.stringify(await service.install(ref,commit??'',source),null,2));
       return;
     }
     case 'launcher':

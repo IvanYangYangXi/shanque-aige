@@ -2,7 +2,7 @@ import { roadEnds, mate, extendRoad } from './road-snap';
 import { useMemo, useState } from 'react';
 import * as THREE from 'three/webgpu';
 import { selectCurvePoint, useCurveSelection } from './curve-selection';
-import { diff3, times3, entityMatrices, transformPoint, junctionShapes, junctionPorts, inferJunction, type JunctionShape, type RoadData, type EditOp, add3, defaultsOf, getComponentDef, splineHandles, splitSpline, type CurveData, type Vec3 } from '@aige/core';
+import { diff3, times3, entityMatrices, transformPoint, junctionShapes, junctionPorts, inferJunction, type JunctionShape, type RoadData, type EditOp, add3, defaultsOf, getComponentDef, splineHandles, splinePitch, pitchHandles, splitSpline, type CurveData, type Vec3 } from '@aige/core';
 import { get, toast, useStore } from './store';
 import * as A from './actions';
 
@@ -59,7 +59,7 @@ function Grade({id}:{id:string}) {
     onChange={e=>setShoulder(Math.max(0,Math.min(32,Number(e.target.value))))}/></label>
     <div><button disabled={!enabled||busy} onClick={()=>void apply(false)}>地形贴合当前路面</button>
     <button disabled={!enabled||busy} onClick={()=>void apply(true)}>贴合全部道路与路口</button></div>
-    <small>{enabled?'每条路单独分层，删路自动恢复。移线后重新贴合可替换旧范围。':'请先添加地形'}</small></>;
+    <small>{enabled?'每条路单独分层，删路后保留并隐藏，可重新显示。移线后重新贴合可替换旧范围。':'请先添加地形'}</small></>;
 }
 
 function usePoint(id:string):[number,(index:number)=>void] {
@@ -208,6 +208,7 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
   if (name==='RoadJunction') return <Junction id={id} data={full}/>;
   const s=full as unknown as RoadData, n=s.points.length,i=Math.min(index,n-1),h=splineHandles(s);
   if (n<2) return <button onClick={()=>void save(id,{points:[[0,0,0],[5,0,0]]})}>初始化曲线</button>;
+  const pitch=+splinePitch(s,i,h).toFixed(2);
   const locked=(i===0 && s.startJunction) || (i===n-1 && s.endJunction);
   const vector=(key:'points'|'incoming'|'outgoing',label:string)=>{
     const list=key==='points'?s.points:h[key];
@@ -219,6 +220,14 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
       <option key={j} value={j}>{!s.closed && j===0?'起点':!s.closed && j===n-1?'终点':'控制点'} {j+1} · {p.map(v=>+v.toFixed(2)).join(', ')}</option>)}</select>
     {s.road && !s.closed && !locked && (i===0 || i===n-1) && <RoadChain id={id} i={i}/>}
     {locked ? <small>此端点跟随路口，断开后可单独调整。</small> : vector('points','X Y Z')}
+    {!locked && <label>沿线俯仰（°） <input type="number" aria-label="沿线俯仰" min={-89} max={89} step={1} key={'pitch:'+id+':'+i+':'+pitch} defaultValue={pitch}
+      onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
+        const value=e.currentTarget.valueAsNumber;
+        if(!Number.isFinite(value) || value===pitch){e.currentTarget.value=String(pitch);return;}
+        const angle=Math.max(-89,Math.min(89,value));
+        e.currentTarget.value=String(angle);
+        if(angle!==pitch) void save(id,pitchHandles(s,i,angle));
+      }}/></label>}
     {!locked && <label>绕切线倾角（°） <input type="number" min={-89} max={89} step={1} key={i+':'+s.roll?.[i]} defaultValue={s.roll?.[i]??0}
       onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
         const a=Math.max(-89,Math.min(89,Number(e.target.value)));
@@ -234,7 +243,7 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
         void save(id,{points:remove(s.points),roll:s.roll?.filter((_,j)=>i!==j)??[],incoming:remove(s.incoming),outgoing:remove(s.outgoing)});
       }}>删除点</button>
       <button onClick={()=>void save(id,{incoming:[],outgoing:[]})}>恢复自动切线</button></div>
-    <small>绿色箭头升降，紫环左右拖动调倾角。黄点为锚点，蓝色为入句柄，橙色为出句柄。切线为相对偏移。Shift 拖动调高度，Ctrl 单击地面追加点。</small>
+    <small>绿色箭头升降，红弧上下拖动调俯仰，紫环左右拖动调侧倾。黄点为锚点，蓝色为入句柄，橙色为出句柄。切线为相对偏移。Shift 拖动调高度，Ctrl 单击地面追加点。</small>
     {!!data.road && <Grade id={id}/>}
   </section>;
 }

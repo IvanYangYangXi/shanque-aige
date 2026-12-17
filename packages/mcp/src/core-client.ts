@@ -1,9 +1,10 @@
 // MCP 进程连接 Core：读 session.json；Core 没启动时以无头方式拉起（docs/02 第 2 节）。
 import { Hub, cliFor, projectLock } from './hub';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import WebSocket from 'ws';
-import { CoreError, loadLauncherConfig, probeSession, readSession, type SessionInfo } from '@aige/editor-core';
+import { aigeUserDir, CoreError, loadLauncherConfig, probeSession, readSession, type SessionInfo } from '@aige/editor-core';
 
 export interface CoreCallError { code: string; message: string; details: { path: string; reason: string }[]; hints: string[] }
 
@@ -74,9 +75,11 @@ export async function ensureCoreSession(projectDir: string, o: EnsureOptions): P
   const root = path.resolve(projectDir);
   const s = await readSession(root);
   const lock=projectLock(root);
-  if(lock && !o.expectedBuild){
+  if(!o.expectedBuild && (lock || existsSync(path.join(aigeUserDir(),'hub-v1.json')))){
     const home=process.env.AIGE_HOME || path.resolve(path.dirname(o.cliPath),'../../..');
-    const engine=new Hub(home,lock.version).resolve(root);
+    const pkg=path.join(home,'package.json');
+    const version=existsSync(pkg) ? JSON.parse(readFileSync(pkg,'utf8')).version : lock?.version ?? '';
+    const engine=new Hub(home,version).resolve(root);
     o={...o,cliPath:cliFor(engine.home),engineHome:engine.home,expectedBuild:engine.build};
   }
   const reused=!!s && await probeSession(s);

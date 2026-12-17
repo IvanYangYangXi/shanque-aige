@@ -11,6 +11,8 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "dev": "node tools/build.mjs --watch",
+    "pack:engine": "node tools/pack-engine.mjs",
+    "test:engine": "node tools/e2e-release.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p modules/tsconfig.json",
     "test": "vitest run",
     "check:layers": "node tools/check-layers.mjs",

@@ -366,7 +366,7 @@ export function UiCanvas() {
         <div className="ui-frame" style={{ left: P2.x, top: P2.y, width: P2.w, height: P2.h }} />
         <div className="ui-game" ref={game} style={{ left: P2.x, top: P2.y, width: devW, height: devH, transform: 'scale(' + zoom + ')' }} data-tick={tick} />
         {guides && safeR && <div className="ui-safe" style={{ left: safeR.x, top: safeR.y, width: safeR.w, height: safeR.h }} title="界面根区域（去掉安全区和 safePadding）" />}
-        {!doc && <div className="ui-empty-hint">{screens.length ? '在上方选择一个界面' : '还没有游戏界面：点「+ 新建界面」，或者在 WorkBuddy 里说「帮我做一个血条和金币的 HUD」'}</div>}
+        {!doc && <div className="ui-empty-hint">{screens.length ? '在上方选择一个界面' : '还没有游戏界面：点「+ 新建界面」，或者在已连接山雀的 Agent 中说「帮我做一个血条和金币的 HUD」'}</div>}
         {doc && sel.map((id) => {
           const r = rects.get(id);
           if (!r) return null;

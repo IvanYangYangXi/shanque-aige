@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   applyChanges, applyEdit, diffScenes, EditError, FormatError, getComponentDef, materialTextureRefs, META_FORMAT, newId,
   normalizeMaterial, parseProject, parseScene, serializeScene, toFileText,
-  type AssetMeta, type EditContext, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc,
+  type AssetMeta, type EditContext, type EditOp, type EntityChange, type EntityData, type Issue, type ProjectManifest, type SceneDoc, type WorldSettings,
 } from '@aige/core';
 import { AssetService, type AssetRecord, type AssetsChanged } from './assets';
 import { CoreError } from './errors';
@@ -76,6 +76,8 @@ export class ProjectService {
   /** 项目里任意文件变化（已防抖，路径相对项目根）时调用的钩子（脚本监听、配表、预制体）。
    *  所有钩子都会被调用；任一钩子返回 true 表示这个文件已经处理，不再走默认逻辑 */
   readonly fileHooks = new Set<(rel: string) => boolean | void>();
+  /** 无视口时也要让大场景的道路删除、撤销与地形合成保持一致。 */
+  prepareRoadLayers?: (scene:string)=>Promise<unknown>;
   /** 场景编辑的额外校验（例如组件 rowRef 引用的配表行是否存在） */
   readonly editCheckers: ((changes: EntityChange[]) => Issue[])[] = [];
   /** 场景编辑的上下文（预制体解析） */
@@ -193,6 +195,8 @@ export class ProjectService {
   /** 执行一次批量编辑 = 一个事务。 */
   async edit(rel: string | undefined, ops: EditOp[], label: string, source: TxnSource, extra: { custom?: Txn['custom'] } = {}): Promise<EditOutcome> {
     const st = await this.getScene(rel ?? this.activeScene);
+    if(st.large && !st.onRoadChanges && (st.doc.settings.world as WorldSettings|undefined)?.heightLayers?.some(l=>l.owner && !l.detached))
+      await this.prepareRoadLayers?.(st.rel);
     if (st.conflict) throw new CoreError('CONFLICT', '场景文件被外部修改，和编辑器里未写盘的改动冲突：' + st.rel, [], ['先调用 project_status 查看冲突，再决定保留哪一份']);
     let result;
     try { result = applyEdit(st.doc, ops, this.editContext); } catch (e) { throw toCoreError(e); }

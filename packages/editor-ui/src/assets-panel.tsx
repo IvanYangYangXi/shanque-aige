@@ -259,7 +259,7 @@ export function AssetBrowser() {
           onClick={(e) => { if (e.target === e.currentTarget) { A.selectAsset(null); setSelFolder(null); } }}
           onContextMenu={(e) => { if (e.target !== e.currentTarget) return; const m = folderMenu(dir, file, setImportDir); openMenu(e, [...m.slice(1, 4), 'sep', m[6]!, m[7]!]); }}>
           {dir === UI_DIR && !searching && <>
-            {uiScreens.length === 0 && <div className="empty">还没有游戏界面。点「新建界面」，或者在 WorkBuddy 里说「做一个显示血量和金币的 HUD」。</div>}
+            {uiScreens.length === 0 && <div className="empty">还没有游戏界面。点「新建界面」，或者在已连接山雀的 Agent 中说「做一个显示血量和金币的 HUD」。</div>}
             {uiScreens.map((s) => (
               <div key={s.name} className={'tile' + (s.error ? ' bad' : '')} title={s.path + (s.error ? '\n问题：' + s.error : '') + '\n双击在“界面”模式里打开'} onDoubleClick={() => { setMode('ui'); void openScreen(s.name); }}
                 onContextMenu={(e) => openMenu(e, [{ label: '在界面模式里打开', onClick: () => { setMode('ui'); void openScreen(s.name); } }, { label: '复制路径', onClick: () => void A.copyText(s.path, '路径') }])}>

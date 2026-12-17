@@ -1,12 +1,16 @@
-import { reprojectFoliage, type HeightLayer, type TerrainChunk, type EntityData } from '@aige/core';
+import { reprojectFoliage, roadOwner, type HeightLayer, type TerrainChunk } from '@aige/core';
 import type { WorldStore } from './store';
-
-export function roadOwner(e?:EntityData) {
-  return !!(e?.components.RoadJunction || (e?.components.Spline as {road?:boolean})?.road);
-}
 
 export function owners(store:WorldStore) {
   return new Set(store.st.doc.entities.filter(roadOwner).map(e=>e.id));
+}
+
+// 合成是同步操作；仅保留一份最大区块的临时空间，不进入工程或撤销快照。
+let buffer={weight:new Float64Array(0),target:new Uint16Array(0)};
+function roadBuffer(n:number){
+  if(buffer.weight.length<n) buffer={weight:new Float64Array(n),target:new Uint16Array(n)};
+  else buffer.weight.fill(0,0,n);
+  return buffer;
 }
 
 /** 编辑时合成。雕刻增量先求和，道路按覆盖度选取，避免路肩叠加和接缝。 */
@@ -14,20 +18,32 @@ export function composeHeight(c:TerrainChunk,layers:HeightLayer[],active:Set<str
   const stack=c.stack;
   if (!stack) return;
   const sum=new Float64Array(stack.base);
-  const roads=new Map<number,[number,number]>();
+  // 仅在该块有可见道路时使用缓冲。复用同尺寸临时数组，避免每次合成为每个点分配 Map 元组。
+  let roads:ReturnType<typeof roadBuffer>|undefined;
   for (const l of layers) {
+    if (!l.visible || !l.opacity) continue;
     const data=stack.patches[l.id];
-    if (!data || !l.visible || !l.opacity) continue;
+    if (!data?.length) continue;
     if (!l.owner) {
       for(let i=0;i<data.length;i+=2) sum[data[i]!]!+=l.opacity*data[i+1]!;
-    } else if (active.has(l.owner)) {
+    } else if (l.detached || active.has(l.owner)) {
+      roads??=roadBuffer(sum.length);
       for(let i=0;i<data.length;i+=3) {
         const index=data[i]!, w=data[i+2]!*l.opacity;
-        if ((roads.get(index)?.[1]??0)<=w) roads.set(index,[data[i+1]!,w]);
+        if (roads.weight[index]!<=w) {
+          roads.weight[index]=w;
+          roads.target[index]=data[i+1]!;
+        }
       }
     }
   }
-  for(const [i,[target,w]] of roads) sum[i]=sum[i]!*(1-w)+target*w;
+  if(roads) {
+    const {weight,target}=roads;
+    for(let i=0;i<sum.length;i++){
+      const w=weight[i]!;
+      if(w) sum[i]=sum[i]!*(1-w)+target[i]!*w;
+    }
+  }
   for(let i=0;i<sum.length;i++) c.heights[i]=Math.max(0,Math.min(65535,Math.round(sum[i]!)));
   if(!Object.keys(stack.patches).length) c.stack=undefined;
 }

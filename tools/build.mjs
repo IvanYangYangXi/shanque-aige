@@ -18,6 +18,8 @@ mkdirSync(r('packages/sdk/dist/types'), { recursive: true });
 cpSync(r('packages/sdk/types/index.d.ts'), r('packages/sdk/dist/types/index.d.ts'));
 
 const copyStatic = () => {
+  cpSync(r('assets/shanque.png'), path.join(uiDist, 'shanque.png'));
+  cpSync(r('assets/shanque.ico'), path.join(uiDist, 'shanque.ico'));
   cpSync(r('brand/shanque-128.png'), path.join(uiDist, 'shanque-128.png'));
   cpSync(r('packages/editor-ui/index.html'), path.join(uiDist, 'index.html'));
   cpSync(r('packages/editor-ui/src/editor.css'), path.join(uiDist, 'editor.css'));

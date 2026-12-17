@@ -1,6 +1,6 @@
 // 项目目录快捷方式（docs/03 第 3 节、docs/08 第 1.3 节）
 import { describe, expect, it } from 'vitest';
-import { promises as fs } from 'node:fs';
+import { promises as fs, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createProjectShortcut, ensureProjectShortcut, projectShortcutPath, shortcutCommand, SHORTCUT_NAME } from '@aige/editor-core';
@@ -31,9 +31,16 @@ describe('项目快捷方式', () => {
     }
     // project_open 的补建：已存在时原样返回，不重写；删掉后能重新补建
     expect(await ensureProjectShortcut({ projectDir: dir, cliPath: CLI })).toBe(file);
-    await fs.rm(file!);
+    // Windows 可能短暂锁住刚生成的 .lnk。仅对占用错误重试，仍需实际删除并验证补建。
+    for (let attempt=0; ; attempt++) {
+      try { await fs.unlink(file!); break; }
+      catch (e) {
+        if (attempt>=10 || (e as NodeJS.ErrnoException).code!=='EBUSY') throw e;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+    }
     expect(await ensureProjectShortcut({ projectDir: dir, cliPath: CLI })).toBe(projectShortcutPath(dir));
     expect((await fs.stat(projectShortcutPath(dir))).size).toBeGreaterThan(0);
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 });

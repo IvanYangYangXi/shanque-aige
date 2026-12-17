@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import {
-  DEFAULT_CHUNK_SIZE, entityMatrices, invert, transformPoint, type RoadData, fitRoad, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
+  DEFAULT_CHUNK_SIZE, roadOwner, entityMatrices, invert, transformPoint, type RoadData, fitRoad, applyTerrainOp, buildNavGeometry, chunkHeightRange, chunkKey, createScene, decodePng, defaultFoliageType, eraseFoliage, FOLIAGE_MESHES, foliageCount,
   importHeightmap, MAX_LAYERS, newId, normalizeWorldSettings, pngToGray01, reprojectFoliage, ruleRect, scatterFoliage, TerrainChunk, TerrainField, worldBounds, worldSettingsOf,
   type FoliageChunk, type FoliageType, type Issue, type SceneDoc, type ScatterRule, type TerrainOp, type WorldSettings,
 } from '@aige/core';
@@ -17,7 +17,7 @@ import { tablesExt } from '../tables-ext';
 import '../world/prefab-nav-check';
 import { navBoundsOf } from '../world/nav-bounds';
 import { bakeNav, type NavBakeInput, type NavBakeOutput } from '../world/nav-bake';
-import { composeHeight, owners, refreshRoadLayers, replacePatch, roadOwner, sculpt } from '../world/height-layers';
+import { composeHeight, owners, refreshRoadLayers, replacePatch, sculpt } from '../world/height-layers';
 import { WorldStore, zinflate } from '../world/store';
 
 type Handler = (params: Record<string, unknown>, client: { role: string }) => Promise<unknown>;
@@ -93,6 +93,7 @@ function validateTerrainOps(s: WorldSettings, ops: unknown): Issue[] {
 
 export function worldHandlers(server: CoreServer): Record<string, Handler> {
   const p = server.project;
+  p.prepareRoadLayers=scene=>worldStore(p,scene);
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const src = (c: { role: string }) => (c.role === 'mcp' ? 'ai' : 'user') as 'ai' | 'user';
 
@@ -170,7 +171,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
     const seen = new Set<Uint16Array>();
     for (const c of store.terrain.values()) { if (seen.has(c.heights)) continue; seen.add(c.heights); const [a, b] = chunkHeightRange(s, c); h0 = Math.min(h0, a); h1 = Math.max(h1, b); }
     const r2 = (n: number) => Math.round(n * 100) / 100;
-    return { chunkSize: s.chunkSize, heightRes: s.heightRes, gridSpacing: s.chunkSize / (s.heightRes - 1), chunks: s.chunks.length, bounds: worldBounds(s), heightRange: Number.isFinite(h0) ? [r2(h0), r2(h1)] : null, layers: s.layers.map((l, i) => ({ index: i, ...l })), foliageTypes: s.foliage, foliage, foliageTotal: Object.values(foliage).reduce((a, b) => a + b, 0), streaming: s.streaming, nav: s.nav };
+    return { heightLayers:s.heightLayers??[], chunkSize: s.chunkSize, heightRes: s.heightRes, gridSpacing: s.chunkSize / (s.heightRes - 1), chunks: s.chunks.length, bounds: worldBounds(s), heightRange: Number.isFinite(h0) ? [r2(h0), r2(h1)] : null, layers: s.layers.map((l, i) => ({ index: i, ...l })), foliageTypes: s.foliage, foliage, foliageTotal: Object.values(foliage).reduce((a, b) => a + b, 0), streaming: s.streaming, nav: s.nav };
   }
 
   // ---------- 导航烘焙 ----------
@@ -329,7 +330,7 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         } else throw new CoreError('VALIDATION_FAILED','未知高度层操作');
       }
       const r=await worldTxn(store,'编辑地形高度层',src(c),mutate=>{
-        if(params.action==='add') return;
+        if(params.action==='add' || (params.action==='update' && params.visible===undefined && params.opacity===undefined)) return;
         const active=owners(store);
         for(const [key,chunk] of store.terrain) if(chunk.stack?.patches[id]) {
           const out=mutate(key);
@@ -361,12 +362,13 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
         if(!groups.has(key)) groups.set(key,[]);
         groups.get(key)!.push(t);
       });
-      const existing=new Set(layers.map(l=>l.owner));
+      const byOwner=new Map(layers.filter(l=>l.owner && !l.detached).map(l=>[l.owner,l]));
+      const names=new Map(store.st.doc.entities.map(e=>[e.id,e.name]));
       const patches=new Map<string,Map<string,number[]>>();
       for(const [key,group] of groups) {
-        let layer=layers.find(l=>l.owner===key);
+        let layer=byOwner.get(key);
         if(!layer) {
-          layer={id:newId('e'),owner:key,name:(store.st.doc.entities.find(e=>e.id===key)?.name??'道路')+' · '+key.slice(-4),visible:true,opacity:1};
+          layer={id:newId('e'),owner:key,name:(names.get(key)??'道路')+' · '+key.slice(-4),visible:true,opacity:1};
           layers.push(layer);
         }
         const patch=new Map<string,number[]>();
@@ -374,19 +376,25 @@ export function worldHandlers(server: CoreServer): Record<string, Handler> {
           if(!patch.has(k)) patch.set(k,[]);
           patch.get(k)!.push(index,target,weight);
         });
-        if(patch.size || existing.has(key)) patches.set(layer.id,patch);
+        if(patch.size || byOwner.has(key)) patches.set(layer.id,patch);
         else layers.splice(layers.indexOf(layer),1);
       }
       if(!patches.size) throw new CoreError('VALIDATION_FAILED','路面没有覆盖地形采样点');
       const r=await worldTxn(store,'更新道路高度层',src(c),mutate=>{
         for(const [key,chunk] of store.terrain) {
-          let out:TerrainChunk|undefined;
+          // 一块地只复制一次补丁索引；未变化的数组继续由前后快照共享。
+          let updated:Record<string,number[]>|undefined;
           for(const [id,patch] of patches) {
-            if(!patch.has(key) && !chunk.stack?.patches[id]) continue;
-            out??=mutate(key);
-            replacePatch(out,id,patch.get(key)??[]);
+            const data=patch.get(key);
+            if(!data && !chunk.stack?.patches[id]) continue;
+            updated??={...chunk.stack?.patches};
+            if(data) updated[id]=data; else delete updated[id];
           }
-          if(out) composeHeight(out,layers,active);
+          if(updated) {
+            const out=mutate(key);
+            out.stack={base:chunk.stack?.base??chunk.heights.slice(),patches:updated};
+            composeHeight(out,layers,active);
+          }
         }
       },next);
       return {txn:r.txn,chunks:r.terrain};

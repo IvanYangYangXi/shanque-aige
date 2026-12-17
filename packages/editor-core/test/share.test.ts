@@ -48,6 +48,7 @@ describe('分享卡片和图片', () => {
     expect(a).toContain('<meta property="og:image" content="cover.jpg">');
     expect(a).toContain('<script src="share-shim.js"></script>');
     expect(a).not.toContain('href="data:,"');
+    expect(a).not.toContain('href="./shanque.png"');
     expect(decorateIndexHtml(a, m)).toBe(a);
     const b = decorateIndexHtml(a, { ...m, publicUrl: 'https://example.com/g' });
     expect(b).toContain('content="https://example.com/g/cover.jpg"');

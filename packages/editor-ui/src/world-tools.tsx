@@ -1,6 +1,6 @@
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { roadEnds, candidates, nearest, snapOp, moveSeam, mate } from './road-snap';
 import { entityMatrices, transformPoint, type RoadData } from '@aige/core';
 import { selectCurvePoint } from './curve-selection';
@@ -8,7 +8,7 @@ import { is2D } from './two-d-editor';
 import { openTerrainDialog } from './terrain-dialog';
 import { create } from 'zustand';
 import * as THREE from 'three/webgpu';
-import { defaultsOf, getComponentDef, diff3, splineHandles, type CurveData, defaultFoliageType, FOLIAGE_MESHES, MAX_LAYERS, type WorldSettings, applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
+import { defaultsOf, getComponentDef, diff3, splineHandles, splinePitch, pitchHandles, type CurveData, defaultFoliageType, FOLIAGE_MESHES, MAX_LAYERS, type WorldSettings, applyTerrainOp, TerrainField, getNavigationBackend, worldSettingsOf, type TerrainChunk, type TerrainOp, type Vec3 } from '@aige/core';
 import { fromBase64, NavRuntime, setDefaultWorldSource, setFoliageDensityScale, type TerrainChunkData, type Viewport as _V } from './world-deps';
 import * as A from './actions';
 import type { Rpc } from './rpc';
@@ -132,7 +132,7 @@ class Brush {
     neighbor:Vec3;
     detach:boolean;
   };
-  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; axis?:'y'|'roll'; angle?:number; startX:number; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
+  private dragHandle: { id: string; component: 'Spline' | 'RegionVolume' | 'RoadJunction'; index: number; side?: 'incoming'|'outgoing'; axis?:'y'|'roll'|'pitch'; angle?:number; startX:number; startY:number; origin:THREE.Vector3; mesh: THREE.Object3D; plane: THREE.Plane } | null = null;
 
   constructor(readonly v: Viewport) {
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: '#ffd166', depthTest: false, transparent: true }));
@@ -151,6 +151,7 @@ class Brush {
     this.v.canvas.removeEventListener('pointermove', this.move, true);
     this.v.canvas.removeEventListener('pointerup', this.up, true);
     cancelAnimationFrame(this.handleFrame);
+    cancelAnimationFrame(this.raf);
     this.pendingMove=null;
     this.hint?.remove();
     this.cursor.removeFromParent();
@@ -172,13 +173,22 @@ class Brush {
 
   private down = (e: PointerEvent) => {
     if (e.button !== 0 || e.altKey) return;
-    if (this.tryHandle(e)) return;
-    if (!this.enabled()) return;
+    if (!this.enabled()) { this.tryHandle(e); return; }
+    const brush=wt();
+    if(brush.tool==='terrain' && brush.heightLayer && brush.mode!=='paint' && brush.mode!=='tint'){
+      const layer=worldSettingsOf(getEditor().doc)?.heightLayers?.find(l=>l.id===brush.heightLayer);
+      if(!layer?.visible || !layer.opacity || layer.owner){
+        e.stopImmediatePropagation();
+        toast('当前高度层不可写，请启用绘制或选择其他雕刻层');
+        return;
+      }
+    }
     const p = this.hit(e);
     if (!p) return;
     e.stopImmediatePropagation();
     this.v.canvas.setPointerCapture(e.pointerId);
     this.active = true;
+    this.v.poke();
     this.points = [[p.x, p.z]];
     this.snapshot.clear();
     this.preview();
@@ -192,6 +202,7 @@ class Brush {
       return;
     }
     if (!this.enabled()) { this.cursor.visible = false; return; }
+    this.v.poke();
     const p = this.hit(e);
     if (p) {
       this.cursor.visible = true;
@@ -219,6 +230,7 @@ class Brush {
     if (!this.active) return;
     e.stopImmediatePropagation();
     this.active = false;
+    if(this.raf) { cancelAnimationFrame(this.raf); this.raf=0; }
     void this.commit();
   };
 
@@ -253,6 +265,8 @@ class Brush {
   }
 
   private async commit(): Promise<void> {
+    const points=this.points, snapshot=this.snapshot;
+    this.snapshot=new Map();
     const s = wt();
     const scene = getEditor().scene;
     try {
@@ -271,11 +285,14 @@ class Brush {
         }
       }
     } catch (e) {
+      toast('笔刷失败：'+((e as Error).message??e));
       addLocalLog('error', '笔刷失败：' + ((e as Error).message ?? e));
       const w = this.v.view.world;
-      for (const [k, c] of this.snapshot) w?.setTerrainData(k, c.clone());
+      if (scene===getEditor().scene && points===this.points) {
+        for (const [k,c] of snapshot) w?.setTerrainData(k,c.clone());
+      }
     } finally {
-      this.points = [];
+      if(points===this.points) this.points = [];
     }
   }
 
@@ -290,7 +307,7 @@ class Brush {
     if (!handles.length) return false;
     const ray = this.ray(e);
     const hits = ray.intersectObjects(handles, false);
-    const h = hits.find(hit=>hit.object.userData.rollKnob) ?? hits[0];
+    const h = hits.find(hit=>hit.object.userData.rollKnob || hit.object.userData.pitchKnob) ?? hits[0];
     if (h) {
       e.stopImmediatePropagation();
       this.v.canvas.setPointerCapture(e.pointerId);
@@ -305,7 +322,7 @@ class Brush {
         }
       }
       this.connection=undefined;
-      if(handle.component==='Spline' && !handle.side && handle.axis!=='roll'){
+      if(handle.component==='Spline' && !handle.side && (!handle.axis || handle.axis==='y')){
         const ends=roadEnds(getEditor().doc!.entities);
         const source=ends.find(t=>t.id===handle.id && t.i===handle.index);
         if(source) this.connection={source,peer:mate(ends,source.id,source.i),pool:candidates(ends,source.id),
@@ -349,6 +366,14 @@ class Brush {
 
   private dragMove(e: PointerEvent): void {
     const d = this.dragHandle!;
+    if (d.axis==='pitch') {
+      const s=getEditor().doc?.entities.find(x=>x.id===d.id)?.components.Spline as CurveData;
+      if(!s?.points[d.index]) return;
+      const degrees=splinePitch(s,d.index)+(d.startY-e.clientY)*.5;
+      d.angle=Math.max(-89,Math.min(89,Math.round(degrees*10)/10));
+      d.mesh.parent!.userData.previewCurve(d.index,undefined,d.mesh.position,undefined,d.angle);
+      return;
+    }
     if (d.axis==='roll') {
       const s=getEditor().doc?.entities.find(x=>x.id===d.id)?.components.Spline as CurveData;
       d.angle=Math.max(-89,Math.min(89,Math.round(((s.roll?.[d.index]??0)+(e.clientX-d.startX)*.5)*10)/10));
@@ -393,6 +418,14 @@ class Brush {
     const ent = getEditor().doc?.entities.find((x) => x.id === d.id);
     if (!ent) return;
     const data={...defaultsOf(getComponentDef(d.component)!),...ent.components[d.component] as object};
+    if (d.axis==='pitch') {
+      if(d.angle!==undefined){
+        const s=data as unknown as CurveData;
+        const {incoming,outgoing}=pitchHandles(s,d.index,d.angle);
+        await A.edit('调整控制点俯仰',[{op:'update',id:d.id,set:{'components.Spline.incoming':incoming,'components.Spline.outgoing':outgoing}}]);
+      }
+      return;
+    }
     if (d.axis==='roll') {
       if (d.angle!==undefined) {
         const s=data as unknown as CurveData;
@@ -523,25 +556,40 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
 function HeightLayers({world}:{world:WorldSettings}) {
   const layers=world.heightLayers??[], current=useWorldTool(s=>s.heightLayer);
   const entities=useStore(s=>s.doc?.entities);
+  const entityIds=useMemo(()=>new Set(entities?.map(e=>e.id)),[entities]);
+  const [busy,setBusy]=useState(false);
+  const [filter,setFilter]=useState('');
+  const disabled=layers.find(l=>l.id===current && (!l.visible || !l.opacity));
   async function change(action:string,id?:string,patch:Record<string,unknown>={}) {
+    const scene=getEditor().scene;
+    setBusy(true);
     try {
-      const res=await A.getRpc().call<{id:string}>('terrain.heightLayer',{scene:getEditor().scene,action,id,...patch});
-      if(action==='add') setWt({heightLayer:res.id});
-      if(action==='remove' && id===current) setWt({heightLayer:''});
+      const res=await A.getRpc().call<{id:string}>('terrain.heightLayer',{scene,action,id,...patch});
+      if(scene!==getEditor().scene) return;
+      if(action==='add') { setFilter(''); setWt({heightLayer:res.id}); }
+      if(action==='remove' && id===wt().heightLayer) setWt({heightLayer:''});
     } catch(e) {toast((e as Error).message);}
+    finally {setBusy(false);}
   }
-  return <div className="height-stack">
+  const choose=(id:string)=>setWt({heightLayer:id});
+  return <fieldset className="height-stack" disabled={busy}>
     <div><b>高度层</b><button onClick={()=>void change('add')}>＋ 雕刻层</button></div>
-    <label className="world-field">笔刷写入<select value={current} onChange={e=>setWt({heightLayer:e.target.value})}>
+    <label className="world-field">笔刷写入<select aria-label="笔刷写入" value={current} onChange={e=>choose(e.target.value)}>
       <option value="">基础高度</option>
-      {layers.filter(l=>!l.owner).map(l=><option key={l.id} disabled={!l.visible||!l.opacity} value={l.id}>{l.name}</option>)}
+      {layers.filter(l=>!l.owner).map(l=><option key={l.id} value={l.id}>{l.name}{!l.visible?'（隐藏）':!l.opacity?'（强度为零）':''}</option>)}
     </select></label>
-    {layers.map(l=>{
-      const owner=l.owner && entities?.find(e=>e.id===l.owner);
-      return <div key={l.id} className="height-row">
+    {disabled && <div className="height-warning">当前层{!disabled.visible?'已隐藏':'强度为零'}，笔刷暂停。
+      <button onClick={()=>void change('update',disabled.id,{visible:true,opacity:disabled.opacity||1})}>启用绘制</button></div>}
+    {layers.length>6 && <input className="layer-search" type="search" aria-label="搜索高度层" placeholder="搜索雕刻层或道路名称" value={filter} onChange={e=>setFilter(e.target.value)}/>}
+    <section className="height-list">
+    {layers.filter(l=>layers.length<=6 || l.name.toLowerCase().includes(filter.trim().toLowerCase())).map(l=>{
+      const owner=l.owner && !l.detached && entityIds.has(l.owner);
+      return <div key={l.id} className={'height-row'+(current===l.id?' active':'')}>
         <input type="checkbox" title="显示高度层" checked={l.visible} onChange={e=>void change('update',l.id,{visible:e.target.checked})}/>
-        {l.owner && <button disabled={!owner} title="定位关联道路" onClick={()=>A.select([l.owner!])}>{owner?'道路':'已移除'}</button>}
-        <input type="text" title="图层名称" key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
+        {l.owner ? (owner ? <button title="定位关联道路" onClick={()=>A.select([l.owner!])}>道路</button>
+          : <span title="原路面已删除，勾选可单独恢复保留的地形高度">留存</span>)
+          : <button aria-pressed={current===l.id} title={'写入 '+l.name} onClick={()=>choose(l.id)}>{current===l.id?'绘制中':'绘制'}</button>}
+        <input type="text" title="图层名称" onFocus={()=>{if(!l.owner) choose(l.id);}} key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
           onBlur={e=>{if(e.target.value.trim() && e.target.value!==l.name)void change('update',l.id,{name:e.target.value});else e.target.value=l.name;}}/>
         <input type="number" min={0} max={100} title="图层强度（%）" key={l.id+l.opacity} defaultValue={Math.round(l.opacity*100)}
           onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
@@ -552,15 +600,16 @@ function HeightLayers({world}:{world:WorldSettings}) {
         <button title="移除图层，保留下层高度（可撤销）" onClick={()=>void change('remove',l.id)}>移除</button>
       </div>;
     })}
-    <small>道路层自动覆盖雕刻层。取消勾选可查看下层地形。</small>
-  </div>;
+    </section>
+    <small>选「绘制」切换雕刻层。道路和留存层覆盖雕刻，取消勾选可查看下层。</small>
+  </fieldset>;
 }
 
 export function WorldToolbar() {
   const doc = useStore((st) => st.doc);
   const s = useWorldTool();
   const [open, setOpen] = useState<WorldTool>('none');
-  const settings = worldSettingsOf(doc);
+  const settings = useMemo(()=>worldSettingsOf(doc),[doc?.settings]);
   const scene = useStore(st => st.scene);
   const playing = useStore(st => st.playing);
   useEffect(() => { setOpen('none'); setWt({ tool: 'none', heightLayer:'', layer: 0, foliageType: '', erase: false }); }, [scene]);
@@ -571,15 +620,31 @@ export function WorldToolbar() {
     const fit = () => {
       el.style.left = '0px';
       const rect = el.getBoundingClientRect();
-      el.style.left = Math.min(0, window.innerWidth - rect.right - 10) + 'px';
+      // 宽屏靠左停放，让画笔能直接落在视口中心。
+      el.style.left = (window.innerWidth>=900 ? 8-rect.left : Math.min(0, window.innerWidth-rect.right-10)) + 'px';
+    };
+    // 绘制时保留笔刷面板，切换到其他工具或按 Esc 时才退出。
+    const close = () => { setOpen('none'); setWt({tool:'none'}); };
+    const switchTool = (e: PointerEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.toolbar') && !el.parentElement?.contains(target)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
     };
     fit();
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    window.addEventListener('pointerdown', switchTool, true);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('pointerdown', switchTool, true);
+      window.removeEventListener('keydown', escape, true);
+    };
   }, [open]);
   useEffect(() => {
     if (!settings) return;
-    if(s.heightLayer && !settings.heightLayers?.some(l=>l.id===s.heightLayer && l.visible && l.opacity && !l.owner)) setWt({heightLayer:''});
+    if(s.heightLayer && !settings.heightLayers?.some(l=>l.id===s.heightLayer && !l.owner)) setWt({heightLayer:''});
     if (!settings.layers[s.layer]) setWt({ layer: 0 });
     if (s.foliageType && !settings.foliage.some(f => f.id === s.foliageType)) setWt({ foliageType: '', erase: false });
   }, [settings, s.layer, s.foliageType]);
@@ -595,7 +660,7 @@ export function WorldToolbar() {
       <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
         {s.mode!=='paint' && s.mode!=='tint' && <HeightLayers world={settings}/>}
-        <div className="menu-note">每块 {settings.chunkSize} 米 · 高度网格 {settings.heightRes} × {settings.heightRes} · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
+        <div className="menu-note">每块 {settings.chunkSize} 米 · 每边 {settings.heightRes - 1} 格 / {settings.heightRes} 顶点 · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
         <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
         {slider('大小', 'radius', 1, 60, 0.5)}
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
@@ -605,7 +670,10 @@ export function WorldToolbar() {
           <button onClick={() => setWt({ color: '#ffffff', strength: 1 })}>恢复原色笔刷</button>
           <small>颜色与纹理相乘。白色恢复原色，降低强度可柔和叠色。</small>
         </div>}
-        {s.mode === 'paint' && <label className="item">图层 <select value={s.layer} onChange={(e) => setWt({ layer: Number(e.target.value) })}>{settings.layers.map((l, i) => <option key={i} value={i}>{i + 1}：{l.name}</option>)}</select></label>}
+        {s.mode === 'paint' && <div className="paint-layers" role="group" aria-label="绘制材质层">
+          {settings.layers.map((l,i)=><button key={i} title={l.name} aria-pressed={s.layer===i}
+            onClick={()=>setWt({layer:i})}><i style={{backgroundColor:l.color}}/>{i+1} · {l.name}</button>)}
+        </div>}
         {s.mode === 'paint' && <>
           {slider('最小坡度(°)', 'slopeMin', 0, s.slopeMax, 1)}
           {slider('最大坡度(°)', 'slopeMax', s.slopeMin, 90, 1)}

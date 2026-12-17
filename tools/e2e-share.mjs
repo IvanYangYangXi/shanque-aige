@@ -290,7 +290,7 @@ if (main) {
   const okCount = await ep.locator('.share-checks .ok').count();
   const badCount = await ep.locator('.share-checks .bad').count();
   check(okCount >= 5 && badCount === 0, '一键构建完成：检查 ' + okCount + ' 项通过、' + badCount + ' 项未通过');
-  check((await ep.locator('.share-say .share-quote').first().textContent())?.includes('发布为应用'), '显示要在 WorkBuddy 里说的话：' + (await ep.locator('.share-say .share-quote').first().textContent()));
+  check((await ep.locator('.share-say .share-quote').first().textContent())?.includes('发布为应用'), '显示要在已连接山雀的 Agent 中说的话：' + (await ep.locator('.share-say .share-quote').first().textContent()));
   check(await ep.locator('.share-qr img[alt="分享链接二维码"]').count() === 1, '显示已发布链接的二维码');
   await ep.click('.share-qr button:has-text("本机试玩")');
   await ep.waitForSelector('.share-qr img[alt="试玩二维码"]', { timeout: 10000 });

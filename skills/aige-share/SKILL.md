@@ -10,9 +10,9 @@ agent_created: true
 
 ## 1. 原则
 
-- `project_share` 只在项目的 `build/share/` 下生成本地文件，**不发布、不上传**。发布网页（WorkBuddy“发布为应用”）、注册小程序、上传小红书小工具都是对外动作，**每一次都要用户在当轮明确同意**；之前同意过不能沿用。
+- `project_share` 只在项目的 `build/share/` 下生成本地文件，**不发布、不上传**。发布网页、注册小程序、上传小红书小工具都是对外动作，**每一次都要用户在当轮明确同意**；之前同意过不能沿用。
 - 先本地试玩，再发布。网页版发布后拿到分享链接，再调用一次 `project_share` 并传 `publicUrl`，生成带完整链接的分享卡片、二维码和小程序配置。
-- 结果里的 `userSteps` 是要告诉用户的步骤（哪些要用户确认、扫码、填写），`say` 是用户可以直接在 WorkBuddy 里说的话；`checks` 有没通过的项要先说明。
+- 结果里的 `userSteps` 是要告诉用户的步骤（哪些要用户确认、扫码、填写），`say` 是用户可以直接在 Agent 中说的话；`checks` 有没通过的项要先说明。
 - 长任务：`project_share` 默认等 60 秒，没结束时返回 `job_id`，用 `job_status(job_id=…, wait_ms=10000)` 等结果。
 
 ## 2. 选渠道
@@ -22,7 +22,7 @@ agent_created: true
 | 一个链接，发给谁都能玩 | `web` | `build/share/web`（静态站点） | 同意发布 | 否 |
 | 在微信里转发、发朋友圈 | `wechat-link` | 同一个 `build/share/web`，外加微信说明 | 同意发布；在微信里点“…”转发 | 否 |
 | 多人联机 | `web-multiplayer` | `build/share/web-multiplayer`（Node 应用，`node server.mjs`） | 同意发布 | 是 |
-| 微信小程序 | `wechat-miniprogram` | `build/share/wechat-miniprogram`（web-view 壳） | 小程序预览面板里试用或绑定；要在小程序里直接玩需要企业/组织主体小程序 + 业务域名 | 跟网页版一样 |
+| 微信小程序 | `wechat-miniprogram` | `build/share/wechat-miniprogram`（web-view 壳） | 微信开发者工具中预览或绑定；要在小程序里直接玩需要企业/组织主体小程序 + 业务域名 | 跟网页版一样 |
 | 小红书小工具 | `xiaohongshu` | `build/share/xiaohongshu`（代码包 ZIP、图标、封面、草稿） | 登录扫码、预览扫码、确认送审 | 否 |
 
 没说清楚渠道时，默认先做 `web`（门槛最低），做完再问要不要发到微信或小红书。
@@ -32,7 +32,7 @@ agent_created: true
 1. 先确认能玩：`run_start` + `run_observe(screenshot=true)` 0 报错；编辑器打开着时封面会自动取视口截图（想要好看的封面，先用 `editor_view` 摆好镜头）。用户给了图片就传 `cover`。
 2. `project_share(target="web")`（微信转发用 `project_share(target="wechat-link")`，同一个目录）。可以带 `title`、`description`（会写回 `settings/share.json`，下次不用再传）。
 3. 把结果告诉用户：产物目录、包体积（gzip 后约多少 MB）、检查结果、`userSteps`。用户想先在手机上试，让他在编辑器工具栏点“分享 → 手机扫码试玩”（同一个 Wi-Fi）。
-4. **问用户要不要发布**，用户在这一轮明确说“发布 / 上线 / 生成链接”后，按 WorkBuddy“发布为应用”发布 `build/share/web`（静态站点，入口 index.html）。只发布这个目录，**不要**发布整个 `build/share`（里面有小程序工程，会被当成小程序注册）。
+4. **问用户要不要发布**，用户在这一轮明确说“发布 / 上线 / 生成链接”后，用可用的静态托管服务发布 `build/share/web`（静态站点，入口 index.html）。只发布这个目录，**不要**发布整个 `build/share`（里面有小程序工程，会被当成小程序注册）。
 5. 拿到分享链接后 `project_share(target="web", publicUrl="<分享链接>")`，然后告诉用户需要再发布一次（同一个目录，会覆盖同一个链接，同样要用户同意）才能让卡片和二维码带上链接。
 6. 微信：用户用微信打开链接 → 右上角“…” → 发送给朋友 / 分享到朋友圈。卡片标题取网页标题；没有公众号 JS-SDK 时卡片图片和描述由微信决定，不保证用封面（见 docs/16 第 3 节）。分享版网页在微信里会自动改用 WebGL2、第一次触摸时解锁声音，并提示“点右上角 ··· 发送给朋友”。
 
@@ -44,7 +44,7 @@ agent_created: true
 
 1. 先完成第 3 节，拿到 https 分享链接。
 2. `project_share(target="wechat-miniprogram", publicUrl="<分享链接>")`，用户有自己的小程序时再传 `appId`。
-3. 按 WorkBuddy 小程序流程为 `build/share/wechat-miniprogram` 注册应用卡并预览（不要调用小程序 scaffold，工程已经生成；这一步不是网页发布）。用户在预览面板右上角“分享”里选择试用小程序或绑定已有小程序。
+3. 用微信开发者工具导入 `build/share/wechat-miniprogram` 并预览（不要调用小程序 scaffold，工程已经生成；这一步不是网页发布）。由用户选择预览或绑定已有小程序。
 4. 如实告诉用户限制：小程序里的 web-view 只能打开**已配置为业务域名**的网址，试用小程序和个人主体小程序都不能用。没有满足条件时小程序会显示备用页（封面 + 复制链接），好友复制后在浏览器里玩。要在小程序里直接玩：用户用自己的企业/组织主体小程序，在微信公众平台“开发管理 → 开发设置 → 业务域名”添加游戏网址的域名，把下载的校验文件放到项目的 `settings/share-files/`，重新 `project_share(target="web")` 并（经用户同意）再发布一次。
 5. 原生小游戏移植（不走 web-view）目前不支持，工作量评估见 docs/16 第 4 节。
 

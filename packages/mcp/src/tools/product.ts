@@ -16,7 +16,7 @@ export interface ProductToolDeps {
 export function registerProductTools(server: McpServer, d: ProductToolDeps): void {
   server.registerTool('project_build', {
     title: '构建发布版本',
-    description: '把项目构建成可以直接在浏览器里玩的静态站点，输出到项目的 build/web/（index.html + game.json + 用到的资产 + 运行时 + 项目脚本）。只带场景和配表引用到的资产；优先使用处理过的资产（.aige/cache）。构建完可以在 WorkBuddy 里用“发布为应用”把 build/web 发布成链接。目前同步执行，几秒内返回。',
+    description: '把项目构建成可以直接在浏览器里玩的静态站点，输出到项目的 build/web/（index.html + game.json + 用到的资产 + 运行时 + 项目脚本）。只带场景和配表引用到的资产；优先使用处理过的资产（.aige/cache）。构建完可以在已连接山雀的 Agent 中用部署服务把 build/web 发布成链接。目前同步执行，几秒内返回。',
     inputSchema: {
       target: z.enum(['web']).default('web'),
       scenes: z.array(z.string()).optional().describe('要发布的场景（默认 settings/build.json 的 scenes，再没有就是全部场景；起始场景总会带上）'),
@@ -25,7 +25,7 @@ export function registerProductTools(server: McpServer, d: ProductToolDeps): voi
     },
   }, d.wrap(async (a) => {
     const r = await (await d.core()).call('project.build', a, 600000);
-    const next = r.multiplayer ? ['用“发布为应用”把 ' + r.outDir + ' 按 Node.js 应用发布（启动命令 node server.mjs，端口读 PORT）；发布后打开链接会自动建对局，右上角“复制邀请链接”发给好友', '本机试玩联机：命令行 aige serve --multiplayer "' + r.outDir + '"，开两个浏览器窗口打开同一个邀请链接'] : ['用“发布为应用”把 ' + r.outDir + ' 发布成在线链接（静态站点，入口 index.html）', '本机试玩：命令行 aige serve "' + r.outDir + '"'];
+    const next = r.multiplayer ? ['用部署服务把 ' + r.outDir + ' 按 Node.js 应用发布（启动命令 node server.mjs，端口读 PORT）；发布后打开链接会自动建对局，右上角“复制邀请链接”发给好友', '本机试玩联机：命令行 aige serve --multiplayer "' + r.outDir + '"，开两个浏览器窗口打开同一个邀请链接'] : ['用部署服务把 ' + r.outDir + ' 发布成在线链接（静态站点，入口 index.html）', '本机试玩：命令行 aige serve "' + r.outDir + '"'];
     if (!r.scripts) next.push('这次构建不含项目脚本；如果项目有脚本，先 script_check 确认构建成功再重新构建');
     const { warnings, ...data } = r;
     return d.ok(data, next, { warnings });

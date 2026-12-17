@@ -2,7 +2,7 @@ import { applyMaterialPartitions } from '../material-partitions';
 // 样条和区域体的显示（编辑器里可见，运行时隐藏）；样条取样函数运行时也能用。
 import { edgeSurface, roadVariants } from '../road-material';
 import * as THREE from 'three/webgpu';
-import { type Vec3, type CurveData, add3, splinePoint, splineHandles } from '@aige/core';
+import { type Vec3, type CurveData, add3, splinePoint, splineHandles, splineDirection, pitchHandles } from '@aige/core';
 
 export interface SplineData extends CurveData { startJunction?:string|null; endJunction?:string|null; edgeMaterial?:string|null; worldUV?:boolean; material?:string|null; startWidth?:number; endWidth?:number; road?: boolean; points: Vec3[]; closed: boolean; tension: number; width: number; color: string }
 export interface RegionData { shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: string; label: string; filterTag: string; color: string }
@@ -300,12 +300,18 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
   const spoke=new THREE.Mesh(new THREE.BoxGeometry(.09,1.09,.09).translate(0,.545,0),rollMat);
   const knob=new THREE.Mesh(new THREE.SphereGeometry(.145,12,8),rollMat);
   knob.userData.rollKnob=true;
-  const controls=[arrow,stem,ring,spoke,knob];
+  // 珊瑚色弧线位于切线的竖直平面，球柄略高于切线，避免挡住贝塞尔句柄。
+  const pitchMat=makeMat('#ff626c');
+  pitchMat.side=THREE.DoubleSide;
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(1.52,.046,8,40,Math.PI*.64),pitchMat);
+  const pitchKnob=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),pitchMat);
+  pitchKnob.userData.pitchKnob=true;
+  const controls=[arrow,stem,ring,spoke,knob,arc,pitchKnob];
   for (const obj of controls) {
     obj.renderOrder=14;
     obj.visible=false;
     obj.userData.pick=id;
-    obj.userData.handle={id,component:'Spline',axis:obj===arrow||obj===stem?'y':'roll',index:0};
+    obj.userData.handle={id,component:'Spline',axis:obj===arrow||obj===stem?'y':obj===arc||obj===pitchKnob?'pitch':'roll',index:0};
     g.add(obj);
   }
   let active=-1;
@@ -318,13 +324,14 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
     }
     if(!p) return;
     const h=splineHandles(data);
-    const a=new THREE.Vector3(...h.outgoing[i]!), b=new THREE.Vector3(...h.incoming[i]!);
-    const tangent=!data.closed && i===0?a:!data.closed && i===data.points.length-1?b.negate():a.sub(b);
-    if(tangent.lengthSq()<1e-10) tangent.set(1,0,0);
-    tangent.normalize();
+    const tangent=new THREE.Vector3(...splineDirection(data,i,h)).normalize();
     const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
     if(!side.lengthSq()) side.set(0,0,1);
-    const up=side.clone().cross(tangent).normalize().applyAxisAngle(tangent,THREE.MathUtils.degToRad(data.roll?.[i]??0));
+    const vertical=side.clone().cross(tangent).normalize();
+    arc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tangent,vertical,side));
+    arc.rotateZ(-Math.PI*.32);
+    pitchKnob.position.addScaledVector(tangent,1.52*Math.cos(.5)).addScaledVector(vertical,1.52*Math.sin(.5));
+    const up=vertical.clone().applyAxisAngle(tangent,THREE.MathUtils.degToRad(data.roll?.[i]??0));
     ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tangent);
     // 旋转环侧对相机时也有可抓取的圆头，与升降轴分离。
     const radius=up.clone().negate();
@@ -332,9 +339,10 @@ export function makeSplineGizmo(s: SplineData, id: string): THREE.Object3D {
     knob.position.addScaledVector(radius,1.09);
   }
   g.userData.selectAnchor=(i:number)=>{if(active!==i){active=i;place(s,i);}};
-  g.userData.previewCurve=(index:number,side:'incoming'|'outgoing'|undefined,pos:THREE.Vector3,angle?:number)=>{
+  g.userData.previewCurve=(index:number,side:'incoming'|'outgoing'|undefined,pos:THREE.Vector3,angle?:number,pitch?:number)=>{
     const next={...s, points:s.points.slice()};
-    if (side) {
+    if(pitch!==undefined) Object.assign(next,pitchHandles(s,index,pitch));
+    else if (side) {
       const offsets=handles[side].slice();
       offsets[index]=pos.clone().sub(new THREE.Vector3(...s.points[index]!)).toArray();
       next[side]=offsets;

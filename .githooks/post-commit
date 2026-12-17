@@ -1,0 +1,12 @@
+#!/bin/sh
+# Git 不克隆本地配置；只在显式启用的工作区自动推送当前分支。
+[ "$(git config --bool shanque.autoPush)" = true ] || exit 0
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+case "$branch" in main|feat/*|fix/*|chore/*|release/*|hotfix/*) ;; *) exit 0 ;; esac
+for state in rebase-apply rebase-merge sequencer; do
+  [ ! -d "$(git rev-parse --git-path "$state")" ] || exit 0
+done
+git -c credential.interactive=false push --set-upstream origin "HEAD:refs/heads/$branch" || {
+  echo "山雀：本地已提交，但自动推送失败。请检查远端和权限，禁止强推。" >&2
+  exit 1
+}

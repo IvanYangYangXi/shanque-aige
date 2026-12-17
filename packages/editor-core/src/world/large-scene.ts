@@ -2,7 +2,7 @@
 // 写盘时按 entityChunks 的规则拆回 scene.json（常驻实体）和 chunks/x_z.json，只写内容变化了的文件。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { canonicalEntity, CHUNK_FORMAT, entityChunks, fillSceneDefaults, parseChunkKey, parseScene, serializeScene, toFileText, worldSettingsOf, FormatError, type EntityData, type SceneDoc } from '@aige/core';
+import { canonicalEntity, roadOwner, CHUNK_FORMAT, entityChunks, fillSceneDefaults, parseChunkKey, parseScene, serializeScene, toFileText, worldSettingsOf, FormatError, type EntityData, type SceneDoc } from '@aige/core';
 import { atomicWrite, readTextIfExists, sha1 } from '../fsutil';
 
 /** scenes/<名字>/scene.json 是大场景 */
@@ -42,6 +42,15 @@ export async function loadLargeScene(root: string, rel: string): Promise<{ doc: 
     }
   }
   fillSceneDefaults(doc);
+  // 旧工程删路后可能仍勾选显示，但之前不会参与合成。迁移时保持原地貌。
+  const layers=worldSettingsOf(doc)?.heightLayers;
+  if(layers?.length){
+    const active=new Set(doc.entities.filter(roadOwner).map(e=>e.id));
+    for(const layer of layers) if(layer.owner && !layer.detached && !active.has(layer.owner)){
+      layer.detached=true;
+      layer.visible=false;
+    }
+  }
   return { doc, files, text };
 }
 

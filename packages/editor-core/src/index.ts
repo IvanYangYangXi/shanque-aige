@@ -1,8 +1,9 @@
 import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { CoreError } from './errors';
 import { ProjectService } from './project';
 import { CoreServer, type CoreServerOptions } from './server';
-import { probeSession, readSession } from './session';
+import { probeSession, readSession, maintenancePath } from './session';
 import { loadBinding, saveBinding } from './binding';
 
 export * from './errors';
@@ -44,6 +45,18 @@ export interface StartCoreOptions extends CoreServerOptions {
 /** 启动 Core：同一个项目同一时间只允许一个 Core。 */
 export async function startCore(o: StartCoreOptions): Promise<CoreServer> {
   const root = path.resolve(o.projectDir);
+  if (o.writeSessionFile === false) return openCore(o, root);
+  const lock = maintenancePath(await fs.realpath(root));
+  try { await fs.writeFile(lock, String(process.pid), { flag: 'wx' }); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new CoreError('BUSY', '工程正在启动或维护：' + lock);
+    throw e;
+  }
+  try { return await openCore(o, root); }
+  finally { await fs.rm(lock, { force: true }); }
+}
+
+async function openCore(o: StartCoreOptions, root: string): Promise<CoreServer> {
   if (o.writeSessionFile !== false) {
     const s = await readSession(root);
     if (s && s.pid !== process.pid && (await probeSession(s))) {

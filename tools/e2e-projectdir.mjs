@@ -1,4 +1,4 @@
-// 项目目录规则自测：按 WorkBuddy 的配置启动 aige mcp（不带 --projects-root），
+// 项目目录规则自测：按 Agent 的配置启动 aige mcp（不带 --projects-root），
 // 新建项目必须传 dir（会话工作空间目录），不传或传相对路径、引擎目录都要报错。
 // 用法：node tools/e2e-projectdir.mjs --workspace <模拟的会话工作空间目录>
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
