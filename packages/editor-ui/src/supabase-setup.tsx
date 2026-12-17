@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { connectionPlan, platformLabels, platforms, refPattern, type Platform } from '@aige/shanque-cloud/connect';
+import { getRpc } from './actions';
+
+type Props={gameId:string;endpoint:string;useEndpoint:(url:string)=>void};
+export function SupabaseSetup({gameId,endpoint,useEndpoint}:Props) {
+  const [ref,setRef]=useState(/^https:\/\/([a-z0-9]{20})\.supabase\.co\//.exec(endpoint)?.[1]??'');
+  const [host,setHost]=useState<Platform>('other');
+  const [readOnly,setReadOnly]=useState(false);
+  const [origin,setOrigin]=useState(location.origin);
+  const [message,say]=useState(''),[busy,setBusy]=useState(false);
+  const [verified,mark]=useState('');
+  const [authorizeUrl,setUrl]=useState('');
+  useEffect(()=>{
+    if(!authorizeUrl)return;
+    const timer=setInterval(async()=>{
+      try{
+        const status=await getRpc().call<{pending:boolean;result?:{ok:boolean;message:string}}>('cloud.supabase.authorize',{status:true});
+        if(!status.pending){say(status.result?.message??'授权已结束');setUrl('');setBusy(false);}
+      }catch{say('连接中断，重连后请核对云端状态');setUrl('');setBusy(false);}
+    },2000);
+    return ()=>clearInterval(timer);
+  },[authorizeUrl]);
+  async function authorize(){
+    setBusy(true);say('正在向 Supabase 申请授权地址…');
+    try{
+      const result=await getRpc().call<{url:string}>('cloud.supabase.authorize',{ref,origin,readOnly,gameId});
+      setUrl(result.url);say('请在浏览器完成授权。入口 10 分钟有效。');
+      window.open(result.url,'_blank','noopener,noreferrer');
+    }catch(e){say((e as Error).message);setBusy(false);}
+  }
+  const plan=refPattern.test(ref)?connectionPlan(ref,host,readOnly):null;
+  const signature=[ref,origin,gameId].join('|');
+  const copy=async(text:string)=>{
+    try{await navigator.clipboard.writeText(text);say('已复制');}
+    catch{say('请选中文本手动复制');}
+  };
+  async function verify(){
+    setBusy(true);say('正在检查游戏服务…');mark('');
+    try{
+      const result=await getRpc().call<{healthy:boolean;checks:{status:number;gameId:string}[]}>('cloud.supabase.verify',{ref,origin});
+      if(result.checks[0].gameId!==gameId){say('请先保存当前游戏 ID，再验证。');return;}
+      if(result.healthy){mark(signature);say('云端项目、游戏 ID 和站点来源匹配。应用后请保存项目设置并重新构建。');}
+      else say('尚未验证通过（'+(result.checks[0].status||'连接失败')+'）。请核对部署和站点来源。');
+    }catch(e){say((e as Error).message);}
+    finally{setBusy(false);}
+  }
+  return <section className="sq-setup" onChange={()=>say('')}>
+    <label>Supabase 项目编号<input disabled={busy} value={ref} placeholder="Project Ref · 20 位" onChange={e=>setRef(e.target.value.trim())}/></label>
+    <label>当前 Agent 平台<select value={host} onChange={e=>setHost(e.target.value as Platform)}>
+      {platforms.map(p=><option key={p} value={p}>{platformLabels[p]}</option>)}
+    </select></label>
+    <label className="check"><input type="checkbox" disabled={busy} checked={readOnly} onChange={e=>setReadOnly(e.target.checked)}/>只读检查（不部署）</label>
+    {!plan?<p>输入项目编号，生成仅限该项目的官方 MCP 地址。请在 Agent 平台完成 OAuth，此处不需要数据库密码或密钥。</p>:<>
+      <b>1　配置当前平台的 MCP</b><p>{plan.steps}</p>
+      <textarea aria-label="MCP 配置" readOnly value={plan.config} rows={plan.config===plan.url?3:5}/>
+      <div className="share-actions"><button onClick={()=>copy(plan.url)}>复制地址</button>
+        {plan.config!==plan.url&&<button onClick={()=>copy(plan.config)}>复制配置</button>}
+        <a target="_blank" rel="noreferrer" href={plan.docs}>官方说明 ↗</a></div>
+      <b>2　授权后回到同一个 Agent</b>
+      <label>游戏站点来源（域名和端口，不含路径）<input disabled={busy} value={origin} onChange={e=>setOrigin(e.target.value.trim())}/></label>
+      <button onClick={()=>copy('使用 aige-cloud，先检查当前平台的 Supabase MCP。'+plan.verify+
+        (readOnly?'只读检查，勿修改。':'请为游戏 '+gameId+' 和来源 '+origin+' 准备迁移与函数，检查已有部署，按我的授权范围执行并验证。'))}>复制给 Agent 的指令</button>
+      <details><summary>当前平台没有 Supabase 连接器？</summary>
+        <p>由山雀临时连接官方 MCP。{readOnly?'只检查目标项目。':'授权后将为此游戏初始化数据表并部署边缘函数，不自动覆盖不同版本的同名函数。'}</p>
+        <button disabled={busy||!origin} onClick={authorize}>{readOnly?'浏览器授权并检查':'浏览器授权并部署'}</button>
+        {authorizeUrl&&<a href={authorizeUrl} target="_blank" rel="noreferrer">　打开授权页面 ↗</a>}
+      </details>
+      <b>3　验证云端服务</b>
+      <div className="share-actions"><button disabled={busy||!origin} onClick={verify}>检查连接</button>
+        {!readOnly&&verified===signature&&<button className="primary" onClick={()=>useEndpoint(plan.endpoint)}>应用到当前游戏</button>}</div>
+    </>}
+    <div role="status">{message}</div>
+  </section>;
+}

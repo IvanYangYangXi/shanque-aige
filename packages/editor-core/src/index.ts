@@ -32,6 +32,7 @@ export * from './product/report';
 export * from './product/web-build';
 export * from './product/static-server';
 export * from './product/cloud';
+export * from './product/supabase';
 export * from './product/zip';
 export * from './product/share';
 export * from './launcher-config';

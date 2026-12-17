@@ -46,6 +46,13 @@ const cloudClientOpts = {
   entryPoints: [r('packages/shanque-cloud/src/client.ts')], bundle:true, platform:'browser', target:'es2022',
   format:'iife', globalName:'ShanqueCloud', outfile:r('packages/cli/dist/shanque-cloud.js'),
 };
+const edgeOpts = {
+  entryPoints: [r('packages/shanque-cloud/src/edge-entry.ts')], bundle:true, platform:'neutral', target:'es2022',
+  format:'esm', outfile:r('packages/cli/dist/shanque-edge.js'),
+  plugins:[{ name:'edge-deps', setup(b) {
+    b.onResolve({filter:/^postgres$/},()=>({path:'npm:postgres@3.4.7',external:true}));
+  }}],
+};
 const gameServerOpts = { ...nodeOpts, entryPoints: [r('packages/editor-core/src/product/game-main.ts')], outfile: r('packages/cli/dist/game-server.mjs'), sourcemap: false, plugins: [] };
 
 const threeWebgpu = {
@@ -81,10 +88,10 @@ const shareOpts = {
 };
 
 if (watch) {
-  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(gameServerOpts), context(cloudClientOpts), context(shareOpts)]);
+  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(gameServerOpts), context(cloudClientOpts), context(edgeOpts), context(shareOpts)]);
   await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(gameServerOpts), build(cloudClientOpts), build(shareOpts)]);
+  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(gameServerOpts), build(cloudClientOpts), build(edgeOpts), build(shareOpts)]);
 
 }

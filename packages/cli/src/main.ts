@@ -29,6 +29,9 @@ const HELP = `山雀-AI游戏编辑器（AIGE）${ENGINE_VERSION}
   aige report [项目目录] [--note <描述>] [--upload]   导出问题报告（zip，不含资产）
   aige share <web|web-multiplayer|wechat-link|wechat-miniprogram|xiaohongshu> [项目目录] [--url <已发布的链接>]   生成分享产物（不发布）
   aige publish fly <Web 构建目录> --app <已有应用> --region <三字区域> [--dry-run]
+  aige cloud connect --ref <项目编号> [--platform lightai|workbuddy|codebuddy|codex|claude|cursor|vscode|gemini|opencode|chatgpt|other] [--read-only]
+  aige cloud authorize <项目或Web目录...> --ref <项目编号> --origin <游戏来源> [--read-only] [--no-open]
+  aige cloud prepare|verify <项目或Web目录...> --ref <项目编号> --origin <游戏来源> [--out <输出目录>]
   aige cloud serve <Web 目录...> [--port 7390] [--data <目录>] [--origin gameId=https://站点]
   aige cloud info|enable|disable [项目目录] [--endpoint <服务器根地址>]
   aige version
@@ -152,7 +155,7 @@ async function main() {
       await runShareCommand(rest, { home, cliPath });
       return;
     case 'cloud':
-      await cloudCommand(rest);
+      await cloudCommand(rest, home);
       return;
     case 'publish':
       await publishWeb(rest);

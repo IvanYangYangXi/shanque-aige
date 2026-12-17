@@ -36,6 +36,9 @@ for (const t of readdirSync(path.join(repo, 'templates'), { withFileTypes: true 
 for (const t of ['blank-3d', 'roguelike-hades', 'tower-defense']) need(path.join(eng, 'templates', t, 'project.json'));
 copy('modules');
 copy('packages/shanque-cloud/plugin.json');
+copy('skills');
+copy('tools/skills');
+need(path.join(eng,'packages/cli/dist/shanque-edge.js'));
 copy('packages/shanque-cloud/README.md');
 need(path.join(eng,'packages/cli/dist/game-server.mjs'));
 need(path.join(eng,'packages/cli/dist/shanque-cloud.js'));

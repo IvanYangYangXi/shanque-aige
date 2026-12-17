@@ -1,0 +1,59 @@
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { connectionPlan, type Platform } from '@aige/shanque-cloud/connect';
+import { checkHealth, migration, functionInput, type GameBinding } from '@aige/shanque-cloud/deployment';
+import { startSupabaseOAuth } from '@aige/shanque-cloud/oauth';
+import { cloudInfo } from './cloud';
+export { connectionPlan, detectPlatform, platforms } from '@aige/shanque-cloud/connect';
+
+export interface SupabaseRequest {
+  action:'connect'|'migration'|'function'|'verify';
+  ref:string; platform?:Platform; readOnly?:boolean; games?:GameBinding[]; origins?:string[];
+}
+export async function supabaseTask(engineHome:string, input:SupabaseRequest, root?:string) {
+  const {ref,action,platform,readOnly}=input;
+  const plan=connectionPlan(ref,platform,readOnly);
+  if(action==='connect')return plan;
+  if(action==='function'){
+    const code=await fs.readFile(path.join(engineHome,'packages/cli/dist/shanque-edge.js'),'utf8');
+    return functionInput(code);
+  }
+  let games=input.games;
+  if(!games?.length&&root){
+    const {project}=await cloudInfo(root);
+    if(!project.enabled)throw new Error('请先在当前项目启用山雀云，或传入明确的游戏 ID');
+    games=[project];
+  }
+  if(!games?.length)throw new Error('缺少游戏 ID');
+  const origins=input.origins??[];
+  const query=migration(ref,games,origins);
+  if(action==='migration')return {name:'shanque_cloud_'+createHash('sha256').update(query).digest('hex').slice(0,12),query};
+  if(action!=='verify')throw new Error('未知操作');
+  const checks=await Promise.all(games.flatMap(g=>origins.map(async origin=>{
+    try{return {origin,...await checkHealth(ref,g.gameId,origin)};}
+    catch{return {origin,gameId:g.gameId,healthy:false,status:0};}
+  })));
+  return {endpoint:plan.endpoint,healthy:checks.every(c=>c.healthy),checks};
+}
+
+/** Read public settings from either a game distribution or a source project. */
+export async function gameBinding(dir:string):Promise<GameBinding>{
+  const file=path.join(dir,'game.json');
+  const manifest=await fs.readFile(file,'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+  if(manifest!==null){
+    const c=JSON.parse(manifest).cloud;
+    if(!c?.gameId)throw new Error('构建未启用山雀云：'+dir);
+    return {gameId:c.gameId,features:c.features};
+  }
+  const info=await cloudInfo(dir);
+  if(!info.project.enabled||info.legacy)throw new Error('缺少启用山雀云的项目：'+dir);
+  return {gameId:info.project.gameId,features:info.project.features};
+}
+
+export async function authorizeSupabase(home:string,ref:string,games:GameBinding[],origins:string[],readOnly=false){
+  const sql=await supabaseTask(home,{action:'migration',ref,games,origins});
+  const fn=await supabaseTask(home,{action:'function',ref});
+  if(!('query' in sql)||!sql.name||!('files' in fn)||!fn.files)throw new Error('无法准备部署材料');
+  return startSupabaseOAuth({ref,games,origins,readOnly,name:sql.name,code:fn.files[0].content});
+}

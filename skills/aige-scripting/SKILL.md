@@ -6,7 +6,7 @@ agent_created: true
 
 # 山雀 · 脚本规范
 
-如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明山雀的连接器没有装好或没有启动。处理方式：告诉用户“山雀编辑器尚未连接”，请用户先按 aige-guide 技能第 0 节装好 shanque-aige 连接器并新开对话，然后停止。**禁止**用手写项目文件来模拟编辑器操作。
+先在当前 Agent 的工具列表和按需发现入口查找 `project_status`；缺少时按 aige-guide 第 0 节定位当前平台的连接方式。涉及 Supabase、云存档或云端授权时先按 aige-cloud 检查独立的云连接。
 
 ## 1. 写之前
 

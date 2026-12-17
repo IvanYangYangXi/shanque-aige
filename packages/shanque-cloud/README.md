@@ -52,3 +52,20 @@ const mine = await leaderboard.me('wealth');
 项目 settings/cloud.json 中设置 `emailOnly: true`，并启用 `features.guests`。编辑器内也可勾选「仅允许邮箱注册和登录」。服务器对注册、登录和已登录身份执行相同的限制；不影响其他沿用用户名的项目。此模式使用山雀账号密码和邮箱格式校验，不验证邮箱所有权，不依赖 Supabase Auth 或短信。
 自定义网页可加载构建的 packages/cli/dist/shanque-cloud.js，用 `ShanqueCloud.createGameClient('/api/game/'+gameId)` 获得与 SDK 相同的接口。浏览器只需公开的服务地址。
 多目录部署时可设置 AIGE_GAME_ORIGINS 为按游戏 ID 映射的 HTTPS 来源数组（JSON 对象），用 AIGE_REQUIRE_POSTGRES=1 要求提供数据库连接，缺失时阻止退回 SQLite。
+
+## 官方 Supabase MCP 模式
+
+在编辑器中打开「山雀云 → 连接 Supabase」，填写公开项目编号及游戏上线的来源（例如 https://example.org，不能带游戏子路径）。优先使用当前 Agent 平台的官方 MCP。可由山雀 MCP 的 cloud_supabase 生成 connect、migration、function 或 verify 结果；Agent 按实际 Supabase 工具 schema 操作。技能名为 `aige-cloud`，平台说明在 skills/aige-cloud/references/clients.md。
+
+没有远程连接器时，展开备用授权，或从引擎目录执行命令（需先构建）：
+
+```sh
+aige cloud connect --ref <ref> --platform lightai
+aige cloud prepare <游戏目录...> --ref <ref> --origin https://example.org
+aige cloud authorize <游戏目录...> --ref <ref> --origin https://example.org
+aige cloud verify <游戏目录...> --ref <ref> --origin https://example.org
+```
+
+prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK 的 OAuth、PKCE 和临时回环回调，默认自动打开浏览器；--no-open 仅输出本地入口，--read-only 只检查。授权信息只在内存使用。写入操作在核对项目后进行，跳过已应用迁移，不替换无法确认版本的同名函数。中断时先检查迁移和函数列表。verify 检查项目、游戏、来源和健康接口，不代表已做真人登录验收。通过后把返回的 endpoint 应用到游戏的远程模式，保存并重新构建。多款游戏共同登记时只对指定游戏更新设置，追加允许的来源；不同来源的游戏分开登记。
+
+此模式由 Supabase Auth 处理邮箱注册与密码登录，按项目设置发送确认邮件，公开注册前配置邮件服务和回跳地址。边缘函数从平台内置环境读取连接，访问 shanque 私有架构。登录后山雀云独立管理 HttpOnly 会话（30 天或主动退出）；管理后台撤销 Supabase Auth 身份不会自动清除已有山雀会话。与自建 Node 模式的密码账号不自动互通，勿直接将不同身份源混用。跨站 Cookie 受限时优先同源代理。函数不要求入口 JWT，注册、登录、游客和健康接口公开；玩家数据接口在函数内检查会话和功能权限。生产使用前按需要配置注册频控、代理和成绩校验。

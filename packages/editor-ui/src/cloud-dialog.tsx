@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { SupabaseSetup } from './supabase-setup';
 import { getRpc } from './actions';
 import { toast } from './store';
 
@@ -11,6 +12,7 @@ type Info = { project:Settings; defaults:{endpoint:string}; legacy:boolean };
 export function CloudButton() {
   const dialog=useRef<HTMLDialogElement>(null);
   const [info,set]=useState<Info>(), [error,fail]=useState(''), [busy,lock]=useState(false);
+  const [setup,showSetup]=useState(false);
   const [global,editGlobal]=useState(false);
   const p=info?.project;
   const change=(patch:Partial<Settings>)=>info&&set({...info,project:{...info.project,...patch}});
@@ -26,15 +28,19 @@ export function CloudButton() {
   }
   const local=p?.mode==='standalone'||(p?.mode==='inherit'&&!info?.defaults.endpoint);
   return <>
-    <button onClick={()=>{editGlobal(false);set(undefined);dialog.current?.showModal();void request();}}>山雀云</button>
+    <button onClick={()=>{showSetup(false);editGlobal(false);set(undefined);dialog.current?.showModal();void request();}}>山雀云</button>
     <dialog ref={dialog} className="sqcloud" onKeyDown={e=>e.stopPropagation()}>
       <header><strong>山雀云</strong><span className="muted">Shanque Cloud</span><span className="grow"/><button onClick={()=>dialog.current?.close()}>关闭</button></header>
       {info&&p&&<>
         <div className="switches">
-          <button className={!global?'on':''} onClick={()=>editGlobal(false)}>当前游戏</button>
-          <button className={global?'on':''} onClick={()=>editGlobal(true)}>引擎默认服务</button>
+          <button className={!global&&!setup?'on':''} onClick={()=>{showSetup(false);editGlobal(false)}}>当前游戏</button>
+          <button className={global&&!setup?'on':''} onClick={()=>{showSetup(false);editGlobal(true)}}>引擎默认服务</button>
+          <button className={setup?'on':''} onClick={()=>showSetup(true)}>连接 Supabase</button>
         </div>
-        {global?<section>
+        {setup?<SupabaseSetup gameId={p.gameId} endpoint={p.endpoint} useEndpoint={endpoint=>{
+          change({mode:'remote',endpoint,enabled:true,emailOnly:true});
+          editGlobal(false);showSetup(false);
+        }}/>:global?<section>
           <label>共享服务根地址<input type="url" placeholder="https://games.example.com" value={info.defaults.endpoint} onChange={e=>set({...info,defaults:{endpoint:e.target.value.trim()}})}/></label>
           <p>本机所有选择“继承”的游戏都会使用此地址。留空时随游戏打包独立服务。这里只填站点地址，不填数据库连接或密钥。</p>
           <p>服务端可用 SQLite，或连接 Supabase / 自建 PostgreSQL。更改存储不会自动迁移玩家数据。</p>
@@ -54,7 +60,7 @@ export function CloudButton() {
           </fieldset>
         </section>}
       </>}
-      <footer><span role="alert">{error}</span><span className="grow"/><button disabled={busy||!info} className="primary" onClick={()=>void request(true)}>{busy?'请稍候…':global?'保存引擎默认值':'保存项目设置'}</button></footer>
+      <footer><span role="alert">{error}</span><span className="grow"/><button hidden={setup} disabled={busy||!info} className="primary" onClick={()=>void request(true)}>{busy?'请稍候…':global?'保存引擎默认值':'保存项目设置'}</button></footer>
     </dialog>
   </>;
 }

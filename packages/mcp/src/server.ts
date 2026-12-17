@@ -4,7 +4,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, ensureProjectShortcut, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
+import { supabaseTask, detectPlatform, platforms, addRecentProject, CoreError, createProject, createProjectShortcut, DEVICES, ensureProjectShortcut, launcherUrl, loadLauncherConfig, readLastExit } from '@aige/editor-core';
 import { hostLauncher } from './launcher';
 import { coreAlive, ensureCore, type CoreCallError, type CoreClient } from './core-client';
 import { SCENE_EDIT_DOC } from './docs';
@@ -169,6 +169,20 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
         shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>',
         '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
   }));
+
+  server.registerTool('cloud_supabase', {
+    title: '山雀云 · Supabase MCP 接入',
+    description: 'connect：按当前 Agent 客户端生成项目专属 MCP 配置和 OAuth 指引，不读取凭据。migration / function：生成待审核的 SQL / Edge Function 入参，不代替平台的 Supabase MCP 执行。verify：检查已部署服务的游戏、项目与来源。未打开项目可显式传 games。',
+    inputSchema: {
+      action:z.enum(['connect','migration','function','verify']), ref:z.string().regex(/^[a-z0-9]{20}$/),
+      platform:z.enum(platforms).optional(), readOnly:z.boolean().optional(),
+      games:z.array(z.object({gameId:z.string(),features:z.record(z.string(),z.boolean()).optional()})).max(32).optional(),
+      origins:z.array(z.string()).max(20).optional(),
+    },
+    annotations: { readOnlyHint:true },
+  }, wrap(async a=>ok(await supabaseTask(o.engineHome,{
+    ...a, platform:a.platform??detectPlatform(server.server.getClientVersion()?.name),
+  },current??undefined), ['优先当前 Agent 平台的 Supabase MCP；未提供时可用 aige cloud authorize。见 aige-cloud。'])));
 
   server.registerTool('cloud_settings', {
     title: '山雀云插件',

@@ -2,8 +2,8 @@
   "format": "aige.skills/1",
   "product": "山雀-AI游戏编辑器",
   "codename": "AIGE",
-  "version": "0.18.0",
-  "contentHash": "sha256:c51cdf919af24675c3dfcc433b40ec4b631a9411be8e8f99f37979ecf7d79c07",
+  "version": "0.19.1",
+  "contentHash": "sha256:eb1262b3744380bc27476d8c2b93d837fbcd0265c4afa59975bc21207c3228f8",
   "skills": [
     "aige-guide",
     "aige-assets",
@@ -11,15 +11,17 @@
     "aige-debug-loop",
     "aige-render-perf",
     "aige-share",
-    "aige-materials"
+    "aige-materials",
+    "aige-cloud"
   ],
   "hashes": {
-    "aige-guide": "sha256:552c970662c35fe7c7875523d4af958d4782e834d7d55ac976eabadebe6353b9",
-    "aige-assets": "sha256:7087c6e6d5e4c6356974fd73ea994edcd9d94090921cbb899ac0fead3e11d286",
-    "aige-scripting": "sha256:be06ee9a5caf8380f9303c884553fffde7eecab9bb567da853c96ae45a12c8a3",
-    "aige-debug-loop": "sha256:1df4bffb266599fe17c836e2db3a69a6f69d13c461c79b6f60790e61b532d562",
-    "aige-render-perf": "sha256:c1232035198d3ccd031ca1fcd09fadd889b9b5149d2698cc95feaa0b57b9cd05",
-    "aige-share": "sha256:a239ee0fcd5aea00e32005d9f48c619349d24b63f3718e2b6920967216338e07",
-    "aige-materials": "sha256:bcee7e82322f6c9c82def7a44e37071d6e21f8412f7a0029876ac8763eda5be2"
+    "aige-guide": "sha256:34cb9de5cdc2db5c16e3148cdb6b57498408813e5208f61747d548b065774de1",
+    "aige-assets": "sha256:31dbb4824c6d22259564a075dc2f2548514b40e60e79a2f6702f67ebdc38327c",
+    "aige-scripting": "sha256:253c482ce46368643b9f406cd9de15065bad30f4e398bdd20187eaae20417503",
+    "aige-debug-loop": "sha256:08f56dae49105d80ca08dd52d918e64d705ad043ae5a45e3c71fe677a7141938",
+    "aige-render-perf": "sha256:661bd5ae6464e7cbe6120d5b9e8fe95f3a49d983f5bad19094a150c3fddef5e5",
+    "aige-share": "sha256:73accbbf055fbe47101fd8fad05b7d42d3de512a20cd89e3c19490481874549f",
+    "aige-materials": "sha256:bcee7e82322f6c9c82def7a44e37071d6e21f8412f7a0029876ac8763eda5be2",
+    "aige-cloud": "sha256:7745f1a591160d56a1fae646260a1ae8108d4f5ba0095647e14d79d23113c56a"
   }
 }

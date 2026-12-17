@@ -6,19 +6,13 @@ agent_created: true
 
 # 山雀 · 创作向导
 
-山雀是一个 3D / 2D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项工作交给其他 4 个技能：aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
+山雀是一个 3D / 2D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项技能包括 aige-cloud（云服务与跨平台 MCP）、aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
 
 ## 0. 每次使用前
 
-1. 如果当前会话里没有山雀的 MCP 工具（工具名包含 `project_status`），说明连接器没装好。**禁止**用手写项目文件来模拟编辑器操作，按下面的步骤处理，处理完就停止，等用户新开对话：
-   1. 找引擎目录：读本技能目录下 `.aige-install.json` 的 `engineDir`。读不到就告诉用户“没有找到山雀引擎目录，请先按引擎仓库 README 的‘快速开始’安装”，然后停止。
-   2. 在引擎目录执行 `node tools/mcp-install.mjs status`：
-      - 输出“没有 shanque-aige”或“还有旧名字 aige 的配置”：执行 `node tools/mcp-install.mjs install`（把连接器 shanque-aige 写进 `~/.workbuddy/mcp.json`，原文件自动备份）。
-      - 输出“启动失败”或“还没有构建”：在引擎目录执行 `pnpm install && pnpm build`，再执行 install。
-      - 输出“启动成功”和“已信任”：配置没问题，请用户新开对话；仍然没有工具时请用户重启 WorkBuddy 再开新对话。
-      - 输出“启动成功”和“还没有信任”：只差下面第 3 步。
-   3. 告诉用户：“山雀的 MCP 连接器已经配置好，还需要你做两步：① 打开 WorkBuddy 的连接器管理页，点右上角的自定义连接器入口，找到 shanque-aige 点‘信任’；② 新开一个对话再继续。注意不要去点插件‘山雀-AI游戏编辑器’里的‘山雀编辑器’连接器，那条会报‘尚未同步到本机’。”
-   4. 不要把“启用 WorkBuddy 插件市场里的山雀插件”当作解决办法：本地插件的连接器走插件市场同步，本地创建的插件同步不到，连接时报“连接器 aige 尚未同步到本机”（见引擎文档 08 第 1.1 节）。
+1. 先看当前宿主和可用工具（包括按需发现的工具），按真实前缀查找 `project_status`。山雀云 / Supabase 连接、授权和云端部署先走 **aige-cloud**，无需等待编辑器打开。没有编辑器工具时，按当前 Agent 平台的 MCP 管理入口查找或启用 shanque-aige：
+   - 本地编辑器需要 stdio：命令为 node，参数为引擎目录下 packages/cli/bin/aige.mjs 的绝对路径和 mcp。引擎目录可取技能安装标记 .aige-install.json 的 engineDir；没有标记则查当前工程或已安装的 aige。刷新后以真实工具调用验证；不要用手写场景来模拟编辑器操作。
+   - **仅当宿主为 WorkBuddy**：在引擎源码目录用 `node tools/mcp-install.mjs status --platform workbuddy` 核对。需要安装时使用同脚本 install 子命令，按连接器管理页提示信任自定义 shanque-aige；不要选同名市场占位。其他平台按其原生方式配置，不能写到 WorkBuddy。不能热加载时再新开对话。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
 3. 还没有项目时：先问用户想做什么游戏，再用 `project_create` 新建。
    - **项目放在哪**：`dir` 必填，传**当前会话的工作空间目录**（WorkBuddy 环境信息里的 Workspace Folder，绝对路径），项目建在 `<工作空间>/<name>`，用户在 WorkBuddy 的工作空间里就能直接看到和管理。用户指定了别的目录就用用户的；当前会话没有工作空间目录时，先问用户把项目放在哪个目录，**禁止**自己猜一个目录。**禁止**放进山雀引擎目录（会被拒绝）。

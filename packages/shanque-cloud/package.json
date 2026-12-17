@@ -1,15 +1,19 @@
 {
   "name": "@aige/shanque-cloud",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "山雀云 · 可选多游戏服务插件",
   "exports": {
     "./server": "./src/server.ts",
     "./config": "./src/config.ts",
+    "./oauth": "./src/oauth.ts",
+    "./connect": "./src/connect.ts",
+    "./deployment": "./src/deployment.ts",
     "./client": "./src/client.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "postgres": "3.4.7"
   },
   "devDependencies": {

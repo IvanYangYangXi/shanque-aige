@@ -1,13 +1,52 @@
 import { parseArgs } from 'node:util';
 import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
-import { cloudInfo, configureCloud, serveCloud, CoreError } from '@aige/editor-core';
+import { openInBrowser } from './launcher-cli';
+import { authorizeSupabase, gameBinding, supabaseTask, platforms, cloudInfo, configureCloud, serveCloud, CoreError } from '@aige/editor-core';
 
-export async function cloudCommand(args:string[]) {
+export async function cloudCommand(args:string[],home:string) {
   const {positionals:[action,...dirs],values:v}=parseArgs({args,allowPositionals:true,options:{
+    'no-open':{type:'boolean'},ref:{type:'string'},platform:{type:'string'},'read-only':{type:'boolean'},out:{type:'string'},
     data:{type:'string'},port:{type:'string'},host:{type:'string'},endpoint:{type:'string'},
     origin:{type:'string',multiple:true},
   }});
+  if(action==='connect'||action==='prepare'||action==='verify'||action==='authorize'){
+    const ref=v.ref??'', platform=platforms.find(p=>p===v.platform)??'other';
+    const plan=await supabaseTask(home,{action:'connect',ref,platform,readOnly:v['read-only']});
+    if(action==='connect'){console.log(JSON.stringify(plan,null,2));return;}
+    const games=await Promise.all(dirs.map(d=>gameBinding(path.resolve(d))));
+    const options={ref,platform,games,origins:v.origin};
+    if(action==='authorize'){
+      const flow=await authorizeSupabase(home,ref,games,v.origin??[],!!v['read-only']);
+      console.log('Supabase 官方授权入口（10 分钟有效）：'+flow.url);
+      if(!v['no-open'])openInBrowser(flow.url);
+      const result=await flow.done;
+      console.log(result.message);
+      if(!result.ok)process.exitCode=1;
+      return;
+    }
+    if(action==='verify'){
+      const result=await supabaseTask(home,{...options,action:'verify'});
+      console.log(JSON.stringify(result,null,2));
+      if(!('healthy' in result && result.healthy))process.exitCode=1;
+      return;
+    }
+    const sql=await supabaseTask(home,{...options,action:'migration'});
+    const fn=await supabaseTask(home,{...options,action:'function'});
+    if(!('query' in sql) || !sql.query || !sql.name || !('files' in fn) || !fn.files)throw new Error('无法准备部署材料');
+    const dest=path.resolve(v.out??path.join('build','supabase',ref,sql.name));
+    for(const d of dirs){
+      const rel=path.relative(path.resolve(d),dest);
+      if(existsSync(path.resolve(d,'game.json'))&&!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep))throw new Error('部署材料放在静态网站目录外');
+    }
+    await fs.mkdir(dest,{recursive:true});
+    await fs.writeFile(path.join(dest,sql.name+'.sql'),sql.query);
+    await fs.writeFile(path.join(dest,'index.js'),fn.files[0].content);
+    await fs.writeFile(path.join(dest,'plan.json'),JSON.stringify({...plan,games,origins:v.origin,migration:sql.name,slug:fn.name,verify_jwt:fn.verify_jwt},null,2));
+    console.log('已准备，尚未部署：'+dest);
+    return;
+  }
   if(action==='serve'){
     const origins:Record<string,string[]>=Object.create(null);
     for(const entry of v.origin??[]){

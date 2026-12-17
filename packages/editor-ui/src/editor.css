@@ -510,3 +510,10 @@ dialog.sqcloud::backdrop{background:#070b1288}
 .sqcloud .flags{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:12px}
 .sqcloud footer{margin-top:16px;color:var(--err)}
 .sqcloud footer button{white-space:nowrap;padding:6px 14px}
+
+.sqcloud .sq-setup{display:grid;gap:10px}
+.sqcloud .sq-setup p{margin:0}
+.sqcloud .sq-setup b{margin-top:6px}
+.sqcloud .sq-setup textarea{background:var(--bg);color:var(--text);padding:8px;border:1px solid var(--line);resize:vertical;font:12px/1.45 Consolas,monospace;word-break:break-all;user-select:text}
+.sqcloud .sq-setup a,.sqcloud .sq-setup [role=status]{color:var(--accent)}
+.sqcloud .sq-setup>button{justify-self:start;padding:5px 10px}

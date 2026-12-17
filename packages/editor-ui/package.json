@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@aige/shanque-cloud": "workspace:*",
     "@aige/core": "workspace:*",
     "@aige/runtime": "workspace:*",
     "three": "0.187.0",

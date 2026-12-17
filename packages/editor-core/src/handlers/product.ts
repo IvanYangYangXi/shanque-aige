@@ -12,6 +12,7 @@ import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, type GameManifest, deviceView } f
 import { CoreError } from '../errors';
 import { atomicWrite } from '../fsutil';
 import type { CoreServer, LogEntry } from '../server';
+import { authorizeSupabase, supabaseTask } from '../product/supabase';
 import { configureCloud } from '../product/cloud';
 import { ErrorLog } from '../product/logs';
 import { exportReport } from '../product/report';
@@ -80,8 +81,31 @@ export function withProductMethods<C extends ClientLike>(base: Record<string, M<
     ctx.pushLog('info', '独立运行停止（' + reason + '）', 'core');
   };
 
+  let authorization: Awaited<ReturnType<typeof authorizeSupabase>> | undefined;
+  let authorizing=false;
+  let authResult:{ok:boolean;message:string}|null=null;
   const methods: Record<string, M<C>> = {
     ...base,
+    'cloud.supabase.authorize': async (params,c) => {
+      if(c.role!=='editor')throw new CoreError('VALIDATION_FAILED','请在编辑器的山雀云面板发起授权');
+      if(params.status===true)return {pending:authorizing||!!authorization,result:authResult};
+      if(authorizing||authorization)throw new CoreError('BUSY','已有授权正在进行');
+      authorizing=true;authResult=null;
+      try {
+        const {project}=await s.updateCloud();
+        if(!project.enabled||project.gameId!==params.gameId)throw new CoreError('VALIDATION_FAILED','请先启用山雀云并保存当前项目设置');
+        const home=s.opts.engineHome??path.resolve(s.opts.uiDir,'..','..','..');
+        const flow=await authorizeSupabase(home,String(params.ref),[project],[String(params.origin)],params.readOnly===true);
+        authorization=flow;
+        void flow.done.then(result=>{authResult=result;authorization=undefined;});
+        return {url:flow.url};
+      }finally{authorizing=false;}
+    },
+    'cloud.supabase.verify': async params => {
+      const info=await s.updateCloud();
+      return supabaseTask('',{action:'verify',ref:String(params.ref),origins:[String(params.origin)],
+        games:[{gameId:info.project.gameId,features:info.project.features}]});
+    },
     'cloud.settings': async params => {
       if(params.project || params.defaults) await configureCloud(p.root,params);
       return s.updateCloud();

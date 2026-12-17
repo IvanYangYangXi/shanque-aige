@@ -123,3 +123,8 @@ PoC 默认读写 `../projects/poc-sandbox`（也就是和 engine 目录同级的
 - **2026-12-13 夜间（测试项目反馈的 AIGE-08，P0 入口级）**：工具栏「▶ 运行 / ■ 停止」与 Ctrl+P 以前直接调 `viewport.startPlay()`，不带脚本 bundle，组件 Schema 注册了但项目脚本系统一个都没执行 —— 同一 Hub 场景、同一脚本 build，点 ▶ 只有 19 个编辑态实体（无 Player、HUD、摇杆、watches 为空、core 日志无「运行开始…脚本 build」），而 MCP `run_start` 有 20 个实体且主角与 HUD 齐全。现在 `togglePlay()` 和 MCP 走同一个 Core 入口 `run.start` / `run.stop`（`prepareScriptsForRun` 下发 bundle + 输入配置、登记 running、写日志），Core 再把 `ui.run` 发回发起调用的那一页，不按活跃度排到旧标签页。新增 `tools/e2e-play-button.mjs` 15 项与 `core-server.test.ts` 定向路由单测；`pnpm check` 314 单测、e2e-product 39 / cross2 42 / shadow / gfx / render-settings / hades 86 全过。细节见 [05 第 9 节](docs/05-编辑器.md)、[验收清单 3.12](docs/验收清单.md)
 - 未完成：PoC-3（集显和手机真机帧率）；WorkBuddy 对话验收；桌面安装包干净机器实测、签名和 PATH 注册实测（最终安装包已在 main 上重新打包并在开发机实测，见 docs/开发报告/product.md 第 3.3 节）；白天与傍晚新增功能没有重新打安装包。完整的已知限制见 docs/10 第 4.8、4.9 节
 动作肉鸽的固定路线、角色改表和模拟步骤见[三房间实作](skills/aige-guide/references/roguelike.md)，低成本模型试做结果见[夜渡灯河验证报告](docs/开发报告/roguelike-agent.md)。
+
+### 山雀云 · 按 Agent 平台连接 Supabase
+
+编辑器「山雀云 → 连接 Supabase」。[使用方法](packages/shanque-cloud/README.md) · [平台连接指引](skills/aige-cloud/references/clients.md)。
+安装或更新引擎技能：`node tools/skills/aige-skills.mjs install --platform lightai`，也支持 workbuddy、codebuddy、claude、cursor、codex。按实际宿主选择；安装技能本身不会给 Supabase 授权。

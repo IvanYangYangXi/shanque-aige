@@ -18,6 +18,10 @@ const HOME = os.homedir();
 
 // 平台适配表：只有 hook=true 的平台支持“新对话自动校验”
 const PLATFORMS = {
+  lightai: { label:'Light AI', skillsDir:path.join(HOME,'.lightai','engine','skills'), hook:false },
+  claude: { label:'Claude Code', skillsDir:path.join(HOME,'.claude','skills'), hook:false },
+  cursor: { label:'Cursor', skillsDir:path.join(HOME,'.cursor','skills'), hook:false },
+  codex: { label:'Codex', skillsDir:path.join(HOME,'.agents','skills'), hook:false },
   workbuddy: { label: 'WorkBuddy', skillsDir: path.join(HOME, '.workbuddy', 'skills'), settings: path.join(HOME, '.workbuddy', 'settings.json'), hook: true },
   codebuddy: { label: 'CodeBuddy Code', skillsDir: path.join(HOME, '.codebuddy', 'skills'), settings: path.join(HOME, '.codebuddy', 'settings.json'), hook: true },
 };
@@ -152,7 +156,7 @@ function cmdBump(o) {
 
 // ---------- 安装 / 卸载 ----------
 function hookInstalled(p) {
-  if (!fs.existsSync(p.settings)) return false;
+  if (!p.hook || !p.settings || !fs.existsSync(p.settings)) return false;
   const s = readJson(p.settings);
   return JSON.stringify((s.hooks && s.hooks.SessionStart) || []).includes('aige-skills.mjs');
 }
@@ -206,7 +210,7 @@ try {
   else if (cmd === 'install') cmdInstall(o);
   else if (cmd === 'uninstall') cmdUninstall(o);
   else if (cmd === 'hash') { const s = loadSource(); for (const [n, v] of Object.entries(s.skills)) console.log(n, v.hash); console.log('total', s.total); }
-  else console.log('用法：aige-skills.mjs <verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy] [--hook] [--no-hook]');
+  else console.log('用法：aige-skills.mjs <verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy|lightai|claude|cursor|codex] [--hook] [--no-hook]');
 } catch (e) {
   if (o.hook) { emitHook('山雀 Skills 版本校验出错', '[AIGE] Skills 版本校验脚本出错：' + e.message + '。请在用户提到山雀时告知此问题。'); process.exit(0); }
   die(e.stack || String(e));
