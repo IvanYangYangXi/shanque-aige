@@ -5,6 +5,7 @@
 import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Diagnostic } from './diagnostics';
+import { pluginProblems, readPlugin, type PluginInfo } from './plugin';
 
 export interface ResolvedModule {
   /** 导入名：引擎模块是包名（@aige/mod-xxx）；本地模块是 package.json 的 name（没有时为路径） */
@@ -19,9 +20,11 @@ export interface ResolvedModule {
   display: string;
   local: boolean;
   version: string;
+  plugin?: PluginInfo;
+  dependencies?: string[];
 }
 
-interface ModulePkg { name?: string; version?: string; dependencies?: Record<string, string>; aige?: { entry?: string; editor?: string } }
+interface ModulePkg { name?: string; version?: string; dependencies?: Record<string, string>; aige?: { entry?: string; editor?: string; plugin?: unknown } }
 
 const readJson = async <T>(file: string): Promise<T | null> => { try { return JSON.parse(await fs.readFile(file, 'utf8')) as T; } catch { return null; } };
 const posix = (p: string) => p.split(path.sep).join('/');
@@ -57,19 +60,40 @@ export async function resolveModules(root: string, engineHome?: string | null, e
     const pkg = await readJson<ModulePkg>(path.join(dir, 'package.json'));
     if (!pkg) { err('模块不存在：' + key + '（' + posix(dir) + ' 下没有 package.json）', local ? '检查 project.json 的 modules 里的路径' : '可用的引擎模块在 <引擎>/modules/ 下'); return; }
     if (!local && pkg.version && !accepts(pkg.version)) mismatch(pkg.version);
+    let plugin: PluginInfo | undefined;
+    try { plugin = readPlugin(pkg.aige?.plugin); }
+    catch (e) { err(key + '：' + (e as Error).message); return; }
+    if (plugin && [pkg.aige?.entry, pkg.aige?.editor].some(p => p !== undefined && (typeof p !== 'string' || path.isAbsolute(p)))) {
+      err(key + ' 插件入口必须为包内相对路径'); return;
+    }
     const entry = path.join(dir, pkg.aige?.entry ?? 'src/index.ts');
     if (!existsSync(entry)) { err('模块 ' + key + ' 缺少入口文件 ' + posix(path.relative(dir, entry))); return; }
     const ed = path.join(dir, pkg.aige?.editor ?? 'editor/index.ts');
     const name = local ? (pkg.name ?? key) : key.startsWith('@') ? key : '@aige/' + key;
+    if (plugin) {
+      if (!pkg.name || pkg.name !== name || !/^@[a-z][a-z0-9-]*\/mod-[a-z][a-z0-9-]*$/.test(name)
+        || !pkg.version || !/^\d+\.\d+\.\d+$/.test(pkg.version)) {
+        err(key + ' 插件包名或版本不符合规范'); return;
+      }
+      for (const file of [entry, ...(pkg.aige?.editor !== undefined || existsSync(ed) ? [ed] : [])]) {
+        const base = await fs.realpath(dir), abs = await fs.realpath(file).catch(() => '');
+        const rel = path.relative(base, abs);
+        if (!abs || path.isAbsolute(rel) || rel.startsWith('..') || !rel.endsWith('.ts') || !(await fs.stat(abs)).isFile()) {
+          err(key + ' 插件入口无效或越界：' + file); return;
+        }
+      }
+    }
     const m: ResolvedModule = { name, dir, entry, editorEntry: existsSync(ed) ? ed : null, display: local ? posix(path.relative(root, dir)) : name, local, version: pkg.version ?? version };
     // 先处理依赖（只看 @aige/mod- 开头的依赖）
     for (const [dep, required] of Object.entries(pkg.dependencies ?? {})) {
       if (/^@aige\/mod-/.test(dep)) await visit(dep, required, [...stack, key]);
     }
+    if (plugin) { m.plugin = plugin; m.dependencies = Object.keys(pkg.dependencies ?? {}); }
     seen.set(key, m);
     out.push(m);
   };
   for (const [k, v] of wanted) await visit(k, v, []);
+  for (const problem of pluginProblems(out)) err(problem);
   return { modules: out, diagnostics: diags };
 }
 

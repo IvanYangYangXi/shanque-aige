@@ -1,0 +1,21 @@
+{
+  "name": "@aige/mod-response",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "时机判定与多段格挡",
+  "aige": {
+    "entry": "src/index.ts",
+    "plugin": {
+      "api": 1,
+      "kind": "gameplay",
+      "provides": [
+        "combat.response"
+      ],
+      "tags": [
+        "action",
+        "counter"
+      ]
+    }
+  }
+}

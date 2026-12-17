@@ -123,6 +123,12 @@ export declare const input: {
   released(action: string): boolean;
   /** 鼠标在游戏视口里的像素坐标（左上角为原点）；鼠标不在视口里、无头模拟（sim_run）时为 null。run_input 注入的指针能投影到屏幕时也有值 */
   pointer(): Vec2 | null;
+  /** 请求隐藏并锁定指针；传 false 交还鼠标。浏览器可能要求先单击视口。 */
+  setPointerLock(on: boolean): void;
+  /** 本固定步实际持有鼠标锁；无头和注入时为 false。 */
+  pointerLocked(): boolean;
+  /** 锁定时本固定步累计的相对鼠标位移 [dx, dy]（右 / 下为正）；未锁定时为 [0, 0]。 */
+  pointerDelta(): Vec2;
   /** 从主相机穿过鼠标位置的世界射线（dir 是单位向量）；没有鼠标或没有主相机时为 null */
   pointerRay(): { origin: Vec3; dir: Vec3 } | null;
   /** 鼠标指着的地面位置：射线和水平面 y = planeY（默认 0）的交点；没有鼠标、看不到这个平面时为 null。点地面建造、点地面移动用它 */
@@ -273,11 +279,15 @@ export declare const Spline: ComponentType<{ points: Vec3[]; closed: boolean; te
 export declare const RegionVolume: ComponentType<{ shape: 'box' | 'polygon'; size: Vec3; points: Vec3[]; kind: 'location' | 'spawn' | 'trigger' | 'custom'; label: string; filterTag: string; color: string }>;
 
 // ---------------- 运行时能力（docs/04 第 9.1 节，render 车道；合并时补的声明） ----------------
-export type AudioBus = 'master' | 'music' | 'sfx' | 'ui';
-export interface PlayAudioOptions { bus?: 'music' | 'sfx' | 'ui'; volume?: number; pitch?: number; loop?: boolean; /** 3D 位置，或跟随实体（ID 或名称） */ at?: Vec3 | string; refDistance?: number; maxDistance?: number }
+export type AudioBus = 'master' | 'music' | 'sfx' | 'ui' | 'voice';
+export interface SpeechOptions { offset?: number; duration?: number; volume?: number; duck?: number }
+export interface PlayAudioOptions { bus?: Exclude<AudioBus, 'master'>; volume?: number; pitch?: number; loop?: boolean; /** 3D 位置，或跟随实体（ID 或名称） */ at?: Vec3 | string; refDistance?: number; maxDistance?: number }
 export interface SoundHandle { readonly id: number; stop(): void; setVolume(v: number): void; readonly playing: boolean }
 export declare const audio: {
   play(clip: string, o?: PlayAudioOptions): SoundHandle;
+  /** 独占对白轨；offset、duration 为秒，duck 为对白期间的音乐增益。 */
+  speak(clip: string, options?: SpeechOptions): void;
+  pauseVoice(paused: boolean): void;
   stopAll(bus?: AudioBus): void;
   setBusVolume(bus: AudioBus, volume: number): void;
   getBusVolume(bus: AudioBus): number;

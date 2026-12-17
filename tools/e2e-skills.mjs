@@ -106,7 +106,12 @@ const dens = [...perfSrc.matchAll(/vegetationDensity: ([\d.]+)/g)].map((m) => Nu
 const densRow = tiersMd.split('\n').find((l) => l.startsWith('| 植被密度倍率'));
 check(dens.length === 4 && dens.every((d, i) => Number(densRow.split('|')[i + 2]) === d), '植被密度倍率一致（' + dens.join('/') + '）');
 const playSrc = await fs.readFile(path.join(engine, 'packages/runtime/src/play-runtime.ts'), 'utf8');
-check(/aa === 'taa' \? 'smaa'/.test(playSrc) && /SMAA（规划 TAA，未实现）/.test(tiersMd), 'T3 抗锯齿按实现写成 SMAA（TAA 未实现）');
+const postSrc = await fs.readFile(path.join(engine, 'packages/runtime/src/post.ts'), 'utf8');
+const aaRow = tiersMd.split('\n').find(l => l.startsWith('| 抗锯齿'))?.split('|').map(x => x.trim());
+check(/T3: \{[^\n]*aa: 'taa'/.test(perfSrc) && /aa: s\.aa,/.test(playSrc)
+  && /outputNode = traa\(.*getTextureNode\('velocity'\)/.test(postSrc)
+  && aaRow?.[4] === 'SMAA' && aaRow?.[5]?.includes('TRAA') && aaRow[5].includes('velocity'),
+  'T2 保持 SMAA，T3 按运行时实现标注 TRAA 与速度缓冲');
 
 console.log('7. check-skills-tools');
 let out = '';

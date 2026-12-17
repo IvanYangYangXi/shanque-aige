@@ -60,6 +60,15 @@ export class InputState {
   private injectedPointer: Vec3 | null = null;
   /** 本固定步的指针快照（step() 时计算，同一步里读到的值一致） */
   private ptr: { screen: [number, number] | null; ray: PointerRay | null } = { screen: null, ray: null };
+  /** 锁定意图和实际状态分开：浏览器可拒绝请求，或由玩家用 Esc 主动退出。 */
+  private wantsLock = false;
+  private hasLock = false;
+  private lockStep = false;
+  private sumX = 0;
+  private sumY = 0;
+  private stepX = 0;
+  private stepY = 0;
+  private lockDriver: ((on: boolean) => void) | null = null;
   /** 触屏控件（虚拟摇杆、按钮）给的动作值；和键盘合并，注入期间屏蔽 */
   private touch = new Map<string, ActionValue>();
   /** 主相机（World 构造时接上；无头环境没有相机时返回 null） */
@@ -103,6 +112,27 @@ export class InputState {
   setPointer(x: number, y: number, w: number, h: number): void { this.ptrScreen = [x, y]; this.viewSize = [w, h]; }
   /** 鼠标离开游戏视口 */
   clearPointer(): void { this.ptrScreen = null; }
+  /** DOM 宿主在场景开始 / 结束时接入或移除。无头环境不依赖浏览器。 */
+  bindPointerLock(driver: ((on: boolean) => void) | null): void {
+    this.lockDriver = driver;
+    if (this.wantsLock) driver?.(true);
+  }
+  setPointerLock(on: boolean): void {
+    if (this.injected || this.wantsLock === on) return;
+    this.wantsLock = on;
+    this.lockDriver?.(on);
+  }
+  /** 只由宿主回写；任何锁定边界均丢弃前一段未采样的运动。 */
+  reportPointerLock(on: boolean): void {
+    this.hasLock = on;
+    this.sumX = this.sumY = 0;
+    this.clearPointer();
+  }
+  addPointerDelta(dx: number, dy: number): void {
+    if (!this.hasLock || this.injected || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    this.sumX += dx;
+    this.sumY += dy;
+  }
   /** 触屏控件：设置一个动作的值（button 用 true / false，axis2 用 [x, y]）；null 表示松开 */
   setTouch(name: string, value: ActionValue | null): void {
     const a = this.config.actions[name];
@@ -123,7 +153,7 @@ export class InputState {
 
   // ---- run_input 注入 ----
   /** 开始注入：屏蔽真实按键，所有动作归零 */
-  beginInject(): void { this.injected = new Map(); this.injectedKeys.clear(); this.injectedPointer = null; }
+  beginInject(): void { this.injected = new Map(); this.injectedKeys.clear(); this.injectedPointer = null; this.sumX = this.sumY = 0; }
   /** 设置一个动作在接下来的固定步里的值（button 用 true/false） */
   inject(name: string, value: ActionValue): void {
     if (!this.injected) this.beginInject();
@@ -183,14 +213,19 @@ export class InputState {
       }
       return { screen, ray: { origin: [p[0], p[1] + 1000, p[2]], dir: [0, -1, 0] } };
     }
-    if (!this.ptrScreen || !this.viewSize) return { screen: null, ray: null };
+    if (!this.viewSize || (!this.ptrScreen && !this.hasLock)) return { screen: null, ray: null };
     const cam = this.camera?.() ?? null;
-    const [x, y] = this.ptrScreen, [w, h] = this.viewSize;
+    const [w, h] = this.viewSize;
+    const [x, y] = this.hasLock ? [w / 2, h / 2] : this.ptrScreen!;
     return { screen: [x, y], ray: cam ? screenToRay(cam, x, y, w, h) : null };
   }
 
   /** 每个固定步开始时调用：计算本步的动作值和按下 / 松开 */
   step(): void {
+    this.lockStep = this.hasLock && !this.injected;
+    this.stepX = this.lockStep ? this.sumX : 0;
+    this.stepY = this.lockStep ? this.sumY : 0;
+    this.sumX = this.sumY = 0;
     this.ptr = this.computePointer();
     for (const [name, a] of Object.entries(this.config.actions)) {
       const s = this.states.get(name)!;
@@ -215,6 +250,8 @@ export class InputState {
 
   /** 鼠标在游戏视口里的像素坐标（左上角为原点）；不在视口里、无头环境为 null。注入的指针能投影到屏幕时也有值 */
   pointer(): [number, number] | null { return this.ptr.screen ? [this.ptr.screen[0], this.ptr.screen[1]] : null; }
+  pointerLocked(): boolean { return this.lockStep; }
+  pointerDelta(): [number, number] { return [this.stepX, this.stepY]; }
   /** 从主相机穿过鼠标位置的世界射线（dir 是单位向量）；没有鼠标或没有主相机时为 null */
   pointerRay(): PointerRay | null { const r = this.ptr.ray; return r ? { origin: [...r.origin] as Vec3, dir: [...r.dir] as Vec3 } : null; }
   /** 鼠标射线和水平面 y = planeY（默认 0）的交点：鼠标指着的地面位置；没有鼠标、看不到这个平面时为 null */

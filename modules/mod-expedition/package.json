@@ -1,0 +1,21 @@
+{
+  "name": "@aige/mod-expedition",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "撤离收益、阵亡损失与背包结算",
+  "aige": {
+    "entry": "src/index.ts",
+    "plugin": {
+      "api": 1,
+      "kind": "gameplay",
+      "provides": [
+        "economy.expedition"
+      ],
+      "tags": [
+        "loot",
+        "extraction"
+      ]
+    }
+  }
+}

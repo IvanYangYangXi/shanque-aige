@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parseProject, toFileText } from '@aige/core';
-import { resolveModules } from '@aige/scripting';
+import { readPlugin, resolveModules } from '@aige/scripting';
 import { CoreError } from './errors';
 import { atomicWrite, sha1 } from './fsutil';
 import type { ProjectService } from './project';
@@ -16,8 +16,17 @@ async function catalog(home: string) {
     if (!builtin.test('@aige/' + folder)) continue;
     const raw = await fs.readFile(path.join(dir, folder, 'package.json'), 'utf8').catch(() => null);
     if (!raw) continue;
-    const pkg = JSON.parse(raw);
+    let pkg, plugin;
+    try {
+      pkg = JSON.parse(raw);
+      if (!pkg || typeof pkg !== 'object') throw Error('无效 package.json');
+      plugin = readPlugin(pkg.aige?.plugin);
+    } catch (e) {
+      items.push({ name: '@aige/' + folder, version: '', description: '', plugin: undefined, dependencies: [], error: (e as Error).message });
+      continue;
+    }
     items.push({ name: '@aige/' + folder, version: String(pkg.version), description: String(pkg.description ?? ''),
+      ...(plugin ? { plugin } : {}),
       dependencies: Object.keys(pkg.dependencies ?? {}).filter((key) => builtin.test(key)) });
   }
   return items;
@@ -51,7 +60,11 @@ export class ModuleManager {
       ? Object.fromEntries(doc.modules.map((name: string) => [name, '*'])) : parsed.modules ?? {};
     const available = await catalog(this.home);
     const action = params.action ?? 'list';
-    if (action === 'list') return { available, current, txn: null };
+    if (action === 'list') {
+      const byCapability: Record<string, string[]> = Object.create(null);
+      for (const item of available) for (const id of item.plugin?.provides ?? []) (byCapability[id] ??= []).push(item.name);
+      return { available, byCapability, current, txn: null };
+    }
     if (action !== 'preview' && action !== 'apply') throw new CoreError('VALIDATION_FAILED', 'action 需要 list、preview 或 apply');
     const add = names(params.add, 'add'), remove = names(params.remove, 'remove');
     if (!add.length && !remove.length) throw new CoreError('VALIDATION_FAILED', '请指定 add 或 remove');
@@ -86,7 +99,7 @@ export class ModuleManager {
     }
     const added = Object.keys(next).filter((k) => !(k in current));
     const updated = Object.keys(next).filter((k) => k in current && current[k] !== next[k]);
-    const token = sha1(JSON.stringify([before, add, remove, next, conflicts]));
+    const token = sha1(JSON.stringify([before, add, remove, next, conflicts, resolved.modules.map(m => m.plugin)]));
     const result = { current, next, added, updated, removed: remove, conflicts, token };
     if (action === 'preview') return { ...result, txn: null };
     if (conflicts.length) throw new CoreError('VALIDATION_FAILED', conflicts.join('；'));

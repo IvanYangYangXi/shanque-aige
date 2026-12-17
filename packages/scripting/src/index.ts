@@ -7,4 +7,5 @@ export * from './typecheck';
 export * from './builder';
 export * from './evalcheck';
 export * from './modules';
+export * from './plugin';
 export * from './editor-builder';

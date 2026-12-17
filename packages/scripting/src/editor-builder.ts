@@ -57,7 +57,7 @@ export class EditorExtensionBuilder {
       ...scripts.map((r) => ({ abs: path.join(this.root, r), display: r })),
     ];
     // 哈希：入口和它们目录下的全部文件内容
-    const texts: string[] = [];
+    const texts: string[] = [JSON.stringify(diagnostics)];
     for (const m of modules) texts.push(m.name + '@' + m.dir);
     const dirs = new Set<string>([...modules.flatMap((m) => [path.dirname(m.entry), ...(m.editorEntry ? [path.dirname(m.editorEntry)] : [])]), path.join(this.root, 'scripts', 'editor')]);
     for (const d of dirs) texts.push(...(await readTree(d)));

@@ -4,7 +4,9 @@
 import type { Vec3 } from './schema';
 import type { AnimParamValue } from './anim-graph';
 
-export type AudioBus = 'master' | 'music' | 'sfx' | 'ui';
+export type AudioBus = 'master' | 'music' | 'sfx' | 'ui' | 'voice';
+/** Times in seconds, relative to decoded PCM; duck is the music gain while speaking. */
+export interface SpeechOptions { offset?: number; duration?: number; volume?: number; duck?: number }
 export interface PlayAudioOptions {
   bus?: Exclude<AudioBus, 'master'>;
   volume?: number;
@@ -19,6 +21,9 @@ export interface SoundHandle { readonly id: number; stop(): void; setVolume(v: n
 export interface AudioApi {
   /** 播放音频资产（GUID）；返回句柄 */
   play(clip: string, o?: PlayAudioOptions): SoundHandle;
+  /** 独占对白轨；下一句会撤销尚未解码的旧句。stopAll('voice') 可提前退出。 */
+  speak(clip: string, options?: SpeechOptions): void;
+  pauseVoice(paused: boolean): void;
   stopAll(bus?: AudioBus): void;
   setBusVolume(bus: AudioBus, volume: number): void;
   getBusVolume(bus: AudioBus): number;
@@ -169,13 +174,14 @@ let soundSeq = 0;
 /** 无头默认实现 */
 export function headlessServices(): RuntimeServices {
   const mem = new Map<string, string>();
-  const bus: Record<AudioBus, number> = { master: 1, music: 1, sfx: 1, ui: 1 };
+  const bus: Record<AudioBus, number> = { master: 1, music: 1, sfx: 1, ui: 1, voice: 1 };
   const params = new Map<string, Map<string, AnimParamValue>>();
   let tier: Tier = 'T2';
   let camYaw = 0;
   return {
     audio: {
       play: () => ({ id: ++soundSeq, stop: noop, setVolume: noop, playing: false }),
+      speak: noop, pauseVoice: noop,
       stopAll: noop, setBusVolume: (b, v) => { bus[b] = v; }, getBusVolume: (b) => bus[b], setMuted: noop,
     },
     ui: { screen: headlessScreens(), bar: noop, actionBar: noop, cards: async () => 0, dialog: async () => 0, text: noop, toast: noop, remove: noop, clear: noop },
