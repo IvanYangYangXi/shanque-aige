@@ -575,6 +575,14 @@ export interface SaveOptions {
   delayMs?: number;
   onState?: (state: SyncState) => void;
   service?: typeof cloud;
+  /** Opt in with a separate, local-only service. Never upload an unverified guest slot. */
+  offlineService?: typeof cloud;
+  /** Bound the initial read when local play is available. */
+  loadTimeoutMs?: number;
+  /** Include the authenticated user, game and backend in the key. */
+  journal?: {key:string; storage:Storage; validate:(value:unknown)=>boolean};
+  onLocalError?:()=>void;
+  onDraftConflict?:()=>void;
 }
 export interface ManagedSave<T> {
   data: T;
@@ -583,3 +591,24 @@ export interface ManagedSave<T> {
   dispose(): void;
 }
 export declare function openSave<T>(initial: () => T, options?: SaveOptions): Promise<ManagedSave<T>>;
+
+export interface LocalUsageSample {
+  at:number;app:string;kind:'cloud'|'asset'|'cache';name:string;ms:number;
+  status:number;bytes:number|null;source:string;
+}
+export declare function startUsageLog(app:string): {
+  report(): {schema:number;generatedAt:number;enabled:boolean;persistent:boolean;limit:number;rows:LocalUsageSample[];
+    summary:{calls:number;failed:number;rpcFiveMinuteWindows:number;observedBytes:number;
+      browserHits:number;memoryHits:number;unknownTransfers:number}};
+  measure<T>(source:string,name:string,fn:()=>Promise<T>):Promise<T>;
+  cache(name:string,source:string,ms?:number):void;
+  clear():void;toggle(on:boolean):void;dispose():void;
+};
+export declare function createAssetCache<T>(options:{
+  limit:number;
+  dispose?:(value:T,key:string)=>void;
+  log?:(key:string,event:string,ms:number)=>void;
+}):{
+  load(key:string,loader:()=>Promise<T>):Promise<T>;
+  pin(keys:string[]):void;drop(key:string):void;clear():void;size():number;
+};

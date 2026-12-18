@@ -10,6 +10,10 @@ const r = (...p) => path.join(root, ...p);
 
 mkdirSync(r('packages/cli/dist'), { recursive: true });
 cpSync(r('packages/shanque-cloud/windows/setup.ps1'), r('packages/cli/dist/cloud-setup.ps1'));
+await build({
+  entryPoints:[r('packages/sdk/browser/usage.ts')], bundle:true, platform:'browser',
+  format:'iife',target:'es2022',outfile:r('packages/cli/dist/usage.js')
+});
 for (const file of ['workshop.js', 'account.js', 'account.html', 'account.css']) {
   cpSync(r('packages/shanque-cloud/browser/' + file), r('packages/cli/dist/' + file));
 }
