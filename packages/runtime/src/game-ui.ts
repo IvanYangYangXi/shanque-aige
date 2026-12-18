@@ -2,6 +2,7 @@
 // 脚本通过 @aige/sdk 的 ui 调用；HudBar 组件由 hudBarSystem 自动同步。运行停止时整个覆盖层移除。
 import * as THREE from 'three/webgpu';
 import { defineSystem, makeUiScreen, UI_CLICK_EVENT, type ActionSlot, type BarOptions, type BindingContext, type CardOption, type DialogOptions, type SystemDef, type TextOptions, type UiApi, type UiDoc, type UiScreen, type Vec3, type Vec4 } from '@aige/core';
+import { DamageNumbers } from './damage-numbers';
 import { ScreenView } from './ui-screen';
 
 const CSS = `
@@ -59,6 +60,7 @@ interface ScreenEntry { name: string; doc: UiDoc | null; view: ScreenView | null
 export const EDITOR_UI_SAFE_TOP = 48;
 
 export class GameUI implements UiApi {
+  readonly damage: DamageNumbers;
   readonly root: HTMLDivElement;
   private items = new Map<string, Follow>();
   private keyHandlers = new Map<string, (e: KeyboardEvent) => void>();
@@ -84,6 +86,7 @@ export class GameUI implements UiApi {
       document.head.appendChild(s);
     }
     this.root = document.createElement('div');
+    this.damage = new DamageNumbers(this.root);
     this.root.className = 'aige-ui';
     if (o.safeTop && o.safeTop > 0) this.root.style.top = Math.round(o.safeTop) + 'px';
     if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
@@ -270,6 +273,7 @@ export class GameUI implements UiApi {
   }
 
   clear(): void {
+    this.damage.clear();
     for (const id of [...this.items.keys()]) this.remove(id);
     for (const m of [...this.modals]) { (m as HTMLElement & { cancel?: () => void }).cancel?.(); this.closeModal(m); }
   }
@@ -280,6 +284,10 @@ export class GameUI implements UiApi {
     if (!camera) return;
     const w = this.root.clientWidth, h = this.root.clientHeight;
     const v = new THREE.Vector3();
+    this.damage.draw((x,y,z) => {
+      v.set(x,y,z).project(camera);
+      return v.z < -1 || v.z > 1 ? null : [(v.x+1)*w/2, (1-v.y)*h/2];
+    });
     for (const [id, it] of this.items) {
       if (!it.follow) continue;
       const p = this.o.positionOf(it.follow);
