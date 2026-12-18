@@ -5,9 +5,11 @@ export type DamageHit = {
   crit?: boolean;
   incoming?: boolean;
   height?: number;
+  /** Extra clearance above a status icon in CSS pixels. */
+  clearance?: number;
   color?: string;
 };
-type Entry = { node: HTMLElement; age: number; x: number; y: number; z: number; lane: number; };
+type Entry = { node: HTMLElement; age: number; x: number; y: number; z: number; lane: number; clearance: number; };
 
 export class DamageNumbers {
   private live: Entry[] = [];
@@ -31,6 +33,7 @@ export class DamageNumbers {
     if (this.live.length >= 48) this.live.shift()!.node.remove();
     this.host.appendChild(node);
     this.live.push({node, age:0, x, y:y+(Number.isFinite(hit.height) ? hit.height! : 1.6), z,
+      clearance:Number.isFinite(hit.clearance) ? Math.max(0,hit.clearance!) : 0,
       lane:[1,-1,2,-2,0][this.serial++ % 5]});
   }
 
@@ -49,7 +52,10 @@ export class DamageNumbers {
   draw(project: (x:number,y:number,z:number) => readonly number[] | null): void {
     if (!this.live.length) return;
     const w = this.host.clientWidth, h = this.host.clientHeight;
-    for (const {node,age,x,y,z,lane} of this.live) {
+    // Newest hit stays near the impact. Push older labels out of its way.
+    const placed: {x:number; y:number; half:number}[] = [];
+    for (let i=this.live.length-1; i>=0; --i) {
+      const {node,age,x,y,z,lane,clearance} = this.live[i];
       const p = project(x,y,z);
       if (!p || !(p[0]>=0 && p[0]<=w && p[1]>=0 && p[1]<=h)) {
         node.style.display = 'none';
@@ -57,8 +63,17 @@ export class DamageNumbers {
       }
       const t = age/.82;
       const scale = 1 + .32*Math.sin(Math.min(1,t*4)*Math.PI);
-      const left = Math.max(25,Math.min(w-25,p[0]+lane*(23+12*t)));
-      const top = Math.max(16,p[1]-12-14*Math.abs(lane)-60*t*(2-t));
+      const half = Math.min(w/2, Math.max(16, (node.textContent?.length ?? 1)*8+5)*scale);
+      const left = Math.max(half,Math.min(w-half,p[0]+lane*(25+15*t)));
+      const target = p[1]-clearance-16-12*Math.abs(lane)-60*t*(2-t);
+      let top = Math.max(18,target);
+      const step = target < 42 ? 31 : -31;
+      for (let attempt=0; attempt<6; attempt++) {
+        if (!placed.some(r=>Math.abs(r.x-left)<r.half+half && Math.abs(r.y-top)<30)) break;
+        if (top+step<18 || top+step>h-18) break;
+        top+=step;
+      }
+      placed.push({x:left,y:top,half});
       node.style.display = '';
       node.style.transform = 'translate('+left.toFixed(1)+'px,'+top.toFixed(1)+'px) translate(-50%,-50%) scale('+scale.toFixed(2)+')';
       node.style.opacity = String(Math.min(1,(1-t)*3.5));
