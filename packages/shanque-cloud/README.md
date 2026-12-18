@@ -125,3 +125,13 @@ prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK �
 - [内置发信服务](https://supabase.com/docs/guides/auth/auth-smtp)仅适合团队测试，目前整个项目每小时最多 2 封。对外开放前在 Authentication → Emails → SMTP Settings 配置自定义 SMTP，核对[项目限流](https://supabase.com/docs/guides/auth/rate-limits)并用非团队测试邮箱验收。发信凭证只填入服务端配置。
 
 已有线上函数升级使用 `aige cloud authorize ... --previous-sha256 <上次已部署的 index.js 的 SHA-256>`；入口不匹配时停止。请保留部署产物以便后续比对。
+
+## 云服务中断与存档恢复
+
+- 工坊的 current() 会合并同一时刻的资料请求。窗口重新获得焦点时，30 秒内不重复自动刷新。无定时心跳。登录、退出与改名仍主动处理。
+- SDK 的 openSave 支持传入 offlineService（仅限本地的独立游客槽）。配置后首次读取默认最多等 5500 毫秒。网络故障或超时后该会话只用游客槽，晚到的数据不会替换当前进度。认证、权限及版本错误应由界面处理，不能当作空档。未配置时保留读取失败抛错的行为。
+- 通过 journal 传入 storage、包含服务端标识/游戏/已验证用户/槽位的 key 和数据校验函数 validate。不要将密码、令牌存入草稿。在公共设备上不应默认启用。仅在同账号重新载入且版本一致时恢复未提交草稿。版本不同则读云端并把本机副本移至 key + ':backup:' + 时间戳，使用 onDraftConflict 提示。存储配额异常应通过 onLocalError 显示给玩家。
+- changed() 跳过重复快照，默认等待 1.2 秒合并。单次失败后自动重试两次（5 秒、30 秒），之后由界面手动 flush()。冲突、过期、拒绝写入不自动重试。退出前等待 flush() 并检查返回值，换号或切场景时 dispose()。本机模式下 saved 不代表云端已确认。
+- 浏览器版 ShanQueWorkshop.saveQueue、recoverDraft 对应 packages/sdk/src/save-queue.ts。修改队列后同步更新 browser/workshop.js，运行 node --test tools/test-save-queue.mjs。SDK 变更需要重新构建和导出游戏，已发布的游戏不会自动更新。
+
+成本排查时分开记录数据库计费时间、静态托管流量和 API 请求。减少同一计费时段内的写次数不保证按比例节省数据库费用。开发测试优先使用本地服务，勿为检测可用性定时查询生产数据库。静态站点也停服时，只有已在本机可用的页面或独立部署才能启动。

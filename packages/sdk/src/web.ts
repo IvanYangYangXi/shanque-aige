@@ -1,3 +1,5 @@
+import { saveQueue, recoverDraft, type ManagedSave, type SyncState } from './save-queue';
+export type { ManagedSave, SyncState } from './save-queue';
 import { createGameClient, type ServiceError } from '@aige/shanque-cloud/client';
 export type { Ranking, Friend, PublicProfile, Badge, CheckIn, Counters } from '@aige/shanque-cloud/client';
 import { hostServices } from './host';
@@ -44,66 +46,49 @@ export function gameServices(base?: string) {
 export const { auth, cloud, leaderboard, rewards, stats, friends, profile, achievements } = gameServices();
 
 /** Managed save: one writer per slot; coalesces edits made while a write is in flight. */
-export type SyncState = 'pending' | 'saved' | 'offline' | 'conflict' | 'expired' | 'rejected';
 export interface SaveOptions {
   slot?: string;
   delayMs?: number;
   onState?: (state: SyncState) => void;
   service?: typeof cloud;
-}
-export interface ManagedSave<T> {
-  data: T;
-  changed(): void;
-  flush(keepalive?: boolean): Promise<boolean>;
-  dispose(): void;
+  /** Opt in with a separate, local-only service. Never upload an unverified guest slot. */
+  offlineService?: typeof cloud;
+  /** Bound the initial read when local play is available. */
+  loadTimeoutMs?: number;
+  /** Include the authenticated user, game and backend in the key. */
+  journal?: {key:string; storage:Storage; validate:(value:unknown)=>boolean};
+  onLocalError?:()=>void;
+  onDraftConflict?:()=>void;
 }
 export async function openSave<T>(initial: () => T, options: SaveOptions = {}): Promise<ManagedSave<T>> {
-  const service = options.service ?? cloud, slot = options.slot ?? 'main';
-  const loaded = await service.load<T>(slot);
-  const data = loaded.data ?? initial();
-  let revision = loaded.revision, dirty = false, stopped = false, blocked = false;
-  let cancel = () => {}, writing: Promise<boolean> | null = null;
-  function state(value: SyncState) { if (!stopped) options.onState?.(value); }
-  function schedule(delay: number) {
-    cancel();
-    cancel = clock.after(delay, () => { void flush(); });
+  let service = options.service ?? cloud;
+  const slot = options.slot ?? 'main';
+  let offline=false;
+  async function load() {
+    if (!options.offlineService) return service.load<T>(slot);
+    let cancel = () => {};
+    const timeout = new Promise<never>((_, reject) => {
+      cancel = clock.after(options.loadTimeoutMs ?? 5500, () => reject(Object.assign(Error('Cloud read timeout'), {status:408})));
+    });
+    try { return await Promise.race([service.load<T>(slot), timeout]); }
+    finally { cancel(); }
   }
-  function flush(keepalive = false): Promise<boolean> {
-    cancel();
-    if (blocked || stopped) return Promise.resolve(false);
-    if (writing) return writing;
-    if (!dirty) return Promise.resolve(true);
-    writing = (async () => {
-      while (dirty && !stopped) {
-        dirty = false;
-        try {
-          const result = await service.save(data, revision, slot, keepalive);
-          revision = result.revision;
-        } catch (err) {
-          dirty = true;
-          if (stopped) return false;
-          const code = (err as ServiceError)?.status;
-          if (code >= 400 && code < 500 && code !== 429 && code !== 408) {
-            blocked = true;
-            state(code === 409 ? 'conflict' : code === 401 ? 'expired' : 'rejected');
-          } else { state('offline'); schedule(4500); }
-          return false;
-        }
-      }
-      state('saved');
-      return !dirty;
-    })().finally(() => { writing = null; });
-    return writing;
-  }
-  return {
-    data,
-    changed() {
-      if (stopped || blocked) return;
-      dirty = true;
-      state('pending');
-      if (!writing) schedule(options.delayMs ?? 320);
-    },
-    flush,
-    dispose() { stopped = true; cancel(); },
-  };
+  const loaded = await load().catch(err=>{
+    const status=Number((err as ServiceError)?.status);
+    if (!options.offlineService || (status>=400 && status<500 && status!==408 && status!==429)) throw err;
+    offline=true;
+    service=options.offlineService;
+    options.onState?.('offline');
+    return service.load<T>(slot);
+  });
+  const journal=offline?undefined:options.journal;
+  const draft=journal?recoverDraft(loaded,journal,journal.validate):null;
+  if(draft?.conflict) options.onDraftConflict?.();
+  const data=draft && !draft.conflict ? draft.data : loaded.data ?? initial();
+  return saveQueue<T>(data,loaded.revision,{
+    after:clock.after,delayMs:options.delayMs, journal, restored:draft?.conflict===false,
+    onLocalError:options.onLocalError,
+    onState:value=>options.onState?.(offline&&value==='saved'?'offline':value),
+    send:(snapshot,expected,keepalive)=>service.save(snapshot,expected,slot,keepalive)
+  });
 }

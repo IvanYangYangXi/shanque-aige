@@ -61,6 +61,12 @@ async function refresh(){
    $('#network').textContent=reason+'，仍可游客试玩';
  }
 }
-window.addEventListener('focus',refresh);
+// Coalesce focus storms. No polling while a game is open.
+let lastFocus=Date.now(), focusBusy=false;
+window.addEventListener('focus',async()=>{
+ if(document.hidden||busy||dialog.open||focusBusy||Date.now()-lastFocus<30000)return;
+ lastFocus=Date.now();focusBusy=true;
+ try{await refresh()}finally{focusBusy=false}
+});
 refresh().then(()=>{if(location.hash==='#forgot')panel('forgot');else if(location.hash==='#account')login.click()})
 })();
