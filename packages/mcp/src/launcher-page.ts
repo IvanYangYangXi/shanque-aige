@@ -32,7 +32,7 @@ dialog::backdrop{background:#070b12b8}label{display:block;margin:16px 0 6px}sele
 @media(max-width:690px){header{gap:14px;padding:12px 4%}main{padding:22px 4%}header .right{display:none}#search{order:3;max-width:none}.actions .info{flex-basis:100%}article{padding:15px}button{padding:8px 11px}}
 </style></head>
 <body><header><div class="brand"><img src="./shanque-128.png" width="37" height="37" alt="">山雀 Hub</div>
-<nav><button id="projects">工程</button><button id="engines">引擎</button></nav><div class="dim right" id="host"></div></header>
+<nav><button id="projects">工程</button><button id="engines">引擎</button><button id="sites">工坊发布</button></nav><div class="dim right" id="host"></div></header>
 <main><div class="row"><h1 id="heading"></h1><input class="right" id="search" type="search" aria-label="搜索" placeholder="搜索名称、目录或构建"><button class="primary" id="add"></button></div>
 <p id="desc" class="dim"></p><div id="message" role="status"></div><section id="online" hidden></section><div id="list"></div><div class="dim" id="summary"></div></main>
 <dialog id="dialog"><form id="form"><h2 id="title"></h2><p class="dim" id="help"></p><div id="fields"></div><div class="warn" id="error"></div><div class="actions"><button type="button" class="right" id="cancel">取消</button><button class="primary" id="save">保存</button></div></form></dialog>
@@ -196,9 +196,42 @@ function engine(e){
   if(!e.preferred&&e.available)foot.append(button('设为默认',()=>action(async()=>{await api('hub/default',{build:e.build});tell('已更新默认引擎。已绑定工程不受影响。')})));
   if(!e.host&&!e.preferred)foot.append(button('移除登记',()=>{if(confirm('仅移除登记，保留磁盘文件。'+bound.length+' 个绑定工程将需要重新登记本构建。')) action(async()=>{await api('hub/remove',{build:e.build});tell('已移除登记。')})}));
 }
+function renderSites(){
+  $('heading').textContent='工坊发布';
+  $('desc').textContent='从已构建的公开静态站仓库发布。账号、存档及数据库结构不会随网页迁移。';
+  $('online').hidden=true;$('list').replaceChildren();
+  const repo=el('input',''),env=el('input','');
+  for(const [id,input,title] of [['repo',repo,'GitHub 所有者/仓库名'],['env',env,'CloudBase 环境 ID']]){
+    input.value=localStorage.getItem('sq.site.'+id)||'';
+    input.placeholder=title;input.style.width='100%';
+    const label=el('label',title);label.append(input);$('list').append(label);
+    input.onchange=()=>localStorage.setItem('sq.site.'+id,input.value.trim());
+  }
+  for(const [site,name,info] of [['cloudbase','国内站 · CloudBase','仅上传至与仓库同名的子目录。请先在本机绑定环境与 CLI。'],['pages','海外站 · GitHub Pages','仅快进更新 gh-pages 分支。保留 Supabase 后台。']]){
+    const {foot}=card(name,info,'静态网站','');
+    foot.append(button('预览发布',async()=>{
+      const args={repo:repo.value.trim(),env:env.value.trim(),site};
+      busy=true;tell('正在核对主分支…');
+      try{
+        const preview=await api('hub/workshop',{...args,action:'preview'});
+        tell('');
+        if(tab!=='sites')return;
+        modal('确认发布到'+name,preview.target+' · '+args.repo+' · '+preview.sha+'。将更新线上静态文件。',[],async()=>{
+          tell('正在发布…');
+          try{await api('hub/workshop',{...args,action:'deploy',sha:preview.sha,target:preview.target})}
+          catch(e){tell('发布未确认，请核对线上文件。',true);throw e}
+          tell('已提交发布 · '+preview.target+' · '+short(preview.sha)+'，请检查线上页面。');
+        },'发布此版本');
+      }catch(e){tell(e.message,true)}finally{busy=false}
+    },'primary'));
+  }
+  $('summary').textContent='只填写公开标识，请勿填写令牌或私钥。';
+}
 function render(){
   const isProject=tab==='projects',all=isProject?projects:engines;
-  for(const k of ['projects','engines'])$(k).setAttribute('aria-selected',String(tab===k));
+  for(const k of ['projects','engines','sites'])$(k).setAttribute('aria-selected',String(tab===k));
+  $('search').hidden=$('add').hidden=tab==='sites';
+  if(tab==='sites'){renderSites();return}
   $('heading').textContent=isProject?'我的工程':'本机引擎';
   $('desc').textContent=isProject?'停止后台后可备份、升级或回退工程。已绑定的工程按指定构建打开。':'同版本号的不同构建以指纹区分。默认引擎用于未绑定工程。';
   $('add').textContent=isProject?'＋ 添加工程':'＋ 登记引擎';
@@ -213,11 +246,11 @@ async function refresh(){
   try{const r=await api('hub/state'+(boot.project?'?project='+encodeURIComponent(boot.project):''));
     if(n!==serial)return;
     if(JSON.stringify([engines,projects])!==JSON.stringify([r.engines,r.projects])||!$('heading').textContent){
-      engines=r.engines;projects=r.projects;render();
+      engines=r.engines;projects=r.projects;if(tab!=='sites')render();
     }
   }catch(e){tell(e.message,true)}
 }
-for(const k of ['projects','engines'])$(k).onclick=()=>{tab=k;$('search').value='';tell('');render()};
+for(const k of ['projects','engines','sites'])$(k).onclick=()=>{tab=k;$('search').value='';tell('');render()};
 $('search').oninput=render;
 refresh();setInterval(()=>{if(!busy&&!$('dialog').open&&!document.hidden) refresh()},5000);
 </script></body></html>`;
