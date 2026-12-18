@@ -1,5 +1,6 @@
 (()=>{
 const api=window.workshop,$=s=>document.querySelector(s),dialog=$('#account'),form=dialog.querySelector('form'),msg=$('#feedback'),login=$('#signin'),join=$('#join');
+if(!api){login.hidden=join.hidden=true;return}
 let me=null, mode='', challenge, busy=false;
 const titles={login:'登录',register:'注册账号',forgot:'忘记密码',reset:'重设密码',verify:'验证邮箱',profile:'我的工坊',pending:'查收确认邮件'};
 function draw(){
@@ -18,8 +19,8 @@ function panel(next,message=''){
   if(mode==='profile'){$('#accountEmail').textContent=me.account;$('#nickname').value=me.nickname}
   if(!dialog.open)dialog.showModal()
 }
-login.onclick=()=>panel(me&&!me.guest?'profile':'login');
-join.onclick=()=>panel('register');
+login.onclick=()=>!busy&&panel(me&&!me.guest?'profile':'login');
+join.onclick=()=>!busy&&panel('register');
 dialog.onclick=e=>{if(busy)return;const action=e.target.dataset.mode;if(action)panel(action);if(e.target.id==='close')dialog.close()};
 dialog.onclose=()=>{challenge=null;form.reset()};
 dialog.oncancel=e=>{if(busy)e.preventDefault()};
@@ -54,7 +55,11 @@ form.onsubmit=e=>{
 async function refresh(){
  if(busy||dialog.open)return;
  try{const u=await api.current();if(!busy&&!dialog.open){me=u;draw();$('#network').textContent=''}}
- catch{me=null;draw();$('#network').textContent='账号服务暂未连接，仍可游客试玩'}
+ catch(e){
+   me=null;draw();
+   const reason=e.message==='云开发组件加载失败'?'登录组件加载失败':e.status===401?'登录已过期':e.name==='TypeError'?'浏览器连接失败':e.message==='工坊云服务连接失败，请重新登录或重试'?'玩家资料暂不可用':'账号服务暂未连接';
+   $('#network').textContent=reason+'，仍可游客试玩';
+ }
 }
 window.addEventListener('focus',refresh);
 refresh().then(()=>{if(location.hash==='#forgot')panel('forgot');else if(location.hash==='#account')login.click()})

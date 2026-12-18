@@ -1,6 +1,6 @@
 ---
 name: aige-cloud
-description: 山雀云（Shanque Cloud）接入 Supabase、按当前 Agent 平台查找或配置 MCP、OAuth 或本机环境变量授权、打开 Windows 连接助手、迁移数据库、部署边缘函数、验证邮箱登录与跨游戏存档。用于山雀游戏的云服务配置和排障；本机单机玩法不需要 Supabase。
+description: 山雀云（Shanque Cloud）接入 CloudBase PostgreSQL 或 Supabase、按当前 Agent 平台查找或配置 MCP、OAuth 或本机环境变量授权、打开 Windows 连接助手、迁移数据库、部署边缘函数、验证邮箱登录与跨游戏存档。用于山雀游戏的云服务配置和排障；本机单机玩法不需要 Supabase。
 metadata:
   agent_created: "true"
 ---
@@ -8,6 +8,16 @@ metadata:
 # 山雀云
 
 若目标是将网页游戏发布至腾讯云开发 CloudBase 静态网站托管，按 aige-share 第 3 节执行。更换静态站点时保留现有 Supabase 用户和存档，核对新域名的邮箱回调与跨域配置。只有明确要求迁移后端时才规划数据迁移。
+
+## 国内工坊使用独立 CloudBase 后端
+
+1. 区分网站托管、玩家身份、数据库和管理员授权。先读站点 setup.js 和各游戏 game.json，再核对线上主机。仅迁移静态文件时延续原后端。明确要求独立运营时按精确主机名选择适配器，不跨站复用会话、不迁移原存档。不要仅凭域名判断已隔离。相同 CloudBase 环境和来源的应用可能共用身份，给游戏数据独立命名空间。
+2. [腾讯云官方 Codex 指南](https://docs.cloudbase.net/ai/cloudbase-ai-toolkit/ide-setup/codex)。先查当前会话 CloudBase 工具。Codex App 插件市场来源 TencentCloudBase/CloudBase-MCP，分支 main，安装 CloudBase。Windows Codex CLI 可运行仓库 tools/cloudbase/Connect-CloudBase-Codex.cmd。ChatGPT 工作模式的插件目录与 Codex App 分开。核验工具可用、登录状态、目标环境 ID 和托管目录后再写入。没有 MCP 时用已授权的控制台或 CLI。不索要密钥，不把管理员凭证写进网页。
+3. 已有 PostgreSQL 实例可用 app.rdb().rpc。检查实际 auth.uid()、anon、authenticated 与表权限。平台通用告警与实例不符时先查 pg_roles 和 to_regprocedure，禁止盲目忽略。首次安装参考 packages/shanque-cloud/cloudbase/001-workshop.sql，按游戏配置修改 game ID 和榜单白名单。已部署实例用新迁移，不重复建表。函数固定 search_path，使用 auth.uid() 对照当前账号，禁止匿名执行与客户端直读表，限制存档大小。公开榜单只返回显示名与成绩，不返回账号邮箱。客户端分数只适用于休闲展示。
+4. 在回滚事务里测试两个身份和两个游戏、存取、旧 revision 拒写、重复签到和排行榜，检查回滚后没有测试行，再部署。回读匿名调用权限、直接读表权限与已登录执行权限。共享实例不得改动其他产品的表或默认角色。
+5. 开启对应邮箱登录方式，核对安全域名、验证码和密码恢复。工坊和游戏同源，先等待 current()，按稳定用户 ID 绑定 servicesFor(id)。用户名与登录账号分离，游戏昵称留空继承。游客保留本机档，不自动覆盖云档。getSession 的空会话或已确认的 credentials not found 可按访客处理，其他异常保留错误提示。401 重新认证，409 重新载入，413 不要重试原数据。验收按 aige-share 的双站流程。
+
+## Supabase 站点
 
 先辨认两个独立连接：山雀 MCP 管理项目，Supabase 官方 MCP 管理云资源。游戏运行时访问山雀云 HTTP 服务。Agent 登录 Supabase 和玩家登录游戏是两件事。
 
@@ -42,6 +52,6 @@ aige cloud authorize <游戏目录...> --ref <项目编号> --origin <游戏站�
 2. 先准备可审查的材料：`cloud_supabase(action="migration", ref="项目编号", origins=["https://play.example.com"])` 生成 SQL；`cloud_supabase(action="function", ref="项目编号")` 生成函数参数。这些工具不修改云端。多游戏或仅有 CLI 时也可执行 `aige cloud prepare 游戏目录1 游戏目录2 --ref 项目编号 --origin https://play.example.com --out 构建目录外的路径`。不能联网时仍可生成并验证本地材料。
 3. 按用户授权和实际 Supabase 工具 schema，通过 apply_migration 应用缺失的迁移；先按 name 核对已应用记录。已有同名 shanque-cloud 函数先用 get_edge_function 比对，不能误覆盖另一个应用。deploy_edge_function 使用生成的入口及全部文件；此适配器的公开注册、登录、预检和健康接口不要求平台 JWT，由函数内部验证山雀会话。若目标平台不支持所需参数，明确说明阻塞点。超时后先查询远端状态，勿重复提交。
 4. `cloud_supabase(action="verify", ref="项目编号", origins=["https://play.example.com"])` 或 `aige cloud verify` 校验目标和来源；全部 healthy 后才将返回的 endpoint 写到当前项目的 remote 服务地址（`cloud_settings` 的 project 字段），启用 emailOnly、guests 和 saves，保留其他功能设置。重新构建，按授权发布。游戏脚本不要连接 MCP 地址。未验证时保持原服务。
-5. 牧场和游戏馆只用邮件链接。先部署同源确认页，再到 Supabase Authentication 开启邮箱注册及 Confirm email，Confirm sign up 模板保留 `{{ .ConfirmationURL }}`。URL Configuration 的 Site URL 应为线上可访问的默认落点，Redirect URLs 添加完整确认页地址（含路径与末尾斜杠）。保留其他应用的条目，共用项目先核对默认落点。注册和重发传同一 confirmPath。参考 [山雀云配置](https://github.com/IvanYangYangXi/shanque-aige/blob/main/packages/shanque-cloud/README.md#邮箱确认与重发)。
+5. Supabase 版牧场和游戏工坊使用邮件链接。先部署同源确认页，再到 Supabase Authentication 开启邮箱注册及 Confirm email，Confirm sign up 模板保留 `{{ .ConfirmationURL }}`。URL Configuration 的 Site URL 应为线上可访问的默认落点，Redirect URLs 添加完整确认页地址（含路径与末尾斜杠）。保留其他应用的条目，共用项目先核对默认落点。注册和重发传同一 confirmPath。参考 [山雀云配置](https://github.com/IvanYangYangXi/shanque-aige/blob/main/packages/shanque-cloud/README.md#邮箱确认与重发)。
 6. 内置发信只供团队测试，公开注册前配置自定义 SMTP 和发信额度。健康检查不验证投递。用获准的待确认测试邮箱，从「未收到确认邮件？」进入，倒计时结束后重发一次。核对请求、实际收件、最新链接、确认页和密码登录。已确认账号直接登录。429 时等待，勿自动重发；不要记录确认链接中的令牌。
 7. 从实际游戏域名验证免登录、退出、刷新续玩、两款游戏共用账号但进度独立。第三方 Cookie 受限时推荐同源代理。分别报告连接、迁移、部署、健康检查、邮件投递与登录，未执行的验收明确列出。

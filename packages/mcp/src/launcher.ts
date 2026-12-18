@@ -13,6 +13,7 @@ import { Hub, cliFor, projectLock, requiredVersion } from './hub';
 import { CoreClient, ensureCoreSession, verifyEngine } from './core-client';
 import { OnlineEngines } from './hub-online';
 import { ProjectHistory } from './hub-history';
+import { publishWorkshop } from './workshop-publish';
 import { launcherPage } from './launcher-page';
 
 export type LauncherHost = 'mcp' | 'cli' | 'desktop';
@@ -172,6 +173,7 @@ export class Launcher {
       };
       if (u.pathname.startsWith('/api/hub/') && origin && origin!=='http://'+host)
         throw new HttpError(403,'FORBIDDEN','请在本机 Hub 中管理引擎');
+      if(u.pathname==='/api/hub/workshop' && origin!=='http://'+host)throw new HttpError(403,'FORBIDDEN','请从 Hub 页面发布');
       const r = await this.route(req.method ?? 'GET', u.pathname, project,body,u);
       this.send(res, 200, { ok: true, ...r }, headers);
     } catch (e) {
@@ -188,6 +190,7 @@ export class Launcher {
       if(kind!=='git' && kind!=='zip') throw new HttpError(400,'VALIDATION_FAILED','请选择 Git 源码或预编译 ZIP');
       return kind as 'git'|'zip';
     };
+    if(method==='POST' && p==='/api/hub/workshop')return publishWorkshop(body);
     if(method==='GET' && p==='/api/hub/online') return {versions:await this.online.catalog(source())};
     if(method==='GET' && p==='/api/hub/progress') return {progress:this.online.progress};
     if(method==='GET' && p==='/api/hub/history') return {snapshots:await this.history.list(project())};
