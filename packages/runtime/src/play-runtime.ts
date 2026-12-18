@@ -11,6 +11,7 @@ import { Batcher } from './batching';
 import { createCameraRig } from './camera-rig';
 import { createAnimationModule } from './animation';
 import { AudioEngine } from './audio';
+import type { DamageHit } from './damage-numbers';
 import { GameUI, hudBarSystem } from './game-ui';
 export { EDITOR_UI_SAFE_TOP } from './game-ui';
 import { IndexedDbSave } from './save';
@@ -204,6 +205,21 @@ export class PlayRuntime {
     world.addSystem(this.anim.logic);
     world.addSystem(this.anim.sync);
     world.addSystem(this.hud);
+    const damage = this.ui.damage;
+    damage.clear();
+    world.addSystem(defineSystem({
+      name: 'aige.damage-numbers',
+      phase: 'post-logic',
+      update({ world, dt }) {
+        damage.advance(dt);
+        for (const type of ['combat.hit', 'ui.damage']) {
+          for (const hit of world.events.read('aige.damage-numbers', type, world.time.fixedFrame)) {
+            damage.push(hit as DamageHit);
+          }
+        }
+      },
+      dispose() { damage.clear(); },
+    }));
     world.addSystem(this.audioSystem());
     world.addSystem(this.portalSystem());
     this.hasHighlight = [...world.entities.values()].some((r) => r.components.has('Highlight'));
