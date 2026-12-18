@@ -1,6 +1,7 @@
 import { saveQueue, recoverDraft, type ManagedSave, type SyncState } from './save-queue';
 export type { ManagedSave, SyncState } from './save-queue';
-import { createGameClient, type ServiceError } from '@aige/shanque-cloud/client';
+export { createAssetCache } from './asset-cache';
+import { createLocalUsage, createGameClient, type ServiceError } from '@aige/shanque-cloud/client';
 export type { Ranking, Friend, PublicProfile, Badge, CheckIn, Counters } from '@aige/shanque-cloud/client';
 import { hostServices } from './host';
 
@@ -22,6 +23,12 @@ function browser() {
   const host = web.current();
   if (!host) throw new Error('This service needs a browser host');
   return host.window;
+}
+/** Opt in once at boot. Storage is scoped to the current origin. */
+export function startUsageLog(app:string) {
+  const w=browser() as Window & typeof globalThis & {SQUsage?:ReturnType<typeof createLocalUsage>};
+  const log=w.SQUsage??=createLocalUsage(w,app);
+  return { ...log, dispose(){if(w.SQUsage===log){delete w.SQUsage;log.dispose();}} };
 }
 export const clock = {
   now: () => browser().Date.now(),

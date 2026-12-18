@@ -1,3 +1,5 @@
+import { createLocalUsage } from './local-usage';
+export { createLocalUsage };
 export type PublicProfile = { id:string; nickname:string; avatar:string };
 export type Friend = PublicProfile & { status:'sent'|'received'|'friend' };
 export type Ranking = PublicProfile & { score:number; rank:number };
@@ -44,6 +46,12 @@ export class ServiceError extends Error {
 export function createGameClient(resolveBase: string | (() => string), getWindow: () => Window & typeof globalThis = () => window) {
   let owner: string | undefined;
   async function request<T>(route: string, body?: unknown, keepalive = false): Promise<T> {
+    const usage=(getWindow() as Window & {SQUsage?: ReturnType<typeof createLocalUsage>}).SQUsage;
+    if (!usage) return send<T>(route,body,keepalive);
+    const name=route.startsWith('save/')?(body?'save':'load'):route.replaceAll('/','.');
+    return usage.measure('game-api',name,()=>send<T>(route,body,keepalive));
+  }
+  async function send<T>(route:string,body:unknown,keepalive:boolean):Promise<T> {
     const prefix = typeof resolveBase === 'string' ? resolveBase : resolveBase();
     const w = getWindow();
     if (owner && body && !['login','register','verify','resend','guest','logout'].includes(route)) body = { ...body, owner };

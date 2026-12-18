@@ -135,3 +135,13 @@ prepare 仅生成迁移、index.js 和计划。authorize 使用官方 MCP SDK �
 - 浏览器版 ShanQueWorkshop.saveQueue、recoverDraft 对应 packages/sdk/src/save-queue.ts。修改队列后同步更新 browser/workshop.js，运行 node --test tools/test-save-queue.mjs。SDK 变更需要重新构建和导出游戏，已发布的游戏不会自动更新。
 
 成本排查时分开记录数据库计费时间、静态托管流量和 API 请求。减少同一计费时段内的写次数不保证按比例节省数据库费用。开发测试优先使用本地服务，勿为检测可用性定时查询生产数据库。静态站点也停服时，只有已在本机可用的页面或独立部署才能启动。
+
+## 本机用量日志和按需加载
+
+游戏启动时调用 `const usage = startUsageLog('demo')`，同一浏览器窗口只需启动一次，退出时调用 `usage.dispose()`。SDK 云客户端自动记录操作名、耗时和成功或失败。游戏自定义事件只传固定名称，禁止传玩家标识、凭证、存档内容和完整地址。无需查询云端。若使用普通网页，构建后把 CLI dist 的 usage.js 放在 workshop.js 之前加载，以 data-app 指定项目名，用 data-usage 按钮打开面板，也可调用 SQUsage.show()。
+
+- `usage.report()` 返回当前来源最近七天内最多 800 条样本，时间戳为 Unix 毫秒。使用 `toggle(false)` 暂停采样，`clear()` 删除日志。浏览器拒绝本地存储时仅保留内存数据。同源多页共用日志，按 app 区分。发生崩溃或并发覆盖时部分记录可能丢失。
+- cloud 的 status 为操作结果，成功统一为 200，未知失败为 0。rpcFiveMinuteWindows 是本机成功的 CloudBase 业务 RPC 所在的不重复五分钟窗口，无法推断后台定时任务、其他玩家、真实 CU 或扣费。API 调用数不等于 SQL 语句数。
+- asset 只采集同源白名单静态资源，bytes 为 Resource Timing 的 transferSize（含协议头）。传输为零且解码大小大于零时推测由浏览器缓存提供。跨域资源不统计。cache 的 loaded、joined、hit、evict、retry、error 分别表示载入完成、合并在途请求、内存命中、淘汰、重试、失败。不要把缓存事件和传输记录相加。
+- `createAssetCache({limit:2, log:(key,event,ms)=>usage.cache(key,event,ms)})` 创建按需缓存。用 `pin([activeKey])` 保护当前使用项，`load(key,loader)` 在首次使用时才调用加载器。键应含资产版本，切换后及时更新保护列表。容量限制针对已完成的可淘汰项，保护项和加载中任务可暂时超限。通过 dispose 回调释放资源。退出时清空缓存。
+- 测试命令为 `node --test tools/test-local-usage.mjs`。对照冷启动、重复进场和切回场景的导出日志，检查下载字节数和失败情况。

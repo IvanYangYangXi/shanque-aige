@@ -167,7 +167,7 @@ export class AssetLibrary {
     let p = this.models.get(key);
     if (!p) {
       p = this.loadModel(a);
-      p.catch(() => this.models.delete(key));
+      p.catch(() => { if (this.models.get(key) === p) this.models.delete(key); });
       this.models.set(key, p);
     }
     return p;
@@ -315,7 +315,7 @@ export class AssetLibrary {
     let p = this.textures.get(key);
     if (!p) {
       p = this.loadTexture(a, srgb);
-      p.catch(() => this.textures.delete(key));
+      p.catch(() => { if (this.textures.get(key) === p) this.textures.delete(key); });
       this.textures.set(key, p);
     }
     return p;

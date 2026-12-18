@@ -132,7 +132,12 @@ function recoverDraft(loaded, journal, validate) {
     const domestic=!!env;
     const confirm=new URL('confirm/',home);
     if(confirm.origin!==location.origin) throw Error('工坊必须与游戏同源');
-    const unwrap=async p=>{const {data,error}=await p;if(error)throw Error(error.message||'身份认证失败');return data};
+    const track=(source,name,fn)=>root.SQUsage?root.SQUsage.measure(source,name,fn):fn();
+    const unwrap=(p,name)=>track('cloudbase-auth',name,async()=>{
+      const {data,error}=await p;
+      if(error)throw Object.assign(Error(error.message||'身份认证失败'),{status:error.status});
+      return data
+    });
     let auth, db, remote, starting;
     async function init(){
       if(domestic){
@@ -155,7 +160,10 @@ function recoverDraft(loaded, journal, validate) {
     }
     function servicesFor(player){
       if(!domestic)return remote;
-      async function request(op,k='main',v={},expected=0){
+      function request(op,k='main',v={},expected=0){
+        return track('cloudbase-rpc',op,()=>rpc(op,k,v,expected))
+      }
+      async function rpc(op,k='main',v={},expected=0){
         await ready();
         const {data,error}=await deadline(db.rpc('sq_play_v1',{g:game,player,op,k,v,expected}),10000);
         if(error)throw Object.assign(Error('工坊云服务连接失败，请重新登录或重试'),{status:error.status});
@@ -180,13 +188,13 @@ function recoverDraft(loaded, journal, validate) {
       await ready();
       if(!domestic)return auth.current();
       let session;
-      try{session=(await unwrap(auth.getSession()))?.session}
+      try{session=(await unwrap(auth.getSession(),'session'))?.session}
       catch(err){
         if(/^credentials not found$/i.test(err.message||''))return null;
         throw err
       }
       if(!session)return null;
-      const u=(await unwrap(auth.getUser())).user;
+      const u=(await unwrap(auth.getUser(),'user')).user;
       if(!(u?.id||u?.uid)||u.is_anonymous)return null;
       return {id:u.id||u.uid,name:u.email,guest:false,nick:u.user_metadata?.nickName||u.user_metadata?.nickname||u.nickname||u.nickName}
     }
@@ -232,7 +240,7 @@ function recoverDraft(loaded, journal, validate) {
     }
     async function login(email,password){
       await ready();
-      if(domestic)await unwrap(auth.signInWithPassword({email,password}));
+      if(domestic)await unwrap(auth.signInWithPassword({email,password}),'login');
       else await auth.login(email,password);
       reading=null;
       const u=await current();
@@ -242,8 +250,8 @@ function recoverDraft(loaded, journal, validate) {
     async function register(email,password){
       await ready();
       if(domestic){
-        const otp=await unwrap(auth.signUp({email,password}));
-        return async token=>{await unwrap(otp.verifyOtp({token}));return (await current())||login(email,password)}
+        const otp=await unwrap(auth.signUp({email,password}),'register');
+        return async token=>{await unwrap(otp.verifyOtp({token}),'verify');return (await current())||login(email,password)}
       }
       try{await auth.register(email,password,confirm.pathname)}
       catch(e){if(e.code==='email_pending')return null;throw e}
@@ -252,15 +260,15 @@ function recoverDraft(loaded, journal, validate) {
     async function recover(email){
       await ready();
       if(domestic){
-        const flow=await unwrap(auth.resetPasswordForEmail(email));
-        return async(nonce,password)=>unwrap(flow.updateUser({nonce,password}))
+        const flow=await unwrap(auth.resetPasswordForEmail(email),'reset');
+        return async(nonce,password)=>unwrap(flow.updateUser({nonce,password}),'password')
       }
       const url=new URL('/auth/v1/recover',endpoint);url.searchParams.set('redirect_to',confirm.href);
       const res=await fetch(url,{method:'POST',headers:{apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({email})});
       if(!res.ok)throw Error(res.status===429?'请求过于频繁，请稍后再试':'未能发送重置邮件，请稍后再试');
       return null
     }
-    async function logout(){reading=null;await ready();if(domestic)await unwrap(auth.signOut());else await auth.logout()}
+    async function logout(){reading=null;await ready();if(domestic)await unwrap(auth.signOut(),'logout');else await auth.logout()}
     function localSave(uid){
       const path='sq.play.save:'+game+':'+uid;
       const read=()=>JSON.parse(localStorage.getItem(path)||'null')||{revision:0,data:null};
