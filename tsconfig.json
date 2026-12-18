@@ -3,6 +3,12 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "paths": {
+      "@aige/runtime/logic": ["./packages/runtime/src/logic.ts"],
+      "@aige/sdk/host": ["./packages/sdk/src/host.ts"],
+      "@aige/sim/*": ["./packages/sim/src/*.ts"],
+      "@aige/*": ["./packages/*/src/index.ts"]
+    },
     "lib": [
       "ES2023",
       "DOM",

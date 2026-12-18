@@ -326,6 +326,20 @@ input.wide { width: 100%; }
 .mode-switch button { min-width: 44px; }
 .ui-stage { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--bg); }
 .ui-bar { display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.center:has(.ui-stage.live) { overflow:hidden; }
+.ui-zoom { display:flex; gap:2px; align-items:center; }
+.ui-zoom button:nth-child(2) { width:54px; font-variant-numeric:tabular-nums; }
+.ui-host.hand, .ui-host.hand .ui-handle { cursor:grab !important; }
+.ui-host.panning, .ui-host.panning .ui-handle { cursor:grabbing !important; }
+.ui-stage.live, .ui-stage.live .ui-host { background: transparent; }
+.ui-stage.live .ui-frame { background: transparent; box-shadow: 0 0 0 1px var(--line), 0 0 0 5000px var(--bg); }
+.viewport.ui-backdrop > :not(.vp-stage), .ui-backdrop .device-mask { display:none; }
+.viewport.ui-backdrop .vp-stage { inset:0 !important; width:100% !important; height:100% !important; transform:none !important; }
+.motion { display:grid; gap:7px; padding:7px; min-width:0; }
+.motion .row-motion { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.motion input[type=range] { width:100%; margin:0; accent-color:#63b6ff; }
+.motion button.active { background:#295a89; color:white; }
+.motion .muted { font-size:11px; line-height:1.5; }
 .ui-bar label.check { display: flex; align-items: center; gap: 3px; }
 .ui-host { position: relative; flex: 1; overflow: hidden; outline: none; background: repeating-conic-gradient(#1b1e23 0 25%, #202329 0 50%) 0 0 / 24px 24px; user-select: none; }
 .ui-frame { position: absolute; background: linear-gradient(#3b4656, #1d222b); box-shadow: 0 0 0 1px #000, 0 8px 30px #0009; pointer-events: none; }

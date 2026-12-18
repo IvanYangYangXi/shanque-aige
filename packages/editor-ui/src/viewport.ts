@@ -12,6 +12,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
+import { motionPose, type MotionKey } from '@aige/core';
 import { AssetLibrary, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { camSpeedLabel, EditorCamera } from './camera';
@@ -281,6 +282,7 @@ export class Viewport {
   }
 
   /** 有变化：接下来 0.5 秒每帧重画（编辑视图的按需渲染，和画质档位无关） */
+  motionPreview?: {id: string; key: MotionKey};
   poke(): void { this.busyUntil = performance.now() + 500; }
 
   /** 2D / 3D 视图切换后：手柄相机、网格、选中描边 */
@@ -794,7 +796,15 @@ export class Viewport {
     }
     if (this.shouldDraw(now)) {
       const t0 = performance.now();
-      this.renderOnce();
+      // Only pose the render node during drawing. Gizmo edits still read the base transform.
+      const preview = !this.play && this.motionPreview;
+      const node = preview && this.view.nodes.get(preview.id)?.node;
+      if (preview && node) {
+        const base = readTransform(node);
+        this.view.setTransform(preview.id, motionPose(base, preview.key));
+        try { this.renderOnce(); }
+        finally { this.view.setTransform(preview.id, base); node.updateMatrixWorld(true); }
+      } else this.renderOnce();
       this.renderTimes.push(performance.now() - t0);
       if (this.renderTimes.length > 600) this.renderTimes.splice(0, this.renderTimes.length - 600);
       this.lastDrawAt = now;
