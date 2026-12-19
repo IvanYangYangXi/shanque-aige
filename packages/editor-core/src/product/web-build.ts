@@ -169,6 +169,9 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     }
     texts.push({ from: rel, text });
   }
+  for(const rel of await walk(root, 'ui', r=>r.endsWith('/view.json') || r.endsWith('.ui.json'))){
+    texts.push({from:rel,text:await fs.readFile(path.join(root,rel),'utf8')});
+  }
   const used = new Map<string, AssetRecord>();
   const missing = new Set<string>();
   const queue: { guid: string; from: string }[] = [];
@@ -283,9 +286,14 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
   };
   const mp = o.multiplayer ?? p.manifest.multiplayer?.enabled === true;
   if (mp) manifest.multiplayer = netSettingsOf({ ...(p.manifest.multiplayer ?? {}), enabled: true });
+  for (const name of new Set(manifest.ui?.map(d => d.vars.viewTemplate))) {
+    if (typeof name !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(name)) continue;
+    for (const file of await walk(root, 'ui/views/' + name, r => /\.(json|html|js|css|png|jpg|webp|svg|mp3|ogg)$/i.test(r)))
+      await copy(path.join(root, file), 'project/' + file);
+  }
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');
-  await write('index.html', html);
+  await write('index.html', manifest.ui?.some(d=>d.vars.viewTemplate) ? html.replace('</head>', '<style>body:has(.aige-template) #fs{display:none!important}</style></head>') : html);
   await copy(path.join(o.playerDir, 'player.js'), 'player.js');
   let multiplayer: WebBuildResult['multiplayer'] = null;
   if (mp) {

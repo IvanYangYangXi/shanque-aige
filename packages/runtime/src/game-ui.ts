@@ -67,6 +67,7 @@ export class GameUI implements UiApi {
   stats = { bars: 0, actionBars: 0, cards: 0, dialogs: 0, texts: 0 };
   /** 界面文件（ui/*.ui.json）：名字 → 状态 */
   private screens = new Map<string, ScreenEntry>();
+  private templateDocs: UiDoc[] = [];
   private screenLayer: HTMLDivElement;
   private safeProbe: HTMLDivElement;
   private screenKeys = (e: KeyboardEvent) => {
@@ -119,6 +120,7 @@ export class GameUI implements UiApi {
 
   /** 装入或热重载界面文件：保留变量和显示状态；文件里没有了的界面移除 */
   setScreens(docs: UiDoc[]): void {
+    this.templateDocs = docs.filter(d => d.vars.viewTemplate);
     const names = new Set(docs.map((d) => d.name));
     for (const d of docs) {
       const s = this.entry(d.name);
@@ -152,7 +154,7 @@ export class GameUI implements UiApi {
       }
       if (!s.st.shown) { if (s.view) s.view.el.style.display = 'none'; continue; }
       if (!s.view) {
-        s.view = new ScreenView(s.doc, { urlOf: this.o.urlOf, component: this.o.component, onClick: (id, extra) => this.o.emit?.(UI_CLICK_EVENT, { screen: s.name, id, ...extra }) }, s.st.vars);
+        s.view = new ScreenView(s.doc, { documents: () => this.templateDocs, urlOf: this.o.urlOf, component: this.o.component, onClick: (id, extra) => this.o.emit?.(UI_CLICK_EVENT, { screen: s.name, id, ...extra }) }, s.st.vars);
         this.screenLayer.appendChild(s.view.el);
       }
       if (s.view.el.style.display === 'none') s.view.motionStart = performance.now();

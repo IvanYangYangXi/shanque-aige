@@ -144,6 +144,9 @@ export function UiCanvas() {
   const guides = useUi((s) => s.guides);
   const screens = useUi((s) => s.screens);
   const sceneDoc = useStore((s) => s.doc);
+  useEffect(() => {
+    if (doc?.vars.viewTemplate && preset === '16:9') setUi({preset:'phone-portrait'});
+  }, [doc?.name]);
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [tick, setTick] = useState(0);
   const [snap, setSnap] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
@@ -204,18 +207,21 @@ export function UiCanvas() {
   };
 
   /** 点在哪个控件上（最上层、最深的） */
-  const hit = (px: number, py: number): string | null => {
-    const d = curDoc();
-    if (!d) return null;
-    let best: string | null = null;
-    walkWidgets(d.widgets, (w) => {
-      const r = rects.get(w.id);
-      if (!r || w.visible === false) return;
-      const s = toScreen(r);
-      if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) best = w.id;
-    });
-    return best;
+  const hits = (px: number, py: number): UiWidget[] => {
+    const found: UiWidget[] = [];
+    const visit = (list: UiWidget[]) => {
+      for (const w of list) {
+        const r = rects.get(w.id);
+        if (!r || w.visible === false) continue;
+        const s = toScreen(r);
+        if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) found.push(w);
+        if (w.children) visit(w.children);
+      }
+    };
+    visit(curDoc()?.widgets ?? []);
+    return found.reverse();
   };
+  const hit = (px: number, py: number) => hits(px, py)[0]?.id ?? null;
 
   const local = (e: { clientX: number; clientY: number }) => { const r = host.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
 
@@ -225,7 +231,7 @@ export function UiCanvas() {
     const [px, py] = local(e);
     const handle = (e.target as HTMLElement).dataset.handle;
     let ids = getUi().sel;
-    if (!handle) {
+    if (!handle && !(e.target as HTMLElement).dataset.moveSelection) {
       const id = hit(px, py);
       const add = e.ctrlKey || e.shiftKey || e.metaKey;
       if (!id) { if (!add) setUi({ sel: [] }); drag.current = { kind: 'marquee', startX: px, startY: py, items: [], moved: false }; (e.target as HTMLElement).setPointerCapture(e.pointerId); return; }
@@ -352,7 +358,11 @@ export function UiCanvas() {
     const id = hit(px, py);
     if (id && !getUi().sel.includes(id)) setUi({ sel: [id] });
     if (!getUi().sel.length) return;
+    const layers = hits(px, py);
     openMenu(e, [
+      ...(layers.length > 1 ? [...layers.map(w => ({
+        label: '选中 · ' + (w.name || w.id), onClick: () => setUi({ sel: [w.id] }),
+      })), 'sep' as const] : []),
       { label: '复制', hint: 'Ctrl+C', onClick: () => copySel() },
       { label: '粘贴', hint: 'Ctrl+V', onClick: () => void paste() },
       { label: '创建副本', hint: 'Ctrl+D', onClick: () => void duplicateSel() },
@@ -404,7 +414,7 @@ export function UiCanvas() {
           const single = sel.length === 1;
           return (
             <div key={id} className="ui-sel" style={{ left: s.x, top: s.y, width: s.w, height: s.h }}>
-              <span className="ui-sel-tag">{w?.name || id} · {w?.type}</span>
+              <span className="ui-sel-tag" data-move-selection="1" title="拖动选中控件" style={{ pointerEvents: "auto", cursor: "move" }}>{w?.name || id} · {w?.type}</span>
               {single && HANDLES.map((h) => <div key={h} className={'ui-handle ' + h} data-handle={h} />)}
               {single && guides && w && <AnchorLine w={w} parent={toScreen(parentOf(id).rect)} self={s} />}
             </div>
@@ -603,7 +613,31 @@ function UiTree() {
   const open = useUi((s) => s.open);
   const [over, setOver] = useState<{ id: string; where: 'in' | 'before' | 'after' } | null>(null);
   const rows: { w: UiWidget; depth: number; parent: UiWidget | null }[] = [];
-  if (doc) walkWidgets(doc.widgets, (w, parent, depth) => rows.push({ w, depth, parent }));
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  useEffect(() => setCollapsed(new Set()), [open]);
+  useEffect(() => {
+    const d = curDoc();
+    if (!d) return;
+    setCollapsed(prev => {
+      if (!prev.size) return prev;
+      const next = new Set(prev);
+      for (const id of sel) {
+        let p = findWidget(d, id)?.parent;
+        while (p) {
+          next.delete(p.id);
+          p = findWidget(d, p.id)?.parent;
+        }
+      }
+      return next.size === prev.size ? prev : next;
+    });
+  }, [sel, open]);
+  const visit = (list: UiWidget[], parent: UiWidget | null, depth: number) => {
+    for (const w of list) {
+      rows.push({ w, parent, depth });
+      if (w.children && !collapsed.has(w.id)) visit(w.children, w, depth + 1);
+    }
+  };
+  if (doc) visit(doc.widgets, null, 0);
   const click = (id: string, e: React.MouseEvent) => {
     const cur = getUi().sel;
     if (e.ctrlKey || e.metaKey) setUi({ sel: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
@@ -636,12 +670,21 @@ function UiTree() {
         {!doc && <div className="empty">{screens.length ? '选择一个界面' : '还没有界面'}</div>}
         {doc && !rows.length && <div className="empty">界面是空的：把上面的控件拖到画布上</div>}
         {rows.map(({ w, depth, parent }) => (
-          <div key={w.id} className={'row' + (sel.includes(w.id) ? ' sel' : '') + (over?.id === w.id ? ' drop-' + over.where : '') + (w.visible === false ? ' is-hidden' : '')} style={{ paddingLeft: 8 + depth * 14 }}
+          <div key={w.id} className={'row' + (sel.includes(w.id) ? ' sel' : '') + (over?.id === w.id ? ' drop-' + over.where : '') + (w.visible === false ? ' is-hidden' : '')} title={w.name || w.id} style={{ paddingLeft: 3 + depth * 9 }}
             draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-aige-ui-node', w.id); e.dataTransfer.effectAllowed = 'move'; }}
             onDragOver={(e) => { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const fy = (e.clientY - r.top) / r.height; setOver({ id: w.id, where: UI_CONTAINERS.has(w.type) && fy > 0.25 && fy < 0.75 ? 'in' : fy < 0.5 ? 'before' : 'after' }); }}
             onDragLeave={() => setOver(null)} onDrop={(e) => drop(w, parent, over?.where ?? 'after', e)}
             onClick={(e) => click(w.id, e)}
             onDoubleClick={async () => { const n = await ask({ title: '控件名称', input: w.name ?? '', okLabel: '确定' }); if (n !== null) void uiEdit('重命名控件', [{ op: 'update', id: w.id, set: { name: n } }]); }}>
+            {w.children?.length ? <button type="button" aria-expanded={!collapsed.has(w.id)}
+              title={collapsed.has(w.id) ? '展开组合' : '折叠组合'}
+              style={{ width: 16, padding: 0, color: 'inherit', background: 'transparent', border: 0 }}
+              onDoubleClick={e => e.stopPropagation()} onClick={e => {
+                e.stopPropagation();
+                const next = new Set(collapsed);
+                if (!next.delete(w.id)) next.add(w.id);
+                setCollapsed(next);
+              }}>{collapsed.has(w.id) ? '▸' : '▾'}</button> : <span style={{ width: 16 }} />}
             <span className="icon">{TYPE_ICON[w.type]}</span>
             <span className="name">{w.name || w.id}{w.name ? <span className="muted mono"> {w.id}</span> : null}</span>
             <span className={'eye' + (w.visible === false ? '' : ' all')} title="可见（编辑器预览）" onClick={(e) => { e.stopPropagation(); void uiEdit((w.visible === false ? '显示' : '隐藏') + '控件 ' + w.id, [{ op: 'update', id: w.id, set: { visible: w.visible === false } }]); }}>{w.visible === false ? '◌' : '●'}</span>

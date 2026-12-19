@@ -52,7 +52,9 @@ export function injectUiCss(id: string, css: string): void {
   document.head.appendChild(s);
 }
 
+import { TemplateView } from './template-view';
 export interface ScreenHost {
+  documents?: () => UiDoc[];
   /** 资产 GUID → URL */
   urlOf?: (guid: string) => string | null;
   /** entity: / tag: 绑定读组件数据 */
@@ -102,6 +104,7 @@ export class ScreenView {
   rects = new Map<string, UiRect>();
   private nodes = new Map<string, NodeState>();
   private seen = new Set<string>();
+  private template?: TemplateView;
   private sizeKey = '';
 
   constructor(doc: UiDoc, readonly host: ScreenHost = {}, vars?: Record<string, unknown>) {
@@ -150,8 +153,14 @@ export class ScreenView {
     }
     this.seen.clear();
     this.rects.clear();
-    this.place(this.doc.widgets, this.el, '', m.width, m.height, null, 0, 0, this.ctx());
+    const widgets = !this.host.editor && this.doc.vars.viewTemplate && this.doc.vars.viewRoot &&
+      this.vars.currentPage !== this.doc.name ? [] : this.doc.widgets;
+    this.place(widgets, this.el, '', m.width, m.height, null, 0, 0, this.ctx());
     for (const [k, n] of this.nodes) if (!this.seen.has(k)) { n.el.remove(); this.nodes.delete(k); }
+    if (this.doc.vars.viewTemplate && (this.host.editor || this.doc.vars.viewRoot)) {
+      this.template ??= new TemplateView(this.el, this.host);
+      this.template.sync(this.doc, this.vars, w, h, m.scale, m.offsetX, m.offsetY);
+    } else if (this.template) { this.template.dispose(); this.template = undefined; }
   }
 
   private visible(w: UiWidget, c: BindingContext): boolean {
@@ -180,7 +189,15 @@ export class ScreenView {
       this.seen.add(key);
       const pos = r.x.toFixed(2) + ',' + r.y.toFixed(2) + ',' + r.w.toFixed(2) + ',' + r.h.toFixed(2);
       if (n.pos !== pos) { n.pos = pos; Object.assign(n.el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }
-      this.content(n, w, c, key);
+      // Template nodes supply layout and picking. The frame draws their content.
+      const targets = this.doc.vars.viewTemplate && this.doc.vars.targets;
+      const mapped = !!targets && Object.hasOwn(targets, w.id);
+      if (mapped) {
+        n.el.style.visibility = 'hidden';
+      } else {
+        n.el.style.visibility = parent && targets && Object.hasOwn(targets, parent.id) ? 'visible' : '';
+        this.content(n, w, c, key);
+      }
       if (w.type === 'Panel' && w.children?.length) this.place(w.children, n.el, prefix, r.w, r.h, w, ax + r.x, ay + r.y, c);
       if (w.type === 'List' && w.children) {
         let items = this.prop(w, 'items', c);
@@ -352,7 +369,7 @@ export class ScreenView {
   }
 
   dispose(): void {
-    this.el.remove();
+    this.template?.dispose(); this.el.remove();
     this.nodes.clear();
   }
 }
