@@ -12,3 +12,4 @@ Thumbs.db
 packages/desktop/release*/
 packages/desktop/stage/
 .tmp-*.log
+/.aige-preview-*/

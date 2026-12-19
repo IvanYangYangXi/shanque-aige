@@ -1,12 +1,40 @@
 // 构建：Node 端打成单文件 packages/cli/dist/aige.mjs；编辑器界面打成 packages/editor-ui/dist/。
 import { build, context } from 'esbuild';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const watch = process.argv.includes('--watch');
-const r = (...p) => path.join(root, ...p);
+// A copied pnpm workspace can still have junctions to an older checkout.
+// Resolve workspace exports here and keep the live editor's dist intact.
+const isolated = process.argv.includes('--isolated');
+export const outputHome = isolated ? mkdtempSync(path.join(root, '.aige-preview-')) : root;
+const r = (...p) => path.join(isolated && p[0].includes('/dist') ? outputHome : root, ...p);
+const alias = {};
+if (isolated) {
+  for (const dir of readdirSync(r('packages'))) {
+    const base = r('packages', dir);
+    const manifest = path.join(base, 'package.json');
+    if (!existsSync(manifest)) continue;
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    if (!pkg.name?.startsWith('@aige/')) continue;
+    const entries = typeof pkg.exports === 'string' ? { '.': pkg.exports } : pkg.exports;
+    for (const [key, target] of Object.entries(entries ?? {})) {
+      if (typeof target === 'string' && key.startsWith('.') && !key.includes('*'))
+        alias[pkg.name + key.slice(1)] = path.resolve(base, target);
+    }
+  }
+  for (const name of ['@aige/core', '@aige/editor-core', '@aige/runtime']) {
+    if (!alias[name] || !existsSync(alias[name])) throw Error('缺少本地源码入口 ' + name);
+  }
+  const deps = r('packages/cli/node_modules');
+  if (existsSync(deps)) {
+    mkdirSync(path.join(outputHome, 'packages/cli'), { recursive: true });
+    symlinkSync(deps, path.join(outputHome, 'packages/cli/node_modules'), 'junction');
+  }
+}
 
 const uiDist = r('packages/editor-ui/dist');
 rmSync(uiDist, { recursive: true, force: true });
@@ -23,6 +51,7 @@ const copyStatic = () => {
 };
 
 const nodeOpts = {
+  alias,
   entryPoints: [r('packages/cli/src/main.ts')],
   outfile: r('packages/cli/dist/aige.mjs'),
   bundle: true, platform: 'node', format: 'esm', target: 'node24', sourcemap: 'linked',
@@ -49,6 +78,7 @@ const threeWebgpu = {
 };
 
 const uiOpts = {
+  alias,
   entryPoints: [r('packages/editor-ui/src/main.tsx')],
   outfile: path.join(uiDist, 'editor.js'),
   bundle: true, platform: 'browser', format: 'esm', target: 'chrome120', sourcemap: 'linked',
@@ -69,6 +99,7 @@ const playerOpts = {
 
 // 分享版网页的两个小脚本（docs/16）：share-shim.js（微信适配、音频解锁）、share.js（分享页二维码），project_share 从这里复制
 const shareOpts = {
+  alias,
   entryPoints: { 'share-shim': r('packages/player/src/share-shim.ts'), share: r('packages/player/src/share-page.ts') },
   outdir: playerDist, bundle: true, platform: 'browser', format: 'iife', target: 'chrome90', minify: !watch, logLevel: 'info',
 };
@@ -79,5 +110,9 @@ if (watch) {
   console.log('watching…');
 } else {
   await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(shareOpts)]);
+  if (isolated) await build({
+    ...nodeOpts, entryPoints: [r('packages/asset-convert/src/model.ts')],
+    outfile: r('packages/cli/dist/check-model.mjs'),
+  });
 
 }
