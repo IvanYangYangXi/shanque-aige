@@ -7,7 +7,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cloudInfo } from './cloud';
 import { netServerFileFor, writeNetServer } from './net-build';
-import { ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, heightToU16, type GameAsset, type GameManifest } from '@aige/core';
+import { uiTemplateDir, parseUiTemplate, ENGINE_VERSION, GAME_MANIFEST_FORMAT, netSettingsOf, parseScene, serializeScene, worldSettingsOf, heightToU16, type GameAsset, type GameManifest } from '@aige/core';
 import type { AssetRecord } from '../assets';
 import { CoreError } from '../errors';
 import type { ProjectService } from '../project';
@@ -187,6 +187,33 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     }
     texts.push({ from: rel, text });
   }
+  const screens = uiDocs(p);
+  await screens.ready;
+  const ui = screens.all();
+  const templateFiles = new Set<string>();
+  for (const doc of ui) texts.push({ from: 'ui/' + doc.name + '.ui.json', text: JSON.stringify(doc) });
+  for (const name of new Set(ui.map(doc => doc.vars.viewTemplate).filter(Boolean))) {
+    const dir = uiTemplateDir(name);
+    const manifestFile = dir + '/view.json';
+    // Do not publish unrelated files or follow links outside the template.
+    for (const part of ['ui', 'ui/views', dir]) {
+      if (!(await fs.lstat(path.join(root, part))).isDirectory()) throw Error('Invalid UI directory: ' + part);
+    }
+    const realRoot = await fs.realpath(root);
+    const check = async (rel: string) => {
+      const src = path.join(root, rel);
+      if (await fs.realpath(src) !== path.join(realRoot, rel) || !(await fs.stat(src)).isFile())
+        throw Error('Invalid template file: ' + rel);
+      templateFiles.add(rel);
+    };
+    await check(manifestFile);
+    const list = parseUiTemplate(JSON.parse(await fs.readFile(path.join(root, manifestFile), 'utf8')));
+    for (const file of [...list.styles, ...list.markup, ...list.scripts]) await check(dir + '/' + file);
+    for (const guid of Object.values(list.images)) {
+      if (!p.assets.index.has(guid)) throw Error(manifestFile + ' 缺少资产 ' + guid);
+      texts.push({ from: manifestFile, text: guid });
+    }
+  }
   const used = new Map<string, AssetRecord>();
   const missing = new Set<string>();
   const queue: { guid: string; from: string }[] = [];
@@ -294,7 +321,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
     format: GAME_MANIFEST_FORMAT, name: p.manifest.name, displayName: p.manifest.displayName ?? p.manifest.name,
     engineVersion: ENGINE_VERSION, startScene: p.manifest.startScene, scenes, assets, settings, scripts,
     tables: await allTableRows(p),
-    ui: await (async () => { const s = uiDocs(p); await s.ready; return s.all(); })(),
+    ui,
     navmeshes,
     errorReport: o.errorReportUrl ? { url: o.errorReportUrl } : null, builtAt,
     orientation: p.manifest.orientation ?? 'any',
@@ -311,6 +338,7 @@ export async function buildWeb(p: ProjectService, o: WebBuildOptions): Promise<W
       'ENV HOST=0.0.0.0 PORT=8080 AIGE_DATA_DIR=/data', 'USER node', 'VOLUME ["/data"]', 'EXPOSE 8080', 'CMD ["node","server.mjs"]', ''].join('\n'));
   } else if (mp && embedded) warnings.push('联机服务器未内置账号服务，请另配 gameServices 地址');
   if (mp) manifest.multiplayer = netSettingsOf({ ...(p.manifest.multiplayer ?? {}), enabled: true });
+  for (const file of templateFiles) await copy(path.join(root, file), 'project/' + file);
   await write('game.json', JSON.stringify(manifest, null, 2));
   const html = (await fs.readFile(path.join(o.playerDir, 'index.html'), 'utf8')).replace('<title>山雀 · AIGE</title>', '<title>' + escapeHtml(manifest.displayName) + '</title>');
   if (html.includes('./shanque-128.png')) await copy(path.join(o.playerDir, 'shanque-128.png'), 'shanque-128.png');

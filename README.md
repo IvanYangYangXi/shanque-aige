@@ -8,6 +8,8 @@
 
 开发前先读 [AGENTS.md](AGENTS.md) 和 [Git 分支与发布规范](docs/git-release.md)。Windows x64 可使用正式 Release 的便携 ZIP；需要修改源码时选择 Git。
 
+[Web UI 模板与计数器示例](docs/web-ui-template.md) · 在界面编辑器中预览自定义 HTML、CSS 和脚本，并随游戏一起打包。
+
 ## 山雀品牌
 
 <img src="./brand/shanque_emo.png" width="96" height="96" alt="山雀标志，蓝底白色小鸟">
