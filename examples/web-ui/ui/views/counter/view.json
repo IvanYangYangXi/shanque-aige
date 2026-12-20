@@ -1,0 +1,5 @@
+{
+  "styles": ["counter.css"],
+  "markup": ["counter.html"],
+  "scripts": ["counter.js"]
+}

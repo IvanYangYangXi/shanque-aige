@@ -280,3 +280,29 @@ describe('预制体实例：发布产物和 player.boot 都拿到展开后的场
     } finally { await q.close(); }
   });
 });
+
+it('Web UI 模板只发布清单引用的资源，保留播放器标记，缺文件时停止构建', async () => {
+  const dir = await createProject({ templateDir: TEMPLATE, dest: path.join(tmp, 'views'), name: 'views' });
+  const view = path.join(dir, 'ui/views/shop');
+  const playerDir = path.join(tmp, 'template-player');
+  await fs.mkdir(view, { recursive: true });
+  await fs.mkdir(playerDir);
+  await fs.writeFile(path.join(playerDir, 'index.html'), '<html data-aige-player="template"><head></head></html>');
+  await fs.writeFile(path.join(playerDir, 'player.js'), '');
+  await fs.writeFile(path.join(dir, 'ui/shop.ui.json'), JSON.stringify({
+    format: 'aige.ui/1', name: 'shop', vars: { viewTemplate: 'shop', viewRoot: true, viewHideFullscreen: true }, widgets: [],
+  }));
+  await fs.writeFile(path.join(view, 'view.json'), JSON.stringify({ scripts: ['shop.js'] }));
+  await fs.writeFile(path.join(view, 'draft.js'), 'unpublished');
+  const project = await ProjectService.open(dir);
+  try {
+    await expect(buildWeb(project, { playerDir })).rejects.toThrow(/shop.js/);
+    await fs.writeFile(path.join(view, 'shop.js'), 'ready()');
+    const { outDir } = await buildWeb(project, { playerDir });
+    expect((await fs.readdir(path.join(outDir, 'project/ui/views/shop'))).sort()).toEqual(['shop.js', 'view.json']);
+    const html = await fs.readFile(path.join(outDir, 'index.html'), 'utf8');
+    expect(html).toContain('data-aige-player="game"');
+    const game = JSON.parse(await fs.readFile(path.join(outDir, 'game.json'), 'utf8'));
+    expect(game.ui[0].vars.viewHideFullscreen).toBe(true);
+  } finally { await project.close(); }
+});

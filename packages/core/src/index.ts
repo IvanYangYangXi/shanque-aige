@@ -28,3 +28,4 @@ export * from './touch';
 
 export * from './net';
 
+export * from './ui-template';

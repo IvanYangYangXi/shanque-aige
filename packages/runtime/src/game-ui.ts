@@ -69,6 +69,7 @@ export class GameUI implements UiApi {
   stats = { bars: 0, actionBars: 0, cards: 0, dialogs: 0, texts: 0 };
   /** 界面文件（ui/*.ui.json）：名字 → 状态 */
   private screens = new Map<string, ScreenEntry>();
+  private templateDocs = new Map<string, UiDoc[]>();
   private screenLayer: HTMLDivElement;
   private safeProbe: HTMLDivElement;
   private screenKeys = (e: KeyboardEvent) => {
@@ -122,6 +123,13 @@ export class GameUI implements UiApi {
 
   /** 装入或热重载界面文件：保留变量和显示状态；文件里没有了的界面移除 */
   setScreens(docs: UiDoc[]): void {
+    this.templateDocs.clear();
+    for (const doc of docs) {
+      const name = doc.vars.viewTemplate;
+      if (typeof name !== 'string' || !name) continue;
+      if (!this.templateDocs.has(name)) this.templateDocs.set(name, []);
+      this.templateDocs.get(name)!.push(doc);
+    }
     const names = new Set(docs.map((d) => d.name));
     for (const d of docs) {
       const s = this.entry(d.name);
@@ -153,11 +161,18 @@ export class GameUI implements UiApi {
         if (s.st.shown && !s.warned) { s.warned = true; this.o.log?.('warn', 'ui.screen(\'' + s.name + '\')：没有界面文件 ui/' + s.name + '.ui.json'); }
         continue;
       }
-      if (!s.st.shown) { if (s.view) s.view.el.style.display = 'none'; continue; }
+      if (!s.st.shown) {
+        if (s.view && !s.view.el.hidden) {
+          s.view.el.hidden = true;
+          s.view.el.style.display = 'none';
+        }
+        continue;
+      }
       if (!s.view) {
-        s.view = new ScreenView(s.doc, { urlOf: this.o.urlOf, component: this.o.component, onClick: (id, extra) => this.o.emit?.(UI_CLICK_EVENT, { screen: s.name, id, ...extra }) }, s.st.vars);
+        s.view = new ScreenView(s.doc, { documents: name => this.templateDocs.get(name), urlOf: this.o.urlOf, component: this.o.component, onClick: (id, extra) => this.o.emit?.(UI_CLICK_EVENT, { screen: s.name, id, ...extra }) }, s.st.vars);
         this.screenLayer.appendChild(s.view.el);
       }
+      if (s.view.el.hidden) s.view.el.hidden = false;
       s.view.el.style.display = '';
       s.view.el.style.zIndex = String(s.doc.layer);
       try { s.view.sync(w, h, safe); } catch (e) { if (!s.warned) { s.warned = true; this.o.log?.('error', '界面 ' + s.name + ' 渲染出错：' + ((e as Error).message ?? e)); } }

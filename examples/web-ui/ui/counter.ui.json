@@ -1,0 +1,13 @@
+{
+  "format": "aige.ui/1",
+  "name": "counter",
+  "ref": [960, 540],
+  "scale": "fit",
+  "visible": true,
+  "vars": {
+    "viewTemplate": "counter",
+    "viewRoot": true,
+    "viewInput": { "count": 3 }
+  },
+  "widgets": []
+}
