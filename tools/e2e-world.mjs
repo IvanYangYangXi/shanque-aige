@@ -33,7 +33,7 @@ const name = 'world-e2e-' + Date.now().toString(36);
 const created = await call('project_create', { name, displayName: '野外自测' });
 if (!check(created.ok, 'project_create：' + (created.data?.path ?? JSON.stringify(created.error)))) process.exit(1);
 const dir = created.data.path;
-const w = await call('world_manage', { action: 'create', name: 'wild', chunks: [4, 4], noise: { amount: 5, scale: 70, seed: 3 } });
+const w = await call('world_manage', { action: 'create', name: 'wild', chunks: [4, 4], chunkSize: 64, noise: { amount: 5, scale: 70, seed: 3 } });
 check(w.ok && w.data.chunks === 16 && w.data.bounds.max[0] === 128, 'world_manage create：16 块，范围 ' + JSON.stringify(w.data?.bounds));
 const S = 'scenes/wild/scene.json';
 const cf = await call('world_manage', { action: 'configure', set: { streaming: { loadRadius: 80, unloadRadius: 110 } }, label: '流式半径' });

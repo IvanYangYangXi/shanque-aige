@@ -1,3 +1,4 @@
+import { MotionPanel } from './motion-panel';
 import { CurvePanel } from './curve-panel';
 import { ExtInspector, inspectorReplaces } from './extensions';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +30,7 @@ export function Details() {
         <div className="field"><label>名称</label><TextInput value={e.name} onCommit={(v) => A.rename(e.id, v)} /></div>
         <div className="field"><label>ID</label><span className="mono muted sel-text">{e.id}</span></div>
         <PrefabInfo entity={e} />
+        {e.components.Transform && !e.components.KeyframeMotion ? <button className="add" onClick={() => void A.addComponent(e.id,'KeyframeMotion')}>＋ 关键帧动画</button> : null}
         {Object.entries(e.components).map(([name, data]) => <ComponentBox key={name} entity={e} name={name} data={data as Record<string, unknown>} />)}
         <select className="add" value="" onChange={(ev) => { if (ev.target.value) void A.addComponent(e.id, ev.target.value); }}>
           <option value="">+ 添加组件</option>
@@ -49,7 +51,10 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
         {name !== 'Transform' && <button className="x" title="移除组件" onClick={(ev) => { ev.stopPropagation(); void A.removeComponent(entity.id, name); }}>×</button>}
       </div>
       {open && <ExtInspector entity={entity} name={name} data={data} />}
-      {open && inspectorReplaces(name) ? null : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
+      {open && inspectorReplaces(name) ? null : open && name === 'KeyframeMotion' ?
+        <MotionPanel key={entity.id} id={entity.id} raw={String(data.clip ?? '')}
+          save={m => void A.edit('编辑关键帧动画', [{op:'update', id:entity.id, components:{KeyframeMotion:{clip:JSON.stringify(m)}}}])} />
+        : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')
             && !((name==='Spline'||name==='RoadJunction') && (k==='material'||k==='edgeMaterial'))

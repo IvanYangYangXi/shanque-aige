@@ -1,5 +1,6 @@
 // 游戏界面文件（ui/<名字>.ui.json，format "aige.ui/1"，docs/03 第 4.8 节）：格式、Schema、校验、布局计算、数据绑定、批量编辑。
 // 纯逻辑（不依赖 DOM），Core（校验、ui_edit）、运行时（渲染、绑定）、编辑器（画布、属性面板）共用。
+import { validMotion, type Motion } from './motion';
 import type { Issue, Vec2 } from './schema';
 import { deepClone } from './json';
 
@@ -39,6 +40,7 @@ export interface UiWidget {
   margin?: Vec4;
   visible?: boolean;
   opacity?: number;
+  motion?: Motion;
   style?: UiStyle;
   /** 数据绑定：属性 → 表达式（var:金币、entity:Player Health.current、tag:player Health.max、item:name） */
   bind?: Record<string, string>;
@@ -256,12 +258,16 @@ export function normalizeWidget(raw: unknown, where: string, issues: Issue[], id
   else ids.add(r.id);
   const w = makeWidget(type, String(r.id));
   delete w.style;
-  const known = new Set(['id', 'type', 'style', 'bind', 'children', ...fieldsOf(type).map((f) => f.key)]);
+  const known = new Set(['id', 'type', 'style', 'bind', 'children', 'motion', ...fieldsOf(type).map((f) => f.key)]);
   for (const k of Object.keys(r)) if (!known.has(k)) issues.push({ path: where + '.' + k, reason: type + ' 没有属性 ' + k + '；可用：' + [...known].join('、') });
   for (const f of fieldsOf(type)) {
     if (r[f.key] === undefined) { if (f.key === 'margin' || f.key === 'visible' || f.key === 'opacity' || f.key === 'name') delete w[f.key]; continue; }
     checkField(f, r[f.key], where + '.' + f.key, issues);
     w[f.key] = deepClone(r[f.key]);
+  }
+  if (r.motion !== undefined) {
+    if (validMotion(r.motion)) w.motion = deepClone(r.motion);
+    else issues.push({ path: where + '.motion', reason: '关键帧动画数据无效' });
   }
   if (r.style !== undefined) {
     if (!r.style || typeof r.style !== 'object' || Array.isArray(r.style)) issues.push({ path: where + '.style', reason: 'style 必须是对象' });

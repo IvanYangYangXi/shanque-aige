@@ -12,6 +12,8 @@ export default defineConfig({
       { find: /^@aige\/mod-([a-z]+)$/, replacement: path.join(root, 'modules/mod-$1/src/index.ts') },
       { find: /^@aige\/editor-sdk$/, replacement: path.join(root, 'packages/editor-sdk/src/index.ts') },
       { find: /^@aige\/sdk$/, replacement: path.join(root, 'packages/sdk/src/index.ts') },
+      { find: /^@aige\/(runtime|sdk|sim)\/(logic|host|bot|strategies|drive)$/, replacement: path.join(root, 'packages/$1/src/$2.ts') },
+      { find: /^@aige\/([a-z-]+)$/, replacement: path.join(root, 'packages/$1/src/index.ts') },
     ],
   },
 });
