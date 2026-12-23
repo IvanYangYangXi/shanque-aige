@@ -57,6 +57,34 @@ export const Collider = defineComponent('Collider', {
   restitution: t.number(0, { label: '弹性', min: 0, max: 1 }),
   sensor: t.bool(false, { label: '仅触发', description: '只检测重叠，不产生碰撞响应' }),
 }, { label: '碰撞体', category: '物理', description: '碰撞形状，尺寸会乘以实体缩放。' }, true);
+export const HeightFog = defineComponent('HeightFog', {
+  color: t.color('#95b3d2', { label: '雾色' }),
+  density: t.number(0.012, { label: '基准密度', min: 0, step: 0.001 }),
+  falloff: t.number(0.06, { label: '高度衰减', min: 0, step: 0.005, description: '每上升一米的指数衰减系数，0 为均匀雾' }),
+  start: t.number(8, { label: '起雾距离', min: 0 }),
+  maxOpacity: t.number(0.94, { label: '最大不透明度', min: 0, max: 1, step: 0.01 }),
+}, { label: '指数高度雾', category: '渲染', description: '以世界 Y 坐标为基准高度，沿视线积分。使用第一个可见的高度雾。' }, true);
+
+export const LocalFog = defineComponent('LocalFog', {
+  color: t.color('#c5daef', { label: '雾色' }),
+  density: t.number(0.08, { label: '中心密度', min: 0, step: 0.005 }),
+  radii: t.vec3([12, 2, 8], { label: '半径', description: '局部 X、Y、Z 三个方向的半径，单位米' }),
+}, { label: '局部雾', category: '渲染', description: '随实体移动、旋转和缩放的椭球雾体，边缘渐隐。最多同时显示前四个可见雾体。' }, true);
+
+export const WaterSurface = defineComponent('WaterSurface', {
+  size: t.vec2([32, 32], { label: '宽度和长度' }),
+  shallow: t.color('#519a82', { label: '浅滩色' }),
+  deep: t.color('#103d50', { label: '深水色' }),
+  absorption: t.number(0.85, { label: '吸收系数', min: 0, step: 0.05 }),
+  rippleStrength: t.number(0.11, { label: '波纹强度', min: 0, step: 0.01 }),
+  speed: t.number(0.35, { label: '流速', step: 0.01 }),
+  reflection: t.number(0, { label: '平面倒影', description: '开启后额外绘制一次半分辨率倒影，0 为关闭', min: 0, max: 1, step: 0.01 }),
+  glint: t.number(0, { label: '日光闪烁', min: 0, step: 0.1 }),
+  sun: t.vec3([-0.4, 0.35, -1], { label: '太阳方向', description: '从水面指向太阳的世界方向，用于模拟碎光' }),
+  sunColor: t.color('#ffdb87', { label: '碎光颜色' }),
+  foam: t.number(0.35, { label: '岸线白沫', min: 0, max: 1, step: 0.01 }),
+}, { label: '动态水面', category: '渲染', description: '水平水面。根据场景深度在浅滩与深水之间渐变，反射环境天光。' }, true);
+
 /** 天光的 6 个方向：默认指向 6 个轴，方位角从北（-Z）顺时针量到东（+X），仰角向上为正 */
 export const SKY_LOBES = [
   { key: 'up', label: '上', color: '#b8cdf0', dir: [0, 90] },

@@ -243,6 +243,9 @@ export declare const Light: ComponentType<{ type: 'directional' | 'point' | 'spo
 export declare const Camera: ComponentType<{ fov: number; near: number; far: number; main: boolean }>;
 export declare const RigidBody: ComponentType<{ type: 'fixed' | 'dynamic' | 'kinematic'; mass: number; linearDamping: number; angularDamping: number; gravityScale: number; lockRotation: boolean }>;
 export declare const Collider: ComponentType<{ shape: 'auto' | 'box' | 'sphere' | 'capsule' | 'cylinder'; size: Vec3; offset: Vec3; friction: number; restitution: number; sensor: boolean }>;
+export declare const HeightFog: ComponentType<{ color: string; density: number; falloff: number; start: number; maxOpacity: number }>;
+export declare const LocalFog: ComponentType<{ color: string; density: number; radii: Vec3 }>;
+export declare const WaterSurface: ComponentType<{ size: [number, number]; shallow: string; deep: string; absorption: number; rippleStrength: number; speed: number; reflection: number; glint: number; sun: Vec3; sunColor: string; foam: number }>;
 export declare const SkyLight: ComponentType<Record<string, any>>;
 
 // ---------------- 寻路与区域（docs/04 第 6 节，world 车道；合并时补的声明） ----------------

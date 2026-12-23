@@ -41,7 +41,7 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'rotate', label: '旋转', key: 'E' }, { id: 'scale', label: '缩放', key: 'R' },
 ];
 
-const CREATION_ITEMS = [['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['junction', '路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const;
+const CREATION_ITEMS = [['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['height-fog', '指数高度雾'], ['local-fog', '局部雾'], ['water-surface', '动态水面'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['junction', '路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const;
 
 const paths = {
   back: 'M15 5l-7 7 7 7',

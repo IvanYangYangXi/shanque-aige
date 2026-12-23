@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
+import { Atmosphere } from './atmosphere';
+import { makeWaterSurface } from './water';
 import { View2D } from './two-d/view2d';
 import { getDefaultWorldSource, makeRegionGizmo, makeRoad, makeJunctionGizmo, makeJunction, type JunctionData, makeSplineGizmo, WorldStreamer, type RegionData, type SplineData, type WorldDataSource } from './world';
 
@@ -107,6 +109,7 @@ export function sixColorEnvironment(s: SkyLightData, w = 64, h = 32): THREE.Data
 
 export class SceneView {
   readonly scene = new THREE.Scene();
+  private atmosphere = new Atmosphere(this.scene);
   readonly root = new THREE.Group();
   readonly nodes = new Map<string, EntityNode>();
   private geoCache = new Map<string, THREE.BufferGeometry>();
@@ -134,7 +137,7 @@ export class SceneView {
     this.scene.add(this.root);
     // 2D 精灵合批：合批网格不在 root 下（不参与点选），每次渲染前更新实例
     this.scene.add(this.twoD.batcher.root);
-    this.scene.onBeforeRender = () => this.twoD.updateBatches();
+    this.scene.onBeforeRender = () => { this.twoD.updateBatches(); this.atmosphere.update(); };
     this.scene.background = this.bgColor.clone();
   }
 
@@ -199,6 +202,7 @@ export class SceneView {
     applyTransform(n.node, Transform as TransformData | undefined);
     if (n.key !== key) { n.key = key; this.rebuildAttachments(n); }
     if (n.parent !== e.parent) this.attach(e.id, e.parent);
+    this.atmosphere.set(e.id, n);
     this.updateEnvironment();
   }
 
@@ -211,7 +215,8 @@ export class SceneView {
     const n = this.nodes.get(id);
     if (!n) return;
     for (const child of [...n.node.children]) if (child.userData.entityId && child.userData.entityId !== id) { this.root.add(child); child.userData.wantParent = id; }
-    for (const child of n.node.children) child.userData.disposeRoad?.();
+    for (const child of n.node.children) { child.userData.disposeRoad?.(); child.userData.disposeSurface?.(); }
+    this.atmosphere.set(id);
     n.node.removeFromParent();
     this.nodes.delete(id);
     this.twoD.forget(id);
@@ -245,10 +250,24 @@ export class SceneView {
 
   private rebuildAttachments(n: EntityNode): void {
     const id = n.id;
-    for (const c of [...n.node.children]) if (!c.userData.entityId) { c.userData.disposeRoad?.(); c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
+    for (const c of [...n.node.children]) if (!c.userData.entityId) { c.userData.disposeRoad?.(); c.userData.disposeSurface?.(); c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
     n.bounds = undefined;
     this.twoD.forget(id);
     const comps = n.components;
+    if (this.opts.editor && (comps.LocalFog || comps.HeightFog)) {
+      const icon = this.makeIcon('sky', id) as THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicNodeMaterial>;
+      if (comps.LocalFog) {
+        const { radii } = { ...defaultsOf(getComponentDef('LocalFog')!), ...comps.LocalFog as object } as { radii: Vec3 };
+        icon.scale.set(...radii).max(new THREE.Vector3(.001, .001, .001)).divideScalar(.3);
+        icon.material.transparent = true;
+        icon.material.opacity = .35;
+        icon.material.depthWrite = false;
+      }
+      icon.material.fog = false;
+      icon.userData.disposeSurface = () => { icon.geometry.dispose(); icon.material.dispose(); };
+      n.node.add(icon);
+    }
+    if (comps.WaterSurface) n.node.add(makeWaterSurface(comps.WaterSurface, id));
     if (comps.Sprite) n.node.add(this.twoD.makeSprite(id, comps.Sprite));
     if (comps.Tilemap) n.node.add(this.twoD.makeTilemap(id, comps.Tilemap));
     if (comps.Camera2D) { n.node.add(this.twoD.makeCamera(id, comps.Camera2D)); if (this.opts.editor) n.node.add(this.makeIcon('camera', id)); }
@@ -583,7 +602,8 @@ export class SceneView {
   dispose(): void {
     this.world?.dispose();
     this.world = null;
-    for (const n of this.nodes.values()) for (const child of n.node.children) child.userData.disposeRoad?.();
+    for (const n of this.nodes.values()) for (const child of n.node.children) { child.userData.disposeRoad?.(); child.userData.disposeSurface?.(); }
+    this.atmosphere.dispose();
     this.twoD.dispose();
     for (const g of this.geoCache.values()) g.dispose();
     for (const m of this.matCache.values()) m.dispose();
