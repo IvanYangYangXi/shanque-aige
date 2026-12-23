@@ -1,6 +1,7 @@
 // UI 编辑模式（docs/05 第 6.4 节）：游戏界面 ui/*.ui.json 的可视化编辑。画布用运行时同一套渲染（ScreenView），所见即所得。
 // 所有修改都走 Core 的 uiDoc.edit（一次操作 = 一个可撤销事务，撤销历史里区分 AI 和你）；拖动和缩放时只在本地预览，松开才提交。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useUiNavigation } from './ui-navigation';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   anchorAxes, anchorFromAxes, uiPreviewPresets, bindableKeys, fieldsOf, findWidget, getComponentDef, listComponentDefs, makeWidget, newWidgetId, rectToLayout, screenMetrics, walkWidgets,
@@ -12,7 +13,8 @@ import * as A from './actions';
 import { AssetPicker } from './assets-panel';
 import { ask, openMenu } from './overlays';
 import { ColorInput, NumberInput, TextInput } from './panels';
-import { get as getMain, toast, useStore } from './store';
+import { MotionPanel } from './motion-panel';
+import { set as setMain, get as getMain, toast, useStore } from './store';
 
 // ---------------- 状态 ----------------
 
@@ -21,6 +23,7 @@ export const UI_PRESETS: Record<string, { label: string; size: [number, number];
 
 export interface ScreenInfo { name: string; path: string; widgets: number; visible: boolean; layer: number; error: string | null }
 interface UiState {
+  sceneBackdrop: boolean;
   mode: 'scene' | 'ui';
   screens: ScreenInfo[];
   open: string | null;
@@ -33,6 +36,7 @@ interface UiState {
   clipboard: UiWidget[];
 }
 export const useUi = create<UiState>(() => ({
+  sceneBackdrop: localStorage.getItem('aige.ui.sceneBackdrop') === '1',
   mode: 'scene', screens: [], open: localStorage.getItem('aige.ui.open'), doc: null, preview: null, sel: [],
   preset: localStorage.getItem('aige.ui.preset') ?? '16:9', guides: true, clipboard: [],
 }));
@@ -130,6 +134,7 @@ interface DragState {
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 export function UiCanvas() {
+  const backdrop = useUi(s => s.sceneBackdrop);
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ScreenView | null>(null);
@@ -151,8 +156,9 @@ export function UiCanvas() {
   const drag = useRef<DragState | null>(null);
   const P = UI_PRESETS[preset] ?? UI_PRESETS['16:9']!;
   const [devW, devH] = P.size;
-  const zoom = Math.min((box.w - 40) / devW, (box.h - 40) / devH);
-  const fx = (box.w - devW * zoom) / 2, fy = (box.h - devH * zoom) / 2;
+  const nav = useUiNavigation(host, box, devW, devH, preset, drag);
+  const zoom = nav.scale;
+  const fx = (box.w - devW * zoom) / 2 + nav.x, fy = (box.h - devH * zoom) / 2 + nav.y;
 
   useEffect(() => {
     const ro = new ResizeObserver(() => { const r = host.current!.getBoundingClientRect(); setBox({ w: r.width, h: r.height }); });
@@ -222,7 +228,7 @@ export function UiCanvas() {
   const local = (e: { clientX: number; clientY: number }) => { const r = host.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
 
   const onDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || !doc) return;
+    if (nav.begin(e) || e.button !== 0 || !doc) return;
     host.current!.focus();
     const [px, py] = local(e);
     const handle = (e.target as HTMLElement).dataset.handle;
@@ -242,6 +248,7 @@ export function UiCanvas() {
   };
 
   const onMove = (e: React.PointerEvent) => {
+    if (nav.move(e)) return;
     const d = drag.current;
     if (!d || !doc) return;
     const [px, py] = local(e);
@@ -291,7 +298,8 @@ export function UiCanvas() {
     setUi({ preview: next });
   };
 
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
+    if (nav.end(e)) return;
     const d = drag.current;
     drag.current = null;
     setSnap({ x: [], y: [] });
@@ -369,11 +377,32 @@ export function UiCanvas() {
   };
 
   const P2 = { x: fx, y: fy, w: devW * zoom, h: devH * zoom };
+  useEffect(() => {
+    if (!backdrop) return;
+    const previous = getMain().gameView;
+    setMain({gameView:true});
+    return () => setMain({gameView:previous});
+  }, [backdrop]);
+  useLayoutEffect(() => {
+    const viewport = host.current?.closest('.center')?.querySelector<HTMLElement>('.viewport');
+    if (!backdrop || !viewport || !host.current) return;
+    const top = host.current.offsetTop + fy;
+    // Keep the GPU buffer at fit size even at high magnification.
+    Object.assign(viewport.style, {position:'absolute', left:fx+'px', top:top+'px',
+      width:devW*nav.fit+'px', height:devH*nav.fit+'px', transformOrigin:'0 0', transform:'scale('+zoom/nav.fit+')'});
+    viewport.classList.add('ui-backdrop');
+    A.viewport()?.poke();
+    return () => {
+      viewport.classList.remove('ui-backdrop');
+      for (const prop of ['position','left','top','width','height','transform','transform-origin']) viewport.style.removeProperty(prop);
+      A.viewport()?.poke();
+    };
+  }, [backdrop, fx, fy, devW, devH, nav.fit, zoom, box.h]);
   const safeR = m ? toScreen({ x: 0, y: 0, w: m.width, h: m.height }) : null;
   return (
-    <div className="ui-stage">
-      <UiStageBar />
-      <div className="ui-host" ref={host} tabIndex={0} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onContextMenu={onContext}
+    <div className={'ui-stage' + (backdrop ? ' live' : '')}>
+      <UiStageBar nav={nav} />
+      <div className="ui-host" ref={host} tabIndex={0} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={nav.end} onContextMenu={onContext}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-aige-ui-widget')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onDrop}>
         <div className="ui-frame" style={{ left: P2.x, top: P2.y, width: P2.w, height: P2.h }} />
         <div className="ui-game" ref={game} style={{ left: P2.x, top: P2.y, width: devW, height: devH, transform: 'scale(' + zoom + ')' }} data-tick={tick} />
@@ -424,7 +453,8 @@ function snapAxis(vals: number[], lines: number[], tol: number): { delta: number
   return best;
 }
 
-function UiStageBar() {
+function UiStageBar({nav}: {nav: ReturnType<typeof useUiNavigation>}) {
+  const backdrop = useUi(s => s.sceneBackdrop);
   const screens = useUi((s) => s.screens);
   const open = useUi((s) => s.open);
   const preset = useUi((s) => s.preset);
@@ -441,6 +471,16 @@ function UiStageBar() {
       <select value={preset} onChange={(e) => { localStorage.setItem('aige.ui.preset', e.target.value); setUi({ preset: e.target.value }); }} title="预览分辨率">
         {Object.entries(UI_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
       </select>
+      <div className="ui-zoom" title="滚轮缩放 · 中键或空格＋左键拖动画布">
+        <button aria-label="缩小画布" disabled={nav.scale <= nav.min} onClick={()=>nav.change(.8)}>−</button>
+        <button title="恢复 100% 原始尺寸" onClick={nav.actual}>{Math.round(nav.scale*100)}%</button>
+        <button aria-label="放大画布" disabled={nav.scale >= nav.max} onClick={()=>nav.change(1.25)}>＋</button>
+        <button title="居中并适配窗口" onClick={nav.reset}>适配</button>
+      </div>
+      <label className="check" title="显示当前场景视口，回到场景模式可调整视角"><input type="checkbox" checked={backdrop} onChange={() => {
+        localStorage.setItem('aige.ui.sceneBackdrop', backdrop ? '0' : '1');
+        setUi({sceneBackdrop:!backdrop});
+      }} /> 场景背景</label>
       <label className="check" title="显示安全区和锚点参考线"><input type="checkbox" checked={guides} onChange={() => setUi({ guides: !guides })} /> 参考线</label>
       {doc && <span className="muted">参考分辨率 {doc.ref[0]}×{doc.ref[1]} · 按{doc.scale === 'height' ? '高' : doc.scale === 'width' ? '宽' : '适配'}缩放{doc.visible ? '' : ' · 开局隐藏'}</span>}
     </div>
@@ -516,6 +556,7 @@ async function nudge(dx: number, dy: number): Promise<void> {
 /** UI 模式的快捷键；处理了返回 true */
 export function handleUiKey(e: KeyboardEvent): boolean {
   if (!uiModeActive()) return false;
+  if (e.target instanceof HTMLInputElement && e.target.type === 'range') return false;
   const k = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && k === 'c') { e.preventDefault(); copySel(); return true; }
@@ -717,6 +758,11 @@ function WidgetProps({ w, parent }: { w: UiWidget; parent: UiWidget | null }) {
           <div className="field"><label>可见</label><input type="checkbox" checked={w.visible !== false} onChange={() => up('visible', w.visible === false)} /></div>
           <div className="field"><label>透明度</label><NumberInput value={Number(w.opacity ?? 1)} onCommit={(v) => up('opacity', Math.max(0, Math.min(1, v)))} /></div>
         </div>
+        <div className="comp">
+          <div className="comp-title">关键帧动画</div>
+          <MotionPanel id={w.id} ui={true} motion={w.motion} save={m => up('motion',m)}
+            remove={() => unset('motion')} preview={k => canvasView?.previewMotion(w.id,k)} />
+        </div>
         {typeFields.length > 0 && <div className="comp">
           <div className="comp-title">{TYPE_LABEL[w.type]}</div>
           {typeFields.map((f) => <UiField key={f.key} f={f} value={w[f.key]} onCommit={(v) => up(f.key, v)} />)}
@@ -897,6 +943,11 @@ export function uiScreenshot(maxSize = 1280): { dataUrl: string; width: number; 
   const g = ctx.createLinearGradient(0, 0, 0, c.height);
   g.addColorStop(0, '#3b4656'); g.addColorStop(1, '#1d222b');
   ctx.fillStyle = g; ctx.fillRect(0, 0, c.width, c.height);
+  const viewport = A.viewport();
+  if (getUi().sceneBackdrop && viewport) {
+    viewport.screenshot(maxSize);
+    ctx.drawImage(viewport.canvas,0,0,c.width,c.height);
+  }
   if (host && game) {
     const fr = game.getBoundingClientRect();
     const scale = c.width / fr.width;

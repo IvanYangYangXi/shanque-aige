@@ -173,6 +173,7 @@ export class GameUI implements UiApi {
         this.screenLayer.appendChild(s.view.el);
       }
       if (s.view.el.hidden) s.view.el.hidden = false;
+      if (s.view.el.style.display === 'none') s.view.motionStart = performance.now();
       s.view.el.style.display = '';
       s.view.el.style.zIndex = String(s.doc.layer);
       try { s.view.sync(w, h, safe); } catch (e) { if (!s.warned) { s.warned = true; this.o.log?.('error', '界面 ' + s.name + ' 渲染出错：' + ((e as Error).message ?? e)); } }

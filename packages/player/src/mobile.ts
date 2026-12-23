@@ -24,7 +24,7 @@ export function installMobile(q: PlayerQuery, h: MobileHooks): { state(): Mobile
 
   // 页面手势：双击缩放、双指缩放（iOS 的 gesturestart）、长按菜单
   let lastTouchEnd = 0;
-  document.addEventListener('touchend', (e) => { const now = Date.now(); if (now - lastTouchEnd < 300 && e.cancelable) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
+  document.addEventListener('touchend', (e) => { const now = Date.now(); if (now - lastTouchEnd < 300 && e.cancelable && !(e.target instanceof Element && e.target.closest('.aui-screen, button'))) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
   document.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());

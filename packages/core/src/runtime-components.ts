@@ -36,6 +36,10 @@ export const AudioSource = defineComponent('AudioSource', {
   maxDistance: t.number(40, { label: '最大距离', min: 1, description: '超过这个距离不再继续衰减（米）' }),
 }, { label: '音源', category: '音频', description: 'WebAudio 播放音频；3D 音源跟随实体位置。脚本里用 audio.play 播放一次性音效。' }, true);
 
+export const KeyframeMotion = defineComponent('KeyframeMotion', {
+  clip: t.string('', { label: '关键帧数据' }),
+}, { label: '关键帧动画', category: '动画', description: '开局自动播放相对位移、旋转和缩放，仅影响显示。' }, true);
+
 export const Animator = defineComponent('Animator', {
   graph: t.string('', { label: '动画图', description: '脚本里用 defineAnimGraph 注册的动画图名称；为空时循环播放 clip' }),
   clip: t.string('', { label: '默认片段', description: '没有动画图时循环播放的动画片段名；为空时取模型的第一个片段' }),

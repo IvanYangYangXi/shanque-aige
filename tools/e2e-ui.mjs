@@ -141,6 +141,45 @@ check(domTxt.includes('金币 0') && domTxt.includes('回血') && domTxt.include
 check(domTxt.includes('剑 ×1') === false && (await page.locator('.ui-game .aui-item').count()) === 0, '列表在编辑器里按 vars.items（空数组）显示 0 项');
 const sel = await page.locator('.ui-sel').count();
 check(sel === 1 && (await page.locator('.ui-handle').count()) === 8, '选中框和 8 个缩放手柄');
+// 视图操作不应修改画布内容或丢失当前选择。
+{
+  const backdrop = page.getByText('场景背景', { exact: true });
+  await backdrop.click();
+  const frame = await page.locator('.ui-frame').boundingBox();
+  const bounds=()=>page.locator('.ui-frame').boundingBox();
+  const pos={x:frame.x+frame.width*.32,y:frame.y+frame.height*.4};
+  await page.mouse.move(pos.x,pos.y);
+  await page.mouse.wheel(0,-200);
+  await sleep(300);
+  const enlarged=await bounds();
+  check(enlarged.width>frame.width && Math.abs((pos.x-enlarged.x)/enlarged.width-.32)<.002 && Math.abs((pos.y-enlarged.y)/enlarged.height-.4)<.002,'滚轮围绕光标放大');
+  const pan=async button=>{
+   await page.mouse.move(pos.x,pos.y);
+   await page.mouse.down({button});
+   await page.mouse.move(pos.x+62,pos.y-38,{steps:6});
+   await page.mouse.up({button});
+   await sleep(200);
+  };
+  await pan('middle');
+  const shifted=await bounds();
+  check(Math.abs(shifted.x-enlarged.x-62)<1 && Math.abs(shifted.y-enlarged.y+38)<1,'中键平移');
+  await page.keyboard.down('Space');await pan('left');await page.keyboard.up('Space');
+  const moved=await bounds(), scene=await page.locator('.viewport canvas').first().boundingBox();
+  check(Math.abs(moved.x-shifted.x-62)<1 && Math.abs(moved.y-shifted.y+38)<1,'空格平移');
+  check(['x','y','width','height'].every(k=>Math.abs(moved[k]-scene[k])<2),'缩放平移后场景对齐');
+  await page.locator('.ui-zoom button').nth(1).click();
+  check((await page.locator('.ui-zoom button').nth(1).innerText())==='100%','原始尺寸');
+  await page.getByLabel('缩小画布').click();
+  check((await page.locator('.ui-zoom button').nth(1).innerText())==='80%','缩小按钮');
+  await page.getByLabel('放大画布').click();
+  check((await page.locator('.ui-zoom button').nth(1).innerText())==='100%','放大按钮');
+  await page.locator('.ui-zoom').getByText('适配').click();
+  await sleep(150);
+  const fit=await bounds();
+  check(['x','y','width','height'].every(k=>Math.abs(frame[k]-fit[k])<1),'恢复适配');
+  check(await page.locator('.ui-sel').count() === 1, '缩放和平移保留选择');
+  await backdrop.click();
+}
 const geo = async (id) => page.evaluate((id) => { const e = document.querySelector('.ui-game .aui[data-uid="' + id + '"]'); const f = document.querySelector('.ui-frame'); if (!e || !f) return null; const r = e.getBoundingClientRect(), fr = f.getBoundingClientRect(); return { x: (r.left - fr.left) / fr.width, y: (r.top - fr.top) / fr.height, r: (r.right - fr.left) / fr.width, b: (r.bottom - fr.top) / fr.height }; }, id);
 const g0 = await geo('hpBar');
 check(g0 && g0.x < 0.05 && g0.b > 0.94, '血条在左下角：' + JSON.stringify(g0));
@@ -246,8 +285,9 @@ const pix = lastImages[0] ? await page.evaluate(async ({ b64 }) => {
   const cv = [...document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0].getBoundingClientRect();
   const btn = document.querySelector('.aige-ui .aui[data-uid="resume"]').getBoundingClientRect();
   const hp = document.querySelector('.aige-ui .aui[data-uid="hpBar"] > i').getBoundingClientRect();
-  const at = (r) => { const px = Math.round(((r.left + r.width / 2) - cv.left) / cv.width * img.width), py = Math.round(((r.top + r.height / 2) - cv.top) / cv.height * img.height); return [...x.getImageData(px, py, 1, 1).data].slice(0, 3); };
-  return { btn: at(btn), hp: at(hp) };
+  // 避开居中的“继续”文字，防止字体抗锯齿改变背景采样颜色。
+  const at = (r, xRatio = .5) => { const px = Math.round(((r.left + r.width * xRatio) - cv.left) / cv.width * img.width), py = Math.round(((r.top + r.height / 2) - cv.top) / cv.height * img.height); return [...x.getImageData(px, py, 1, 1).data].slice(0, 3); };
+  return { btn: at(btn, .25), hp: at(hp) };
 }, { b64: lastImages[0].data }) : null;
 check(o1.ok && pix && pix.btn[2] > pix.btn[0] && Math.abs(pix.btn[0] - 0x3a * 0.33) < 40 && pix.hp[1] > pix.hp[0] + 40, 'run_observe 截图包含游戏 UI（按钮像素 ' + JSON.stringify(pix?.btn) + '，血条像素 ' + JSON.stringify(pix?.hp) + '）：' + runShot);
 const st = o1.data?.state;

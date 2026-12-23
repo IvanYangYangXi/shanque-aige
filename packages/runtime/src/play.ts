@@ -1,6 +1,6 @@
 // Play 会话：从场景数据复制出运行用的 World，编辑数据不受影响（docs/05 第 9 节）。
 import * as THREE from 'three/webgpu';
-import { defineSystem, World, type EntityRecord, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
+import { decodeMotion, sampleMotion, motionTime, motionPose, type Motion, defineSystem, World, type EntityRecord, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
 import { DebugDraw } from './debug-draw';
 import { evaluateExpr, type EvalResult } from './evaluate';
 import { InputDriver, validateSteps, type InputIssue, type InputStep } from './inject';
@@ -79,6 +79,7 @@ export class PlaySession {
     await preloadTilesets(opts.assets, s.doc);
     s.twoD = await attach2D(world, { doc: s.doc, tilesets: (g) => tilesetNow(opts.assets, g), gravity: opts.gravity ? -opts.gravity[1] : undefined, log: opts.log });
     // 运行中 spawn / destroy：画面在本帧 render-sync 出现 / 消失；spawn 出来的实体本步不生成刚体（只给警告）
+    const tracks = new WeakMap<object, {raw: string; motion: Motion | null; start: number}>();
     const spawned: EntityRecord[] = [];
     world.onSpawn.push((r) => spawned.push(r));
     world.onRemove.push((r) => s.view.remove(r.id));
@@ -93,7 +94,18 @@ export class PlaySession {
           s.view.upsert(recordToData(r) as never);
           if (r.components.has('RigidBody')) opts.log?.('warn', '运行中 spawn 的实体 ' + r.name + ' 带 RigidBody：本版本不会为它生成刚体');
         }
-        for (const e of entities) s.view.setTransform(e.id, e.get('Transform'));
+        for (const e of entities) {
+          const base = e.get<Parameters<typeof motionPose>[0]>('Transform');
+          const data = world.entities.get(e.id)?.components.get('KeyframeMotion') as {clip: string} | undefined;
+          if (!data?.clip) { s.view.setTransform(e.id, base); continue; }
+          let track = tracks.get(data);
+          if (!track || track.raw !== data.clip) {
+            track = {raw: data.clip, motion: decodeMotion(data.clip), start: world.time.elapsed};
+            tracks.set(data, track);
+          }
+          const m = track.motion;
+          s.view.setTransform(e.id, m ? motionPose(base, sampleMotion(m, motionTime(m, world.time.elapsed-track.start))) : base);
+        }
         s.debugDraw.prune(world.time.elapsed);
       },
     }));

@@ -78,8 +78,24 @@ const cssColor = (c: unknown): string => {
   return c;
 };
 
+import { sampleMotion, motionTime, type MotionKey } from '@aige/core';
+
+function applyUiMotion(el: HTMLElement, k: MotionKey | null) {
+  el.style.transform = k ? 'translate('+k.x+'px,'+k.y+'px) rotate('+k.rz+'deg) scale('+k.scale+')' : '';
+  const base = el.style.getPropertyValue('--motion-opacity');
+  el.style.opacity = k ? String(Number(base || 1)*k.alpha) : base === '1' ? '' : base;
+}
+
 /** 一个界面（一份 .ui.json）的 DOM */
 export class ScreenView {
+  private previewKey?: {id:string; key:MotionKey};
+  motionStart = performance.now();
+  private motionSeconds = 0;
+  previewMotion(id: string, key: MotionKey | null) {
+    if (!key && this.previewKey?.id !== id) return;
+    this.previewKey = key ? {id,key} : undefined;
+    for (const n of this.nodes.values()) if (n.el.dataset.uid === id && (key || n.el.style.transform)) applyUiMotion(n.el, key);
+  }
   readonly el: HTMLDivElement;
   doc: UiDoc;
   vars: Record<string, unknown>;
@@ -123,6 +139,7 @@ export class ScreenView {
 
   /** 每帧调用：w / h 是覆盖层大小（设备像素），safe 是安全区（左、上、右、下，设备像素） */
   sync(w: number, h: number, safe: Vec4 = [0, 0, 0, 0]): void {
+    this.motionSeconds = (performance.now() - this.motionStart) / 1000;
     const m = screenMetrics(this.doc, w, h, safe);
     this.metrics = m;
     const key = m.scale.toFixed(5) + ',' + m.width.toFixed(2) + ',' + m.height.toFixed(2) + ',' + m.offsetX + ',' + m.offsetY;
@@ -301,6 +318,7 @@ export class ScreenView {
     if (st.radius) style.push('border-radius:' + st.radius + 'px');
     if (st.borderWidth) style.push('border:' + st.borderWidth + 'px solid ' + cssColor(st.borderColor ?? '#ffffff'));
     if (opacity !== 1 && Number.isFinite(opacity)) style.push('opacity:' + Math.max(0, Math.min(1, opacity)));
+    if (w.motion) style.push('--motion-opacity:' + (Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1));
     const sig = cls + '|' + style.join(';') + '|' + html;
     if (n.sig !== sig) {
       n.sig = sig;
@@ -316,6 +334,9 @@ export class ScreenView {
       } else n.el.innerHTML = html;
     }
     n.el.dataset.key = key;
+    if (w.motion && !this.host.editor) applyUiMotion(n.el, sampleMotion(w.motion, motionTime(w.motion, this.motionSeconds)));
+    else if (w.motion && this.previewKey?.id === w.id) applyUiMotion(n.el, this.previewKey.key);
+    else if (n.el.style.transform) applyUiMotion(n.el, null);
     n.el.onclick = onclick;
   }
 
