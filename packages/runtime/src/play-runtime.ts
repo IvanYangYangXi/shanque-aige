@@ -131,7 +131,7 @@ export class PlayRuntime {
         this.applyTier(to, '自动降档：' + reason, false);
         this.ui.toast('画面已自动降到 ' + to + '（' + reason + '）', 4);
       },
-    });
+    }, !o.forceTier);
   }
 
   static async start(doc: SceneDoc, o: PlayRuntimeOptions): Promise<PlayRuntime> {
@@ -391,7 +391,15 @@ export class PlayRuntime {
 
   /** 玩家或脚本设置档位；'auto' 恢复自动检测结果 */
   setTier(t: Tier | 'auto'): void {
-    if (t === 'auto') { this.tierInfo.override = false; this.applyTier(this.tierInfo.auto, '恢复自动档位', true); return; }
+    if (t === 'auto') {
+      this.tierInfo.override = false;
+      if (!this.governor.autoDowngrade) {
+        this.governor.autoDowngrade = true;
+        this.governor.setTier(this.settings); // 清掉指定档位期间的低帧计时。
+      }
+      this.applyTier(this.tierInfo.auto, '恢复自动档位', true);
+      return;
+    }
     if (!TIERS.includes(t)) throw new Error('档位必须是 T0～T3 或 auto');
     this.tierInfo.override = true;
     this.applyTier(t, '手动设置', true);

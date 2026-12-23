@@ -114,12 +114,15 @@ export interface GovernorEvents {
  */
 export class PerfGovernor {
   scale = 1;
-  autoDowngrade = true;
+  autoDowngrade: boolean;
   private smooth = 0;
   private lowSince: number | null = null;
   private clock = 0;
   private lastAdjust = 0;
-  constructor(public settings: TierSettings, private ev: GovernorEvents = {}) { this.scale = settings.resolution[1]; }
+  constructor(public settings: TierSettings, private ev: GovernorEvents = {}, autoDowngrade = true) {
+    this.scale = settings.resolution[1];
+    this.autoDowngrade = autoDowngrade;
+  }
 
   setTier(s: TierSettings): void { this.settings = s; this.scale = s.resolution[1]; this.lowSince = null; this.smooth = 0; this.ev.onScale?.(this.scale); }
 

@@ -43,6 +43,18 @@ describe('性能档位', () => {
     expect(g.scale).toBe(1);
   });
 
+  it('强制档位不降级，切回自动后重新累计低帧时间', () => {
+    const g = new PerfGovernor(TIER_SETTINGS.T2, {}, false);
+    for (let i = 0; i < 400; i++) g.tick(30);
+    expect(g.settings.tier).toBe('T2');
+    g.autoDowngrade = true;
+    g.setTier(TIER_SETTINGS.T2);
+    for (let i = 0; i < 120; i++) g.tick(30);
+    expect(g.settings.tier).toBe('T2');
+    for (let i = 0; i < 60; i++) g.tick(30);
+    expect(g.settings.tier).toBe('T1');
+  });
+
   it('连续 5 秒低于目标 80% 时降一档，并通知', () => {
     const events: string[] = [];
     const g = new PerfGovernor(TIER_SETTINGS.T2, { onDowngrade: (f, t, r) => events.push(f + '>' + t + ':' + r) });

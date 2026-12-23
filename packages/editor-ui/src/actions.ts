@@ -87,7 +87,7 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
+export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'height-fog' | 'local-fog' | 'water-surface' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
@@ -109,6 +109,9 @@ export async function createEntity(kind: NewKind) {
     kind === 'plane' ? prim('plane', 'Plane', 0.01, [4, 1, 4]) :
     kind === 'point-light' ? { op: 'create', ref: 'n', name: 'PointLight', components: { Transform: { pos: [x, 3, z] }, Light: { type: 'point', intensity: 30, range: 12 } } } :
     kind === 'spot-light' ? { op: 'create', ref: 'n', name: 'SpotLight', components: { Transform: { pos: [x, 5, z] }, Light: { type: 'spot', intensity: 60, range: 20, angle: 50 } } } :
+    kind === 'height-fog' ? { op: 'create', ref: 'n', name: 'HeightFog', components: { Transform: { pos: [x, 0, z] }, HeightFog: {} } } :
+    kind === 'local-fog' ? { op: 'create', ref: 'n', name: 'LocalFog', components: { Transform: { pos: [x, 2, z] }, LocalFog: {} } } :
+    kind === 'water-surface' ? { op: 'create', ref: 'n', name: 'WaterSurface', components: { Transform: { pos: [x, 0, z] }, WaterSurface: {} } } :
     kind === 'sky-light' ? { op: 'create', ref: 'n', name: 'SkyLight', components: { Transform: { pos: [x, 6, z] }, SkyLight: {} } } :
     { op: 'create', ref: 'n', name: 'Empty', components: { Transform: { pos: [x, 0, z] } } };
   const r = await edit('新建 ' + (op as { name: string }).name, [op]);
