@@ -4,6 +4,17 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addRecentProject, clearLastExit, isLocalOrigin, launcherUrl, loadLauncherConfig, readLastExit, readRecentProjects, writeLastExit } from '@aige/editor-core';
 import { Launcher, pingLauncher } from '../src/launcher';
+import { uniqueEditor } from '../src/discovery';
+
+it('自动绑定按工程计数，跳过纯后台，多个工程或状态未知时不猜测', () => {
+  const a = { name: 'a', path: 'a', running: true, editors: 2 };
+  const b = { name: 'b', path: 'b', running: true, editors: 0 };
+  expect(uniqueEditor([])).toBeUndefined();
+  expect(uniqueEditor([b])).toBeUndefined();
+  expect(uniqueEditor([a, b])).toBe('a');
+  expect(uniqueEditor([a, { ...b, editors: 1 }])).toBeUndefined();
+  expect(uniqueEditor([a, { ...b, editors: null, running: null }])).toBeUndefined();
+});
 
 let home: string;
 const saved = { ...process.env };

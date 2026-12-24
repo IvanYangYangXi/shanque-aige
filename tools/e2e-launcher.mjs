@@ -75,6 +75,12 @@ check(created.data.launcherUrl === L + '/?project=' + encodeURIComponent(dir), '
 const recent = JSON.parse(readFileSync(path.join(home, 'recent-projects.json'), 'utf8'));
 check(recent[0]?.path === dir && recent[0]?.name === '启动器测试', '最近项目登记了这个项目（recent-projects.json）');
 const st0 = await A.call('project_status');
+const fresh = await mcp('aige-discovery');
+const unbound = await fresh.call('project_status');
+check(unbound.error?.code === 'NOT_FOUND' && unbound.hints.next[0].includes('project_list'), '只有后台时不自动绑定');
+const list = await fresh.call('project_list');
+check(list.data?.current === null && list.data.projects.some(p => p.path === dir && p.running && p.editors === 0)
+  && !JSON.stringify(list).includes(session(dir).token), '列出后台状态且不泄露令牌');
 check((st0.hints?.next ?? []).some((h) => h.includes(L + '/?project=')), 'project_status 在没有编辑器页面时提示启动器地址');
 corePids.add(session(dir)?.pid);
 const opened = await A.call('project_open', { path: dir });
@@ -90,6 +96,9 @@ const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 await page.goto(created.data.url);
 check(await page.locator('.conn.open').waitFor({ timeout: 30000 }).then(() => true, () => false), '编辑器已连接');
+const attached = await fresh.call('project_status');
+check(attached.data?.editors === 1 && (await fresh.call('project_list')).data.current === dir, '新会话自动绑定唯一已连接的工程');
+await fresh.client.close();
 const shots = path.join(parent, 'shots');
 mkdirSync(shots, { recursive: true });
 
@@ -135,7 +144,8 @@ check(await waitFor(async () => (await dlg.innerText()).includes('pid ' + s3?.pi
 check(await waitFor(async () => (await dlg.innerText()).includes('运行中'), 5000), '启动器：运行中');
 await page.screenshot({ path: path.join(shots, '2-status.png') });
 await dlg.getByRole('button', { name: '重启后台' }).click();
-const s4 = await waitFor(async () => { const s = await coreUp(dir); return s && s.pid !== s3?.pid ? s : null; }, 20000);
+// CLI 支持进程内重启，PID 可以保持不变。
+const s4 = await waitFor(async () => { const s = await coreUp(dir); return s && s.startedAt !== s3?.startedAt ? s : null; }, 20000);
 check(!!s4, '重启后是新的 Core（pid ' + s4?.pid + '）');
 corePids.add(s4?.pid);
 check(await waitFor(async () => (await page.locator('.conn.open').count()) > 0 && !(await overlay.isVisible()), 20000), '页面重新连上');
@@ -143,15 +153,16 @@ check(await waitFor(async () => (await page.locator('.conn.open').count()) > 0 &
 console.log('8. 启动器页面：列表、停止、启动并打开编辑器');
 const lp = await ctx.newPage();
 await lp.goto(L + '/?project=' + encodeURIComponent(dir));
-const item = lp.locator('.item.focus');
+const item = lp.locator('article.focus');
 check(await waitFor(async () => (await item.innerText()).includes('运行中'), 8000), '列表显示这个项目“运行中”（并高亮）');
 check((await item.innerText()).includes('启动器测试'), '显示项目名称');
 await lp.screenshot({ path: path.join(shots, '3-launcher-running.png') });
-await item.getByRole('button', { name: '停止后台' }).click();
+lp.once('dialog', dialog => dialog.accept());
+await item.getByRole('button', { name: '停止', exact: true }).click();
 check(await waitFor(async () => (await item.innerText()).includes('未运行'), 15000), '点“停止后台”后显示未运行');
 check(!(await coreUp(dir)), 'Core 已停止');
 check(await overlay.waitFor({ timeout: 5000 }).then(() => true, () => false), '编辑器页面同时显示遮罩');
-await item.getByRole('button', { name: '启动并打开编辑器' }).click();
+await item.getByRole('button', { name: '启动工程' }).click();
 check(await lp.waitForURL(/\/editor\/\?token=/, { timeout: 20000 }).then(() => true, () => false), '跳转到编辑器地址');
 check(await lp.locator('.conn.open').waitFor({ timeout: 30000 }).then(() => true, () => false), '启动器打开的编辑器已连接');
 check(await page.locator('.conn.open').waitFor({ timeout: 20000 }).then(() => true, () => false), '原来的编辑器页面也自动重连');
@@ -169,7 +180,8 @@ check(!!taken && taken.host === 'mcp', '托管者退出后另一个 MCP 接手�
 
 console.log('10. 没有守护时结束 Core → 遮罩“后台已停止”（意外退出）→ 点“启动后台”（经接手的启动器）→ 重连');
 const s10 = await coreUp(dir);
-process.kill(s10.pid);
+// Windows 上关闭 stdio 宿主有时已一并结束其子进程。
+if (s10) process.kill(s10.pid);
 check(await overlay.waitFor({ timeout: 8000 }).then(() => true, () => false), '遮罩出现');
 check((await overlay.innerText().catch(() => '')).includes('意外退出'), '原因：意外退出或被结束');
 await page.screenshot({ path: path.join(shots, '4-crashed.png') });
