@@ -32,11 +32,12 @@ export class CoreClient {
     });
   }
 
-  static async connect(s: SessionInfo): Promise<CoreClient> {
-    const ws = new WebSocket('ws://127.0.0.1:' + s.port + '/ws?role=mcp&token=' + s.token);
+  static async connect(s: SessionInfo, timeoutMs = 30000): Promise<CoreClient> {
+    const ws = new WebSocket('ws://127.0.0.1:' + s.port + '/ws?role=mcp&token=' + s.token, { handshakeTimeout: timeoutMs });
     await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
     const c = new CoreClient(ws, s);
-    await c.call('hello', { role: 'mcp', name: 'aige-mcp' });
+    try { await c.call('hello', { role: 'mcp', name: 'aige-mcp' }, timeoutMs); }
+    catch (error) { c.close(); throw error; }
     return c;
   }
 
