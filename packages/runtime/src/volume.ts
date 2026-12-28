@@ -5,6 +5,7 @@ import { defaultsOf, getComponentDef } from '@aige/core';
 import type { MaterialHandle } from './materials';
 
 interface Settings {
+  overlayColor:string;overlayOpacity:number;overlayOnly:boolean;
   temperature:number; tint:number; gamma:number; lift:number; gain:[number,number,number];
   shadows:string; midtones:string; highlights:string;
   tone:string; slope:number; toe:number; shoulder:number; black:number; white:number;
@@ -40,6 +41,8 @@ class ScreenMaterial {
 }
 
 export class ColorGrade {
+  // Premultiplied linear RGB and coverage, resolved in volume priority order.
+  readonly overlay=uniform(new T.Vector4());
   private balance = uniform(new T.Vector4());
   private gain = uniform(new T.Vector3());
   private shadows = uniform(new T.Color());
@@ -55,6 +58,7 @@ export class ColorGrade {
 
   update(volumes: Map<string,Volume>, camera: T.Camera) {
     this.key = '';
+    const overlay=this.overlay.value.set(0,0,0,0);
     if (!volumes.size) return false;
     let count = 0;
     const balance = this.balance.value.set(0,0,1,0);
@@ -63,6 +67,7 @@ export class ColorGrade {
     const modes = this.modes.value.set(0,0,0);
     const color = new T.Color();
     const tmp = new T.Vector3();
+    const rgba=new T.Vector4();
     const zones = [this.shadows,this.midtones,this.highlights];
     for (const zone of zones) zone.value.set(0xffffff);
     camera.getWorldPosition(this.position);
@@ -81,15 +86,21 @@ export class ColorGrade {
         const d = p.distanceTo(this.position);
         if (d > 1e-6) w *= s.radius ? Math.max(0,1-d/s.radius) : 0;
       }
-      balance.x += (s.temperature-balance.x)*w;
-      balance.y += (s.tint-balance.y)*w;
-      balance.z += (s.gamma-balance.z)*w;
-      balance.w += (s.lift-balance.w)*w;
-      gain.lerp(tmp.fromArray(s.gain),w);
-      this.shadows.value.lerp(color.set(s.shadows),w);
-      this.midtones.value.lerp(color.set(s.midtones),w);
-      this.highlights.value.lerp(color.set(s.highlights),w);
-      modes.lerp(tmp.set(+(s.tone==='自定义'),+(s.tone==='Reinhard'),+(s.tone==='线性')),w);
+      const opacity=Math.max(0,Math.min(1,s.overlayOpacity*w));
+      if(opacity>0){
+        color.set(s.overlayColor);
+        overlay.lerp(rgba.set(color.r,color.g,color.b,1),opacity);
+      }
+      // Presets inherit untouched parameters while remaining full PostProcessVolume objects.
+      if(!s.overlayOnly || s.temperature!==0)balance.x += (s.temperature-balance.x)*w;
+      if(!s.overlayOnly || s.tint!==0)balance.y += (s.tint-balance.y)*w;
+      if(!s.overlayOnly || s.gamma!==1)balance.z += (s.gamma-balance.z)*w;
+      if(!s.overlayOnly || s.lift!==0)balance.w += (s.lift-balance.w)*w;
+      if(!s.overlayOnly || s.gain.some(n=>n!==1))gain.lerp(tmp.fromArray(s.gain),w);
+      if(!s.overlayOnly || s.shadows!=='#ffffff')this.shadows.value.lerp(color.set(s.shadows),w);
+      if(!s.overlayOnly || s.midtones!=='#ffffff')this.midtones.value.lerp(color.set(s.midtones),w);
+      if(!s.overlayOnly || s.highlights!=='#ffffff')this.highlights.value.lerp(color.set(s.highlights),w);
+      if(!s.overlayOnly || s.tone!=='ACES')modes.lerp(tmp.set(+(s.tone==='自定义'),+(s.tone==='Reinhard'),+(s.tone==='线性')),w);
       if (s.tone==='自定义') {
         curve.x += (s.slope*s.toe-curve.x)*w;
         curve.y += (s.slope*s.shoulder-curve.y)*w;
@@ -107,10 +118,10 @@ export class ColorGrade {
         this.key += '|'+layer.effect+layer.before;
         count++;
       }
-      ev += (s.exposure-ev)*w;
-      sat += (s.saturation-sat)*w;
-      contrast += (s.contrast-contrast)*w;
-      vignette += (s.vignette-vignette)*w;
+      if(!s.overlayOnly || s.exposure!==0)ev += (s.exposure-ev)*w;
+      if(!s.overlayOnly || s.saturation!==1)sat += (s.saturation-sat)*w;
+      if(!s.overlayOnly || s.contrast!==1)contrast += (s.contrast-contrast)*w;
+      if(!s.overlayOnly || s.vignette!==0)vignette += (s.vignette-vignette)*w;
     }
     this.layers.length = count;
     this.params.value.set(2**ev,sat,contrast,vignette);
@@ -143,6 +154,7 @@ export class ColorGrade {
     let result = aces.mul(m.x.add(m.y).add(m.z).oneMinus())
       .add(film.mul(m.x)).add(rgb.div(rgb.add(1)).mul(m.y)).add(rgb.clamp().mul(m.z));
     for (const layer of this.layers) if (!layer.before) result = layer.apply(result);
+    result=result.mul(this.overlay.w.oneMinus()).add(this.overlay.xyz);
     return renderOutput(vec4(result,color.a),T.NoToneMapping,T.SRGBColorSpace);
   }
 }

@@ -1,3 +1,4 @@
+import { Divider } from './divider';
 // 资源浏览器（底部）和资源属性（右侧）。资源属性只显示资产本身的设置，场景实例的参数在 Details。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ASSET_TYPE_LABEL, MATERIAL_PARENTS, isParentFeature, parentForSlot, listMaterialFeatures, MATERIAL_PARAMS_DEF, TEXTURE_SLOTS, type AssetType, type MaterialDoc, type TextureSlot } from '@aige/core';
@@ -6,7 +7,7 @@ import { newScreen, openScreen, setMode, useUi } from './ui-editor';
 import { UI_DIR } from '@aige/core';
 import { FieldEditor, NumberInput } from './panels';
 import { useStore, type AssetRecord } from './store';
-import { openMenu } from './overlays';
+import { availableItems,openMenu } from './overlays';
 import { assetUrl } from './viewport';
 import type { EntityData } from '@aige/core';
 import type { ModelTemplate } from '@aige/runtime';
@@ -126,6 +127,7 @@ function assetMenu(a: AssetRecord) {
   const items: (import('./store').MenuItem)[] = [];
   if (a.type === 'model') items.push({ label: '放到场景（视口中心）', onClick: () => { const v = A.viewport(); if (v) void A.dropAsset(a.guid, v.groundTarget(), null); } });
   if (a.type === 'texture' || a.type === 'hdri') items.push({ label: '查看通道…', onClick: () => A.openAssetViewer(a) });
+  if(a.type==='material')items.push({label:'添加材质资产动画',hint:'所有共享引用',onClick:()=>void A.animateMaterial(a.guid)});
   items.push({ label: a.type === 'material' ? '编辑' : '属性', onClick: () => A.selectAsset(a.guid) });
   items.push('sep',
     { label: '重命名…', hint: 'F2', onClick: () => A.renameItem(a.path) },
@@ -214,7 +216,7 @@ export function AssetBrowser() {
     A.selectAsset(a.guid); grid.current?.focus();
   };
   const toggle = (d: string) => setExpanded((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
-  const fmenu = (e: React.MouseEvent, d: string) => openMenu(e, folderMenu(d, file, setImportDir));
+  const fmenu = (e: React.MouseEvent, d: string) => openMenu(e, availableItems(folderMenu(d, file, setImportDir)));
   const crumbs = dir.split('/').map((_, i, arr) => arr.slice(0, i + 1).join('/'));
   const gridTarget = useMoveTarget(dir);
   const selAsset = list.find((a) => a.guid === sel);
@@ -253,11 +255,21 @@ export function AssetBrowser() {
       <div className="asset-body">
         <div className="folder-tree" onContextMenu={(e) => { if (e.target === e.currentTarget) openMenu(e, [{ label: '新建文件夹…', onClick: () => A.newFolder('assets') }]); }}>
           {['assets', 'materials'].map((r) => <FolderNode key={r} dir={r} depth={0} children={children} expanded={expanded} toggle={toggle} menu={fmenu} />)}
-          <div className={'row' + (dir === UI_DIR ? ' sel' : '')} title="游戏界面（ui/*.ui.json）：双击界面在“界面”模式里打开" onClick={() => A.openFolder(UI_DIR)}><span className="icon">🖥</span><span className="name">ui（游戏界面 {uiScreens.length}）</span></div>
+          <div className={'row' + (dir === UI_DIR ? ' sel' : '')} title="游戏界面（ui/*.ui.json）：双击界面在“界面”模式里打开" onClick={() => A.openFolder(UI_DIR)} onContextMenu={e=>openMenu(e,[
+            {label:'打开',onClick:()=>A.openFolder(UI_DIR)},{label:'新建界面',onClick:()=>void newScreen()}
+          ])}><span className="icon">🖥</span><span className="name">ui（游戏界面 {uiScreens.length}）</span></div>
         </div>
+        <Divider panel="folders" />
         <div ref={grid} tabIndex={0} className={'asset-grid' + (gridTarget.over ? ' drop' : '')} {...gridTarget.props}
           onClick={(e) => { if (e.target === e.currentTarget) { A.selectAsset(null); setSelFolder(null); } }}
-          onContextMenu={(e) => { if (e.target !== e.currentTarget) return; const m = folderMenu(dir, file, setImportDir); openMenu(e, [...m.slice(1, 4), 'sep', m[6]!, m[7]!]); }}>
+          onContextMenu={(e) => {
+            if(e.target!==e.currentTarget && !(e.target as Element).closest('.empty'))return;
+            if(dir===UI_DIR){
+              openMenu(e,[{label:'新建界面',onClick:()=>void newScreen()}]);return;
+            }
+            const m=folderMenu(dir,file,setImportDir);
+            openMenu(e,[...m.slice(1,4),'sep',m[6]!,m[7]!]);
+          }}>
           {dir === UI_DIR && !searching && <>
             {uiScreens.length === 0 && <div className="empty">还没有游戏界面。点「新建界面」，或者在已连接山雀的 Agent 中说「做一个显示血量和金币的 HUD」。</div>}
             {uiScreens.map((s) => (

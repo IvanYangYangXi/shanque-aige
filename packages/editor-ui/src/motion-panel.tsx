@@ -40,9 +40,12 @@ export function MotionPanel({id, raw, ui, motion, save, remove, preview}: Props)
     if (ui) show.current?.(key);
     else {
       const v = A.viewport();
-      if (v) { v.motionPreview = key ? {id,key} : undefined; v.poke(); }
+      if (v) { v.motionPreview = key && m ? {id,key,
+        commit: !playing && m.keys.some(k=>k.t===t)
+          ? next=>save({...m, keys:m.keys.map(k=>k.t===t ? next : k)}) : undefined
+      } : undefined; v.poke(); }
     }
-  }, [m,t,id,ui]);
+  }, [m,t,id,ui,playing]);
   useEffect(() => () => {
     if (ui) show.current?.(null);
     else {
@@ -95,11 +98,12 @@ export function MotionPanel({id, raw, ui, motion, save, remove, preview}: Props)
     </div>
     <input aria-label="动画时间" type="range" min="0" max="1" step=".001" value={pos} onChange={e=>jump(Number(e.target.value))}/>
     <div className="row-motion">
-      {m.keys.map(k=><button key={k.t} className={key===k?'active':''} onClick={()=>jump(k.t)}>◆ {+(k.t*m.duration).toFixed(3)}s</button>)}
+      {m.keys.map(k=><button key={k.t} className={t!==null && key===k?'active':''} onClick={()=>jump(k.t)}>◆ {+(k.t*m.duration).toFixed(3)}s</button>)}
       <button disabled={playing || !!key || m.keys.length>=256} onClick={()=>update({keys:[...m.keys,sampleMotion(m,pos)].sort((a,b)=>a.t-b.t)})}>＋ 帧</button>
       {i>0 && i<m.keys.length-1 && <button onClick={()=>update({keys:m.keys.filter((_,j)=>j!==i)})}>删帧</button>}
     </div>
-    {!playing && (key ? fields.map(([p,label])=><div key={p} className="field"><label>{label}</label><NumberInput value={key[p]} onCommit={v=>edit(p,v)}/></div>) :
+    {!ui && t===null && <span className="muted">原始姿态 · 拖动十字会移动整个对象，请先点 ◆ 选择关键帧。</span>}
+    {!playing && (ui || t!==null) && (key ? fields.map(([p,label])=><div key={p} className="field"><label>{label}</label><NumberInput value={key[p]} onCommit={v=>edit(p,v)}/></div>) :
       <span className="muted">点击 ◆ 修改关键帧，或在当前位置加帧</span>)}
     {remove && <button onClick={()=>{jump(null);remove();}}>移除动画</button>}
   </div>;

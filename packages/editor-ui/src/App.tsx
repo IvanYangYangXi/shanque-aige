@@ -5,6 +5,9 @@ import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
 import { ImageViewer } from './image-viewer';
 import { ask, ContextMenu, Dialog, overlayOpen } from './overlays';
 import { useStore, set, get, type Tool, type AoMode, type AaMode, type BloomMode } from './store';
+import { Divider } from './divider';
+import { AnimationDock } from './panels';
+import { SideViews, ViewLayout } from './side-views';
 import { Viewport } from './viewport';
 import { SceneSwitcher, TablesPanel, WorkflowPanel } from './tables-panel';
 import { WorldToolbar } from './world-tools';
@@ -45,6 +48,7 @@ const CREATION_GROUPS = [
   ['基础形体', [['box','立方体'], ['sphere','球体'], ['cylinder','圆柱'], ['capsule','胶囊'], ['plane','平面']]],
   ['灯光', [['directional','方向光（太阳）'], ['point-light','点光源'], ['spot-light','聚光灯'], ['sky-light','天光']]],
   ['相机与后处理', [['camera','相机'], ['post','后处理体积']]],
+  ['音频', [['audio-source','场景音源']]],
   ['环境', [['height-fog','指数高度雾'], ['local-fog','局部雾'], ['water-surface','动态水面']]],
   ['道路与曲线', [['road','道路（曲线）'], ['curve','独立曲线'], ['junction','路口']]],
   ['区域', [['region','盒形区域'], ['polygon','多边形区域']]],
@@ -274,7 +278,7 @@ function CameraSwitcher() {
   </div>;
 }
 
-function ViewportView() {
+function ViewportView({children}:{children:React.ReactNode}) {
   const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -325,6 +329,7 @@ function ViewportView() {
         <canvas className="device-mask" ref={mask} />
       </div>
       <DeviceInfo />
+      <div className="viewport-header">
       <div className="tags">
         <span className="tag">{stats.backend}</span>
         <span className="tag" title="呈现帧率（页面 requestAnimationFrame 的频率），受显示器刷新率和垂直同步限制：60Hz 屏最多 60 fps，不代表渲染能力上限。光栅化跟不上时会掉到 30 / 20 fps">帧率 {stats.fps}</span>
@@ -336,10 +341,11 @@ function ViewportView() {
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
-      {!playing && <CameraSwitcher />}
+      {!playing && <div className="view-controls"><CameraSwitcher />{children}</div>}
+      </div>
       {playing && <WatchBar />}
       {empty && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在已连接山雀的 Agent 中说：「帮我在场景里摆 10 个箱子」</div>}
-      <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
+      <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Ctrl+右键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
       <div className={'toast' + (showToast ? ' show' : '')}>{toast?.text}</div>
       <WelcomeGuide />
       <ShareDialog />
@@ -439,6 +445,7 @@ function BottomTabs() {
     <div className="bottom">
       <div className="tabs">
         <button className={tab === 'assets' ? 'on' : ''} onClick={() => set({ bottomTab: 'assets' })}>资源</button>
+        <button className={tab === 'animation' ? 'on' : ''} onClick={() => { setMode('scene'); set({bottomTab:'animation'}); }}>动画</button>
         <button className={tab === 'tables' ? 'on' : ''} onClick={() => set({ bottomTab: 'tables' })}>配表</button>
         <button className={tab === 'workflow' ? 'on' : ''} onClick={() => set({ bottomTab: 'workflow' })}>工作流</button>
         <button className={tab === 'history' ? 'on' : ''} onClick={() => set({ bottomTab: 'history' })}>撤销历史</button>
@@ -446,7 +453,7 @@ function BottomTabs() {
         <button className={tab === 'problems' ? 'on' : ''} onClick={() => set({ bottomTab: 'problems' })}>问题{nProblems ? ' (' + nProblems + ')' : ''}</button>
         <ExtPanelTabs />
       </div>
-      <div className="tab-body">{tab.startsWith('ext:') ? <ExtPanelBody tab={tab} /> : tab === 'assets' ? <AssetBrowser /> : tab === 'tables' ? <TablesPanel /> : tab === 'workflow' ? <WorkflowPanel /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
+      <div className="tab-body">{tab === 'animation' ? <AnimationDock /> : tab.startsWith('ext:') ? <ExtPanelBody tab={tab} /> : tab === 'assets' ? <AssetBrowser /> : tab === 'tables' ? <TablesPanel /> : tab === 'workflow' ? <WorkflowPanel /> : tab === 'history' ? <HistoryPanel /> : tab === 'logs' ? <LogsPanel /> : <ProblemsPanel />}</div>
     </div>
   );
 }
@@ -455,11 +462,11 @@ function NarrowPanels() {
   const tab = useStore((s) => s.narrowTab);
   const mode = useUi((s) => s.mode);
   if (mode === 'ui') return <div className="narrow-panels"><div className="tabs">{([['hierarchy', '控件和层级'], ['details', '属性']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ narrowTab: k })}>{l}</button>)}</div><div className="tab-body">{tab === 'details' ? <UiProps /> : <UiLeft />}</div></div>;
-  const tabs = [['hierarchy', '大纲'], ['details', 'Details'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
+  const tabs = [['hierarchy', '大纲'], ['details', 'Details'], ['animation','动画'], ['assets', '资源'], ['asset', '资源属性'], ['history', '历史'], ['logs', '日志']] as const;
   return (
     <div className="narrow-panels">
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ narrowTab: k })}>{l}</button>)}</div>
-      <div className="tab-body">{tab === 'hierarchy' ? <Hierarchy /> : tab === 'details' ? <Details /> : tab === 'assets' ? <AssetBrowser /> : tab === 'asset' ? <AssetInspector /> : tab === 'history' ? <HistoryPanel /> : <LogsPanel />}</div>
+      <div className="tab-body">{tab === 'hierarchy' ? <Hierarchy /> : tab === 'details' ? <Details /> : tab === 'animation' ? <AnimationDock /> : tab === 'assets' ? <AssetBrowser /> : tab === 'asset' ? <AssetInspector /> : tab === 'history' ? <HistoryPanel /> : <LogsPanel />}</div>
     </div>
   );
 }
@@ -491,7 +498,11 @@ function useShortcuts() {
       else if (k === 'w') set({ tool: 'move' });
       else if (k === 'e') set({ tool: 'rotate' });
       else if (k === 'r') set({ tool: 'scale' });
-      else if (k === 'f') A.viewport()?.focus();
+      else if (k === 'f') {
+        const side=document.querySelector('.side-view:hover');
+        if(side)side.dispatchEvent(new Event('frame-selection'));
+        else A.viewport()?.focus();
+      }
       else if (k === 'g' && e.shiftKey) void A.ungroupSelected();
       else if (k === 'g') A.toggleGameView();
       else if (k === 'h') void A.toggleHideSelected();
@@ -509,7 +520,15 @@ function useShortcuts() {
 /** 中间区域：3D 视口一直挂着（运行中的游戏不中断），界面模式时界面画布盖在上面 */
 function Center() {
   const mode = useUi((s) => s.mode);
-  return <div className="center">{<ViewportView />}{mode === 'ui' && <UiCanvas />}</div>;
+  const flat = useTwoD(s=>s.enabled);
+  const hide = useStore(s=>s.playing || s.gameView);
+  const [count,setCount] = useState(1);
+  const showViews = mode === 'scene' && !flat && !hide;
+  return <div className="center">
+    <ViewportView>{showViews && <ViewLayout count={count} setCount={setCount}/>}</ViewportView>
+    {showViews && <SideViews count={count}/>}
+    {mode === 'ui' && <UiCanvas />}
+  </div>;
 }
 
 export function App() {
@@ -519,7 +538,7 @@ export function App() {
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><NarrowPanels /><ImageViewer /><SpriteAnimEditor /><ContextMenu /><Dialog /></div>
+    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><Divider panel="mobile" /><NarrowPanels /><ImageViewer /><SpriteAnimEditor /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
       <BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />
@@ -527,9 +546,12 @@ export function App() {
       <Toolbar />
       <div className="main">
         <aside className="left">{mode === 'ui' ? <UiLeft /> : <Hierarchy />}</aside>
+        <Divider panel="left" />
         <Center />
+        <Divider panel="right" />
         <aside className="right">{mode === 'ui' ? <UiProps /> : <RightPanel />}</aside>
       </div>
+      <Divider panel="bottom" />
       <BottomTabs />
       <ImageViewer />
       <SpriteAnimEditor />

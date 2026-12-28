@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { EntityData } from '@aige/core';
 import * as A from './actions';
-import { openMenu } from './overlays';
+import { availableItems,openMenu } from './overlays';
 import { createPrefabFromSelection } from './tables-panel';
 import { get, set, useStore, type MenuItem } from './store';
 
@@ -122,12 +122,12 @@ export function Outliner() {
       'sep',
       { label: '删除', hint: 'Delete', danger: true, onClick: () => A.deleteSelected() },
     ];
-    openMenu(ev, items);
+    openMenu(ev, availableItems(items));
   };
   const folderMenu = (ev: React.MouseEvent, path: string) => {
     setSelFolder(path);
     const inside = A.entitiesInFolder(path);
-    openMenu(ev, [
+    openMenu(ev, availableItems([
       { label: '新建子文件夹…', onClick: () => A.newOutlinerFolder(path) },
       { label: '重命名…', onClick: () => A.renameOutlinerFolder(path) },
       { label: '选中里面的全部对象', disabled: !inside.length, onClick: () => A.select(inside) },
@@ -136,12 +136,12 @@ export function Outliner() {
       { label: '全部隐藏', disabled: !inside.length, onClick: () => A.setHidden(inside, true) },
       'sep',
       { label: '删除文件夹（保留里面的对象）', danger: true, onClick: () => A.deleteOutlinerFolder(path) },
-    ]);
+    ]));
   };
-  const blankMenu = (ev: React.MouseEvent) => openMenu(ev, [
+  const blankMenu = (ev: React.MouseEvent) => openMenu(ev, availableItems([
     { label: '新建文件夹…', onClick: () => A.newOutlinerFolder('') },
-    { label: '全部显示', hint: 'Ctrl+H', onClick: () => A.showAll() },
-  ]);
+    { label: '全部显示', hint: 'Ctrl+H', disabled:!hiddenCount, onClick: () => A.showAll() },
+  ]));
 
   const hiddenCount = doc?.entities.filter((e) => e.hidden).length ?? 0;
   return (

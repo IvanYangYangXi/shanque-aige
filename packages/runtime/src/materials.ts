@@ -314,6 +314,9 @@ export class MaterialHandle {
     }
   }
 
+  // Only write to the uniforms of an entity-local instance.
+  get animationUniforms(){return this.u;}
+
   usesTexture(guid: string): boolean {
     return Object.values(this.doc.textures).includes(guid);
   }

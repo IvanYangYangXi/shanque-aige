@@ -1,6 +1,8 @@
 // Play 会话：从场景数据复制出运行用的 World，编辑数据不受影响（docs/05 第 9 节）。
 import * as THREE from 'three/webgpu';
-import { decodeMotion, sampleMotion, motionTime, motionPose, type Motion, defineSystem, World, type EntityRecord, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
+import {sequenceCamera,SequencePlayer} from './sequence-player';
+import type {AudioEngine} from './audio';
+import { cameraCuts, sequenceClips, sampleProperties, decodeMotion, sampleMotion, motionTime, motionPose, type Motion, defineSystem, World, type EntityRecord, type InputConfig, type SceneDoc, type Vec3 } from '@aige/core';
 import { DebugDraw } from './debug-draw';
 import { evaluateExpr, type EvalResult } from './evaluate';
 import { InputDriver, validateSteps, type InputIssue, type InputStep } from './inject';
@@ -54,7 +56,21 @@ export class PlaySession {
   /** 2D 运行时（场景里有 2D 组件时）：Rapier 2D、帧动画、Tilemap、2D 相机 */
   twoD: TwoDRuntime | null = null;
 
+  private readonly cuts:ReturnType<typeof cameraCuts>;
+
+  private readonly sections:ReturnType<typeof sequenceClips>;
+  private readonly player=new SequencePlayer();
+  audio?:AudioEngine;
+  syncSections(paused=false){
+    if(this.sections.length)this.player.update(this.view,this.sections,this.world?.time.elapsed??0,paused?undefined:this.audio,this.timeScale);
+  }
+  cutCamera(){
+    return sequenceCamera(this.view,this.cuts,this.world?.time.elapsed??0);
+  }
+
   private constructor(readonly doc: SceneDoc, readonly opts: PlayOptions) {
+    this.cuts=cameraCuts(doc.settings.cameraCuts);
+    this.sections=sequenceClips(doc.settings.sequenceClips);
     this.view = new SceneView({ editor: false, assets: opts.assets, onError: (m) => opts.log?.('error', m), shadowMapSize: opts.shadowMapSizeCap });
     this.timeScale = opts.timeScale ?? 1;
   }
@@ -63,7 +79,7 @@ export class PlaySession {
     const { container, canvas } = this.opts;
     if (!container || !canvas || typeof window === 'undefined') return undefined;
     return { window, canvas, container, cloud: this.opts.cloud, three: THREE, scene: this.view.scene,
-      camera: () => this.view.mainCamera(), object: (id: string) => this.view.nodes.get(id)?.node };
+      camera: () => this.cutCamera() ?? this.view.mainCamera(), object: (id: string) => this.view.nodes.get(id)?.node };
   }
 
   static async start(doc: SceneDoc, opts: PlayOptions = {}): Promise<PlaySession> {
@@ -80,6 +96,11 @@ export class PlaySession {
     s.twoD = await attach2D(world, { doc: s.doc, tilesets: (g) => tilesetNow(opts.assets, g), gravity: opts.gravity ? -opts.gravity[1] : undefined, log: opts.log });
     // 运行中 spawn / destroy：画面在本帧 render-sync 出现 / 消失；spawn 出来的实体本步不生成刚体（只给警告）
     const tracks = new WeakMap<object, {raw: string; motion: Motion | null; start: number}>();
+    // Authored tracks share the cut/media clock. Spawned and replaced tracks start when attached.
+    for(const record of world.entities.values()){
+      const data=record.components.get('KeyframeMotion') as {clip:string}|undefined;
+      if(data?.clip)tracks.set(data,{raw:data.clip,motion:decodeMotion(data.clip),start:0});
+    }
     const spawned: EntityRecord[] = [];
     world.onSpawn.push((r) => spawned.push(r));
     world.onRemove.push((r) => s.view.remove(r.id));
@@ -104,7 +125,9 @@ export class PlaySession {
             tracks.set(data, track);
           }
           const m = track.motion;
-          s.view.setTransform(e.id, m ? motionPose(base, sampleMotion(m, motionTime(m, world.time.elapsed-track.start))) : base);
+          const t=m?motionTime(m,world.time.elapsed-track.start):0;
+          s.view.setTransform(e.id,m?motionPose(base,sampleMotion(m,t)):base);
+          if(m?.properties)s.view.applyProperties(e.id,sampleProperties(m,t));
         }
         s.debugDraw.prune(world.time.elapsed);
       },
@@ -197,6 +220,7 @@ export class PlaySession {
     if (this.pendingBundle) { const b = this.pendingBundle; this.pendingBundle = null; this.applyReload(b); }
     try {
       this.world.frame(dt * this.timeScale);
+      this.syncSections();
     } catch (e) {
       this.opts.log?.('error', '运行时错误：' + ((e as Error).stack ?? String(e)));
       throw e;
@@ -204,7 +228,7 @@ export class PlaySession {
   }
 
   camera(fallback: THREE.Camera): THREE.Camera {
-    return this.view.mainCamera() ?? fallback;
+    return this.cutCamera() ?? this.view.mainCamera() ?? fallback;
   }
 
   /** 运行时阴影跟随游戏相机：焦点取相机视线和地面（y=0）的交点，没有交点时取前方 15 米 */
@@ -234,6 +258,7 @@ export class PlaySession {
   }
 
   stop(): void {
+    this.player.dispose();
     this.driver?.abort();
     this.driver = null;
     this.worldRuntime?.dispose();

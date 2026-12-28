@@ -36,6 +36,10 @@ export const AudioSource = defineComponent('AudioSource', {
   maxDistance: t.number(40, { label: '最大距离', min: 1, description: '超过这个距离不再继续衰减（米）' }),
 }, { label: '音源', category: '音频', description: 'WebAudio 播放音频；3D 音源跟随实体位置。脚本里用 audio.play 播放一次性音效。' }, true);
 
+export const MaterialTrack = defineComponent('MaterialTrack',{
+  asset:t.assetRef('material',{label:'共享材质资产',description:'动画作用于场景中所有使用此资产的共享材质槽。实例槽独立播放。'}),
+},{label:'材质资产动画',category:'动画',description:'在当前场景中驱动共享材质，不修改资产文件。'},true);
+
 export const KeyframeMotion = defineComponent('KeyframeMotion', {
   clip: t.string('', { label: '关键帧数据' }),
 }, { label: '关键帧动画', category: '动画', description: '开局自动播放相对位移、旋转和缩放，仅影响显示。' }, true);
