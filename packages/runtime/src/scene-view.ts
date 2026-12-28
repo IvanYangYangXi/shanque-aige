@@ -1,3 +1,5 @@
+import { sceneIcon } from './scene-icons';
+import { volumeSettings, type Volume } from './volume';
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
 import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
@@ -111,6 +113,15 @@ export class SceneView {
   readonly scene = new THREE.Scene();
   private atmosphere = new Atmosphere(this.scene);
   readonly root = new THREE.Group();
+  private cameraIcons = new Map<string,THREE.Group>();
+  private iconPos = new THREE.Vector3();
+  updateCameraIcons(camera: THREE.PerspectiveCamera) {
+    for (const icon of this.cameraIcons.values()) {
+      icon.visible = this.editorOnlyVisible && icon.getWorldPosition(this.iconPos).distanceToSquared(camera.position) > .25;
+      icon.userData.frame.scale.x = camera.aspect;
+    }
+  }
+  readonly volumes = new Map<string,Volume>();
   readonly nodes = new Map<string, EntityNode>();
   private geoCache = new Map<string, THREE.BufferGeometry>();
   private matCache = new Map<string, THREE.Material>();
@@ -218,6 +229,8 @@ export class SceneView {
     for (const child of n.node.children) { child.userData.disposeRoad?.(); child.userData.disposeSurface?.(); }
     this.atmosphere.set(id);
     n.node.removeFromParent();
+    this.cameraIcons.delete(id);
+    this.volumes.delete(id);
     this.nodes.delete(id);
     this.twoD.forget(id);
     this.updateEnvironment();
@@ -275,6 +288,15 @@ export class SceneView {
     if (prim) n.node.add(this.makePrimitive(prim, id));
     const model = comps.Model as ModelData | undefined;
     if (model) this.attachModel(n, model);
+    this.cameraIcons.delete(id);
+    this.volumes.delete(id);
+    if (comps.PostProcessVolume) {
+      const settings = volumeSettings(comps.PostProcessVolume);
+      const material = settings.material ? this.opts.assets?.material(settings.material) : undefined;
+      if (settings.material && this.opts.assets) void this.track(this.opts.assets.materialReady(settings.material));
+      this.volumes.set(id, { node: n.node, settings, material });
+      if (this.opts.editor) n.node.add(sceneIcon(id, 'volume', this.editorOnlyVisible, settings.unbound ? 0 : 1));
+    }
     const light = comps.Light as LightData | undefined;
     if (light) for (const o of this.makeLight(light, id)) n.node.add(o);
     if (comps.SkyLight && this.opts.editor) n.node.add(this.makeSkyIcon(comps.SkyLight as SkyLightData, id));
@@ -309,7 +331,11 @@ export class SceneView {
       c.userData.attachment = 'camera';
       c.userData.main = cam.main;
       n.node.add(c);
-      if (this.opts.editor) n.node.add(this.makeIcon('camera', id));
+      if (this.opts.editor) {
+        const icon = sceneIcon(id,'camera',this.editorOnlyVisible,0,cam.fov);
+        this.cameraIcons.set(id,icon);
+        n.node.add(icon);
+      }
     }
   }
 
@@ -423,7 +449,7 @@ export class SceneView {
     }
     light.userData.attachment = 'light';
     out.unshift(light);
-    if (this.opts.editor && l.type !== 'ambient' && l.type !== 'hemisphere') out.push(this.makeIcon('light', id));
+    if (this.opts.editor && l.type !== 'ambient' && l.type !== 'hemisphere') out.push(sceneIcon(id, l.type, this.editorOnlyVisible, l.range, l.angle));
     return out;
   }
 
@@ -550,6 +576,35 @@ export class SceneView {
       l.shadow.map?.dispose();
       l.shadow.map = null;
     });
+  }
+
+  /** Pixel distance to the displayed wire, clipped at the camera near plane. */
+  pickIcon(camera: THREE.Camera, width: number, height: number, x: number, y: number) {
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const matrix = new THREE.Matrix4();
+    const near = -(camera as THREE.PerspectiveCamera).near;
+    let best = 6*6, id: string | null = null;
+    this.root.traverseVisible(o => {
+      if (!o.userData.iconLine) return;
+      const positions = (o as THREE.LineSegments).geometry.getAttribute('position');
+      matrix.multiplyMatrices(camera.matrixWorldInverse,o.matrixWorld);
+      for (let i=0;i<positions.count;i+=2) {
+        a.fromBufferAttribute(positions,i).applyMatrix4(matrix);
+        b.fromBufferAttribute(positions,i+1).applyMatrix4(matrix);
+        if (a.z>near && b.z>near) continue;
+        if (a.z>near) a.lerp(b,(near-a.z)/(b.z-a.z));
+        if (b.z>near) b.lerp(a,(near-b.z)/(a.z-b.z));
+        a.applyMatrix4(camera.projectionMatrix);
+        b.applyMatrix4(camera.projectionMatrix);
+        if (a.z>1 && b.z>1) continue;
+        const dx=(b.x-a.x)*width/2, dy=(a.y-b.y)*height/2;
+        const px=x-(a.x+1)*width/2, py=y-(1-a.y)*height/2;
+        const t=THREE.MathUtils.clamp((px*dx+py*dy)/(dx*dx+dy*dy || 1),0,1);
+        const d=(px-dx*t)**2+(py-dy*t)**2;
+        if (d<best) { best=d; id=o.userData.iconLine; }
+      }
+    });
+    return id;
   }
 
   /** 可以点选的对象：自己和所有上级都可见 */

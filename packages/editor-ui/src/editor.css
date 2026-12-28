@@ -60,7 +60,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .toolbar .menu .item { border-radius:4px; padding:5px 9px; }
 .toolbar .menu .item.check { white-space:normal; }
 .toolbar .menu .menu-note { padding:5px 9px; line-height:1.55; color:#a6afbc; }
-.toolbar .menu.create-list { min-width:165px; }
+.toolbar .menu.create-list { display:grid; grid-template-columns:1fr 1fr; width:292px; gap:5px; }
+.create-list > div + div { border-left:1px solid #404855; padding-left:5px; }
+.toolbar .create-list button.item[aria-expanded] { justify-content:space-between; }
+.toolbar .create-list button.item[aria-expanded=true] { background:var(--accent-weak); color:var(--accent); }
 .toolbar .create-list button.item { background:none; border:none; width:100%; justify-content:flex-start; }
 .toolbar .create-list button.item:hover { background:var(--accent-weak); }
 .toolbar .view-options { width:365px; }
@@ -628,3 +631,17 @@ dialog.sqcloud::backdrop{background:#070b1288}
 .sqcloud .sq-setup textarea{background:var(--bg);color:var(--text);padding:8px;border:1px solid var(--line);resize:vertical;font:12px/1.45 Consolas,monospace;word-break:break-all;user-select:text}
 .sqcloud .sq-setup a,.sqcloud .sq-setup [role=status]{color:var(--accent)}
 .sqcloud .sq-setup>button{justify-self:start;padding:5px 10px}
+
+.lens-presets { display:flex; gap:3px; padding:4px; flex-wrap:wrap; }
+.lens-presets button { flex:1; padding:3px; }
+.post-panel summary { cursor:pointer; padding:7px 4px; font-weight:600; color:#b7cce3; border-top:1px solid #394350; }
+.post-panel svg { display:block; margin:6px auto; width:94%; background:#11161e; }
+.post-panel .muted { padding:5px; line-height:1.6; }
+
+.viewport { container-type:inline-size; }
+.camera-switcher { position:absolute; right:8px; top:7px; display:flex; gap:4px; align-items:center; padding:3px; border:1px solid #465263; border-radius:6px; background:#161c24ed; max-width:calc(100% - 16px); }
+.camera-switcher.active { border-color:#70b7fc; }
+.camera-switcher select { min-width:0; width:auto; max-width:155px; }
+.camera-switcher button { padding:3px 6px; white-space:nowrap; }
+.camera-switcher button[aria-pressed=true] { color:#91ccff; background:#20415d; }
+@container (max-width: 840px) { .camera-switcher { top:35px; } }

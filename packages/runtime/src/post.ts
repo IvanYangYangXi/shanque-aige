@@ -1,3 +1,4 @@
+import { ColorGrade, type Volume } from './volume';
 // 运行时渲染管线（docs/04 第 7 节）：场景通道 + GTAO + Bloom + 高亮描边 + 抗锯齿，按性能档位组装。
 // ACES 色调映射在渲染器上设置（renderer.ts），由管线最后的 renderOutput 统一做色调映射和 sRGB 转换。
 // 级联阴影（CSM）见 shadows.ts。WebGPU 和 WebGL2 走同一套节点。
@@ -30,10 +31,12 @@ export class RenderStack {
   /** 关闭整个后处理（调试或最低配） */
   enabled = true;
 
-  constructor(readonly renderer: THREE.WebGPURenderer, readonly scene: THREE.Scene) {}
+  private grade = new ColorGrade();
+  constructor(readonly renderer: THREE.WebGPURenderer, readonly scene: THREE.Scene, readonly volumes = new Map<string, Volume>()) {}
 
   configure(camera: THREE.Camera, f: PostFeatures): void {
-    const key = [camera.uuid, f.ao, f.bloom, f.aa, f.outline, f.contact].join('|');
+    const grading = this.grade.update(this.volumes, camera);
+    const key = [grading,this.grade.key, camera.uuid, f.ao, f.bloom, f.aa, f.outline, f.contact].join('|');
     if (key === this.key && this.pipeline) return;
     this.key = key;
     this.camera = camera;
@@ -42,7 +45,7 @@ export class RenderStack {
     this.scenePass = undefined;
     this.pipeline?.dispose();
     this.pipeline = null;
-    if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline && !f.contact) return;
+    if (f.ao === 'off' && f.bloom === 'off' && f.aa === 'off' && !f.outline && !f.contact && !grading) return;
     const p = new THREE.RenderPipeline(this.renderer);
     const scenePass = this.scenePass = contactScenePass(this.scene, camera, f.contact);
     const needVelocity = f.aa === 'taa';
@@ -67,6 +70,7 @@ export class RenderStack {
     }
     const b = BLOOM_LEVELS[f.bloom];
     if (b) color = color.add(bloom(color, b.strength, b.radius, b.threshold)) as typeof color;
+    if (grading) color = this.grade.apply(color);
     if (f.outline) {
       const ol = outline(this.scene, camera, { selectedObjects: this.highlighted, edgeThickness: this.highlightThickness, edgeGlow: uniform(0) });
       // 闪烁：pulse 次/秒，0 表示常亮
@@ -76,12 +80,12 @@ export class RenderStack {
     }
     if (f.aa === 'taa') {
       // T3 档位的时域 AA：three 要求关闭 MSAA，运行时档位由 play-runtime 按 tier 处理。
-      p.outputNode = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera);
-    } else if (f.aa !== 'off') {
-      // 抗锯齿要在色调映射和 sRGB 之后做
+      color = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera) as unknown as typeof color;
+    }
+    if (grading || f.aa === 'fxaa' || f.aa === 'smaa') {
       p.outputColorTransform = false;
-      const out = renderOutput(color);
-      p.outputNode = f.aa === 'fxaa' ? fxaa(out) : smaa(out);
+      const out = grading ? this.grade.output(color) : renderOutput(color);
+      p.outputNode = f.aa === 'fxaa' ? fxaa(out) : f.aa === 'smaa' ? smaa(out) : out;
     } else p.outputNode = color;
     this.pipeline = p;
   }

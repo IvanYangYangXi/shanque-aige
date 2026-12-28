@@ -41,7 +41,30 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'rotate', label: '旋转', key: 'E' }, { id: 'scale', label: '缩放', key: 'R' },
 ];
 
-const CREATION_ITEMS = [['box', '立方体'], ['sphere', '球体'], ['cylinder', '圆柱'], ['capsule', '胶囊'], ['plane', '平面'], ['point-light', '点光源'], ['spot-light', '聚光灯'], ['sky-light', '天光'], ['height-fog', '指数高度雾'], ['local-fog', '局部雾'], ['water-surface', '动态水面'], ['road', '道路（曲线）'], ['curve', '独立曲线'], ['junction', '路口'], ['region', '盒形区域'], ['polygon', '多边形区域'], ['empty', '空实体']] as const;
+const CREATION_GROUPS = [
+  ['基础形体', [['box','立方体'], ['sphere','球体'], ['cylinder','圆柱'], ['capsule','胶囊'], ['plane','平面']]],
+  ['灯光', [['directional','方向光（太阳）'], ['point-light','点光源'], ['spot-light','聚光灯'], ['sky-light','天光']]],
+  ['相机与后处理', [['camera','相机'], ['post','后处理体积']]],
+  ['环境', [['height-fog','指数高度雾'], ['local-fog','局部雾'], ['water-surface','动态水面']]],
+  ['道路与曲线', [['road','道路（曲线）'], ['curve','独立曲线'], ['junction','路口']]],
+  ['区域', [['region','盒形区域'], ['polygon','多边形区域']]],
+] as const;
+
+function CreationMenu({ close }: { close: () => void }) {
+  const [active, setActive] = useState(0);
+  const create = (kind: A.NewKind) => { close(); void A.createEntity(kind); };
+  return <div className="menu create-list">
+    <div>{CREATION_GROUPS.map(([label], i) =>
+      <button className="item" key={label} aria-expanded={i === active}
+        onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}>
+        {label}<span>›</span>
+      </button>)}
+      <button className="item" onClick={() => create('empty')}>空实体</button>
+    </div>
+    <div>{CREATION_GROUPS[active]![1].map(([kind, label]) =>
+      <button className="item" key={kind} onClick={() => create(kind)}>{label}</button>)}</div>
+  </div>;
+}
 
 const paths = {
   back: 'M15 5l-7 7 7 7',
@@ -141,9 +164,7 @@ function Toolbar() {
         {mode === 'scene' && <>
           <div ref={create.ref} className="group menu-wrap create-wrap">
             <button aria-expanded={create.open} onClick={() => create.setOpen(!create.open)}>+ 新建</button>
-            {create.open && <div className="menu create-list">
-              {CREATION_ITEMS.map(([k,l]) => <button className="item" key={k} onClick={() => { create.setOpen(false); void A.createEntity(k); }}>{l}</button>)}
-            </div>}
+            {create.open && <CreationMenu close={() => create.setOpen(false)} />}
           </div>
           <div className="group transform-tools">
             {TOOLS.map(t => <button key={t.id} className={tool === t.id ? 'on' : ''} aria-label={t.label} aria-pressed={tool === t.id} title={t.label + '（' + t.key + '）'} onClick={() => set({ tool: t.id })}>
@@ -228,6 +249,31 @@ function ViewMenu() {
   );
 }
 
+function CameraSwitcher() {
+  const doc = useStore(s=>s.doc);
+  const id = useStore(s=>s.pilotId);
+  const locked = useStore(s=>s.pilotLocked);
+  const flat = useTwoD(s=>s.enabled);
+  const clean = useStore(s=>s.gameView);
+  const cameras = doc?.entities.filter(e=>e.components.Camera);
+  if (flat || clean || !cameras?.length) return null;
+  return <div className={'camera-switcher'+(id?' active':'')}>
+    <select aria-label="视口相机" value={id??''} onChange={e=>{
+      A.viewport()?.switchCamera(e.target.value||null);
+      e.currentTarget.blur();
+    }}>
+      <option value="">自由视角</option>
+      {cameras.map((e,i)=><option key={e.id} value={e.id}>
+        {i+1} · {e.name}{(e.components.Camera as {main:boolean}).main?'（主）':''}
+      </option>)}
+    </select>
+    {id && <>
+      <button aria-pressed={!locked} title="跟随时移动视口会修改场景相机，锁定后只预览" onClick={()=>A.viewport()?.lockPilot(!locked)}>{locked?'已锁定':'跟随编辑'}</button>
+      <button title="返回自由视角（Esc）" onClick={()=>A.viewport()?.switchCamera(null)}>退出</button>
+    </>}
+  </div>;
+}
+
 function ViewportView() {
   const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -248,7 +294,7 @@ function ViewportView() {
         if (!id) { if (!additive) A.select([]); return; }
         A.select(additive ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id]);
       },
-      onTransformCommit: (id, t, mode) => { void A.commitTransform(id, t, mode); },
+      onTransformCommit: A.commitTransform,
       refreshAssets: () => A.refreshAssets(),
       loadScene: async (scene) => (await A.getRpc().call<{ doc: SceneDoc }>('scene.get', { scene })).doc,
     });
@@ -290,6 +336,7 @@ function ViewportView() {
         {playing && <span className="tag playing">运行中</span>}
         {gameView && <span className="tag">游戏视图（G）</span>}
       </div>
+      {!playing && <CameraSwitcher />}
       {playing && <WatchBar />}
       {empty && !playing && !gameView && <div className="hint">场景还是空的。可以点「+ 新建」，或者在已连接山雀的 Agent 中说：「帮我在场景里摆 10 个箱子」</div>}
       <div className="help" hidden={gameView}>左键选择 · 按住右键：转视角 + WASD 移动 / QE 升降 / 滚轮调速 · 中键平移 · 滚轮推拉 · Alt+左键环绕 · F 聚焦 · H 隐藏 · Ctrl+G 打组</div>
@@ -449,6 +496,7 @@ function useShortcuts() {
       else if (k === 'g') A.toggleGameView();
       else if (k === 'h') void A.toggleHideSelected();
       else if (k === ' ') { e.preventDefault(); set({ space: get().space === 'world' ? 'local' : 'world' }); }
+      else if (k === 'escape' && get().pilotId) A.viewport()?.switchCamera(null);
       else if (k === 'escape') A.select([]);
       else if (k === 'delete') void A.deleteSelected();
       else if (k === 'f2') { const s = get().selection; if (s.length === 1) set({ renaming: s[0]!, narrowTab: 'hierarchy' }); }
