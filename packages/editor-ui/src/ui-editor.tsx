@@ -358,15 +358,19 @@ export function UiCanvas() {
   const onContext = (e: React.MouseEvent) => {
     const [px, py] = local(e);
     const id = hit(px, py);
-    if (id && !getUi().sel.includes(id)) setUi({ sel: [id] });
-    if (!getUi().sel.length) return;
+    e.preventDefault();
+    if(!id){
+      if(doc && getUi().clipboard.length)openMenu(e,[{label:'粘贴到画布',hint:'Ctrl+V',onClick:()=>{setUi({sel:[]});void paste();}}]);
+      return;
+    }
+    if(!getUi().sel.includes(id))setUi({sel:[id]});
     const layers = hits(px, py);
     openMenu(e, [
       ...(layers.length > 1 ? [...layers.map(w => ({
         label: '选中 · ' + (w.name || w.id), onClick: () => setUi({ sel: [w.id] }),
       })), 'sep' as const] : []),
       { label: '复制', hint: 'Ctrl+C', onClick: () => copySel() },
-      { label: '粘贴', hint: 'Ctrl+V', onClick: () => void paste() },
+      ...(getUi().clipboard.length?[{ label: '粘贴', hint: 'Ctrl+V', onClick: () => void paste() }]:[]),
       { label: '创建副本', hint: 'Ctrl+D', onClick: () => void duplicateSel() },
       'sep',
       { label: '移到最上层', onClick: () => void reorder(1e6) },

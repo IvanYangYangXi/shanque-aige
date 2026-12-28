@@ -1,8 +1,9 @@
+import {MaterialAnimation} from './material-animation';
 import { sceneIcon } from './scene-icons';
 import { volumeSettings, type Volume } from './volume';
 // 把场景数据（SceneDoc）同步成 three 对象树。编辑器视口和运行时共用。
 import * as THREE from 'three/webgpu';
-import { defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
+import { type PropertyPath, defaultsOf, getComponentDef, SKY_LOBES, worldSettingsOf, type EntityData, type SceneDoc, type Vec3 } from '@aige/core';
 import { slotKeyOf, type AssetLibrary, type ModelTemplate } from './assets';
 import { Atmosphere } from './atmosphere';
 import { makeWaterSurface } from './water';
@@ -115,15 +116,18 @@ export class SceneView {
   readonly root = new THREE.Group();
   private cameraIcons = new Map<string,THREE.Group>();
   private iconPos = new THREE.Vector3();
-  updateCameraIcons(camera: THREE.PerspectiveCamera) {
+  updateCameraIcons(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
     for (const icon of this.cameraIcons.values()) {
       icon.visible = this.editorOnlyVisible && icon.getWorldPosition(this.iconPos).distanceToSquared(camera.position) > .25;
-      icon.userData.frame.scale.x = camera.aspect;
+      icon.userData.frame.scale.x = camera instanceof THREE.PerspectiveCamera ? camera.aspect : (camera.right-camera.left)/(camera.top-camera.bottom);
     }
   }
   readonly volumes = new Map<string,Volume>();
   readonly nodes = new Map<string, EntityNode>();
   private geoCache = new Map<string, THREE.BufferGeometry>();
+  private animatedMaterials=new Map<string,MaterialAnimation>();
+  materialGuid(id:string,slot:string){return this.animatedMaterials.get(id)?.guid(slot);}
+  materialValues(id:string){return this.animatedMaterials.get(id)?.values()??{};}
   private matCache = new Map<string, THREE.Material>();
   private fallbackLight: THREE.Light | null = null;
   private bgColor = new THREE.Color('#1f232a');
@@ -231,6 +235,7 @@ export class SceneView {
     n.node.removeFromParent();
     this.cameraIcons.delete(id);
     this.volumes.delete(id);
+    this.animatedMaterials.get(id)?.dispose();this.animatedMaterials.delete(id);
     this.nodes.delete(id);
     this.twoD.forget(id);
     this.updateEnvironment();
@@ -261,6 +266,47 @@ export class SceneView {
     if (n) applyTransform(n.node, t);
   }
 
+  // Numeric tracks change render objects only. Return their previous values for editor previews.
+  applyProperties(id:string, values:Partial<Record<PropertyPath,number>>){
+    const entry=this.nodes.get(id);
+    const old:Partial<Record<PropertyPath,number>>={};
+    if(!entry)return old;
+    this.animatedMaterials.get(id)?.apply(values,old);
+    const volume=this.volumes.get(id)?.settings;
+    if(volume)for(const path of Object.keys(values) as PropertyPath[]){
+      if(!path.startsWith('PostProcessVolume.'))continue;
+      type Parameter=PropertyPath extends infer P ? P extends `PostProcessVolume.${infer K}` ? K : never : never;
+      const p=path.slice('PostProcessVolume.'.length) as Parameter;
+      if(values[path]!==undefined){old[path]=volume[p];volume[p]=values[path];}
+    }
+    for(const obj of entry.node.children){
+      if(obj instanceof THREE.PerspectiveCamera){
+        for(const p of ['fov','near','far'] as const){
+          const path=`Camera.${p}` as const;
+          if(values[path]===undefined)continue;
+          old[path]=obj[p];obj[p]=values[path];
+        }
+        if(obj.far<=obj.near){old['Camera.far']??=obj.far;obj.far=obj.near+.01;}
+        obj.updateProjectionMatrix();
+      }
+      if(obj instanceof THREE.Light && values['Light.intensity']!==undefined){
+        old['Light.intensity']=obj.intensity;obj.intensity=values['Light.intensity'];
+      }
+      if((obj instanceof THREE.PointLight || obj instanceof THREE.SpotLight) && values['Light.range']!==undefined){
+        old['Light.range']=obj.distance;obj.distance=values['Light.range'];
+      }
+      if(obj instanceof THREE.SpotLight && values['Light.angle']!==undefined){
+        old['Light.angle']=obj.angle*2/DEG;obj.angle=values['Light.angle']*DEG/2;
+      }
+      if(obj instanceof THREE.Mesh && obj.userData.primitive && !(entry.components.Primitive as PrimitiveData)?.material){
+        const mat=obj.material as THREE.MeshStandardNodeMaterial;
+        if(values['Primitive.roughness']!==undefined){old['Primitive.roughness']=mat.roughness;mat.roughness=values['Primitive.roughness'];}
+        if(values['Primitive.metallic']!==undefined){old['Primitive.metallic']=mat.metalness;mat.metalness=values['Primitive.metallic'];}
+      }
+    }
+    return old;
+  }
+
   private rebuildAttachments(n: EntityNode): void {
     const id = n.id;
     for (const c of [...n.node.children]) if (!c.userData.entityId) { c.userData.disposeRoad?.(); c.userData.disposeSurface?.(); c.removeFromParent(); if (c instanceof THREE.Light) c.dispose(); }
@@ -284,12 +330,24 @@ export class SceneView {
     if (comps.Sprite) n.node.add(this.twoD.makeSprite(id, comps.Sprite));
     if (comps.Tilemap) n.node.add(this.twoD.makeTilemap(id, comps.Tilemap));
     if (comps.Camera2D) { n.node.add(this.twoD.makeCamera(id, comps.Camera2D)); if (this.opts.editor) n.node.add(this.makeIcon('camera', id)); }
+    this.animatedMaterials.get(id)?.dispose();this.animatedMaterials.delete(id);
+    const target=(comps.MaterialTrack as {asset?:string})?.asset;
+    const raw=(comps.KeyframeMotion as {clip?:string})?.clip;
+    if(target && this.opts.assets){
+      const binding=new MaterialAnimation(raw,true,!this.opts.editor);
+      binding.bind('共享',this.opts.assets.material(target).material,this.opts.assets,target);
+      this.animatedMaterials.set(id,binding);
+    }else if(comps.Model || comps.Primitive)this.animatedMaterials.set(id,new MaterialAnimation(raw));
     const prim = comps.Primitive as PrimitiveData | undefined;
     if (prim) n.node.add(this.makePrimitive(prim, id));
     const model = comps.Model as ModelData | undefined;
     if (model) this.attachModel(n, model);
     this.cameraIcons.delete(id);
     this.volumes.delete(id);
+    if(this.opts.editor && comps.AudioSource){
+      const source=comps.AudioSource as {spatial?:boolean;refDistance?:number};
+      n.node.add(sceneIcon(id,'audio',this.editorOnlyVisible,source.spatial===false?0:source.refDistance??3));
+    }
     if (comps.PostProcessVolume) {
       const settings = volumeSettings(comps.PostProcessVolume);
       const material = settings.material ? this.opts.assets?.material(settings.material) : undefined;
@@ -356,7 +414,7 @@ export class SceneView {
       const pick = (orig: THREE.Material): THREE.Material => {
         const key = slotKeyOf(orig) ?? '';
         const g = m.slots?.[key] ?? m.material ?? assetMats[key];
-        return g ? lib.material(g).material : orig;
+        return this.animatedMaterials.get(id)!.bind(key || '模型',g?lib.material(g).material:orig,lib,g);
       };
       inst.traverse((o) => {
         const mesh = o as THREE.Mesh;
@@ -393,7 +451,8 @@ export class SceneView {
     if (p.material && this.opts.assets) {
       mat = this.opts.assets.material(p.material).material;
     } else {
-      const mk = p.color + ':' + p.roughness + ':' + p.metallic + ':' + p.shape;
+      const isolated=this.nodes.get(id)?.components.KeyframeMotion;
+      const mk = p.color + ':' + p.roughness + ':' + p.metallic + ':' + p.shape+(isolated?':'+id:'');
       let m = this.matCache.get(mk);
       if (!m) {
         m = new THREE.MeshStandardNodeMaterial({ color: p.color, roughness: p.roughness, metalness: p.metallic, side: p.shape === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
@@ -401,7 +460,9 @@ export class SceneView {
       }
       mat = m;
     }
+    mat=this.animatedMaterials.get(id)!.bind('图元',mat,this.opts.assets,p.material??undefined);
     const m = new THREE.Mesh(geo, mat);
+    m.userData.primitive=true;
     m.castShadow = p.castShadow;
     m.receiveShadow = true;
     m.userData.pick = id;
@@ -670,6 +731,8 @@ export class SceneView {
     for (const m of this.matCache.values()) m.dispose();
     this.geoCache.clear();
     this.matCache.clear();
+    for(const binding of this.animatedMaterials.values())binding.dispose();
+    this.animatedMaterials.clear();
   }
 }
 

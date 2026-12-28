@@ -67,7 +67,7 @@ export class AudioEngine implements AudioApi {
 
   pauseVoice(paused: boolean): void { this.mix?.pauseVoice(paused); }
 
-  play(clip: string, o: PlayAudioOptions = {}): SoundHandle {
+  play(clip: string, o: PlayAudioOptions & {offset?:number} = {}): SoundHandle {
     const id = ++this.seq;
     const bus: AudioBus = o.bus ?? 'sfx';
     const ctx = this.ctx;
@@ -96,7 +96,9 @@ export class AudioEngine implements AudioApi {
       src.playbackRate.value = o.pitch ?? 1;
       src.connect(gain);
       src.onended = () => { v.ended = true; this.release(v); };
-      src.start();
+      const offset=o.offset??0;
+      if(!o.loop && offset>=buf.duration){this.release(v);return;}
+      src.start(0,o.loop && buf.duration>0?offset%buf.duration:offset);
       v.src = src;
       this.stats.started++;
     }).catch((e) => { this.stats.failed++; v.ended = true; this.release(v); this.o.log?.('warn', '音频播放失败（' + clip + '）：' + ((e as Error).message ?? e)); });

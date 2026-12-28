@@ -213,6 +213,8 @@ const hist = await call('editor_undo', { action: 'list' });
 const lastTxn = (hist.data?.items ?? []).filter((t) => !t.undone).pop();
 check(after[0] < before[0] - 30 && after[1] < before[1] - 20 && lastTxn?.source === 'user', '在画布上拖动按钮：pos ' + JSON.stringify(before) + ' → ' + JSON.stringify(after) + '，撤销历史记为“你”：' + lastTxn?.label);
 check((hist.data?.items ?? []).some((t) => t.source === 'ai' && /HUD/.test(t.label)), '撤销历史里 AI 的修改单独标出（source=ai）：' + (hist.data?.items ?? []).filter((t) => t.source === 'ai').map((t) => t.label).slice(0, 3).join('、'));
+await page.locator('.ui-host').click({button:'right',position:{x:5,y:5}});
+check(await page.locator('.menu.ctx .item').filter({hasText:/删除|创建副本|移到最/}).count()===0,'右键画布空白处不操作先前选中的控件');
 await page.locator('.ui-host').click({ position: { x: 5, y: 5 } });
 await page.keyboard.press('Control+z');
 await sleep(600);

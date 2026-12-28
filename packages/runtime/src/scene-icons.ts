@@ -42,6 +42,11 @@ export function sceneIcon(id: string, kind: string, visible: boolean, range = 0,
     frame(anchor,h,h,-.8,-.8);
     line(anchor,[-.14,h,-.8],[0,h+.16,-.8]);
     line(anchor,[.14,h,-.8],[0,h+.16,-.8]);
+  } else if(kind==='audio'){
+    const speaker:Point[]=[[-.35,-.12,0],[-.16,-.12,0],[.06,-.32,0],[.06,.32,0],[-.16,.12,0],[-.35,.12,0]];
+    speaker.forEach((p,i)=>line(anchor,p,speaker[(i+1)%speaker.length]!));
+    for(const r of [.22,.39])arc(anchor,t=>[r*Math.cos(t),r*Math.sin(t),0],-.8,.8);
+    if(range)sphere(guide,range);
   } else if(kind==='volume') {
     for(const r of [.26, ...(range ? [halfSize] : [])]) {
       const dst = r===halfSize ? guide : anchor;

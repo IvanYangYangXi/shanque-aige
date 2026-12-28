@@ -12,11 +12,12 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
-import { motionPose, type MotionKey } from '@aige/core';
-import { ColorGrade, AssetLibrary, contactScenePass, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
+
+import { type CameraCut, type PropertyPath, motionPose, type MotionKey } from '@aige/core';
+import { ColorGrade, AssetLibrary, contactScenePass, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, applyTransform, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { getRpc } from './actions';
-import { camSpeedLabel, EditorCamera } from './camera';
+import { camSpeedLabel, EditorCamera, guardViewport } from './camera';
 import { get, set, useStore, addLocalLog, toast } from './store';
 import { attachWorldTools } from './world-tools';
 import { attachTwoD, is2D, twoDEditor } from './two-d-editor';
@@ -120,7 +121,15 @@ export class Viewport {
   private size = { w: 0, h: 0 };
   private prevEntities = new Map<string, EntityData>();
   private unsub: (() => void)[] = [];
-  private gizmoDirty = false;
+  private readonly poseHandle = new THREE.Object3D();
+  readonly sideUpdates = new Set<()=>void>();
+  shotPreview?:{cuts:CameraCut[];time:number};
+
+  readonly propertyPreviews=new Map<string,Partial<Record<PropertyPath,number>>>();
+  readonly cameraRecorders=new Map<string,(key:MotionKey)=>void>();
+  private readonly pendingCameras=new Map<string,()=>void>();
+  sideTarget?:THREE.Object3D;
+  readonly trackPreviews = new Map<string,MotionKey>();
   private down: { x: number; y: number } | null = null;
   private disposed = false;
   private watchAt = 0;
@@ -196,8 +205,7 @@ export class Viewport {
 
     const gizmo = new TransformControls(this.camera, this.canvas);
     gizmo.setSize(0.9);
-    gizmo.addEventListener('objectChange', () => { this.gizmoDirty = true; });
-    gizmo.addEventListener('mouseUp', () => this.commitGizmo());
+    this.bindTransform(gizmo);
     this.view.scene.add(gizmo.getHelper());
     this.gizmo = gizmo;
 
@@ -206,7 +214,7 @@ export class Viewport {
     // 运行中、焦点不在输入框里时，键盘鼠标交给游戏的输入动作（settings/input.json）
     const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
     this.unsub.push(bindKeyboard(this.canvas, () => this.play?.world?.input ?? null, () => !typing()));
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.unsub.push(guardViewport(this.canvas));
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
 
@@ -243,7 +251,10 @@ export class Viewport {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.cam?.dispose();
+    this.poseHandle.removeFromParent();
     this.gizmo?.dispose();
+    this.wire.dispose();
+    this.highlightWire.dispose();
     this.playRt?.stop();
     this.editorShadows?.dispose();
     this.scenePass?.dispose();
@@ -285,7 +296,37 @@ export class Viewport {
   }
 
   /** 有变化：接下来 0.5 秒每帧重画（编辑视图的按需渲染，和画质档位无关） */
-  motionPreview?: {id: string; key: MotionKey};
+  motionPreview?: {id: string; key: MotionKey; commit?: (key: MotionKey)=>void};
+  sequenceListener?:()=>void;
+  readonly sideViews = new Set<() => void>();
+  mainWire = false;
+  private wire = new THREE.MeshBasicNodeMaterial({color:0x7399b6,wireframe:true,depthTest:false,depthWrite:false});
+  private highlightWire = new THREE.MeshBasicNodeMaterial({color:0xffbf52,wireframe:true,depthTest:false,depthWrite:false,transparent:true});
+  private wireBackground = new THREE.Color(0x111822);
+
+  renderWire(camera:THREE.Camera) {
+    const {scene,root,nodes}=this.view;
+    const background=scene.background;
+    const originals=new Map<THREE.Mesh,THREE.Mesh['material']>();
+    const selected=new Set<THREE.Object3D | undefined>(get().selection.map(id=>nodes.get(id)?.node));
+    // Only replace scene meshes for this pass. Keep gizmos and the other cameras intact.
+    try {
+      scene.background=this.wireBackground;
+      root.traverseVisible(obj=>{
+        if(!(obj instanceof THREE.Mesh) || obj.userData.editorOnly)return;
+        let active=false;
+        for(let p:THREE.Object3D|null=obj;p;p=p.parent){
+          if(selected.has(p)){active=true;break;}
+        }
+        originals.set(obj,obj.material);
+        obj.material=active?this.highlightWire:this.wire;
+      });
+      this.renderer.render(scene,camera);
+    } finally {
+      scene.background=background;
+      originals.forEach((material,mesh)=>{mesh.material=material;});
+    }
+  }
   poke(): void { this.busyUntil = performance.now() + 500; }
 
   /** 2D / 3D 视图切换后：手柄相机、网格、选中描边 */
@@ -358,9 +399,42 @@ export class Viewport {
     this.poke();
   }
 
+  // Convert a piloted world-space lens back into the local offsets stored by the clip.
+  driveTracked(id:string,eye:THREE.PerspectiveCamera,busy:boolean){
+    const key=this.trackPreviews.get(id);
+    const node=this.view.nodes.get(id)?.node;
+    if(!key || !node)return false;
+    const record=this.cameraRecorders.get(id);
+    if(!record)return true;
+    const pose=new THREE.Object3D();
+    pose.position.copy(eye.position);
+    pose.quaternion.copy(eye.quaternion);
+    if(node.parent){
+      node.parent.worldToLocal(pose.position);
+      pose.quaternion.premultiply(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    }
+    const a=readTransform(node),b=readTransform(pose);
+    const near=(val:number,prev:number)=>val+360*Math.round((prev-val)/360);
+    const next={...key,x:b.pos[0]-a.pos[0],y:b.pos[1]-a.pos[1],z:b.pos[2]-a.pos[2],
+      rx:near(b.rot[0]-a.rot[0],key.rx),ry:near(b.rot[1]-a.rot[1],key.ry),rz:near(b.rot[2]-a.rot[2],key.rz)};
+    this.trackPreviews.set(id,next);
+    if(this.motionPreview?.id===id){this.motionPreview.key=next;this.syncGizmo();}
+    this.pendingCameras.set(id,()=>record(next));
+    if(!busy)this.finishTracked(id);
+    this.poke();
+    return true;
+  }
+
+  finishTracked(id:string){
+    const commit=this.pendingCameras.get(id);
+    this.pendingCameras.delete(id);
+    commit?.();
+  }
+
   private movePilot() {
     const {pilotId, pilotLocked} = get();
     if (!pilotId || pilotLocked) return;
+    if(this.driveTracked(pilotId,this.camera,this.cam.busy))return;
     const node = this.view.nodes.get(pilotId)?.node;
     if (!node) return;
     node.position.copy(this.camera.position);
@@ -379,6 +453,7 @@ export class Viewport {
   flushPilot() {
     window.clearTimeout(this.pilotTimer);
     const id = get().pilotId;
+    if(id)this.finishTracked(id);
     const node = id && this.view.nodes.get(id)?.node;
     if (!this.pilotDirty || !id || !node) return this.writing;
     this.pilotDirty = false;
@@ -426,11 +501,19 @@ export class Viewport {
     this.view.refreshAssets([...new Set([...rebuild, ...guids])]);
   }
 
+  setPreview(preview:Viewport['motionPreview']) {
+    this.motionPreview=preview;
+    if(!this.trackPreviews.size && get().pilotId && !this.pilotDirty && !this.cam?.busy)this.syncPilot();
+    this.syncGizmo();
+    this.poke();
+  }
+
   private syncGizmo(): void {
     if (!this.gizmo) return;
     const { selection, tool, space, playing } = get();
     const node = selection.length === 1 ? this.view.nodes.get(selection[0]!)?.node : undefined;
-    if (!node || selection[0] === get().pilotId || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
+    this.sideTarget=undefined;
+    if (!node || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
     this.gizmo.setMode(tool === 'move' ? 'translate' : tool === 'rotate' ? 'rotate' : 'scale');
     this.gizmo.setSpace(space);
     // 2D：只在 XY 平面移动、绕 Z 旋转，按像素或格子吸附
@@ -441,7 +524,22 @@ export class Viewport {
     this.gizmo.showY = !flat || tool !== 'rotate';
     this.gizmo.setTranslationSnap(flat ? twoDEditor()?.snapStep() ?? null : null);
     this.gizmo.setRotationSnap(15 * DEG);
-    if (this.gizmo.object !== node) this.gizmo.attach(node);
+    const preview=this.motionPreview;
+    let target:THREE.Object3D=node;
+    if(preview && preview.id===selection[0]){
+      if(!preview.commit){this.gizmo.detach();return;}
+      target=this.poseHandle;
+      target.userData.entityId=preview.id;
+      if(target.parent!==node.parent)node.parent?.add(target);
+      applyTransform(target,motionPose(readTransform(node),preview.key));
+      target.updateMatrixWorld(true);
+    } else if(this.poseHandle.parent && this.poseHandle.parent!==this.view.scene){
+      // A hidden side-view helper can still update its matrices until the next draw.
+      this.view.scene.add(this.poseHandle);
+    }
+    this.sideTarget=target;
+    if(selection[0]===get().pilotId)this.gizmo.detach();
+    else if(this.gizmo.object!==target)this.gizmo.attach(target);
   }
 
   private syncOutline(): void {
@@ -457,18 +555,49 @@ export class Viewport {
     this.view.twoD.setSelected(get().selection); // 选中的精灵退出合批、自己画（描边用）
   }
 
-  private commitGizmo(): void {
-    if (!this.gizmoDirty) return;
-    this.gizmoDirty = false;
-    const obj = this.gizmo.object;
-    const id = obj?.userData.entityId as string | undefined;
-    if (!obj || !id) return;
-    this.cb.onTransformCommit(id, readTransform(obj), this.gizmo.getMode());
+  // All viewports edit the same posed handle. The document transform stays at rest.
+  bindTransform(control:TransformControls) {
+    let dirty=false;
+    control.addEventListener('mouseDown',()=>{dirty=false;});
+    control.addEventListener('objectChange',()=>{
+      dirty=true;
+      this.poke();
+      const preview=this.motionPreview;
+      if(!preview || control.object!==this.poseHandle)return;
+      const node=this.view.nodes.get(preview.id)?.node;
+      if(!node)return;
+      const base=readTransform(node);
+      const {pos,rot,scale}=readTransform(this.poseHandle);
+      const k=preview.key;
+      const mode=control.getMode();
+      if(mode==='translate')preview.key={...k,x:pos[0]-base.pos[0],y:pos[1]-base.pos[1],z:pos[2]-base.pos[2]};
+      if(mode==='rotate'){
+        const near=(value:number,prev:number)=>value+360*Math.round((prev-value)/360);
+        preview.key={...k,rx:near(rot[0]-base.rot[0],k.rx),ry:near(rot[1]-base.rot[1],k.ry),rz:near(rot[2]-base.rot[2],k.rz)};
+      }
+      if(mode==='scale'){
+        const ratios=scale.map((s,i)=>base.scale[i]?s/base.scale[i]!:k.scale);
+        const axis=control.axis;
+        const ratio=ratios[axis==='Y'?1:axis==='Z'?2:0]!;
+        preview.key={...k,scale:Math.max(0,ratio)};
+      }
+    });
+    control.addEventListener('mouseUp',()=>{
+      if(!dirty || !control.object)return;
+      dirty=false;
+      const preview=this.motionPreview;
+      if(control.object===this.poseHandle){
+        if(preview)preview.commit?.(preview.key);
+      } else {
+        const id=control.object.userData.entityId;
+        if(id)void this.cb.onTransformCommit(id,readTransform(control.object),control.getMode());
+      }
+    });
   }
 
   // ---------- 点选与拖放落点 ----------
   private onPointerDown = (e: PointerEvent) => {
-    this.down = e.button === 0 && !e.altKey ? { x: e.clientX, y: e.clientY } : null;
+    this.down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
     this.canvas.focus();
   };
 
@@ -489,10 +618,17 @@ export class Viewport {
   }
 
   entityAt(clientX: number, clientY: number): string | null {
-    const rect = this.canvas.getBoundingClientRect();
-    const wire = this.view.pickIcon(this.viewCam,rect.width,rect.height,clientX-rect.left,clientY-rect.top);
-    if (wire) return wire;
-    const hit = this.ray(clientX, clientY).intersectObjects(this.view.pickables(), false)[0];
+    return this.pickAt(this.canvas,this.viewCam,clientX,clientY);
+  }
+
+  pickAt(canvas:HTMLCanvasElement, camera:THREE.Camera, clientX:number, clientY:number):string|null {
+    const rect=canvas.getBoundingClientRect();
+    const x=clientX-rect.left,y=clientY-rect.top;
+    const wire=this.view.pickIcon(camera,rect.width,rect.height,x,y);
+    if(wire)return wire;
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(2*x/rect.width-1,1-2*y/rect.height),camera);
+    const hit=ray.intersectObjects(this.view.pickables(),false)[0];
     return (hit?.object.userData.pick as string | undefined) ?? null;
   }
 
@@ -723,7 +859,16 @@ export class Viewport {
     }
     const t2 = twoDEditor();
     if (t2 && is2D()) { this.renderer.render(this.view.scene, t2.camera); return; }
+    this.sequenceListener?.();
     this.updateShadows();
+    if (this.sideViews.size) {
+      const helper = this.gizmo.getHelper();
+      const visible = helper.visible;
+      helper.visible = false;
+      try { for (const draw of this.sideViews) draw(); }
+      finally { helper.visible = visible; }
+    }
+    if(this.mainWire && !get().gameView){ this.renderWire(this.camera); return; }
     this.syncPipeline();
     if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.view.scene, this.camera);
@@ -891,6 +1036,7 @@ export class Viewport {
     this.resize();
     if (this.syncRatio()) this.forceDraw = true;
     this.cam.update();
+    for(const update of this.sideUpdates)update();
     twoDEditor()?.update(dt);
     this.view.alignSkyIcons();
     this.view.updateCameraIcons(this.camera);
@@ -910,14 +1056,30 @@ export class Viewport {
     }
     if (this.shouldDraw(now)) {
       const t0 = performance.now();
-      // Only pose the render node during drawing. Gizmo edits still read the base transform.
-      const preview = !this.play && this.motionPreview;
-      const node = preview && this.view.nodes.get(preview.id)?.node;
-      if (preview && node) {
-        const base = readTransform(node);
-        this.view.setTransform(preview.id, motionPose(base, preview.key));
-        try { this.renderOnce(); }
-        finally { this.view.setTransform(preview.id, base); node.updateMatrixWorld(true); }
+      if(!this.play && (this.motionPreview || this.trackPreviews.size || this.shotPreview)){
+        const poses=new Map(this.trackPreviews);
+        if(this.motionPreview)poses.set(this.motionPreview.id,this.motionPreview.key);
+        const bases=new Map<THREE.Object3D,ReturnType<typeof readTransform>>();
+        const restore=new Map<string,Partial<Record<PropertyPath,number>>>();
+        try {
+          for(const [id,key] of poses){
+            const node=this.view.nodes.get(id)?.node;
+            if(!node)continue;
+            const base=readTransform(node);
+            bases.set(node,base);
+            applyTransform(node,motionPose(base,key));
+          }
+          for(const [id,values] of this.propertyPreviews)restore.set(id,this.view.applyProperties(id,values));
+          const pilot=get().pilotId;
+          if(pilot && (poses.has(pilot) || this.shotPreview)){
+            this.syncPilot();
+            this.view.updateCameraIcons(this.camera);
+          }
+          this.renderOnce();
+        } finally {
+          for(const [id,values] of restore)this.view.applyProperties(id,values);
+          for(const [node,base] of bases){applyTransform(node,base);node.updateMatrixWorld(true);}
+        }
       } else this.renderOnce();
       this.renderTimes.push(performance.now() - t0);
       if (this.renderTimes.length > 600) this.renderTimes.splice(0, this.renderTimes.length - 600);

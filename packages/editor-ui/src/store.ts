@@ -79,6 +79,11 @@ export interface SceneChangedEvent {
 }
 
 interface State {
+  sequenceFields?:{
+    id:string;
+    values:Record<string,unknown>;
+    write:(path:string,value:unknown)=>void;
+  };
   conn: ConnState;
   /** 从什么时候开始连不上 Core；连上时为 null */
   disconnectedAt: number | null;
@@ -95,8 +100,8 @@ interface State {
   /** camSpeed：编辑器相机飞行速度（m/s），视口初始化后按 localStorage 的 aige.flySpeed 覆盖 */
   stats: { backend: string; gpu: string; fps: number; camSpeed: number; software?: boolean; lowGfx?: boolean; gfxMode?: 'normal' | 'low' };
   toast: { text: string; at: number } | null;
-  narrowTab: 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
-  bottomTab: 'assets' | 'history' | 'logs' | 'problems' | 'tables' | 'workflow' | `ext:${string}`;
+  narrowTab: 'animation' | 'hierarchy' | 'details' | 'assets' | 'asset' | 'history' | 'logs';
+  bottomTab: 'animation' | 'assets' | 'history' | 'logs' | 'problems' | 'tables' | 'workflow' | `ext:${string}`;
   /** 资产库（Core 的索引） */
   assets: AssetRecord[];
   /** 资源浏览器里选中的资产（和场景实例选择互不影响） */

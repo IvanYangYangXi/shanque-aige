@@ -1,4 +1,4 @@
-import { MotionPanel } from './motion-panel';
+export { AnimationDock } from './sequencer';
 import { CurvePanel } from './curve-panel';
 import { ExtInspector, inspectorReplaces } from './extensions';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +30,7 @@ export function Details() {
         <div className="field"><label>名称</label><TextInput value={e.name} onCommit={(v) => A.rename(e.id, v)} /></div>
         <div className="field"><label>ID</label><span className="mono muted sel-text">{e.id}</span></div>
         <PrefabInfo entity={e} />
-        {e.components.Transform && !e.components.KeyframeMotion ? <button className="add" onClick={() => void A.addComponent(e.id,'KeyframeMotion')}>＋ 关键帧动画</button> : null}
+        {e.components.Transform ? <button className="add" onClick={() => { openAnimation(); if (!e.components.KeyframeMotion) void A.addComponent(e.id,'KeyframeMotion'); }}>{e.components.KeyframeMotion ? '打开动画编辑器' : '＋ 关键帧动画'}</button> : null}
         {Object.entries(e.components).map(([name, data]) => <ComponentBox key={name} entity={e} name={name} data={data as Record<string, unknown>} />)}
         <select className="add" value="" onChange={(ev) => { if (ev.target.value) void A.addComponent(e.id, ev.target.value); }}>
           <option value="">+ 添加组件</option>
@@ -52,8 +52,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
       </div>
       {open && <ExtInspector entity={entity} name={name} data={data} />}
       {open && inspectorReplaces(name) ? null : open && name === 'KeyframeMotion' ?
-        <MotionPanel key={entity.id} id={entity.id} raw={String(data.clip ?? '')}
-          save={m => void A.edit('编辑关键帧动画', [{op:'update', id:entity.id, components:{KeyframeMotion:{clip:JSON.stringify(m)}}}])} />
+        <button className="add" onClick={openAnimation}>编辑关键帧 → 动画</button>
         : open && name === 'PostProcessVolume' && def ? <PostPanel id={entity.id} data={data} />
         : open && name === 'Camera' && def ? <LensPanel id={entity.id} data={data} />
         : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
@@ -62,11 +61,15 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
             && !((name==='Spline'||name==='RoadJunction') && (k==='material'||k==='edgeMaterial'))
             && !(name==='RoadJunction' && ['ports','shape'].includes(k))
             && !(name==='Spline' && (['points','roll','incoming','outgoing','startJunction','endJunction','startPort','endPort'].includes(k) ||
-              (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
+              (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} binding={[entity.id,name+'.'+k]} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
           {(name==='RoadJunction' || (name==='Spline' && !!data.road)) && <RoadSlots id={entity.id} name={name} data={data}/>}
           {(name==='Spline'||name==='RoadJunction') && <CurvePanel key={entity.id} id={entity.id} name={name} data={data}/>}
+          {name==='AudioSource' && <>
+            <button className="add" onClick={openAnimation}>在动画面板编排音频</button>
+            <div className="muted">绑定序列片段后，由序列接管播放。3D 音源跟随对象，参考距离内音量不衰减。</div>
+          </>}
           {name === 'Model' && <ModelSlots entity={entity} data={data} />}
           {name === 'SpriteAnimator' && <div className="field"><label>动画编辑</label><SpriteClipsField entity={entity.id} value={data?.clips} /></div>}
         </>
@@ -80,10 +83,12 @@ function LensPanel({id,data}:{id:string;data:Record<string,unknown>}) {
   const playing = useStore(s=>s.playing);
   const fields = getComponentDef('Camera')!.fields;
   const sensor = Number(data.sensorHeight ?? 24);
-  const fov = Number(data.fov ?? 50);
+  const live=useStore(s=>s.sequenceFields?.id===id?s.sequenceFields:undefined);
+  const fov = Number(live?.values['Camera.fov']??data.fov??50);
   const focal = sensor / (2*Math.tan(fov*Math.PI/360));
   const setLens = (mm:number,h=sensor) => {
     const angle = Math.atan(h/(2*Math.max(.01,mm)))*360/Math.PI;
+    if(live && h===sensor){live.write('Camera.fov',angle);return;}
     void A.edit('调整相机镜头',[{op:'update',id,set:{
       'components.Camera.sensorHeight':h,'components.Camera.fov':Math.min(175,Math.max(.1,angle))
     }}]);
@@ -96,7 +101,7 @@ function LensPanel({id,data}:{id:string;data:Record<string,unknown>}) {
     }}>{active?'退出相机视角':'切到此相机视角'}</button>}
     <div className="field"><label>焦距（mm）</label><NumberInput value={focal} step={.1} onCommit={v=>setLens(v)}/></div>
     <div className="lens-presets">{[18,24,35,50,85,135].map(mm=><button key={mm} onClick={()=>setLens(mm)}>{mm}</button>)}</div>
-    {['sensorHeight','fov','near','far','main'].map(k=><FieldEditor key={k} label={fields[k]!.label!} def={fields[k]!}
+    {['sensorHeight','fov','near','far','main'].map(k=><FieldEditor key={k} binding={[id,'Camera.'+k]} label={fields[k]!.label!} def={fields[k]!}
       value={data[k]??fields[k]!.default} onCommit={v=>k==='sensorHeight'?setLens(focal,Number(v)):A.setPath(id,'components.Camera.'+k,v)}/>)}
   </>;
 }
@@ -105,7 +110,7 @@ function PostPanel({id,data}:{id:string;data:Record<string,unknown>}) {
   const fields = getComponentDef('PostProcessVolume')!.fields;
   const value = (k:string) => data[k] ?? fields[k]!.default;
   const num = (k:string) => Number(value(k));
-  const field = (k:string) => <FieldEditor key={k} label={fields[k]!.label!} def={fields[k]!} value={value(k)}
+  const field = (k:string) => <FieldEditor key={k} binding={[id,'PostProcessVolume.'+k]} label={fields[k]!.label!} def={fields[k]!} value={value(k)}
     onCommit={v=>A.setPath(id,'components.PostProcessVolume.'+k,v)}
     onPreview={v=>A.previewEntity(id,'components.PostProcessVolume.'+k,v)}/>;
   const curve = Array.from({length:129},(_,i)=>{
@@ -116,6 +121,9 @@ function PostPanel({id,data}:{id:string;data:Record<string,unknown>}) {
   }).join(' ');
   return <div className="post-panel">
     {['enabled','unbound','priority','weight',...(value('unbound')?[]:['radius'])].map(field)}
+    <details open><summary>画面叠加</summary>
+      {['overlayOnly','overlayColor','overlayOpacity'].map(field)}
+    </details>
     <details open><summary>全局调色</summary>
       {['exposure','temperature','tint','saturation','contrast','gamma','lift','gain','vignette'].map(field)}
     </details>
@@ -140,7 +148,14 @@ function PostPanel({id,data}:{id:string;data:Record<string,unknown>}) {
   </div>;
 }
 
-export function FieldEditor({ label, def, value, onCommit, onPreview }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {
+export function FieldEditor({ label, def, value, onCommit, onPreview, binding }: { binding?:[string,string]; label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {
+  const live=useStore(s=>binding && s.sequenceFields?.id===binding[0]?s.sequenceFields:undefined);
+  const path=binding?.[1];
+  const animated=path && live && Object.hasOwn(live.values,path);
+  if(animated){
+    value=live.values[path];
+    onCommit=v=>live.write(path,v);
+  }
   let input;
   switch (def.kind) {
     case 'number': input = <NumberInput value={value as number} step={def.step} onCommit={onCommit} />; break;
@@ -165,7 +180,8 @@ export function FieldEditor({ label, def, value, onCommit, onPreview }: { label:
     case 'rowRef': input = <RowRefPicker def={def} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;
   }
-  return <div className="field" title={def.description}><label>{label}</label>{input}</div>;
+  return <div className="field" title={def.description}><label>{label}</label>{input}{animated && <button className="field-key" title={'写入当前帧 · '+label}
+    onClick={()=>{if(typeof value==='number')live.write(path,value);else {const v=A.viewport();if(v?.motionPreview)v.motionPreview.commit?.(v.motionPreview.key);}}}>◆</button>}</div>;
 }
 
 export function NumberInput({ value, onCommit, step, axis }: { value: number; onCommit: (v: number) => void; step?: number; axis?: string }) {
@@ -269,4 +285,8 @@ export function ProblemsPanel() {
       ))}
     </div>
   );
+}
+
+function openAnimation() {
+  set({bottomTab:'animation', narrowTab:'animation'});
 }

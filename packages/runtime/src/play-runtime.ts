@@ -2,7 +2,7 @@
 // 场景切换、Play 调试（暂停、单步、倍速、碰撞体可视化）和性能采集，并把服务注入 services（脚本通过 @aige/sdk 调用）。
 // PlaySession 只负责 World + 物理 + 渲染同步（脚本车道维护）；这里不改它的逻辑，只往 world 里加系统。
 import * as THREE from 'three/webgpu';
-import { defineSystem, provideServices, type EntityData, type UiDoc, type PerfApi, type SceneApi, type SceneDoc, type Tier, type Vec3, type World } from '@aige/core';
+import { sequenceClips, defineSystem, provideServices, type EntityData, type UiDoc, type PerfApi, type SceneApi, type SceneDoc, type Tier, type Vec3, type World } from '@aige/core';
 import { PlaySession, type PlayOptions } from './play';
 import { initPhysics } from './physics';
 import { RenderStack } from './post';
@@ -188,6 +188,7 @@ export class PlayRuntime {
     const prevTimeScale = this.session?.timeScale ?? o.timeScale ?? 1;
     // 运行中切换场景：沿用热重载后的脚本版本
     this.session = await PlaySession.start(doc, { ...o, timeScale: prevTimeScale, scripts: this.session?.latestBundle ?? o.scripts });
+    this.session.audio=this.audio;
     const s = this.session;
     const world = s.world!;
     this.stack = new RenderStack(o.renderer.renderer, s.view.scene, s.view.volumes);
@@ -252,6 +253,7 @@ export class PlayRuntime {
   private audioSystem() {
     const sounds = this.sounds;
     const started = new Set<string>();
+    const sequenced=new Set(sequenceClips(this.session.doc.settings.sequenceClips).flatMap(c=>c.kind==='audio' && c.entity?[c.entity]:[]));
     return defineSystem({
       name: 'aige.audio-source',
       phase: 'render-sync',
@@ -261,7 +263,7 @@ export class PlayRuntime {
         for (const e of entities) {
           const a = e.get<AudioSrcData>('AudioSource');
           seen.add(e.id);
-          if (started.has(e.id) || !a.autoplay || !a.clip) continue;
+          if (sequenced.has(e.id) || started.has(e.id) || !a.autoplay || !a.clip) continue;
           started.add(e.id);
           sounds.set(e.id, this.audio.play(a.clip, { bus: a.bus, volume: a.volume, pitch: a.pitch, loop: a.loop, at: a.spatial ? e.id : undefined, refDistance: a.refDistance, maxDistance: a.maxDistance }));
         }
@@ -430,6 +432,7 @@ export class PlayRuntime {
       this.stepQueue--;
       w.frame(w.fixedDt);
     } else w.frame(0);
+    if(this.paused)this.session.syncSections(true);
     this.profiler.logicTime(performance.now() - t0);
   }
 
@@ -454,6 +457,8 @@ export class PlayRuntime {
 
   /** 渲染用的相机：带 CameraFollow 的主相机优先（场景里有多个主相机时，跟随相机才是游戏相机），否则第一个主相机 */
   activeCamera(fallback: THREE.Camera): THREE.Camera {
+    const cut=this.session.cutCamera();
+    if(cut)return cut;
     const w = this.world;
     if (w) for (const r of w.entities.values()) {
       if (!r.components.has('CameraFollow') || !(r.components.get('Camera') as { main?: boolean } | undefined)?.main) continue;

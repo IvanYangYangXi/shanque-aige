@@ -8,6 +8,19 @@ export function openMenu(e: { clientX: number; clientY: number; preventDefault()
   set({ ctxMenu: { x: e.clientX, y: e.clientY, items } });
 }
 
+// Drop actions that don't apply to this target without leaving empty menu groups.
+export function availableItems(items:MenuItem[]):MenuItem[]{
+  const result:MenuItem[]=[];
+  let split=false;
+  for(const item of items){
+    if(item==='sep'){split=result.length>0;continue;}
+    if(item.disabled)continue;
+    if(split)result.push('sep');
+    result.push(item);split=false;
+  }
+  return result;
+}
+
 /** 弹出对话框：确认返回 ''（或输入的文字），取消返回 null */
 export function ask(req: Omit<DialogRequest, 'resolve'>): Promise<string | null> {
   return new Promise((resolve) => set({ dialog: { ...req, resolve } }));

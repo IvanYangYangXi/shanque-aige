@@ -1,3 +1,4 @@
+import {type SequenceClip,validSequenceClip} from './motion';
 // 场景批量编辑（scene_edit 的语义，docs/07 第 4 节）。一批操作要么全部生效，要么全部不生效。
 import type { WorldSettings } from './world/format';
 import { roadOwner, syncRoadLinks } from './world/road-links';
@@ -28,7 +29,7 @@ export interface DuplicateOp { op: 'duplicate'; id: string; ref?: string; offset
  * overrides 按路径覆盖预制体里的值（entity 指定子实体，不写表示根实体）。场景里只保存 prefab + overrides，不展开
  */
 export interface InstantiateOp { op: 'instantiate'; prefab: string; ref?: string; name?: string; parent?: string | null; folder?: string; tags?: string[]; at?: { pos?: Vec3; rot?: Vec3; scale?: Vec3 }; overrides?: { path: string; value: unknown; entity?: string }[]; snap?: string }
-export type EditOp = CreateOp | UpdateOp | DeleteOp | ReparentOp | GroupOp | UngroupOp | FolderOp | DuplicateOp | InstantiateOp;
+export type EditOp = {op:'sequenceClips'; clips:SequenceClip[]} | {op:'cameraCuts'; cuts:import('./motion').CameraCut[]} | CreateOp | UpdateOp | DeleteOp | ReparentOp | GroupOp | UngroupOp | FolderOp | DuplicateOp | InstantiateOp;
 
 /** 单个实体的变化：before/after 为 null 分别表示新建/删除。 */
 export interface EntityChange {
@@ -190,6 +191,8 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
   const warnings: string[] = [];
 
   const find = (id: string) => work.findIndex((e) => e.id === id);
+  let clips:SequenceClip[]|undefined;
+  let cuts:import('./motion').CameraCut[]|undefined;
   const settingsBefore = deepClone(doc.settings ?? {});
   let folders = new Set<string>(Array.isArray(doc.settings?.outlinerFolders) ? (doc.settings.outlinerFolders as string[]) : []);
   const under = (f: string | undefined, p: string) => !!f && (f === p || f.startsWith(p + '/'));
@@ -210,6 +213,21 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
   ops.forEach((op, n) => {
     const p = 'ops[' + n + ']';
     switch (op?.op) {
+      case 'sequenceClips':{
+        if(!Array.isArray(op.clips) || op.clips.some(c=>!validSequenceClip(c) ||
+          (c.entity!==undefined && !work.some(e=>e.id===c.entity && e.components[c.kind==='audio'?'AudioSource':'Model']))) ||
+          new Set(op.clips.map(c=>c.id)).size!==op.clips.length)
+          issues.push({path:p,reason:'无效的骨骼或音频片段'});
+        else clips=deepClone(op.clips);
+        break;
+      }
+      case 'cameraCuts': {
+        if(!Array.isArray(op.cuts) || op.cuts.some((c,i)=>!c || !Number.isFinite(c.time) || c.time<0 || (c.blend!==undefined && (!Number.isFinite(c.blend) || c.blend<0)) ||
+          (i>0 && c.time<=op.cuts[i-1]!.time) || !work.find(e=>e.id===c.camera)?.components.Camera))
+          issues.push({path:p,reason:'镜头切换需要有效相机和递增的时间'});
+        else cuts=op.cuts.map(({time,camera})=>({time,camera}));
+        break;
+      }
       case 'create': {
         if (op.ref !== undefined && (typeof op.ref !== 'string' || refs[op.ref])) issues.push({ path: p + '.ref', reason: 'ref 必须是本批次内唯一的字符串' });
         const parent = resolve(op.parent);
@@ -420,6 +438,13 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
     }
   });
 
+  const boundMaterials=new Set<string>();
+  for(const e of work){
+    const asset=(e.components.MaterialTrack as {asset?:string}|undefined)?.asset;
+    if(!asset || !e.components.KeyframeMotion)continue;
+    if(boundMaterials.has(asset))issues.push({path:e.id,reason:'该材质资产已绑定动画，请在已有轨道上添加参数'});
+    boundMaterials.add(asset);
+  }
   if (issues.length) throw new EditError('VALIDATION_FAILED', '编辑校验失败（' + issues.length + ' 处）', issues);
 
   syncRoadLinks(work,touch);
@@ -437,8 +462,20 @@ export function applyEdit(doc: SceneDoc, ops: EditOp[], ctx: EditContext = {}): 
   const nextFolders = [...folders].sort();
   const prevFolders = Array.isArray(settingsBefore.outlinerFolders) ? (settingsBefore.outlinerFolders as string[]) : [];
   let settings: SettingsChange | undefined;
-  if (JSON.stringify(nextFolders) !== JSON.stringify(prevFolders)) {
+  if(!cuts && Array.isArray(settingsBefore.cameraCuts)){
+    const kept=settingsBefore.cameraCuts.filter(c=>c && work.some(e=>e.id===c.camera && e.components.Camera));
+    if(kept.length!==settingsBefore.cameraCuts.length)cuts=kept;
+  }
+  if(!clips && Array.isArray(settingsBefore.sequenceClips)){
+    const kept=settingsBefore.sequenceClips.filter(c=>c.entity===undefined || work.some(e=>e.id===c.entity && e.components[c.kind==='audio'?'AudioSource':'Model']));
+    if(kept.length!==settingsBefore.sequenceClips.length)clips=kept;
+  }
+  if (clips || cuts || JSON.stringify(nextFolders) !== JSON.stringify(prevFolders)) {
     const after = { ...settingsBefore };
+    if(clips?.length)after.sequenceClips=clips;
+    else if(clips)delete after.sequenceClips;
+    if(cuts?.length)after.cameraCuts=cuts;
+    else if(cuts)delete after.cameraCuts;
     if (nextFolders.length) after.outlinerFolders = nextFolders; else delete after.outlinerFolders;
     settings = { before: settingsBefore, after };
     doc.settings = deepClone(after);

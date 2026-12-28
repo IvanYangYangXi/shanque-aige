@@ -64,7 +64,7 @@ export function FilterBar({ f, setF }: { f: AssetFilter; setF: (f: AssetFilter) 
         <option value="">全部来源</option><option value="generated">生成</option><option value="imported">导入</option><option value="created">新建</option>
       </select>
       {tags.length > 0 && <select value={f.tag} title="标签" onChange={(e) => setF({ ...f, tag: e.target.value })}><option value="">全部标签</option>{tags.map((t) => <option key={t} value={t}>{t}</option>)}</select>}
-      <label className="chk" title="没有被场景、配表、预制体、脚本、材质引用的资产"><input type="checkbox" checked={f.unused} onChange={(e) => setF({ ...f, unused: e.target.checked })} />未使用</label>
+      <label className="chk" title="没有被场景、配表、预制体、脚本、材质引用的资产"><input type="checkbox" checked={f.unused} onChange={(e) => setF({ ...f, unused: e.target.checked })} />仅显示未引用资源</label>
     </>
   );
 }

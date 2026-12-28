@@ -1,6 +1,6 @@
 // 视口相机（操作方式和 UE 一致）：
 //   按住右键：拖动鼠标转视角；同时 W/S 前后、A/D 左右、Q/E 下降/上升（世界坐标），Shift 加速；按住右键时滚轮调整飞行速度
-//   中键拖动：平移；滚轮：推拉；Alt+左键：绕焦点环绕；Alt+右键：推拉；Alt+中键：平移
+//   中键拖动：平移；滚轮：推拉；Ctrl+右键：绕焦点环绕；Alt+右键：推拉；Alt+中键：平移
 import * as THREE from 'three/webgpu';
 
 const DEG = Math.PI / 180;
@@ -45,6 +45,7 @@ export class EditorCamera {
     dom.addEventListener('pointermove', this.onMove);
     dom.addEventListener('pointerup', this.onUp);
     dom.addEventListener('pointercancel', this.onUp);
+    dom.addEventListener('lostpointercapture', this.onUp);
     dom.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('keydown', this.onKeyDown, true);
     window.addEventListener('keyup', this.onKeyUp, true);
@@ -56,6 +57,7 @@ export class EditorCamera {
     this.dom.removeEventListener('pointermove', this.onMove);
     this.dom.removeEventListener('pointerup', this.onUp);
     this.dom.removeEventListener('pointercancel', this.onUp);
+    this.dom.removeEventListener('lostpointercapture', this.onUp);
     this.dom.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('keydown', this.onKeyDown, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
@@ -95,13 +97,14 @@ export class EditorCamera {
   disabled = false;
 
   private onDown = (e: PointerEvent) => {
-    if (this.drag || this.disabled) return;
+    if(this.drag && e.pointerId===this.drag.pointerId)this.onBlur();
+    if (this.drag || this.disabled || (e.target as Element).closest('select,button:not(.move-pin)')) return;
     let mode: DragMode | null = null;
-    if (e.button === 2) mode = e.altKey ? 'dolly' : 'look';
+    if (e.button === 2) mode = e.altKey ? 'dolly' : e.ctrlKey ? 'orbit' : 'look';
     else if (e.button === 1) mode = 'pan';
-    else if (e.button === 0 && e.altKey) mode = 'orbit';
     if (!mode) return;
     e.preventDefault();
+    this.dom.focus({preventScroll:true});
     this.drag = { mode, pointerId: e.pointerId, button: e.button };
     this.dom.setPointerCapture(e.pointerId);
     if (mode === 'look') { this.keys.clear(); this.pendingKeys.clear(); }
@@ -134,7 +137,7 @@ export class EditorCamera {
   };
 
   private onWheel = (e: WheelEvent) => {
-    if (this.disabled) return;
+    if (this.disabled || (e.target as Element).closest('select,button:not(.move-pin)')) return;
     e.preventDefault();
     if (this.flying) {
       this.setSpeed(this.speed * (e.deltaY < 0 ? 1.25 : 0.8), 'wheel');
@@ -213,7 +216,7 @@ export class EditorCamera {
     this.target.copy(this.camera.position).addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), dist);
   }
 
-  /** 绕焦点环绕（Alt+左键） */
+  /** 绕焦点环绕（Ctrl+右键） */
   private orbit(dx: number, dy: number): void {
     const off = this.camera.position.clone().sub(this.target);
     const sph = new THREE.Spherical().setFromVector3(off);
@@ -267,4 +270,21 @@ export class EditorCamera {
     else if (p === 'front') this.set(new THREE.Vector3(t.x, t.y + dist * 0.26, t.z + dist * 0.97), t.clone());
     else this.set(new THREE.Vector3(t.x, t.y + dist * 0.71, t.z + dist * 0.71), t.clone());
   }
+}
+// Scope browser gesture suppression to the drawing surface, leaving editor menus alone.
+export function guardViewport(dom: HTMLElement) {
+  const events = ['contextmenu','dragstart','selectstart','auxclick','gesturestart','gesturechange','gestureend','wheel'];
+  const prevent = (e:Event) => {
+    if ((e.target as Element).closest('select,button:not(.move-pin)')) return;
+    if(e.cancelable)e.preventDefault();
+  };
+  const down=(e:PointerEvent)=>{
+    if(e.button===1 || e.button===2)prevent(e);
+  };
+  for(const type of events)dom.addEventListener(type,prevent,{capture:true,passive:false});
+  dom.addEventListener('pointerdown',down,true);
+  return ()=>{
+    for(const type of events)dom.removeEventListener(type,prevent,true);
+    dom.removeEventListener('pointerdown',down,true);
+  };
 }

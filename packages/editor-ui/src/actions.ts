@@ -1,6 +1,6 @@
 // 编辑器的所有修改操作：一律通过 Core 的命令总线（scene.edit / history.*），不直接改本地数据。
 import { readTransform } from '@aige/runtime';
-import { junctionPorts } from '@aige/core';
+import { junctionPorts,restKey } from '@aige/core';
 import type { EditOp, SceneDoc } from '@aige/core';
 import { Rpc, RpcError } from './rpc';
 import { addLocalLog, get, set, toast, type AssetRecord, type ProjectInfo, type TxnSummary } from './store';
@@ -88,7 +88,7 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'camera' | 'directional' | 'post' | 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'height-fog' | 'local-fog' | 'water-surface' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
+export type NewKind = 'audio-source' | 'camera' | 'directional' | 'post' | 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'height-fog' | 'local-fog' | 'water-surface' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
@@ -112,6 +112,7 @@ export async function createEntity(kind: NewKind) {
       Transform: vp ? readTransform(vp.camera) : { pos: [x, y+2, z+5] },
       Camera: { fov: vp?.camera.fov ?? 50, main: !get().doc?.entities.some(e => e.components.Camera && (e.components.Camera as {main?:boolean}).main !== false) }
     } } :
+    kind === 'audio-source' ? {op:'create',ref:'n',name:'AudioSource',components:{Transform:{pos:[x,y+1,z]},AudioSource:{spatial:true}}} :
     kind === 'post' ? { op: 'create', ref: 'n', name: 'PostProcessVolume', components: { Transform: { pos: [x, y+2, z] }, PostProcessVolume: {} } } :
     kind === 'directional' ? { op: 'create', ref: 'n', name: 'Sun', components: { Transform: { pos: [x, y+6, z], rot: [30,0,25] }, Light: { type: 'directional', intensity: 3, castShadow: true } } } :
     kind === 'point-light' ? { op: 'create', ref: 'n', name: 'PointLight', components: { Transform: { pos: [x, y+3, z] }, Light: { type: 'point', intensity: 30, range: 12 } } } :
@@ -267,6 +268,24 @@ export async function dropAsset(guid: string, point: [number, number, number], t
   } else {
     toast('这类资源还不能放进场景');
   }
+}
+
+export async function animateMaterial(guid:string,duration=1){
+  const asset=assetOf(guid);
+  if(!asset || asset.type!=='material')return;
+  const existing=get().doc?.entities.find(e=>(e.components.MaterialTrack as {asset?:string})?.asset===guid);
+  let id=existing?.id;
+  if(!existing?.components.KeyframeMotion){
+
+    const KeyframeMotion={clip:JSON.stringify({mode:'once',ease:'smooth',duration:Math.max(.05,Math.min(duration,600)),
+      keys:[{...restKey,groups:[]},{...restKey,t:1,groups:[]}]})};
+    const r=await edit('绑定共享材质动画',[id?{op:'update',id,components:{KeyframeMotion}}:{
+      op:'create',ref:'binding',name:'共享材质 · '+asset.name,components:{Transform:{},MaterialTrack:{asset:guid},KeyframeMotion}
+    }]);
+    if(!r)return;
+    id??=r.refs.binding;
+  }
+  if(id){select([id]);set({bottomTab:'animation',narrowTab:'animation'});}
 }
 
 export async function createMaterial(name = 'NewMaterial', dir?: string, apply?: (guid:string)=>void, post = false) {

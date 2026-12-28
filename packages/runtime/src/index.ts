@@ -27,3 +27,5 @@ export * from './damage-numbers';
 export * from './contact-shadows';
 
 export { ColorGrade } from './volume';
+export * from './sequence-player';
+export { AudioEngine } from './audio';
