@@ -13,7 +13,7 @@ const { values } = parseArgs({ options: { root: { type: 'string' } } });
 const root = path.resolve(values.root ?? path.join(engine, '..', 'wt', 'projects-render-settings'));
 mkdirSync(root, { recursive: true });
 const name = 'render-settings-' + Date.now();
-const pwDir = 'C:/Users/Administrator/AppData/Roaming/npm/node_modules/playwright/node_modules/playwright-core';
+const pwDir = process.env.PLAYWRIGHT_CORE || 'C:/Users/Administrator/AppData/Roaming/npm/node_modules/playwright/node_modules/playwright-core';
 const { chromium } = createRequire(import.meta.url)(pwDir);
 let failures = 0;
 const check = (ok, msg) => { console.log((ok ? '  ✓ ' : '  ✕ ') + msg); if (!ok) failures++; };
@@ -46,13 +46,22 @@ const menu = async () => {
 const choose = async (key, value) => { await menu(); await page.locator('[data-render="' + key + '"] select').selectOption(value); await page.waitForTimeout(600); };
 const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('aige.viewSettings') ?? '{}'));
 
-console.log('1. 默认全关：无后处理管线，静止仍按需渲染');
+console.log('1. 默认开启接触阴影，静止仍按需渲染');
 await page.waitForTimeout(1600); // 页面刚加载时还在 500ms 交互期逐帧窗口
 let before = await page.evaluate(() => window.__aige.gfx().draws);
 await page.waitForTimeout(1300);
 let after = await page.evaluate(() => window.__aige.gfx().draws);
 check(after - before <= 3, '静止 1.2 秒只画 ' + (after - before) + ' 帧');
 check((await settings()).ao === undefined || (await settings()).ao === 'off', '默认没有 AO 设置或为 off');
+
+const sunEye = page.locator('.row[data-id]').filter({ has: page.getByText('Sun', { exact: true }) }).locator('.eye');
+const shadowMode = () => window.__aige.shadow().editor.mode;
+check(await page.evaluate(shadowMode) === 'csm', '太阳初始启用级联阴影');
+await sunEye.click();
+await page.waitForFunction(() => window.__aige.shadow().editor.mode === 'none');
+await sunEye.click();
+await page.waitForFunction(() => window.__aige.shadow().editor.mode === 'csm');
+check(errors.length === 0, '大纲隐藏和恢复太阳，级联阴影同步开关');
 
 console.log('2. 环境遮蔽：GTAO（优先）→ SSAO → 关闭，逐项无报错');
 for (const v of ['gtao-half', 'gtao-full', 'ssao', 'off']) {
@@ -67,8 +76,7 @@ const toggle = async (label) => { await menu(); await page.locator('.menu .item.
 const pipeline = () => page.evaluate(() => window.__aige.gfx().pipelineKey.split('|'));
 await choose('ao', 'gtao-half');
 let n0 = errors.length;
-await toggle('接触阴影');
-check((await settings()).contact === true, '接触阴影开关写入 localStorage');
+check((await settings()).contact === true, '默认开启接触阴影，切换 AO 后仍保留');
 let parts = await pipeline();
 check(parts[0] === 'gtao-half' && parts[4] === 'true',
   'GTAO 与接触阴影同时在后处理栈里：' + parts.join('|'));
@@ -82,6 +90,7 @@ parts = await pipeline();
 check(parts[0] === 'off' && parts[4] === 'true', '接触阴影也能单独开（AO 关闭时）');
 check(errors.length === n0, '接触阴影单独渲染无报错');
 await toggle('接触阴影');
+check((await settings()).contact === false, '可手动关闭接触阴影');
 await choose('ao', 'gtao-half');
 
 console.log('3. 抗锯齿与 Bloom');
@@ -114,6 +123,7 @@ await page.reload();
 await page.waitForSelector('.conn.open', { timeout: 30000 });
 await page.waitForFunction(() => !!window.__aige?.gfx?.(), null, { timeout: 15000 });
 await page.waitForTimeout(700);
+check((await pipeline())[4] === 'false', '刷新后保留手动关闭的接触阴影');
 check((await settings()).ao === 'gtao-half', '刷新后 AO 仍是 gtao-half');
 check((await page.evaluate(() => window.__aige.gfx().msaaSamples)) === 4, 'MSAA 4× 仍开启（画质档位与渲染设置分离）');
 check(errors.length === 0, '编辑器页面 0 个未捕获错误：' + (errors.join(' | ') || '无'));

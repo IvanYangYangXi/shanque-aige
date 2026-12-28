@@ -43,7 +43,8 @@ export class ShadowController {
 
   private findSource(): THREE.DirectionalLight | null {
     let found: THREE.DirectionalLight | null = null;
-    this.root.traverse((o) => { const l = o as THREE.DirectionalLight; if (!found && l.isDirectionalLight && l.userData.attachment === 'light' && (l.castShadow || l.userData.aigeCsmSource)) found = l; });
+    // CSM 代理灯挂在场景根部，选源时须排除大纲隐藏的灯及其子树。
+    this.root.traverseVisible((o) => { const l = o as THREE.DirectionalLight; if (!found && l.isDirectionalLight && l.userData.attachment === 'light' && (l.castShadow || l.userData.aigeCsmSource)) found = l; });
     return found;
   }
 
