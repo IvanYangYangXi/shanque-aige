@@ -589,7 +589,7 @@ export function AnimationDock(){
         <button onClick={()=>create({ry:360},'loop')}>旋转</button>
       </> : '在大纲或视口选择对象，添加变换轨道。'}
     </div>}
-    {m && <div className="seq-options">时长 <NumberInput key={frames?"frames":"seconds"} value={frames?Math.round(m.duration*fps):m.duration} onCommit={n=>patch({duration:Math.max(.05,Math.min(frames?Math.round(n)/fps:n,600))})}/> {frames?'帧':'秒'}
+    {m && <div className="seq-options">时长 <NumberInput min={frames?Math.ceil(.05*fps):.05} max={frames?600*fps:600} step={frames?1:.05} integer={frames} key={frames?"frames":"seconds"} value={frames?Math.round(m.duration*fps):m.duration} onCommit={n=>patch({duration:Math.max(.05,Math.min(frames?Math.round(n)/fps:n,600))})}/> {frames?'帧':'秒'}
 
       <select aria-label="运行时播放方式" value={m.mode} onChange={e=>patch({mode:e.target.value as Motion['mode']})}>
         <option value="once">单次</option><option value="loop">循环</option><option value="pingpong">往返</option>
@@ -690,18 +690,18 @@ export function AnimationDock(){
         };
         return <div key={track.id} data-binding={track.id}>{lane()}{children}{open && rows(clip).filter(row=>!isGroup(row) || (!obj.components.MaterialTrack && (!obj.components.PostProcessVolume || times(clip,row).length>0))).map(lane)}</div>;
       })}
-      {m && showCurve && !!points?.length && <CurveEditor close={()=>show(false)} key={id+curve} keys={points} ease={m.ease} update={updatePoints} jump={jump} t={time/m.duration} duration={m.duration} total={duration} frames={frames}/>}
+      {m && showCurve && !!points?.length && <CurveEditor min={propertyCurve?propertySpec(curve as PropertyPath)[1]:axis==='scale'||axis==='alpha'?0:undefined} max={propertyCurve?propertySpec(curve as PropertyPath)[2]:axis==='alpha'?1:undefined} close={()=>show(false)} key={id+curve} keys={points} ease={m.ease} update={updatePoints} jump={jump} t={time/m.duration} duration={m.duration} total={duration} frames={frames}/>}
       {m && showCurve && points?.length===0 && <div className="seq-options">此通道暂无关键帧，右键子轨道添加关键帧。</div>}
     </div></div>}
     {m && id && expanded.includes(id) && selectedRow && !isGroup(selectedRow) && m.properties?.[selectedRow] && <div className="seq-options">
       {colorPrefix && <label title="选色时同时记录三个颜色通道">RGB <ColorInput value={'#'+colorAt(colorPrefix).getHexString()} onCommit={v=>keyColor(colorPrefix,new Color(v))}/></label>}
       {isMaterialPath(selectedRow) && <strong>{shared?'共享资产':'对象实例'}</strong>}{title(selectedRow)}
-      <NumberInput value={m.properties[selectedRow]!.length?scalarAt(m.properties[selectedRow]!,t,m.ease):isMaterialPath(selectedRow)?A.viewport()?.view.materialValues(id)[selectedRow]??0:Number((entity?.components[selectedRow.split('.')[0]!] as Record<string,unknown>)?.[selectedRow.split('.')[1]!])} onCommit={n=>putValue(selectedRow,n)}/>
+      <NumberInput min={propertySpec(selectedRow)[1]} max={propertySpec(selectedRow)[2]} value={m.properties[selectedRow]!.length?scalarAt(m.properties[selectedRow]!,t,m.ease):isMaterialPath(selectedRow)?A.viewport()?.view.materialValues(id)[selectedRow]??0:Number((entity?.components[selectedRow.split('.')[0]!] as Record<string,unknown>)?.[selectedRow.split('.')[1]!])} onCommit={n=>putValue(selectedRow,n)}/>
       <button disabled={!active || !times(m,selectedRow).some(u=>same(u,t))} onClick={remove}>删参数帧</button>
     </div>}
     {!shared && current && editable && id && expanded.includes(id) && (!selectedRow || isGroup(selectedRow)) && <div className="seq-fields">
       {([['位置偏移',['x','y','z']],['旋转 °',['rx','ry','rz']],['等比缩放',['scale']]] as const).map(([label,props])=>
-        (!selectedRow || poseGroups[selectedRow][0]===props[0]) && <div key={label}>{label}{props.map(p=><NumberInput key={p} axis={p==='scale'?undefined:p.slice(-1).toUpperCase()} value={current[p]} onCommit={n=>field(p,n)}/>)}</div>)}
+        (!selectedRow || poseGroups[selectedRow][0]===props[0]) && <div key={label}>{label}{props.map(p=><NumberInput key={p} axis={p==='scale'?undefined:p.slice(-1).toUpperCase()} min={p==='scale'?0:undefined} value={current[p]} onCommit={n=>field(p,n)}/>)}</div>)}
     </div>}
   </section>;
 }

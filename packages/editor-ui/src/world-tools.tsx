@@ -1,3 +1,4 @@
+import { NumberInput, ColorInput } from './panels';
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -478,8 +479,8 @@ function ScaleControls({ scale, save }: { scale: [number, number]; save: (value:
   const [lo, setLo] = useState(String(scale[0])), [hi, setHi] = useState(String(scale[1]));
   const valid = Number.isFinite(+lo) && Number.isFinite(+hi) && +lo > 0 && +hi >= +lo;
   return <>
-    <label className="world-field">最小缩放<input type="number" step="0.1" min="0" value={lo} onChange={e => setLo(e.target.value)} /></label>
-    <label className="world-field">最大缩放<input type="number" step="0.1" min="0" value={hi} onChange={e => setHi(e.target.value)} /></label>
+    <label className="world-field">最小缩放<NumberInput positive step={.1} value={+lo} onCommit={v=>setLo(String(v))}/></label>
+    <label className="world-field">最大缩放<NumberInput min={+lo} step={.1} value={+hi} onCommit={v=>setHi(String(v))}/></label>
     {!valid && <small>最小值必须大于零，最大值不能小于最小值。</small>}
     <button disabled={!valid || (+lo === scale[0] && +hi === scale[1])} onClick={() => save([+lo, +hi])}>应用到新刷植被</button>
   </>;
@@ -528,10 +529,7 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
         {search}
         {asset('颜色 RGB · 高度 A', layer.texture, texture => void patchLayer({ texture }))}
         {asset('法线 RG · 粗糙 B · AO A', layer.packed ?? null, packed => void patchLayer({ packed }))}
-        <label className="world-field">平铺尺寸（米）<input type="number" key={brush.layer + ':' + layer.tiling} defaultValue={layer.tiling} min="0.1" step="0.1" onBlur={e => {
-          const tiling = e.target.valueAsNumber;
-          if (tiling >= 0.1 && tiling !== layer.tiling) void patchLayer({ tiling }); else e.target.value = String(layer.tiling);
-        }} /></label>
+        <label className="world-field">平铺尺寸（米）<NumberInput min={.1} step={.1} value={layer.tiling} onCommit={tiling=>void patchLayer({tiling})}/></label>
       </>}
     </> : <>
       <button onClick={() => {
@@ -591,12 +589,7 @@ function HeightLayers({world}:{world:WorldSettings}) {
           : <button aria-pressed={current===l.id} title={'写入 '+l.name} onClick={()=>choose(l.id)}>{current===l.id?'绘制中':'绘制'}</button>}
         <input type="text" title="图层名称" onFocus={()=>{if(!l.owner) choose(l.id);}} key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
           onBlur={e=>{if(e.target.value.trim() && e.target.value!==l.name)void change('update',l.id,{name:e.target.value});else e.target.value=l.name;}}/>
-        <input type="number" min={0} max={100} title="图层强度（%）" key={l.id+l.opacity} defaultValue={Math.round(l.opacity*100)}
-          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
-            const opacity=Math.max(0,Math.min(100,Number(e.target.value)))/100;
-            e.target.value=String(opacity*100);
-            if(opacity!==l.opacity) void change('update',l.id,{opacity});
-          }}/>%
+        <NumberInput min={0} max={100} step={1} label="图层强度（%）" value={l.opacity*100} onCommit={v=>void change('update',l.id,{opacity:v/100})}/>%
         <button title="移除图层，保留下层高度（可撤销）" onClick={()=>void change('remove',l.id)}>移除</button>
       </div>;
     })}
@@ -666,7 +659,7 @@ export function WorldToolbar() {
         {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
         {slider('衰减', 'falloff', 0, 1, 0.05)}
         {s.mode === 'tint' && <div className="world-assets">
-          <label className="world-field">叠加色<input type="color" value={s.color} onChange={e => setWt({ color: e.target.value })} /></label>
+          <label className="world-field">叠加色<ColorInput value={s.color} onCommit={color=>setWt({color})}/></label>
           <button onClick={() => setWt({ color: '#ffffff', strength: 1 })}>恢复原色笔刷</button>
           <small>颜色与纹理相乘。白色恢复原色，降低强度可柔和叠色。</small>
         </div>}

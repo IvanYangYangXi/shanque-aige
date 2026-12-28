@@ -121,16 +121,16 @@ export function SectionRows({sections,duration,frames,time,jump,snap,owner}:{
         </div>
       </div>
       {chosen===c.id && <div className="seq-options section-edit">
-        起点 <NumberInput value={fmt(c.start)} onCommit={n=>change(c,{start:Math.max(0,n/rate)})}/>
-        长度 <NumberInput value={fmt(c.length)} onCommit={n=>change(c,{length:Math.max(1/30,n/rate)})}/>
-        素材偏移 <NumberInput value={fmt(c.offset)} onCommit={n=>change(c,{offset:Math.max(0,n/rate)})}/>
-        {frames?'帧':'秒'}　速度 <NumberInput value={c.speed} onCommit={n=>change(c,{speed:Math.max(.1,Math.min(8,n))})}/>
+        起点 <NumberInput min={0} integer={frames} value={fmt(c.start)} onCommit={n=>change(c,{start:Math.max(0,n/rate)})}/>
+        长度 <NumberInput min={frames?1:1/30} integer={frames} value={fmt(c.length)} onCommit={n=>change(c,{length:Math.max(1/30,n/rate)})}/>
+        素材偏移 <NumberInput min={0} integer={frames} value={fmt(c.offset)} onCommit={n=>change(c,{offset:Math.max(0,n/rate)})}/>
+        {frames?'帧':'秒'}　速度 <NumberInput min={.1} max={8} step={.01} value={c.speed} onCommit={n=>change(c,{speed:Math.max(.1,Math.min(8,n))})}/>
         {c.kind==='audio' && <>
           <label title="后进入的片段决定交叠方式。不同混音组独立播放">进入方式
             <select aria-label="音频交叠方式" value={c.mix??'crossfade'} onChange={e=>change(c,{mix:e.target.value as 'add'|'crossfade'})}>
               <option value="add">叠加播放</option><option value="crossfade">交叉淡化</option>
             </select>
-          </label> 混音组 <NumberInput value={c.lane??1} onCommit={n=>change(c,{lane:Math.max(1,Math.round(n))})}/> 音量 <NumberInput value={c.volume} onCommit={n=>change(c,{volume:Math.max(0,Math.min(1,n))})}/></>}
+          </label> 混音组 <NumberInput min={1} integer value={c.lane??1} onCommit={n=>change(c,{lane:Math.max(1,Math.round(n))})}/> 音量 <NumberInput min={0} max={1} value={c.volume} onCommit={n=>change(c,{volume:Math.max(0,Math.min(1,n))})}/></>}
         <button aria-pressed={c.loop} onClick={()=>change(c,{loop:!c.loop})}>片段循环</button>
         <span>{zones.length?'交叠 '+zones.map(z=>(z.add?'叠加 ':'混合 ')+fmt(z.length)).join(' / ')+(frames?' 帧':' 秒'):c.kind==='audio'?'同组按后进入片段的方式交叠，不同组独立播放':'同一模型的动作交叠时自动混合'}</span>
         <button onClick={()=>save(clips.filter(x=>x!==c))}>移除片段</button>

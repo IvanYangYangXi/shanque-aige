@@ -82,7 +82,7 @@ export function MotionPanel({id, raw, ui, motion, save, remove, preview}: Props)
     [['x','偏移 X'],['y','偏移 Y'],['z','偏移 Z'],['rx','旋转 X°'],['ry','旋转 Y°'],['rz','旋转 Z°'],['scale','缩放']];
   return <div className="motion">
     <div className="muted">{ui ? '显示时播放 · 偏移单位为参考像素' : '开局播放 · 仅改变显示，不移动碰撞体'}</div>
-    <div className="field"><label>时长（秒）</label><NumberInput value={m.duration} onCommit={duration => update({duration:Math.min(600,Math.max(.05,duration))})}/></div>
+    <div className="field"><label>时长（秒）</label><NumberInput min={.05} max={600} step={.05} value={m.duration} onCommit={duration => update({duration:Math.min(600,Math.max(.05,duration))})}/></div>
     <div className="row-motion">
       <select aria-label="播放方式" value={m.mode} onChange={e=>update({mode:e.target.value as Motion['mode']})}>
         <option value="once">单次</option><option value="loop">循环</option><option value="pingpong">往返</option>
@@ -103,7 +103,7 @@ export function MotionPanel({id, raw, ui, motion, save, remove, preview}: Props)
       {i>0 && i<m.keys.length-1 && <button onClick={()=>update({keys:m.keys.filter((_,j)=>j!==i)})}>删帧</button>}
     </div>
     {!ui && t===null && <span className="muted">原始姿态 · 拖动十字会移动整个对象，请先点 ◆ 选择关键帧。</span>}
-    {!playing && (ui || t!==null) && (key ? fields.map(([p,label])=><div key={p} className="field"><label>{label}</label><NumberInput value={key[p]} onCommit={v=>edit(p,v)}/></div>) :
+    {!playing && (ui || t!==null) && (key ? fields.map(([p,label])=><div key={p} className="field"><label>{label}</label><NumberInput min={p==='scale'||p==='alpha'?0:undefined} max={p==='alpha'?1:undefined} value={key[p]} onCommit={v=>edit(p,v)}/></div>) :
       <span className="muted">点击 ◆ 修改关键帧，或在当前位置加帧</span>)}
     {remove && <button onClick={()=>{jump(null);remove();}}>移除动画</button>}
   </div>;
