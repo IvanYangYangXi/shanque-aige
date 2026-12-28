@@ -13,7 +13,7 @@ function control(keys:ScalarKey[],i:number,side:Side,ease:Motion['ease']){
   return {t:k.t+dt,value:k.value+dt*slope,slope};
 }
 
-export function CurveEditor({keys,ease,update,jump,t,duration,total,frames,close}:{
+export function CurveEditor({keys,ease,update,jump,t,duration,total,frames,close,min,max}:{min?:number;max?:number;
   keys:ScalarKey[];ease:Motion['ease'];update:(keys:ScalarKey[])=>void;
   jump:(seconds:number)=>void;t:number;duration:number;total:number;frames:boolean;close:()=>void;
 }){
@@ -75,7 +75,7 @@ export function CurveEditor({keys,ease,update,jump,t,duration,total,frames,close
   return <div className="curve-edit" tabIndex={0}>
     <div>
       <strong>贝塞尔 · {frames?Math.round(k.t*duration*30)+' 帧':+(k.t*duration).toFixed(3)+' 秒'}</strong>
-      数值 <NumberInput value={k.value} onCommit={value=>update(change(index,{value}))}/>
+      数值 <NumberInput min={min} max={max} value={k.value} onCommit={value=>update(change(index,{value}))}/>
       {sides.map(side=>{
         const h=control(series,index,side,ease);
         if(!h)return null;

@@ -1,3 +1,4 @@
+import { NumberInput } from "./number-input";
 import { roadEnds, mate, extendRoad } from './road-snap';
 import { useMemo, useState } from 'react';
 import * as THREE from 'three/webgpu';
@@ -13,12 +14,7 @@ function save(id:string, patch:Record<string,unknown>) {
 
 function Vector({label,value,change}:{label:string;value:Vec3;change:(p:Vec3)=>void}) {
   return <div className="curve-vector"><span>{label}</span>{value.map((n,i)=>
-    <input type="number" step="0.1" title={label+' · '+'XYZ'[i]} key={i+':'+n} defaultValue={+n.toFixed(4)}
-      onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
-      onBlur={e=>{
-        const v=e.currentTarget.valueAsNumber;
-        if (!Number.isFinite(v)) { e.currentTarget.value=String(n); return; }
-        if (v===+n.toFixed(4)) return;
+    <NumberInput step={.1} label={label+' · '+'XYZ'[i]} key={i} value={n} onCommit={v=>{
         const p:Vec3=[...value]; p[i]=v; change(p);
       }}/>)}</div>;
 }
@@ -55,8 +51,7 @@ function Grade({id}:{id:string}) {
     } catch(e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <><label>路肩过渡（米） <input type="number" value={shoulder} min={0} max={32} step={0.5}
-    onChange={e=>setShoulder(Math.max(0,Math.min(32,Number(e.target.value))))}/></label>
+  return <><label>路肩过渡（米） <NumberInput value={shoulder} min={0} max={32} step={.5} onCommit={setShoulder}/></label>
     <div><button disabled={!enabled||busy} onClick={()=>void apply(false)}>地形贴合当前路面</button>
     <button disabled={!enabled||busy} onClick={()=>void apply(true)}>贴合全部道路与路口</button></div>
     <small>{enabled?'每条路单独分层，删路后保留并隐藏，可重新显示。移线后重新贴合可替换旧范围。':'请先添加地形'}</small></>;
@@ -220,20 +215,8 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
       <option key={j} value={j}>{!s.closed && j===0?'起点':!s.closed && j===n-1?'终点':'控制点'} {j+1} · {p.map(v=>+v.toFixed(2)).join(', ')}</option>)}</select>
     {s.road && !s.closed && !locked && (i===0 || i===n-1) && <RoadChain id={id} i={i}/>}
     {locked ? <small>此端点跟随路口，断开后可单独调整。</small> : vector('points','X Y Z')}
-    {!locked && <label>沿线俯仰（°） <input type="number" aria-label="沿线俯仰" min={-89} max={89} step={1} key={'pitch:'+id+':'+i+':'+pitch} defaultValue={pitch}
-      onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
-        const value=e.currentTarget.valueAsNumber;
-        if(!Number.isFinite(value) || value===pitch){e.currentTarget.value=String(pitch);return;}
-        const angle=Math.max(-89,Math.min(89,value));
-        e.currentTarget.value=String(angle);
-        if(angle!==pitch) void save(id,pitchHandles(s,i,angle));
-      }}/></label>}
-    {!locked && <label>绕切线倾角（°） <input type="number" min={-89} max={89} step={1} key={i+':'+s.roll?.[i]} defaultValue={s.roll?.[i]??0}
-      onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{
-        const a=Math.max(-89,Math.min(89,Number(e.target.value)));
-        e.target.value=String(a);
-        if(a!==(s.roll?.[i]??0)) void save(id,{roll:s.points.map((_,j)=>j===i?a:s.roll?.[j]??0)});
-      }}/></label>}
+    {!locked && <label>沿线俯仰（°） <NumberInput label="沿线俯仰" min={-89} max={89} step={1} value={pitch} onCommit={angle=>void save(id,pitchHandles(s,i,angle))}/></label>}
+    {!locked && <label>绕切线倾角（°） <NumberInput min={-89} max={89} step={1} value={s.roll?.[i]??0} onCommit={a=>void save(id,{roll:s.points.map((_,j)=>j===i?a:s.roll?.[j]??0)})}/></label>}
     {!locked && (s.closed||i>0)&&vector('incoming','入切线')}
     {!locked && (s.closed||i<n-1)&&vector('outgoing','出切线')}
     <div><button disabled={n>=256 || (!s.closed && i===n-1)} onClick={()=>{void save(id,splitSpline(s,i));choose(i+1);}}>段中插点</button>

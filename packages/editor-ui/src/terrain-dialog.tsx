@@ -1,3 +1,4 @@
+import { NumberInput } from "./number-input";
 import { DEFAULT_CHUNK_SIZE, terrainHeightRes } from '@aige/core';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -36,9 +37,9 @@ function TerrainForm({ source }: { source: string | null }) {
       <div className="dialog-title">{source ? '添加地形' : '新建地形场景'}</div>
       {source && <div className="dialog-msg">保留原场景，在副本中用地形替代默认地面。</div>}
       <label className="world-field">场景名<input autoFocus required pattern="[a-zA-Z0-9_\-]+" placeholder="英文、数字、短横线或下划线" value={name} onChange={e => setName(e.target.value)} /></label>
-      <label className="world-field">横向地块数 X<input type="number" min="1" required value={nx} onChange={e => setX(e.target.value)} /></label>
-      <label className="world-field">纵向地块数 Z<input type="number" min="1" required value={nz} onChange={e => setZ(e.target.value)} /></label>
-      <label className="world-field">地块边长（米）<input type="number" min="16" max="256" required value={side} onChange={e => setSide(e.target.value)} /></label>
+      <label className="world-field">横向地块数 X<NumberInput integer min={1} value={+nx} onCommit={v=>setX(String(v))}/></label>
+      <label className="world-field">纵向地块数 Z<NumberInput integer min={1} value={+nz} onCommit={v=>setZ(String(v))}/></label>
+      <label className="world-field">地块边长（米）<NumberInput integer min={16} max={256} value={+side} onCommit={v=>setSide(String(v))}/></label>
       <output>{valid ? (+nx * +side) + ' × ' + (+nz * +side) + ' 米 · ' + (+nx * +nz) + ' 块 · 自动 LOD' : '地块数量填正整数，边长 16～256 米'}</output>
       {valid && <small>每块高度网格 {resolution} × {resolution} · 每格 {Number((+side / (resolution - 1)).toFixed(3))} 米</small>}
       {error && <div role="alert" className="backend-err">{error}</div>}

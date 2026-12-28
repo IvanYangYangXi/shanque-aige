@@ -1,3 +1,4 @@
+import { NumberInput } from "./number-input";
 // SpriteAnimator 片段的可视化编辑（docs/05 第 13 节）：Details 面板里 clips 字段旁的“编辑动画…”打开。
 // 左边片段列表（新建、改名、删除、设为默认），中间是当前片段的帧条（拖动排序、删除、点选后加帧事件），fps、循环，
 // 下面是精灵图集的全部帧（点击追加），右上角预览播放。每次修改 = 一次 scene.edit（一个可撤销事务）。
@@ -94,7 +95,7 @@ export function SpriteAnimEditor() {
           <div className="anim-main">
             {clip ? <>
               <div className="anim-props">
-                <label>fps <input data-testid="anim-fps" type="number" min={1} max={120} defaultValue={clip.fps} key={clip.name + clip.fps} onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 120 && v !== clip.fps) upd((c) => ({ ...c, fps: v }), 'fps ' + v); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
+                <label>fps <NumberInput testId="anim-fps" min={1} max={120} step={1} value={clip.fps} onCommit={v=>upd(c=>({...c,fps:v}),'fps '+v)}/></label>
                 <label><input type="checkbox" checked={clip.loop} onChange={(e) => upd((c) => ({ ...c, loop: e.target.checked }), e.target.checked ? '循环' : '不循环')} /> 循环</label>
                 <span className="grow" />
                 <button onClick={() => { setPlaying(!playing); }}>{playing ? '暂停' : '播放'}</button>

@@ -148,7 +148,7 @@ try {
   await page.getByLabel('曲线通道').selectOption('Camera.fov');
   await page.waitForSelector('.curve-edit');
   await page.getByTitle('跳到末尾').click();
-  const field=page.locator('.seq-options').filter({hasText:'删参数帧'}).locator('input');
+  const field=page.locator('.seq-options').filter({hasText:'删参数帧'}).locator('input[type=number]');
   await field.fill('65');
   await field.press('Enter');
   await page.waitForTimeout(400);
@@ -164,7 +164,7 @@ try {
   assert.ok((await clip()).properties['Camera.fov'][0].outgoing>0);
   assert.ok((await clip()).properties['Camera.fov'][0].outWeight>1/3);
   await button('收起曲线').click();
-  const lensInput=page.locator('.details .field').filter({hasText:'垂直 FOV'}).locator('input');
+  const lensInput=page.locator('.details .field').filter({hasText:'垂直 FOV'}).locator('input[type=number]');
   await lensInput.fill('43');
   await lensInput.press('Enter');
   await page.waitForTimeout(500);
@@ -223,7 +223,7 @@ try {
   await menu('切换到 · CloseUp',cutsHeader);
   await page.waitForFunction(id=>window.__aige.state().pilotId===id,close.id);
   await button('秒 ⇄').click();
-  assert.equal(await page.locator('.seq-options .num input').first().inputValue(),'30');
+  assert.equal(await page.locator('.seq-options .num input[type=number]').first().inputValue(),'30');
   await lane.focus();
   await page.keyboard.press('=');
   assert.equal(await page.getByLabel('时间轴缩放').inputValue(),'1.25');
@@ -282,7 +282,7 @@ try {
   const opacity=page.locator('.post-panel .field').filter({hasText:'叠加强度'});
   await opacity.locator('.field-key').click();
   await binding.locator('[data-row="PostProcessVolume.overlayOpacity"]').waitFor();
-  const value=opacity.locator('.num input');
+  const value=opacity.locator('.num input[type=number]');
   await value.fill('1');
   await value.press('Enter');
   await page.waitForFunction(()=>JSON.parse(window.__aige.state().doc.entities.find(e=>e.name==='后处理体积').components.KeyframeMotion.clip).properties['PostProcessVolume.overlayOpacity'][0].value===1);
@@ -361,7 +361,7 @@ try {
   await pick('材质资产 · SharedPaint');
   await button('＋ 共享材质参数').click();
   await pick('共享 · 基础色 RGB');
-  const rgb=page.locator('.seq-options .color input');
+  const rgb=page.locator('.seq-options .color input[type=color]');
   await rgb.waitFor();
   await point(.5);
   await rgb.fill('#0874c4');

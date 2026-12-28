@@ -114,7 +114,7 @@ export function SkyLightEditor({ entity, data }: { entity: EntityData; data: Rec
               <span className="sky-name strong">{l.label}</span>
               <ColorInput value={saved[l.key] as string} onCommit={(v) => commit(l.key, v)} onPreview={(v) => preview(l.key, v)} />
               <span className="muted">强度</span>
-              <NumberInput value={Number(saved[l.key + 'Intensity'] ?? 1)} onCommit={(v) => commit(l.key + 'Intensity', v)} />
+              <NumberInput min={0} max={20} step={.05} onPreview={v=>preview(l.key+'Intensity',v)} value={Number(saved[l.key + 'Intensity'] ?? 1)} onCommit={(v) => commit(l.key + 'Intensity', v)} />
               <span className="muted" title="方位角：0 北，90 东，180 南，270 西">方位</span>
               <LiveRange value={sd[0]} min={0} max={360} onPreview={(v) => preview(l.key + 'Dir', v === undefined ? undefined : [v, sd[1]])} onCommit={(v) => commit(l.key + 'Dir', [v, sd[1]])} />
               <span className="mono">{Math.round(dir[0])}°</span>

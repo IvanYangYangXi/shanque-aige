@@ -722,10 +722,10 @@ function ScreenProps({ doc }: { doc: UiDoc }) {
       <div className="panel-title">界面 · {doc.name}</div>
       <div className="details">
         <div className="field"><label>文件</label><span className="mono muted sel-text">ui/{doc.name}.ui.json</span></div>
-        <div className="field"><label>参考分辨率</label><Vec value={doc.ref} n={2} onCommit={(v) => set('ref', v)} /></div>
+        <div className="field"><label>参考分辨率</label><Vec min={100} max={10000} value={doc.ref} n={2} onCommit={(v) => set('ref', v)} /></div>
         <div className="field"><label>缩放</label><select value={doc.scale} onChange={(e) => set('scale', e.target.value)}><option value="height">按高（横屏推荐）</option><option value="width">按宽（竖屏）</option><option value="fit">完整显示</option></select></div>
         <div className="field"><label>开局显示</label><input type="checkbox" checked={doc.visible} onChange={() => set('visible', !doc.visible)} /></div>
-        <div className="field"><label>层级</label><NumberInput value={doc.layer} onCommit={(v) => set('layer', Math.round(v))} /></div>
+        <div className="field"><label>层级</label><NumberInput integer value={doc.layer} onCommit={(v) => set('layer', Math.round(v))} /></div>
         <div className="field"><label>安全边距</label><Vec value={doc.safePadding} n={4} onCommit={(v) => set('safePadding', v)} /></div>
         <div className="field"><label>变量</label><JsonInput value={doc.vars} onCommit={(v) => set('vars', v)} /></div>
         <div className="muted ui-note">脚本：ui.screen('{doc.name}').set('变量', 值) / show() / hide()；按钮点击用 events.read('aige.ui.click') 读。</div>
@@ -760,7 +760,7 @@ function WidgetProps({ w, parent }: { w: UiWidget; parent: UiWidget | null }) {
           {(ax !== 'stretch' || ay !== 'stretch') && <div className="field"><label>尺寸</label><Vec value={w.size} n={2} onCommit={(v) => up('size', v)} /></div>}
           {(ax === 'stretch' || ay === 'stretch') && <div className="field" title="左、上、右、下"><label>拉伸边距</label><Vec value={w.margin ?? [0, 0, 0, 0]} n={4} onCommit={(v) => up('margin', v)} /></div>}
           <div className="field"><label>可见</label><input type="checkbox" checked={w.visible !== false} onChange={() => up('visible', w.visible === false)} /></div>
-          <div className="field"><label>透明度</label><NumberInput value={Number(w.opacity ?? 1)} onCommit={(v) => up('opacity', Math.max(0, Math.min(1, v)))} /></div>
+          <div className="field"><label>透明度</label><NumberInput min={0} max={1} value={Number(w.opacity ?? 1)} onCommit={(v) => up('opacity', Math.max(0, Math.min(1, v)))} /></div>
         </div>
         <div className="comp">
           <div className="comp-title">关键帧动画</div>
@@ -804,7 +804,7 @@ function UiField({ f, value, onCommit, dim, onReset }: { f: UiFieldDef; value: u
   switch (f.kind) {
     case 'string': input = <TextInput value={String(value ?? '')} onCommit={onCommit} />; break;
     case 'text': input = <TextArea value={String(value ?? '')} onCommit={onCommit} />; break;
-    case 'number': case 'int': input = <NumberInput value={Number(value ?? f.default)} onCommit={(v) => onCommit(f.kind === 'int' ? Math.round(v) : v)} />; break;
+    case 'number': case 'int': input = <NumberInput integer={f.kind==='int'} min={f.min} max={f.max} value={Number(value ?? f.default)} onCommit={(v) => onCommit(f.kind === 'int' ? Math.round(v) : v)} />; break;
     case 'bool': input = <input type="checkbox" checked={!!value} onChange={() => onCommit(!value)} />; break;
     case 'enum': input = <select value={String(value)} onChange={(e) => onCommit(e.target.value)}>{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
     case 'color': input = <span className="color ui-color"><ColorInput value={String(value || '#000000').slice(0, 7)} onCommit={(v) => onCommit(v + (String(value ?? '').length === 9 ? String(value).slice(7) : ''))} /><TextInput value={String(value ?? '')} onCommit={onCommit} placeholder="#RRGGBBAA" /></span>; break;
@@ -817,9 +817,9 @@ function UiField({ f, value, onCommit, dim, onReset }: { f: UiFieldDef; value: u
   return <div className={'field' + (dim ? ' dim' : '')} title={f.help}><label>{f.label}{onReset && <span className="reset" title="恢复默认" onClick={onReset}> ↺</span>}</label>{input}</div>;
 }
 
-function Vec({ value, n, onCommit }: { value: number[]; n: number; onCommit: (v: number[]) => void }) {
+function Vec({ value, n, onCommit, min, max }: { min?: number; max?: number; value: number[]; n: number; onCommit: (v: number[]) => void }) {
   const labels = n === 2 ? ['X', 'Y'] : ['左', '上', '右', '下'];
-  return <div className="vec3" style={{ gridTemplateColumns: 'repeat(' + n + ', 1fr)' }}>{Array.from({ length: n }, (_, i) => <NumberInput key={i} value={value[i] ?? 0} axis={n === 2 ? labels[i] : undefined} onCommit={(x) => { const c = [...value]; c[i] = x; onCommit(c); }} />)}</div>;
+  return <div className="vec3" style={{ gridTemplateColumns: 'repeat(' + n + ', 1fr)' }}>{Array.from({ length: n }, (_, i) => <NumberInput key={i} min={min} max={max} value={value[i] ?? 0} axis={n === 2 ? labels[i] : undefined} onCommit={(x) => { const c = [...value]; c[i] = x; onCommit(c); }} />)}</div>;
 }
 
 function TextArea({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {

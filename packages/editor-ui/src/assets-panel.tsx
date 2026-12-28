@@ -327,7 +327,7 @@ export function AssetInspector() {
         {a.problems?.length ? <div className="problems">{a.problems.map((p) => <div key={p}>⚠ {p}</div>)}</div> : null}
         {a.type === 'model' && <div className="comp">
           <div className="comp-title"><span>导入设置</span></div>
-          <div className="field"><label>导入缩放</label><NumberInput value={imp.scale} onCommit={(v) => A.updateMeta(a.guid, { 'import.scale': v })} /></div>
+          <div className="field"><label>导入缩放</label><NumberInput positive value={imp.scale} onCommit={(v) => A.updateMeta(a.guid, { 'import.scale': v })} /></div>
           <div className="field"><label>轴心</label><select value={imp.pivot} onChange={(e) => A.updateMeta(a.guid, { 'import.pivot': e.target.value })}><option value="bottom-center">底部中心</option><option value="center">包围盒中心</option><option value="origin">保持原样</option></select></div>
           {model && <div className="field"><label>尺寸</label><span className="mono">{model.size.map((n) => n.toFixed(2)).join(' × ')} m · {model.triangles} 三角面</span></div>}
           <div className="hint-line">把模型拖进视口即可放置。单位自动换算成米：FBX 按文件里的单位设置，glTF 本身是米，OBJ 按米处理；导入缩放是在此基础上的额外缩放。</div>
@@ -370,7 +370,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         {doc.parent === 'post' && <div className="muted">在后处理体积中引用此资产即可预览。映射前处理 HDR 场景色，映射后处理显示范围内的颜色。</div>}
         {doc.parent !== 'post' && <><div className="field"><label>着色方式</label><select value={doc.shading} onChange={(e) => edit('shading', e.target.value)}><option value="pbr">PBR（受光照）</option><option value="unlit">Unlit（不受光照）</option></select></div>
         <div className="field"><label>透明模式</label><select value={doc.alpha.mode} onChange={(e) => edit('alpha.mode', e.target.value)}><option value="opaque">不透明</option><option value="mask">裁剪（mask）</option><option value="dither">抖动半透（dither）</option><option value="blend">真半透（blend）</option></select></div>
-        {doc.alpha.mode === 'mask' && <div className="field"><label>裁剪阈值</label><NumberInput value={doc.alpha.cutoff} onCommit={(v) => edit('alpha.cutoff', v)} /></div>}
+        {doc.alpha.mode === 'mask' && <div className="field"><label>裁剪阈值</label><NumberInput min={0} max={1} step={.01} value={doc.alpha.cutoff} onPreview={v=>A.previewMaterial(a.guid,'alpha.cutoff',v)} onCommit={(v) => edit('alpha.cutoff', v)} /></div>}
         <div className="field"><label>双面</label><input type="checkbox" checked={doc.doubleSided} onChange={(e) => edit('doubleSided', e.target.checked)} /></div></>}
       </div>
       {doc.parent !== 'post' && <><div className="comp">

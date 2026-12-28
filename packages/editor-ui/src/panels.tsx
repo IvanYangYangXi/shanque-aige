@@ -1,3 +1,6 @@
+import { NumberInput } from './number-input';
+import { ColorPanel } from './color-panel';
+export { NumberInput };
 export { AnimationDock } from './sequencer';
 import { CurvePanel } from './curve-panel';
 import { ExtInspector, inspectorReplaces } from './extensions';
@@ -99,7 +102,7 @@ function LensPanel({id,data}:{id:string;data:Record<string,unknown>}) {
       if (active) v?.switchCamera(null);
       else { v?.setCameraPreset('3d'); v?.switchCamera(id); }
     }}>{active?'退出相机视角':'切到此相机视角'}</button>}
-    <div className="field"><label>焦距（mm）</label><NumberInput value={focal} step={.1} onCommit={v=>setLens(v)}/></div>
+    <div className="field"><label>焦距（mm）</label><NumberInput min={sensor/(2*Math.tan(175*Math.PI/360))} max={sensor/(2*Math.tan(.1*Math.PI/360))} value={focal} step={.1} onCommit={v=>setLens(v)}/></div>
     <div className="lens-presets">{[18,24,35,50,85,135].map(mm=><button key={mm} onClick={()=>setLens(mm)}>{mm}</button>)}</div>
     {['sensorHeight','fov','near','far','main'].map(k=><FieldEditor key={k} binding={[id,'Camera.'+k]} label={fields[k]!.label!} def={fields[k]!}
       value={data[k]??fields[k]!.default} onCommit={v=>k==='sensorHeight'?setLens(focal,Number(v)):A.setPath(id,'components.Camera.'+k,v)}/>)}
@@ -158,15 +161,15 @@ export function FieldEditor({ label, def, value, onCommit, onPreview, binding }:
   }
   let input;
   switch (def.kind) {
-    case 'number': input = <NumberInput value={value as number} step={def.step} onCommit={onCommit} />; break;
+    case 'number': input = <NumberInput value={value as number} label={label} min={def.min} max={def.max} step={def.step} onPreview={animated ? undefined : onPreview} onCommit={onCommit} />; break;
     case 'vec2': {
       const v = (value as number[]) ?? [0, 0];
-      input = <div className="vec2">{[0, 1].map((i) => <NumberInput key={i} axis={'XY'[i]} value={v[i]!} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
+      input = <div className="vec2">{[0, 1].map((i) => <NumberInput key={i} step={def.step} min={def.min} max={def.max} axis={'XY'[i]} value={v[i]!} onPreview={onPreview && !animated ? n=>onPreview(n===undefined ? undefined : v.with(i,n)) : undefined} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
       break;
     }
     case 'vec3': {
       const v = (value as number[]) ?? [0, 0, 0];
-      input = <div className="vec3">{[0, 1, 2].map((i) => <NumberInput key={i} axis={'XYZ'[i]} value={v[i]!} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
+      input = <div className="vec3">{[0, 1, 2].map((i) => <NumberInput key={i} step={def.step} min={def.min} max={def.max} axis={'XYZ'[i]} value={v[i]!} onPreview={onPreview && !animated ? n=>onPreview(n===undefined ? undefined : v.with(i,n)) : undefined} onCommit={(n) => { const nv = [...v]; nv[i] = n; onCommit(nv); }} />)}</div>;
       break;
     }
     case 'entityRef': input = <TextInput value={(value as string | null) ?? ''} onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
@@ -183,23 +186,6 @@ export function FieldEditor({ label, def, value, onCommit, onPreview, binding }:
   return <div className="field" title={def.description}><label>{label}</label>{input}{animated && <button className="field-key" title={'写入当前帧 · '+label}
     onClick={()=>{if(typeof value==='number')live.write(path,value);else {const v=A.viewport();if(v?.motionPreview)v.motionPreview.commit?.(v.motionPreview.key);}}}>◆</button>}</div>;
 }
-
-export function NumberInput({ value, onCommit, step, axis }: { value: number; onCommit: (v: number) => void; step?: number; axis?: string }) {
-  const [text, setText] = useState(fmt(value));
-  useEffect(() => setText(fmt(value)), [value]);
-  const commit = () => {
-    const n = Number(text);
-    if (text.trim() === '' || !Number.isFinite(n)) { setText(fmt(value)); return; }
-    if (n !== value) onCommit(n);
-  };
-  return (
-    <span className="num">
-      {axis && <i className={'axis ' + axis}>{axis}</i>}
-      <input value={text} inputMode="decimal" step={step} onChange={(ev) => setText(ev.target.value)} onBlur={commit} onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); if (ev.key === 'Escape') { setText(fmt(value)); } }} />
-    </span>
-  );
-}
-const fmt = (n: number) => (typeof n === 'number' ? String(Math.round(n * 10000) / 10000) : '');
 
 export function TextInput({ value, onCommit, placeholder }: { value: string; onCommit: (v: string) => void; placeholder?: string }) {
   const [text, setText] = useState(value);
@@ -229,7 +215,17 @@ export function ColorInput({ value, onCommit, onPreview }: { value: string; onCo
     return () => { el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); };
   }, []);
   useEffect(() => { if (ref.current && live === null) ref.current.value = value; }, [value, live]);
-  return <span className="color"><input ref={ref} type="color" defaultValue={value} /><span className="mono">{live ?? value}</span></span>;
+  const [anchor,setAnchor] = useState<DOMRect | null>(null);
+  return <span className="color">
+    <input ref={ref} type="color" aria-label="选择颜色" defaultValue={value}
+      onClick={e=>{e.preventDefault(); setAnchor(e.currentTarget.getBoundingClientRect());}}/>
+    <span className="mono">{live ?? value}</span>
+    {anchor && <ColorPanel anchor={anchor} value={value} preview={onPreview} close={hex=>{
+      setAnchor(null);
+      if (hex && hex!==value.toLowerCase()) onCommit(hex);
+      else onPreview?.(undefined);
+    }}/>}
+  </span>;
 }
 
 // ---------------- 撤销历史 / 日志 / 问题 ----------------

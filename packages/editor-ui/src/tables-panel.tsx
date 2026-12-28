@@ -1,3 +1,4 @@
+import { NumberInput, ColorInput } from './panels';
 // 编辑器：配表面板、工作流面板、预制体信息、场景切换，以及运行时配表数据的同步（docs/05 第 1、6、7、10 节）。
 // 所有修改都走 Core（table.write / prefab.* / scene.manage / workflow.update），撤销统一用 Ctrl+Z。
 import { useEffect, useMemo, useState } from 'react';
@@ -67,7 +68,10 @@ function CellEditor({ col, value, refIds, onCommit }: { col: ColumnDef; value: u
   switch (col.type) {
     case 'boolean': return <input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} />;
     case 'enum': return <select value={String(value ?? '')} onChange={(e) => onCommit(e.target.value)}>{value === undefined && <option value="" />}{(col.enum ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
-    case 'color': return <input type="color" value={typeof value === 'string' ? value.slice(0, 7) : '#ffffff'} onChange={(e) => onCommit(e.target.value)} />;
+    case 'integer': case 'number': return <NumberInput integer={col.type==='integer'} min={col.minimum} max={col.maximum}
+      value={typeof value==='number'?value:NaN} onCommit={onCommit}/>;
+    case 'color': return <ColorInput value={typeof value==='string'?value.slice(0,7):'#ffffff'}
+      onCommit={v=>onCommit(v+(typeof value==='string'?value.slice(7):''))}/>;
     case 'rowRef': return (
       <span className="picker">
         <select value={String(value ?? '')} onChange={(e) => onCommit(e.target.value || null)}>
@@ -87,8 +91,7 @@ function CellEditor({ col, value, refIds, onCommit }: { col: ColumnDef; value: u
         const old = value === undefined ? '' : json ? JSON.stringify(value) : String(value ?? '');
         if (text === old) return;
         let v: unknown = text;
-        if (col.type === 'number' || col.type === 'integer') { v = Number(text); if (text.trim() === '' || !Number.isFinite(v as number)) { toast('必须是数字'); setText(old); return; } }
-        else if (json) { try { v = JSON.parse(text); } catch { toast('不是合法 JSON：' + text); setText(old); return; } }
+        if (json) { try { v = JSON.parse(text); } catch { toast('不是合法 JSON：' + text); setText(old); return; } }
         onCommit(v);
       };
       return <input className={json ? 'mono' : ''} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setText(value === undefined ? '' : json ? JSON.stringify(value) : String(value ?? '')); }} />;
