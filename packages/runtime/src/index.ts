@@ -25,3 +25,5 @@ export * from './material-passes';
 export * from './material-partitions';
 export * from './damage-numbers';
 export * from './contact-shadows';
+
+export { ColorGrade } from './volume';

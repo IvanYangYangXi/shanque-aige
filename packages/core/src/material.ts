@@ -27,6 +27,7 @@ export type TextureSlot = keyof typeof TEXTURE_SLOTS;
 
 // A parent defines the surface-specific layer. Lighting and gameplay switches are shared.
 export const MATERIAL_PARENTS = {
+  post: { label:'后处理', feature:'postProcess', slots:[] },
   standard: { label:'标准表面', feature:null, slots:[] },
   road: { label:'道路', feature:'roadSurface', slots:['roadOverlay','roadMask'] },
 } as const satisfies Record<string,{label:string;feature:string|null;slots:readonly TextureSlot[]}>;
@@ -102,6 +103,17 @@ export function getMaterialFeature(name: string): MaterialFeatureDef | undefined
 export function listMaterialFeatures(): MaterialFeatureDef[] {
   return [...features.values()];
 }
+
+defineMaterialFeature('postProcess', {
+  stage: t.enum(['映射后','映射前'] as const, '映射后', { label:'执行位置' }),
+  effect: t.enum(['双色调','色阶分层','正片叠底','反相'] as const,'双色调',{label:'效果'}),
+  low: t.color('#162641',{label:'暗部颜色'}),
+  high: t.color('#ffe0a8',{label:'亮部 / 叠色'}),
+  levels: t.number(6,{label:'色阶数',min:2,max:64,step:1}),
+  intensity: t.number(.65,{label:'混合强度',min:0,max:1,step:.01}),
+  lines: t.number(0,{label:'扫描线',min:0,max:1,step:.01}),
+  grain: t.number(0,{label:'颗粒',min:0,max:.3,step:.001}),
+}, {label:'后处理材质',description:'输入为场景画面。将此材质指定到后处理体积后，在视口中预览。'});
 
 /** 内置：菲涅尔描边（含闪烁）。常用于受击、可交互提示、锁定目标等。 */
 defineMaterialFeature('rim', {

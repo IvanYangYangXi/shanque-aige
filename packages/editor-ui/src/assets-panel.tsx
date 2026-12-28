@@ -55,7 +55,7 @@ function Thumb({ a, size = 56 }: { a: AssetRecord; size?: number }) {
 }
 
 /** 资产引用选择器（Details 和材质贴图槽共用） */
-export function AssetPicker({ kind, value, onCommit, emptyLabel='（无）' }: { kind: string; value: string | null; onCommit: (v: string | null) => void; emptyLabel?:string }) {
+export function AssetPicker({ kind, value, onCommit, post = false, emptyLabel='（无）' }: { kind: string; value: string | null; onCommit: (v: string | null) => void; emptyLabel?:string;post?:boolean }) {
   const assets = useStore((s) => s.assets);
   const types = kind === 'hdri' ? ['hdri', 'texture'] : [kind];
   const options = assets.filter((a) => types.includes(a.type));
@@ -67,7 +67,7 @@ export function AssetPicker({ kind, value, onCommit, emptyLabel='（无）' }: {
         {value && !cur && <option value={value}>缺失：{value}</option>}
         {options.map((a) => <option key={a.guid} value={a.guid}>{a.name}</option>)}
       </select>
-      {kind==='material' && <button className="mini" title="新建并应用材质" onClick={()=>void A.createMaterial('NewMaterial',undefined,onCommit)}>＋</button>}
+      {kind==='material' && !post && <button className="mini" title="新建并应用材质" onClick={()=>void A.createMaterial('NewMaterial',undefined,onCommit)}>＋</button>}
       {cur && <button className="mini" title="在资源浏览器中定位" onClick={() => A.selectAsset(cur.guid)}>→</button>}
     </span>
   );
@@ -355,12 +355,13 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         <div className="field"><label>母材质</label><select aria-label="母材质" value={doc.parent ?? 'standard'} onChange={e=>edit('parent',e.target.value)}>
           {Object.entries(MATERIAL_PARENTS).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}
         </select></div>
-        <div className="field"><label>着色方式</label><select value={doc.shading} onChange={(e) => edit('shading', e.target.value)}><option value="pbr">PBR（受光照）</option><option value="unlit">Unlit（不受光照）</option></select></div>
+        {doc.parent === 'post' && <div className="muted">在后处理体积中引用此资产即可预览。映射前处理 HDR 场景色，映射后处理显示范围内的颜色。</div>}
+        {doc.parent !== 'post' && <><div className="field"><label>着色方式</label><select value={doc.shading} onChange={(e) => edit('shading', e.target.value)}><option value="pbr">PBR（受光照）</option><option value="unlit">Unlit（不受光照）</option></select></div>
         <div className="field"><label>透明模式</label><select value={doc.alpha.mode} onChange={(e) => edit('alpha.mode', e.target.value)}><option value="opaque">不透明</option><option value="mask">裁剪（mask）</option><option value="dither">抖动半透（dither）</option><option value="blend">真半透（blend）</option></select></div>
         {doc.alpha.mode === 'mask' && <div className="field"><label>裁剪阈值</label><NumberInput value={doc.alpha.cutoff} onCommit={(v) => edit('alpha.cutoff', v)} /></div>}
-        <div className="field"><label>双面</label><input type="checkbox" checked={doc.doubleSided} onChange={(e) => edit('doubleSided', e.target.checked)} /></div>
+        <div className="field"><label>双面</label><input type="checkbox" checked={doc.doubleSided} onChange={(e) => edit('doubleSided', e.target.checked)} /></div></>}
       </div>
-      <div className="comp">
+      {doc.parent !== 'post' && <><div className="comp">
         <div className="comp-title"><span>基础参数</span></div>
         {P.order.map((k) => <FieldEditor key={k} label={P.fields[k]!.label ?? k} def={P.fields[k]!} value={(doc.params as Record<string, unknown>)[k]} onCommit={(v) => edit('params.' + k, v)} onPreview={(v) => A.previewMaterial(a.guid, 'params.' + k, v)} />)}
       </div>
@@ -383,7 +384,9 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         <div className="field"><label>偏移</label><div className="vec2">{[0, 1].map((i) => <NumberInput key={i} axis={'XY'[i]} value={doc.mapping.offset[i]!} onCommit={(n) => { const t = [...doc.mapping.offset]; t[i] = n; edit('mapping.offset', t); }} />)}</div></div>
         <div className="field"><label>旋转（度）</label><NumberInput value={doc.mapping.rotation} onCommit={(n) => edit('mapping.rotation', n)} /></div>
       </div>
+      </>}
       {listMaterialFeatures().map((f) => {
+        if (doc.parent === 'post' && f.name !== 'postProcess') return null;
         const special=isParentFeature(f.name);
         if (special && parent.feature!==f.name) return null;
         const v = (doc.features[f.name] ?? {}) as Record<string, unknown>;

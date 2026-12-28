@@ -106,6 +106,8 @@ interface State {
   /** 视口设置（记在本地） */
   viewSettings: ViewSettings;
   /** 游戏视图（G）：隐藏网格、编辑器图标、变换手柄和选中描边，看最终画面 */
+  pilotId: string | null;
+  pilotLocked: boolean;
   gameView: boolean;
   /** 贴图查看器 */
   viewer: ViewerRequest | null;
@@ -148,6 +150,7 @@ export const useStore = create<State>(() => ({
   assetSel: null,
   rightTab: 'details',
   viewSettings: loadViewSettings(),
+  pilotId: null, pilotLocked: false,
   gameView: false,
   viewer: null,
   assetDir: localStorage.getItem('aige.assetDir') ?? 'assets',

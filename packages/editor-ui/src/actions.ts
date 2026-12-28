@@ -1,4 +1,5 @@
 // 编辑器的所有修改操作：一律通过 Core 的命令总线（scene.edit / history.*），不直接改本地数据。
+import { readTransform } from '@aige/runtime';
 import { junctionPorts } from '@aige/core';
 import type { EditOp, SceneDoc } from '@aige/core';
 import { Rpc, RpcError } from './rpc';
@@ -87,7 +88,7 @@ export function selectInList(order: string[], id: string, ctrl: boolean, shift: 
 
 const nameOf = (id: string) => get().doc?.entities.find((e) => e.id === id)?.name ?? id;
 
-export type NewKind = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'height-fog' | 'local-fog' | 'water-surface' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
+export type NewKind = 'camera' | 'directional' | 'post' | 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane' | 'point-light' | 'spot-light' | 'sky-light' | 'height-fog' | 'local-fog' | 'water-surface' | 'road' | 'curve' | 'junction' | 'region' | 'polygon' | 'empty';
 
 export async function createEntity(kind: NewKind) {
   const [x, , z] = vp?.groundTarget() ?? [0, 0, 0];
@@ -107,8 +108,14 @@ export async function createEntity(kind: NewKind) {
     kind === 'cylinder' ? prim('cylinder', 'Cylinder') :
     kind === 'capsule' ? prim('capsule', 'Capsule', 1, [1, 2, 1]) :
     kind === 'plane' ? prim('plane', 'Plane', 0.01, [4, 1, 4]) :
-    kind === 'point-light' ? { op: 'create', ref: 'n', name: 'PointLight', components: { Transform: { pos: [x, 3, z] }, Light: { type: 'point', intensity: 30, range: 12 } } } :
-    kind === 'spot-light' ? { op: 'create', ref: 'n', name: 'SpotLight', components: { Transform: { pos: [x, 5, z] }, Light: { type: 'spot', intensity: 60, range: 20, angle: 50 } } } :
+    kind === 'camera' ? { op: 'create', ref: 'n', name: 'Camera', components: {
+      Transform: vp ? readTransform(vp.camera) : { pos: [x, y+2, z+5] },
+      Camera: { fov: vp?.camera.fov ?? 50, main: !get().doc?.entities.some(e => e.components.Camera && (e.components.Camera as {main?:boolean}).main !== false) }
+    } } :
+    kind === 'post' ? { op: 'create', ref: 'n', name: 'PostProcessVolume', components: { Transform: { pos: [x, y+2, z] }, PostProcessVolume: {} } } :
+    kind === 'directional' ? { op: 'create', ref: 'n', name: 'Sun', components: { Transform: { pos: [x, y+6, z], rot: [30,0,25] }, Light: { type: 'directional', intensity: 3, castShadow: true } } } :
+    kind === 'point-light' ? { op: 'create', ref: 'n', name: 'PointLight', components: { Transform: { pos: [x, y+3, z] }, Light: { type: 'point', intensity: 30, range: 12 } } } :
+    kind === 'spot-light' ? { op: 'create', ref: 'n', name: 'SpotLight', components: { Transform: { pos: [x, y+5, z] }, Light: { type: 'spot', intensity: 60, range: 20, angle: 50 } } } :
     kind === 'height-fog' ? { op: 'create', ref: 'n', name: 'HeightFog', components: { Transform: { pos: [x, 0, z] }, HeightFog: {} } } :
     kind === 'local-fog' ? { op: 'create', ref: 'n', name: 'LocalFog', components: { Transform: { pos: [x, 2, z] }, LocalFog: {} } } :
     kind === 'water-surface' ? { op: 'create', ref: 'n', name: 'WaterSurface', components: { Transform: { pos: [x, 0, z] }, WaterSurface: {} } } :
@@ -156,19 +163,22 @@ export async function reparent(id: string, parent: string | null) {
 }
 
 export async function commitTransform(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string) {
-  const verb = mode === 'translate' ? '移动' : mode === 'rotate' ? '旋转' : '缩放';
+  const verb = mode === 'pilot' ? '调整镜头' : mode === 'translate' ? '移动' : mode === 'rotate' ? '旋转' : '缩放';
   await edit(verb + ' ' + nameOf(id), [{ op: 'update', id, components: { Transform: t } }]);
 }
 
 export async function undo(txn?: string) {
+  await vp?.flushPilot();
   try { await rpc.call('history.undo', txn ? { txn } : {}); } catch (e) { report(e); }
 }
 
 export async function redo(txn?: string) {
+  await vp?.flushPilot();
   try { await rpc.call('history.redo', txn ? { txn } : {}); } catch (e) { report(e); }
 }
 
 export async function flush() {
+  await vp?.flushPilot();
   try { await rpc.call('file.flush'); toast('已写盘'); } catch (e) { report(e); }
 }
 
@@ -182,6 +192,7 @@ export async function resolveConflict(scene: string, keep: 'disk' | 'memory') {
  * 以前这里直接 vp.startPlay() 不带 scripts，组件 Schema 注册了但项目脚本一个都没下发，运行时只有编辑态实体。
  */
 export async function togglePlay() {
+  await vp?.flushPilot();
   if (!vp) return;
   try {
     if (get().playing) await rpc.call('run.stop');
@@ -258,9 +269,9 @@ export async function dropAsset(guid: string, point: [number, number, number], t
   }
 }
 
-export async function createMaterial(name = 'NewMaterial', dir?: string, apply?: (guid:string)=>void) {
+export async function createMaterial(name = 'NewMaterial', dir?: string, apply?: (guid:string)=>void, post = false) {
   try {
-    const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name, dir });
+    const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name, dir, material: post ? {parent:'post'} : undefined });
     await refreshAssets();
     if (apply) apply(r.asset.guid); else selectAsset(r.asset.guid);
   } catch (e) { report(e); }

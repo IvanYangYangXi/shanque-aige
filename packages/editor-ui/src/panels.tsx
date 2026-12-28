@@ -54,6 +54,8 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
       {open && inspectorReplaces(name) ? null : open && name === 'KeyframeMotion' ?
         <MotionPanel key={entity.id} id={entity.id} raw={String(data.clip ?? '')}
           save={m => void A.edit('编辑关键帧动画', [{op:'update', id:entity.id, components:{KeyframeMotion:{clip:JSON.stringify(m)}}}])} />
+        : open && name === 'PostProcessVolume' && def ? <PostPanel id={entity.id} data={data} />
+        : open && name === 'Camera' && def ? <LensPanel id={entity.id} data={data} />
         : open && name === 'SkyLight' && def ? <SkyLightEditor entity={entity} data={data} /> : open && (def
         ? <>
           {def.order.filter((k) => !(name === 'Model' && k === 'slots')
@@ -71,6 +73,71 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
         : <pre className="mono raw">{JSON.stringify(data, null, 2)}</pre>)}
     </div>
   );
+}
+
+function LensPanel({id,data}:{id:string;data:Record<string,unknown>}) {
+  const active = useStore(s=>s.pilotId===id);
+  const playing = useStore(s=>s.playing);
+  const fields = getComponentDef('Camera')!.fields;
+  const sensor = Number(data.sensorHeight ?? 24);
+  const fov = Number(data.fov ?? 50);
+  const focal = sensor / (2*Math.tan(fov*Math.PI/360));
+  const setLens = (mm:number,h=sensor) => {
+    const angle = Math.atan(h/(2*Math.max(.01,mm)))*360/Math.PI;
+    void A.edit('调整相机镜头',[{op:'update',id,set:{
+      'components.Camera.sensorHeight':h,'components.Camera.fov':Math.min(175,Math.max(.1,angle))
+    }}]);
+  };
+  return <>
+    {!playing && <button className="add" onClick={()=>{
+      const v = A.viewport();
+      if (active) v?.switchCamera(null);
+      else { v?.setCameraPreset('3d'); v?.switchCamera(id); }
+    }}>{active?'退出相机视角':'切到此相机视角'}</button>}
+    <div className="field"><label>焦距（mm）</label><NumberInput value={focal} step={.1} onCommit={v=>setLens(v)}/></div>
+    <div className="lens-presets">{[18,24,35,50,85,135].map(mm=><button key={mm} onClick={()=>setLens(mm)}>{mm}</button>)}</div>
+    {['sensorHeight','fov','near','far','main'].map(k=><FieldEditor key={k} label={fields[k]!.label!} def={fields[k]!}
+      value={data[k]??fields[k]!.default} onCommit={v=>k==='sensorHeight'?setLens(focal,Number(v)):A.setPath(id,'components.Camera.'+k,v)}/>)}
+  </>;
+}
+
+function PostPanel({id,data}:{id:string;data:Record<string,unknown>}) {
+  const fields = getComponentDef('PostProcessVolume')!.fields;
+  const value = (k:string) => data[k] ?? fields[k]!.default;
+  const num = (k:string) => Number(value(k));
+  const field = (k:string) => <FieldEditor key={k} label={fields[k]!.label!} def={fields[k]!} value={value(k)}
+    onCommit={v=>A.setPath(id,'components.PostProcessVolume.'+k,v)}
+    onPreview={v=>A.previewEntity(id,'components.PostProcessVolume.'+k,v)}/>;
+  const curve = Array.from({length:129},(_,i)=>{
+    const x = Math.max(0,Math.min(1,(i/128*num('white')-num('black'))/(num('white')-num('black'))));
+    const a = x**(num('toe')*num('slope'));
+    const y = a/(a+.18*(1-x)**(num('shoulder')*num('slope')));
+    return [i*2,100-100*y].join(',');
+  }).join(' ');
+  return <div className="post-panel">
+    {['enabled','unbound','priority','weight',...(value('unbound')?[]:['radius'])].map(field)}
+    <details open><summary>全局调色</summary>
+      {['exposure','temperature','tint','saturation','contrast','gamma','lift','gain','vignette'].map(field)}
+    </details>
+    <details><summary>阴影 · 中间调 · 高光</summary>{['shadows','midtones','highlights'].map(field)}</details>
+    <details open><summary>色调映射曲线</summary>{field('tone')}
+      {value('tone')==='自定义' && <>
+        <svg viewBox="0 0 256 100" aria-label="色调映射曲线">
+          <path d="M0 25H256 M0 50H256 M0 75H256 M64 0V100 M128 0V100 M192 0V100 M0 100L256 0" stroke="#374353"/>
+          <polyline points={curve} fill="none" stroke="#ffc66c" strokeWidth="2"/>
+        </svg>
+        {['slope','toe','shoulder','black','white'].map(field)}
+      </>}
+    </details>
+    <details open><summary>后处理材质</summary>
+      <div className="field"><label>后处理材质</label><AssetPicker post kind="material" value={value('material') as string|null}
+        onCommit={guid=>void A.setPath(id,'components.PostProcessVolume.material',guid)}/></div>
+      {field('materialWeight')}
+      {value('material') ? <button onClick={()=>A.selectAsset(String(value('material')))}>编辑所选材质</button> : null}
+      <button onClick={()=>void A.createMaterial('PostEffect',undefined,guid=>void A.setPath(id,'components.PostProcessVolume.material',guid),true)}>＋ 新建并应用后处理材质</button>
+      <div className="muted">在资源浏览器中编辑材质，母材质需为「后处理」。</div>
+    </details>
+  </div>;
 }
 
 export function FieldEditor({ label, def, value, onCommit, onPreview }: { label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {

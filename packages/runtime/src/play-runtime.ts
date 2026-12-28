@@ -190,7 +190,7 @@ export class PlayRuntime {
     this.session = await PlaySession.start(doc, { ...o, timeScale: prevTimeScale, scripts: this.session?.latestBundle ?? o.scripts });
     const s = this.session;
     const world = s.world!;
-    this.stack = new RenderStack(o.renderer.renderer, s.view.scene);
+    this.stack = new RenderStack(o.renderer.renderer, s.view.scene, s.view.volumes);
     this.shadows = new ShadowController(s.view.scene, s.view.root);
     this.batcher = new Batcher(s.view.root, s.view.scene);
     this.batcher.build(world, s.view.nodes);

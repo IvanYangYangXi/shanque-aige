@@ -22,6 +22,7 @@ interface ParentImplementation {
 
 // Exhaustive mapping: a new schema entry must also choose a runtime implementation.
 export const materialParents: Record<MaterialParent,ParentImplementation>={
+  post:{}, // Screen-space implementation lives in ColorGrade.
   standard:{},
   road:{
     structureKey: d=>d.features.roadSurface.edgeWidth,

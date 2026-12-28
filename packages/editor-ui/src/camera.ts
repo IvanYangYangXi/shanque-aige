@@ -37,6 +37,7 @@ export class EditorCamera {
   private shift = false;
   /** source=wheel 是按住右键时滚轮调速，ui 是菜单里的滑块/按钮；两者都记在本地 */
   onSpeedChange: ((speed: number, source: 'wheel' | 'ui') => void) | null = null;
+  onFinish: (() => void) | null = null;
   onChange: (() => void) | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly dom: HTMLElement) {
@@ -128,6 +129,8 @@ export class EditorCamera {
     const now = performance.now();
     for (const [code, since] of this.keys) this.pendingKeys.set(code, (this.pendingKeys.get(code) ?? 0) + (now - since) / 1000);
     this.keys.clear();
+    this.update();
+    this.onFinish?.();
   };
 
   private onWheel = (e: WheelEvent) => {
@@ -163,7 +166,13 @@ export class EditorCamera {
     this.pendingKeys.set(e.code, (this.pendingKeys.get(e.code) ?? 0) + ((e.timeStamp || performance.now()) - since) / 1000);
   };
 
-  private onBlur = () => { this.keys.clear(); this.pendingKeys.clear(); this.shift = false; };
+  private onBlur = () => {
+    this.keys.clear();
+    this.pendingKeys.clear();
+    this.shift = false;
+    this.drag = null;
+    this.onFinish?.();
+  };
 
   /** 每帧调用：结算 WASDQE 的按住时长并移动。帧率低或短按时也不会丢位移 */
   update(): void {

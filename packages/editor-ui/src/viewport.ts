@@ -13,7 +13,7 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
 import { motionPose, type MotionKey } from '@aige/core';
-import { AssetLibrary, contactScenePass, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
+import { ColorGrade, AssetLibrary, contactScenePass, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { getRpc } from './actions';
 import { camSpeedLabel, EditorCamera } from './camera';
@@ -34,7 +34,7 @@ const EDITOR_CSM_CASCADES = { software: 2, gpu: 3 };
 
 export interface ViewportCallbacks {
   onPick(id: string | null, additive: boolean): void;
-  onTransformCommit(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string): void;
+  onTransformCommit(id: string, t: { pos: number[]; rot: number[]; scale: number[] }, mode: string): Promise<void>;
   /** 重新拉取资产列表（渲染时遇到列表里还没有的资产 GUID） */
   refreshAssets?(): Promise<void>;
   /** 运行中切换场景时读取场景数据 */
@@ -187,6 +187,8 @@ export class Viewport {
     this.cam.set(new THREE.Vector3(0, 14, 14), new THREE.Vector3(0, 0, 0));
     // 菜单和状态栏都显示当前飞行速度；滚轮调速给一次提示，拖动滑块不刷屏
     set({ stats: { ...get().stats, camSpeed: this.cam.speed } });
+    this.cam.onChange = () => this.movePilot();
+    this.cam.onFinish = () => { void this.flushPilot(); };
     this.cam.onSpeedChange = (s, source) => {
       set({ stats: { ...get().stats, camSpeed: s } });
       if (source === 'wheel') toast('飞行速度 ' + camSpeedLabel(s) + ' m/s');
@@ -231,6 +233,7 @@ export class Viewport {
   }
 
   dispose(): void {
+    this.switchCamera(null);
     for (const label of this.curveLabels) label.remove();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
@@ -287,14 +290,111 @@ export class Viewport {
 
   /** 2D / 3D 视图切换后：手柄相机、网格、选中描边 */
   twoDChanged(): void {
+    if (is2D()) this.switchCamera(null);
     if (this.gizmo) this.gizmo.camera = this.viewCam;
     this.applyViewSettings();
     this.syncGizmo();
     this.poke();
   }
 
+  private freeView?: { eye: THREE.PerspectiveCamera; target: THREE.Vector3 };
+  private pilotDirty = false;
+  private pilotTimer?: number;
+  private writing?: Promise<void>;
+
+  switchCamera(id: string | null, save = true) {
+    if (get().pilotId === id || !this.cam || get().playing) return;
+    if (id && (is2D() || !this.view.nodes.get(id)?.components.Camera)) return;
+    if (save) void this.flushPilot();
+    else { window.clearTimeout(this.pilotTimer); this.pilotDirty = false; }
+    if (id && !this.freeView) this.freeView = {eye:this.camera.clone(),target:this.cam.target.clone()};
+    set({pilotId:id,pilotLocked:false});
+    this.cam.disabled = is2D();
+    if (id) this.syncPilot(true);
+    else if (this.freeView) {
+      const {eye,target} = this.freeView;
+      this.camera.position.copy(eye.position);
+      this.camera.quaternion.copy(eye.quaternion);
+      this.cam.target.copy(target);
+      this.setLens(eye);
+      this.freeView = undefined;
+    }
+    this.syncGizmo();
+    this.poke();
+  }
+
+  lockPilot(locked:boolean) {
+    if (!get().pilotId) return;
+    void this.flushPilot();
+    this.cam.disabled = locked;
+    set({pilotLocked:locked});
+  }
+
+  private setLens(lens:THREE.PerspectiveCamera) {
+    this.camera.fov = lens.fov;
+    this.camera.near = lens.near;
+    this.camera.far = lens.far;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  private syncPilot(force = false) {
+    const id = get().pilotId;
+    if (!id) return;
+    const node = this.view.nodes.get(id)?.node;
+    const lens = node?.children.find(c=>c.userData.attachment==='camera');
+    if (!node || !(lens instanceof THREE.PerspectiveCamera)) {
+      this.switchCamera(null,false);
+      return;
+    }
+    this.setLens(lens);
+    if (!force && this.pilotDirty) { this.movePilot(); return; }
+    if (!force && this.writing) return;
+    const distance = force ? 10 : Math.max(.3,this.cam.target.distanceTo(this.camera.position));
+    lens.getWorldPosition(this.camera.position);
+    lens.getWorldQuaternion(this.camera.quaternion).normalize();
+    this.camera.updateMatrixWorld();
+    this.camera.getWorldDirection(this.cam.target).multiplyScalar(distance).add(this.camera.position);
+    this.poke();
+  }
+
+  private movePilot() {
+    const {pilotId, pilotLocked} = get();
+    if (!pilotId || pilotLocked) return;
+    const node = this.view.nodes.get(pilotId)?.node;
+    if (!node) return;
+    node.position.copy(this.camera.position);
+    node.quaternion.copy(this.camera.quaternion);
+    if (node.parent) {
+      node.parent.worldToLocal(node.position);
+      const parentRotation = node.parent.getWorldQuaternion(new THREE.Quaternion()).normalize();
+      node.quaternion.premultiply(parentRotation.invert());
+    }
+    node.updateMatrixWorld(true);
+    this.pilotDirty = true;
+    window.clearTimeout(this.pilotTimer);
+    if (!this.cam.busy) this.pilotTimer = window.setTimeout(()=>void this.flushPilot(),250);
+  }
+
+  flushPilot() {
+    window.clearTimeout(this.pilotTimer);
+    const id = get().pilotId;
+    const node = id && this.view.nodes.get(id)?.node;
+    if (!this.pilotDirty || !id || !node) return this.writing;
+    this.pilotDirty = false;
+    const pending = this.cb.onTransformCommit(id,readTransform(node),'pilot');
+    this.writing = pending;
+    void pending.finally(()=>{
+      if (this.writing !== pending) return;
+      this.writing = undefined;
+      if (get().pilotId === id && !this.pilotDirty) this.syncPilot();
+    });
+    return pending;
+  }
+
   // ---------- 场景同步 ----------
   private syncDoc(doc: SceneDoc | null, full: boolean): void {
+    if (full || !doc) this.switchCamera(null,false);
     if (!doc) return;
     if (full) {
       this.view.load(doc);
@@ -306,6 +406,7 @@ export class Viewport {
       this.prevEntities = next;
       this.view.updateWorldSettings(doc);
     }
+    this.syncPilot();
   }
 
   /** 视口设置和游戏视图：网格、编辑器图标、手柄 */
@@ -329,7 +430,7 @@ export class Viewport {
     if (!this.gizmo) return;
     const { selection, tool, space, playing } = get();
     const node = selection.length === 1 ? this.view.nodes.get(selection[0]!)?.node : undefined;
-    if (!node || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
+    if (!node || selection[0] === get().pilotId || !isShown(node) || tool === 'select' || playing || get().gameView) { this.gizmo.detach(); return; }
     this.gizmo.setMode(tool === 'move' ? 'translate' : tool === 'rotate' ? 'rotate' : 'scale');
     this.gizmo.setSpace(space);
     // 2D：只在 XY 平面移动、绕 Z 旋转，按像素或格子吸附
@@ -346,6 +447,13 @@ export class Viewport {
   private syncOutline(): void {
     this.outlined.length = 0;
     for (const id of get().selection) { const n = this.view.nodes.get(id)?.node; if (n && isShown(n)) this.outlined.push(n); }
+    const selected = new Set(get().selection);
+    for (const { id, node } of this.view.nodes.values()) {
+      for (const child of node.children) {
+        const guide = child.userData.boundsGuide as THREE.Object3D | undefined;
+        if (guide) guide.visible = selected.has(id);
+      }
+    }
     this.view.twoD.setSelected(get().selection); // 选中的精灵退出合批、自己画（描边用）
   }
 
@@ -381,6 +489,9 @@ export class Viewport {
   }
 
   entityAt(clientX: number, clientY: number): string | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const wire = this.view.pickIcon(this.viewCam,rect.width,rect.height,clientX-rect.left,clientY-rect.top);
+    if (wire) return wire;
     const hit = this.ray(clientX, clientY).intersectObjects(this.view.pickables(), false)[0];
     return (hit?.object.userData.pick as string | undefined) ?? null;
   }
@@ -399,6 +510,7 @@ export class Viewport {
 
   // ---------- 相机 ----------
   focus(ids: string[] = get().selection): void {
+    if (get().pilotId) this.switchCamera(null);
     const box = new THREE.Box3();
     for (const id of ids) { const n = this.view.nodes.get(id)?.node; if (n) box.expandByObject(n); }
     if (box.isEmpty()) {
@@ -412,6 +524,7 @@ export class Viewport {
 
   setCameraPreset(preset: 'topdown' | 'top' | 'front' | 'home' | '2d' | '3d'): void {
     const t2 = twoDEditor();
+    if (preset !== '3d') this.switchCamera(null);
     if (preset === '2d' || (preset === 'home' && is2D())) { t2?.setEnabled(true); t2?.frameAll(); return; }
     if (preset === '3d' || is2D()) t2?.setEnabled(false);
     if (preset !== '3d') this.cam.preset(preset);
@@ -429,6 +542,7 @@ export class Viewport {
   async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>, opts: { paused?: boolean; uiDocs?: UiDoc[] } = {}): Promise<void> {
     const doc = get().doc;
     if (!doc) throw new Error('场景还没有加载');
+    this.switchCamera(null);
     this.stopPlay();
     this.gizmo.detach();
     const tierParam = new URLSearchParams(location.search).get('tier');
@@ -628,13 +742,15 @@ export class Viewport {
    * 结构变化（AO 类型 / 接触阴影 / 降噪 / AA / Bloom / 是否有选中描边）才重建节点图；AO 半径这类参数只改 uniform。
    * 全关时 pipeline 为 null，直接 renderer.render，MSAA 4× 与按需渲染都不受影响。
    */
+  private grade = new ColorGrade();
   private syncPipeline(): void {
     const s = get();
     const vs = s.viewSettings;
     const wantOutline = !!vs.outline && !s.gameView && this.outlined.length > 0;
     const wantAo = vs.ao !== 'off';
     const denoiseOn = vs.aoDenoise && this.aoKnobs.denoise;
-    const key = [vs.ao, vs.aa, vs.bloom, wantOutline, vs.contact, denoiseOn].join('|');
+    const grading = this.grade.update(this.view.volumes, this.camera);
+    const key = [vs.ao, vs.aa, vs.bloom, wantOutline, vs.contact, denoiseOn].join('|') + (grading ? '|grade'+this.grade.key : '');
     // AO 半径这类参数只改 uniform，不重建节点图
     for (const x of this.aoRadiusUniforms) x.u.value = vs.aoRadius;
     // three 的 TRAANode 明确要求 MSAA 必须关闭；切回其它 AA 立刻恢复 4×（画质档位与后端适配不变）
@@ -648,7 +764,7 @@ export class Viewport {
     this.pipeline?.dispose();
     this.pipeline = null;
     this.aoRadiusUniforms = [];
-    if (!wantAo && !vs.contact && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline) return;
+    if (!wantAo && !vs.contact && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline && !grading) return;
     const p = new THREE.RenderPipeline(this.renderer);
     const scenePass = this.scenePass = contactScenePass(this.view.scene, this.camera, vs.contact);
     const needVelocity = vs.aa === 'traa';
@@ -683,6 +799,7 @@ export class Viewport {
     }
     const b = BLOOM_LEVELS[vs.bloom];
     if (b) color = color.add(bloom(color, b.strength, b.radius, b.threshold)) as typeof color;
+    if (grading) color = this.grade.apply(color);
     if (wantOutline) {
       const ol = outline(this.view.scene, this.camera, { selectedObjects: this.outlined, edgeThickness: uniform(1.0), edgeGlow: uniform(0.0) });
       const visible = uniform(new THREE.Color('#ffa630'));
@@ -692,12 +809,12 @@ export class Viewport {
     if (vs.aa === 'traa') {
       // 时域重投影：beauty 用最终颜色（含 AO / Bloom / 描边），depth 与 velocity 来自同一 scenePass 的 MRT。
       // 依赖连续帧历史，shouldDraw() 已按 aa==='traa' 强制逐帧。
-      p.outputNode = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), this.camera);
-    } else if (vs.aa !== 'msaa') {
-      // 后处理抗锯齿要在色调映射和 sRGB 之后做
+      color = traa(convertToTexture(color), scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), this.camera) as unknown as typeof color;
+    }
+    if (grading || vs.aa === 'fxaa' || vs.aa === 'smaa') {
       p.outputColorTransform = false;
-      const out = renderOutput(color);
-      p.outputNode = vs.aa === 'fxaa' ? fxaa(out) : smaa(out);
+      const out = grading ? this.grade.output(color) : renderOutput(color);
+      p.outputNode = vs.aa === 'fxaa' ? fxaa(out) : vs.aa === 'smaa' ? smaa(out) : out;
     } else p.outputNode = color;
     this.pipeline = p;
   }
@@ -776,6 +893,7 @@ export class Viewport {
     this.cam.update();
     twoDEditor()?.update(dt);
     this.view.alignSkyIcons();
+    this.view.updateCameraIcons(this.camera);
     // 大场景流式加载：按当前使用的相机位置（运行中是游戏相机，跟随相机优先）
     const play = this.play;
     if (play && this.playRt) this.playRt.activeCamera(this.camera).getWorldPosition(this.streamPos);

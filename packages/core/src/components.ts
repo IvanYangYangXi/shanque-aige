@@ -33,8 +33,37 @@ export const Light = defineComponent('Light', {
   castShadow: t.bool(false, { label: '投射阴影' }),
 }, { label: '灯光', category: '渲染', description: '平行光朝向由实体旋转决定（默认朝 -Y）。' }, true);
 
+export const PostProcessVolume = defineComponent('PostProcessVolume', {
+  enabled: t.bool(true, { label: '启用' }),
+  unbound: t.bool(true, { label: '全局生效', description: '关闭后使用盒形范围，缩放变换可调整尺寸' }),
+  priority: t.number(0, { label: '优先级', description: '数值越大越晚混合' }),
+  weight: t.number(1, { label: '混合权重', min: 0, max: 1, step: 0.01 }),
+  radius: t.number(2, { label: '外部过渡距离（米）', min: 0, step: 0.1 }),
+  exposure: t.number(0, { label: '曝光补偿（EV）', min: -8, max: 8, step: 0.1 }),
+  saturation: t.number(1, { label: '饱和度', min: 0, max: 3, step: 0.01 }),
+  contrast: t.number(1, { label: '对比度', min: 0, max: 3, step: 0.01 }),
+  temperature: t.number(0, { label: '冷暖', min: -1, max: 1, step: 0.01 }),
+  tint: t.number(0, { label: '绿 / 洋红', min: -1, max: 1, step: 0.01 }),
+  gamma: t.number(1, { label: '伽马', min: 0.1, max: 4, step: 0.01 }),
+  lift: t.number(0, { label: '黑位偏移', min: -1, max: 1, step: 0.01 }),
+  gain: t.vec3([1,1,1], { label: 'RGB 增益' }),
+  shadows: t.color('#ffffff', { label: '阴影染色' }),
+  midtones: t.color('#ffffff', { label: '中间调染色' }),
+  highlights: t.color('#ffffff', { label: '高光染色' }),
+  tone: t.enum(['ACES','自定义','Reinhard','线性'] as const,'ACES',{label:'色调映射'}),
+  slope: t.number(1.2, { label: '斜率', min: .2, max: 4, step: .01 }),
+  toe: t.number(1, { label: '暗部趾段', min: .2, max: 3, step: .01 }),
+  shoulder: t.number(1.5, { label: '高光肩段', min: .2, max: 4, step: .01 }),
+  black: t.number(0, { label: '黑点', min: 0, max: .2, step: .001 }),
+  white: t.number(4, { label: '白点', min: .25, max: 32, step: .05 }),
+  material: t.assetRef('material', { label: '后处理材质', description: '请选择母材质为后处理的资产' }),
+  materialWeight: t.number(1, { label: '材质权重', min: 0, max: 1, step: .01 }),
+  vignette: t.number(0, { label: '暗角', min: 0, max: 1, step: 0.01 }),
+}, { label: '后处理体积', category: '渲染', description: '按相机位置混合调色。局部盒默认边长 10 米。' }, true);
+
 export const Camera = defineComponent('Camera', {
-  fov: t.number(50, { label: '视野', min: 10, max: 120, description: '垂直视野（度）' }),
+  sensorHeight: t.number(24, { label:'感光面高（mm）', min:1, max:100, step:.1, description:'固定垂直画幅，宽度随视口比例变化' }),
+  fov: t.number(50, { label: '垂直 FOV（°）', min: .1, max: 175, description: '垂直视野（度）' }),
   near: t.number(0.1, { label: '近裁剪面', min: 0.01 }),
   far: t.number(500, { label: '远裁剪面', min: 1 }),
   main: t.bool(true, { label: '主相机', description: '运行时使用的相机' }),
