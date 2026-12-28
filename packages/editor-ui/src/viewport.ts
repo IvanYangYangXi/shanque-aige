@@ -1,7 +1,7 @@
 // 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
 import { selectCurvePoint, useCurveSelection } from './curve-selection';
 import * as THREE from 'three/webgpu';
-import { convertToTexture, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
+import { convertToTexture, mrt, normalView, output, packNormalToRGB, renderOutput, sample, uniform, unpackRGBToNormal, vec4, velocity } from 'three/tsl';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outline } from 'three/addons/tsl/display/OutlineNode.js';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
@@ -13,7 +13,7 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { EntityData, SceneDoc, UiDoc } from '@aige/core';
 import { motionPose, type MotionKey } from '@aige/core';
-import { AssetLibrary, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
+import { AssetLibrary, contactScenePass, bindKeyboard, BLOOM_LEVELS, createRenderer, EDITOR_UI_SAFE_TOP, paintDom, PlayRuntime, readTransform, SceneView, ShadowController, type AssetInfo, type PlaySession, type RendererInfo, type ScriptBundle, type ScriptHostCallbacks, type ShadowConfig, type Tier } from '@aige/runtime';
 import type { InputConfig } from '@aige/core';
 import { getRpc } from './actions';
 import { camSpeedLabel, EditorCamera } from './camera';
@@ -79,16 +79,15 @@ export class Viewport {
   /** ?nocontent=1 关闭内容驱动覆盖，回到按相机几何算 maxFar；?noclip=1 只定 maxFar 不收紧阴影相机（A/B 旋钮） */
   private contentDriven = true;
   private clipDriven = true;
-  /** AO A/B 旋钮（?aodenoise=0 / ?aosamples=N / ?contactres= / ?contacti=；默认降噪开、接触阴影全分辨率） */
-  private aoKnobs = { denoise: true, samples: 16, contactRes: 1, contactIntensity: 2.2 };
+  private aoKnobs = { denoise: true, samples: 16 };
   get play(): PlaySession | null { return this.playRt?.session ?? null; }
   private rinfo!: RendererInfo;
+  private scenePass?: ReturnType<typeof contactScenePass>;
   private pipeline: THREE.RenderPipeline | null = null;
   /** 后处理结构 key（AO / AA / Bloom / 描边）；参数变化只改 uniform，不重建节点图 */
   /** 当前后处理结构 key（诊断用：可确认 AO 与接触阴影是否同时生效） */
   pipelineKey = '';
-  /** 当前管线里所有 SSAO 半径 uniform：主 AO 用完整半径，接触阴影用短半径，滑块变化只改值 */
-  private aoRadiusUniforms: { u: { value: number }; short: boolean }[] = [];
+  private aoRadiusUniforms: { u: { value: number } }[] = [];
   private outlined: THREE.Object3D[] = [];
   private grid = new THREE.GridHelper(40, 40, 0x4a5160, 0x2f343d);
   private raf = 0;
@@ -173,9 +172,7 @@ export class Viewport {
     const aoSamples = Number(qs.get('aosamples'));
     this.aoKnobs = {
       denoise: qs.get('aodenoise') !== '0',
-      samples: Number.isFinite(aoSamples) && aoSamples > 0 ? Math.min(64, Math.round(aoSamples)) : 16,
-      contactRes: Number(qs.get('contactres')) || 1,
-      contactIntensity: Number(qs.get('contacti')) || 2.2
+      samples: Number.isFinite(aoSamples) && aoSamples > 0 ? Math.min(64, Math.round(aoSamples)) : 16
     };
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
@@ -246,6 +243,8 @@ export class Viewport {
     this.gizmo?.dispose();
     this.playRt?.stop();
     this.editorShadows?.dispose();
+    this.scenePass?.dispose();
+    this.scenePass = undefined;
     this.pipeline?.dispose();
     this.renderer?.dispose();
   }
@@ -616,15 +615,11 @@ export class Viewport {
     else this.renderer.render(this.view.scene, this.camera);
   }
 
-  /**
-   * 短半径 SSAO 用来近似接触阴影；主 AO 的 SSAO 也走这里，只是强度和半径不同。
-   * 接触阴影默认全分辨率：半分辨率下短半径采样放大后会在远处小物体表面留下竖条纹（画面 A/B 确认）。
-   */
-  private makeSsao(depthTex: unknown, sceneNormal: unknown, intensity: number, short: boolean): unknown {
+  private makeSsao(depthTex: unknown, sceneNormal: unknown): unknown {
     const aoPass = ssao(depthTex as never, sceneNormal as never, this.camera);
-    aoPass.resolutionScale = short ? this.aoKnobs.contactRes : 0.5;
-    aoPass.intensity.value = intensity;
-    this.aoRadiusUniforms.push({ u: aoPass.radius as unknown as { value: number }, short });
+    aoPass.resolutionScale = 0.5;
+    aoPass.intensity.value = 1;
+    this.aoRadiusUniforms.push({ u: aoPass.radius as unknown as { value: number } });
     return aoPass.getTextureNode().r;
   }
 
@@ -637,23 +632,25 @@ export class Viewport {
     const s = get();
     const vs = s.viewSettings;
     const wantOutline = !!vs.outline && !s.gameView && this.outlined.length > 0;
-    const wantAo = vs.ao !== 'off' || vs.contact;
+    const wantAo = vs.ao !== 'off';
     const denoiseOn = vs.aoDenoise && this.aoKnobs.denoise;
     const key = [vs.ao, vs.aa, vs.bloom, wantOutline, vs.contact, denoiseOn].join('|');
-    // AO 半径这类参数只改 uniform，不重建节点图；接触阴影用自己的短半径
-    for (const x of this.aoRadiusUniforms) x.u.value = x.short ? Math.min(0.25, vs.aoRadius) : vs.aoRadius;
+    // AO 半径这类参数只改 uniform，不重建节点图
+    for (const x of this.aoRadiusUniforms) x.u.value = vs.aoRadius;
     // three 的 TRAANode 明确要求 MSAA 必须关闭；切回其它 AA 立刻恢复 4×（画质档位与后端适配不变）
     const r = this.renderer as unknown as { _samples: number };
     const samples = vs.aa === 'traa' ? 0 : 4;
     if (r._samples !== samples) r._samples = samples;
     if (key === this.pipelineKey) return;
     this.pipelineKey = key;
+    this.scenePass?.dispose();
+    this.scenePass = undefined;
     this.pipeline?.dispose();
     this.pipeline = null;
     this.aoRadiusUniforms = [];
-    if (!wantAo && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline) return;
+    if (!wantAo && !vs.contact && vs.aa === 'msaa' && vs.bloom === 'off' && !wantOutline) return;
     const p = new THREE.RenderPipeline(this.renderer);
-    const scenePass = pass(this.view.scene, this.camera);
+    const scenePass = this.scenePass = contactScenePass(this.view.scene, this.camera, vs.contact);
     const needVelocity = vs.aa === 'traa';
     // velocity MRT 给 TRAA 做时域重投影；AO 另需 normal MRT，两者可同时挂
     const normalMRT = packNormalToRGB(normalView);
@@ -679,12 +676,9 @@ export class Viewport {
           aoValues.push((denoise(rawAo, depthTex, sceneNormal, this.camera) as unknown as { r: unknown }).r);
         } else aoValues.push(rawAo.r);
       } else if (vs.ao === 'ssao') {
-        aoValues.push(this.makeSsao(depthTex, sceneNormal, 1, false));
+        aoValues.push(this.makeSsao(depthTex, sceneNormal));
       }
-      // 接触阴影是独立的一层：three 没有 ContactShadowsNode，用 SSAONode 短半径 + 高强度只补根部暗化，
-      // 不投射方向性长阴影，定位是观感补充而非远景阴影解法；与主 AO 相乘叠加，不是互斥选项。
-      if (vs.contact) aoValues.push(this.makeSsao(depthTex, sceneNormal, this.aoKnobs.contactIntensity, true));
-      for (const x of this.aoRadiusUniforms) x.u.value = x.short ? Math.min(0.25, vs.aoRadius) : vs.aoRadius;
+      for (const x of this.aoRadiusUniforms) x.u.value = vs.aoRadius;
       for (const ao of aoValues) color = vec4(color.rgb.mul(ao as never), color.a);
     }
     const b = BLOOM_LEVELS[vs.bloom];
@@ -720,9 +714,9 @@ export class Viewport {
     if (!active && this.casterDoc === s.doc && this.casterVer === s.componentsVersion) return this.casterBoxes;
     const boxes: THREE.Box3[] = [];
     this.view.root.updateMatrixWorld(true);
-    this.view.root.traverse((o) => {
+    this.view.root.traverseVisible((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.castShadow || !m.visible) return;
+      if (!m.isMesh || !m.castShadow) return;
       const b = new THREE.Box3().expandByObject(m);
       if (!b.isEmpty()) boxes.push(b);
     });

@@ -470,15 +470,21 @@ export class SceneView {
     let hasLight = false;
     this.skyId = null;
     for (const n of this.nodes.values()) {
-      if (!sky && n.components.SkyLight) { sky = skyWithDefaults(n.components.SkyLight); this.skyId = n.id; }
-      if (n.components.Light) hasLight = true;
+      // 有灯但被主动隐藏时不添加默认补光。环境贴图不在场景树中，需单独检查祖先。
+      if (n.components.Light || n.components.SkyLight) hasLight = true;
+      if (sky || !n.components.SkyLight) continue;
+      let ancestor: THREE.Object3D | null = n.node;
+      while (ancestor?.visible) ancestor = ancestor.parent;
+      if (ancestor) continue;
+      sky = skyWithDefaults(n.components.SkyLight);
+      this.skyId = n.id;
     }
     const key = sky ? JSON.stringify(sky) : '';
     if (key !== this.skyKey) {
       this.skyKey = key;
       this.applySky(sky);
     }
-    const needFallback = !hasLight && !sky;
+    const needFallback = !hasLight;
     if (needFallback && !this.fallbackLight) {
       this.fallbackLight = new THREE.HemisphereLight('#ffffff', '#444444', 1.5);
       this.scene.add(this.fallbackLight);
@@ -564,7 +570,7 @@ export class SceneView {
     camera.updateWorldMatrix(true, false);
     const dist = camera.getWorldPosition(new THREE.Vector3()).distanceTo(focus);
     const half = THREE.MathUtils.clamp(dist * 0.9, 4, Math.max(4, maxHalf));
-    this.root.traverse((o) => {
+    this.root.traverseVisible((o) => {
       const l = o as THREE.DirectionalLight;
       if (!l.isDirectionalLight || !l.castShadow || !l.parent) return;
       const node = l.parent;
