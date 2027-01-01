@@ -11,12 +11,14 @@ metadata:
 
 ## 0. 每次使用前
 
+**制作或修改游戏时，主动让用户看到制作过程。** 工程就绪后尽早打开山雀编辑器，制作中展示当前场景，交付时留给用户试玩。用户明确要求不打开窗口时遵从其选择。
+
 1. 先看当前宿主和可用工具（包括按需发现的工具），按真实前缀查找 `project_status`。山雀云 / Supabase 连接、授权和云端部署先走 **aige-cloud**，按用户选择使用本机环境变量或 MCP / OAuth；Windows 可直接打开连接助手，无需等待编辑器打开。没有编辑器工具时，按当前 Agent 平台的 MCP 管理入口查找或启用 shanque-aige：
    - 本地编辑器需要 stdio：命令为 node，参数为引擎目录下 packages/cli/bin/aige.mjs 的绝对路径和 mcp。引擎目录可取技能安装标记 .aige-install.json 的 engineDir；没有标记则查当前工程或已安装的 aige。刷新后以真实工具调用验证；不要用手写场景来模拟编辑器操作。
    - **仅当宿主为 WorkBuddy**：在引擎源码目录用 `node tools/mcp-install.mjs status --platform workbuddy` 核对。需要安装时使用同脚本 install 子命令，按连接器管理页提示信任自定义 shanque-aige；不要选同名市场占位。其他平台按其原生方式配置，不能写到 WorkBuddy。不能热加载时再新开对话。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
    - 未绑定的会话会自动连接启动器最近工程中唯一有编辑器页面的工程。先核对返回的工程路径与用户目标，已绑定的会话不会跟随标签页切换。
-   - 收到未绑定工程的 `NOT_FOUND` 时调用 `project_list`。查看路径、后台状态 running 和页面数 editors（null 表示未知）。多个工程打开时按用户指定的路径选择，目标不明确才询问。只有后台时告知页面未连接。用 `project_open` 传工程绝对路径，再查状态。旧版没有列表工具时可直接打开已知路径。
+   - 收到未绑定工程的 `NOT_FOUND` 时调用 `project_list`。查看路径、后台状态 running 和页面数 editors（null 表示未知）。多个工程打开时按用户指定的路径选择，目标不明确才询问。只有后台时还需打开工程页面。用 `project_open` 传工程绝对路径，再查状态。旧版没有列表工具时可直接打开已知路径。
 3. 确认用户要新建时，先了解游戏需求，再用 `project_create` 新建。
    - **项目放在哪**：`dir` 必填，传**当前会话的工作空间目录**（绝对路径），项目建在 `<工作空间>/<name>`，用户在宿主的工作空间里就能直接看到和管理。用户指定了别的目录就用用户的；当前会话没有工作空间目录时，先问用户把项目放在哪个目录，**禁止**自己猜一个目录。**禁止**放进山雀引擎目录（会被拒绝）。
    - 编辑器卡顿：`project_status` 的 `editorPages[].stats` 有页面帧率、显卡和 `gfxMode` / `lowGfx`；`software: true` 表示页面没用到显卡（软件渲染），阴影贴图会自动按后端能力降尺寸，编辑视图静止时不重画。**默认画质是正常画质**，不会自动降成低画质；画质只有「正常画质 / 低画质」两档（没有自动档），在编辑器「视口 ▾ → 画质」切换，点了立即生效并记在本机。旧编辑器标签页会一直占用 CPU，升级引擎后要刷新或关掉。
@@ -40,11 +42,13 @@ metadata:
 
    **2D 项目**：用户要做 2D 游戏（横版、像素风、俯视 2D）时用 `platformer-2d` 起步（不是平台跳跃也可以，删掉玩法脚本保留 2D 设置和图块集），不要用 `blank-3d` 摆扁平的 3D 物体。2D 项目在 XY 平面（+X 右、+Y 上，Z 只排序），编辑器打开时是正交 2D 视图；关卡是 Tilemap：改格子用 `tilemap_edit`（一次调用一个可撤销事务），精灵、2D 相机、2D 碰撞体用 `scene_edit` 加组件；格式和 API 先看 `sdk_docs(topic="2d")`。2D 平台跳跃的闭环：`tilemap_edit` 改关卡 → `run_start` → `run_input`（hold move [1,0] + `also: { jump: "hold" }`）→ `run_eval`（`get('Player','PlayerControl')`）→ `sim_run`（bot.name = "runner"）看通关率；调手感改 tuning 表。
 
-   接着把返回的编辑器 url 打开到预览面板或浏览器（已有项目用 `project_open`）。
-4. 编辑器页面要一直开着：截图、视口内运行、`editor_view`、模型材质槽查询都依赖它；`project_status` 显示页面没打开时，重新把 url 打开到预览面板或浏览器。
-5. **编辑器打不开时先给用户启动器地址**：用户说编辑器页面“无法连接”、“打不开”、显示“后台已停止”，或问怎么启动后台时，把 `project_open` / `project_status` 返回的 `launcherUrl`（默认 `http://127.0.0.1:7210/?project=<项目目录>`）给用户：在浏览器或预览面板打开，点“启动并打开编辑器”；编辑器页面上的遮罩里直接点“启动后台”也行。**不要**让用户开终端敲命令。自己也可以直接调用 `project_open` 拉起后台，再把 url 打开到预览面板或浏览器。用户在启动器里点了“停止后台”时，你的下一次工具调用会重新拉起后台，不需要额外操作。
+4. **打开工程并展示进度**。新建、接手或自动连接工程后都要核对目标。优先复用同一工程的可见页面，保护未保存的修改。没有页面时，主动在用户可见的预览区或浏览器打开 `project_create` / `project_open` 返回的 `url`。保持编辑器打开，场景有变化时让视口对准成果，核心玩法就绪后用 `run_start(mode="viewport")` 演示。用户切走时避免反复抢焦点。
+5. **连接中断时先尝试恢复工程**：用户说编辑器页面“无法连接”、“打不开”、显示“后台已停止”，或问怎么启动后台时，先用 `project_open` 恢复后台并复用原窗口。仍需用户操作时，把 `project_open` / `project_status` 返回的 `launcherUrl`（默认 `http://127.0.0.1:7210/?project=<项目目录>`）给用户：在浏览器或预览面板打开，点“启动并打开编辑器”；编辑器页面上的遮罩里直接点“启动后台”也行。**不要**让用户开终端敲命令。用户在启动器里点了“停止后台”时，你的下一次工具调用会重新拉起后台，不需要额外操作。
 
 ## 1. 硬规则
+
+- **游戏交付前**，用 `project_status` 核对工程、`activeScene.path` 和 `editorPages[].visible`，查看实际画面。此前只跑过无头测试也要补开目标工程。保留可见窗口，告诉用户如何试玩。只打开 Hub、启动后台、发截图或链接都无法让用户直接接手编辑。宿主无法显示窗口时说明限制和本机打开方式。
+- 制作前用 `module_manage(action="list")` 查已有能力，编辑器打开后用 `editor_command(list=true)` 查可调用的工具。优先复用已有插件和命令。新插件按需提供接口，确认需要人工交互后再加面板。
 
 文件和工具的分工：
 
@@ -86,7 +90,7 @@ metadata:
 | VALIDATION_FAILED | 不符合 Schema、引用无效、参数不合法 | 按 `details`（path + reason）逐条修正后重试；整批操作不会部分生效 |
 | CONFLICT | 文件被外部改过，和编辑器里未写盘的改动冲突 | 调用 `project_status` 查看，问用户保留哪一份，再 `project_resolve_conflict(keep="disk" 或 "memory")` |
 | BUSY | 游戏正在运行、同类长任务正在跑、正在构建，或这个项目已有别的 Core 进程 | 运行中先 `run_stop`；长任务用 `job_status` 等它结束（或 `cancel: true`）；别的 Core 进程按 hints 里的编辑器地址打开 |
-| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板或浏览器后重试（页面显示“无法连接”时给用户 `launcherUrl`，见第 0 节第 5 条）；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：请用户确认 AIGE 已安装并启动，然后停止 |
+| EDITOR_UNAVAILABLE | Core 启动失败；编辑器页面没打开或没响应；独立运行窗口 / 播放器页面没连上 | 页面没打开：把 `project_open` 返回的 url 打开到预览面板或浏览器后重试（连接中断时按第 0 节第 5 条恢复）；独立运行：按 hints 打开 url 或重新 `run_start`；Core 启动失败：按 aige-debug-loop 检查后台和日志，仍无法启动时说明原因和恢复方式 |
 | CONFIRM_REQUIRED | 破坏性操作缺少 `confirm: true` | 先 `dry_run` 把影响告诉用户，同意后再带 confirm |
 | SCRIPT_ERROR | `run_start` 时脚本有阻止运行的错误（语法、lint error、清单错误） | 按 `details` 的“文件:行”修改，`script_check` 的 errors 为 0 后再 `run_start` |
 | NOT_RUNNING | `run_input`、`run_eval`、`run_control` 需要游戏正在运行 | 先 `run_start` |

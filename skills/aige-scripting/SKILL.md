@@ -156,6 +156,7 @@ defineSystem({
 
 ## 6. 编辑器扩展（`scripts/editor/**/*.ts`）
 
+- 先查已有插件和 `editor_command(list=true)`。新增自动化工具时优先用 `registerCommand` 返回结构化结果，默认不加面板。确认需要手动选点、连续调参或对比预览时，再让交互界面复用同一套逻辑。
 - 从 `@aige/editor-sdk` 导入：`registerInspector`、`registerPanel`、`registerGizmo`、`registerTool`、`registerCommand` / `registerMenu`、`registerImporter`。可以用 DOM，不做脚本 lint；保存后编辑器热加载。
 - 命令用 `editor_command(list=true)` 列出、`editor_command(id=…, args=…)` 执行；命令里 `ctx.edit(label, ops)` 的场景修改是可撤销事务。
 - `registerImporter({ id, label, extensions: ['.csv'], import(text, ctx) })`：资产流水线认不出的格式（例如关卡数据 .csv）按扩展名交给它。用户 `asset_import` 这种文件或把它放进 `assets/_inbox/` 时，import 收到文件文本和 `ctx.file`，用 `ctx.edit` 摆实体或 `ctx.call('table.write', …)` 写配表；返回值出现在 `asset_import` 结果的 `extImported` 里，原始文件移到 `assets/data/`。需要编辑器页面打开。

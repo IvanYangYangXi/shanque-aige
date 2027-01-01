@@ -107,8 +107,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   const icon = path.join(engineDir, 'packages/editor-ui/dist/shanque-128.png');
   const icons = existsSync(icon) ? [{ src: 'data:image/png;base64,' + readFileSync(icon).toString('base64'), mimeType: 'image/png', sizes: ['128x128'] }] : undefined;
+  const showEditor = '制作游戏时尽早在用户可见的预览区或浏览器打开工程 url，复用已有页面，让用户看到制作过程。交付前核对目标场景和 editorPages[].visible，保留山雀编辑器供用户试玩。用户明确要求无头运行时遵从其选择。';
   const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version, icons }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_status 自动连接唯一正在编辑的工程，未绑定时 project_list 查询，按用户目标 project_open（绝对路径）或 project_create（dir 传当前会话的工作空间目录），没有页面时打开返回的 url；每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
+    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_status 自动连接唯一正在编辑的工程，未绑定时 project_list 查询，按用户目标 project_open（绝对路径）或 project_create（dir 传当前会话的工作空间目录）。' + showEditor + '先查 module_manage 和 editor_command 的可用能力，优先复用。新增插件默认不加面板，确认需要人工交互后再加。每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
   });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
@@ -124,7 +125,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     .sort().map((id) => '@aige/' + id) : [];
   server.registerTool('project_create', {
     title: '新建项目',
-    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url（请用预览面板或浏览器打开 url）。模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
+    description: '从模板新建一个游戏项目并启动编辑器核心。返回项目路径和编辑器 url。' + showEditor + '模板（引擎 templates/ 目录，玩法来自引擎自带的 @aige/mod-* 模块）：' + TEMPLATES.map((t) => t.id + '（' + t.text + '）').join('、') + '。',
     inputSchema: {
       name: z.string().describe('项目目录名：小写字母、数字、- 或 _，例如 my-game'),
       displayName: z.string().optional().describe('显示名，可以用中文'),
@@ -144,14 +145,14 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const info = await c.call('project.info');
     addRecentProject(dest, info.displayName);
     return ok({ path: dest, url: info.url, launcherUrl: launcherFor(dest), shortcut, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到宿主预览面板或系统浏览器（编辑器会实时显示你的修改）',
+      [showEditor,
         shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>，或用启动器打开',
-        '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '告诉用户：编辑器页面打不开或显示“后台已停止”时，打开启动器 launcherUrl 点“启动并打开编辑器”（不需要终端）']);
+        '用 scene_edit 摆放物体', '用 sdk_docs 查看可用组件', '编辑器无法连接时，用 launcherUrl 启动并打开目标工程']);
   }));
 
   server.registerTool('project_open', {
     title: '打开项目',
-    description: '打开已有项目（必要时启动编辑器核心），返回编辑器 url。' + (o.projectsRoot ? 'path 可以是绝对路径，也可以是 ' + o.projectsRoot + ' 下的项目名。' : 'path 用项目目录的绝对路径（通常在当前会话的工作空间目录下）。'),
+    description: '打开已有项目（必要时启动编辑器核心），返回编辑器 url。' + showEditor + (o.projectsRoot ? 'path 可以是绝对路径，也可以是 ' + o.projectsRoot + ' 下的项目名。' : 'path 用项目目录的绝对路径（通常在当前会话的工作空间目录下）。'),
     inputSchema: { path: z.string().describe(o.projectsRoot ? '项目路径或项目名' : '项目目录的绝对路径') },
     annotations: { readOnlyHint: false },
   }, wrap(async (a) => {
@@ -168,9 +169,9 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const info = await (await core()).call('project.info');
     addRecentProject(dir, info.displayName);
     return ok({ path: dir, url: info.url, launcherUrl: launcherFor(dir), shortcut, scenes: info.scenes, activeScene: info.activeScene },
-      ['把 url 打开到宿主预览面板或系统浏览器', '调用 project_status 查看当前状态',
+      [showEditor, '调用 project_status 查看当前状态',
         shortcut ? '项目目录里有「打开山雀编辑器」快捷方式，双击也能启动后台并打开编辑器' : '本次没能生成项目快捷方式（不影响项目），可以手动执行 aige open --browser <项目目录>',
-        '编辑器页面打不开（无法连接）时，让用户打开启动器 launcherUrl 点“启动并打开编辑器”']);
+        '编辑器无法连接时，用 launcherUrl 启动并打开目标工程']);
   }));
 
   server.registerTool('cloud_supabase_setup', {
@@ -240,7 +241,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     delete s.hints;
     s.launcherUrl = launcherFor(current!);
     // 编辑器页面没连上：可能是页面显示“无法连接”（Core 重启前打开的旧标签）或用户关掉了，给出不用终端的恢复办法
-    if (!s.editors) hints.splice(Math.min(1, hints.length), 0, '编辑器页面打不开（显示无法连接或“后台已停止”）时，把启动器地址 ' + s.launcherUrl + ' 给用户：在浏览器或预览面板打开，点“启动并打开编辑器”');
+    if (!s.editors) hints.splice(Math.min(1, hints.length), 0, '编辑器页面打不开（显示无法连接或“后台已停止”）时，可用启动器 ' + s.launcherUrl + ' 恢复目标工程');
     return ok(s, hints);
   }));
 

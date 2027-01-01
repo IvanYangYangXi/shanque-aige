@@ -6,6 +6,8 @@
 
 [山雀 Hub：在线安装、更新、工程备份与回退](docs/hub.md) · [接入任意支持本地 stdio 的 Agent](docs/08-Agent接入与创作流程.md)
 
+**让用户看到游戏是怎样做出来的。** Agent 新建或接手游戏时，尽早打开目标工程的山雀编辑器，已有窗口就复用。制作中展示当前场景，玩法可运行时在视口里演示。交付前确认最新成果可见，保留窗口供用户接着编辑或试玩。
+
 开发前先读 [AGENTS.md](AGENTS.md) 和 [Git 分支与发布规范](docs/git-release.md)。Windows x64 可使用正式 Release 的便携 ZIP；需要修改源码时选择 Git。
 
 [Web UI 模板与计数器示例](docs/web-ui-template.md) · 在界面编辑器中预览自定义 HTML、CSS 和脚本，并随游戏一起打包。
@@ -28,7 +30,7 @@
 | `skills/` | Skills 源码（唯一来源），带版本清单 `skills.json` |
 | `tools/skills/` | Skills 的校验、版本号、安装和会话启动校验脚本 |
 | `packages/` | 引擎和编辑器源码（core、sdk、runtime、scripting、tables、asset-convert、sim、editor-core、editor-ui、editor-sdk、mcp、cli、player、desktop） |
-| `modules/` | 玩法模块（mod-combat、mod-ai 等 13 个；docs 里叫 engine/modules），只能调用公开 API |
+| `modules/` | 内置玩法模块与[标准插件](docs/runtime-plugins.md)，包括 LevelKit、StoryKit 和 ParticleKit。优先复用已有能力，需要人工交互时再加面板。 |
 | [山雀云 · Shanque Cloud](packages/shanque-cloud/README.md) | 可选插件：共享账号、独立存档、排行榜、好友、成就、签到、统计；SQLite / PostgreSQL |
 | `templates/` | 预置模板：blank-3d、roguelike-hades（类哈迪斯肉鸽）、tower-defense（塔防）、platformer-2d、[farm-3d（牧场、账号与存档）](docs/17-Web服务与牧场模板.md) |
 | `examples/` | 示例项目：third-person-demo（从空白项目只写脚本做出的第三人称平台跳跃） |

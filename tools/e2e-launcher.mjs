@@ -85,6 +85,10 @@ check((st0.hints?.next ?? []).some((h) => h.includes(L + '/?project=')), 'projec
 corePids.add(session(dir)?.pid);
 const opened = await A.call('project_open', { path: dir });
 check(opened.ok && opened.data.launcherUrl.startsWith(L), 'project_open 返回 launcherUrl');
+for (const result of [created, opened]) {
+  check(result.hints.next.some(h => h.includes('用户可见') && h.includes('交付前')), '新建和接手工程均提示展示制作过程并保留编辑器');
+}
+check(st0.hints.next.some(h => h.includes('用户可见')), '未连接页面时提示主动展示工程');
 
 console.log('3. 编辑器页面');
 const pwDir = values.playwright ?? 'C:/Users/Administrator/AppData/Roaming/npm/node_modules/playwright/node_modules/playwright-core';
