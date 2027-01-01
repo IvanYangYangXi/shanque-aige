@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {openMenu} from './overlays';
 import {useSections,SectionRows} from './sequence-sections';
@@ -45,7 +45,7 @@ export function AnimationDock(){
   const tail=cuts.at(-1);
   const duration=Math.max(tracks.length || media.length ? .05 : 1,...tracks.map(t=>t.motion.duration),...media.map(c=>c.start+c.length),tail?tail.time+1/fps:0);
   const empty=!tracks.length && !cuts.length && !media.length;
-  const format=(s:number)=>frames?Math.round(s*fps)+'帧':stamp(s);
+  const format=(s:number)=>frames?Math.round(s*fps)+translate('帧数后缀'):stamp(s);
 
   const saveCuts=(next:CameraCut[])=>void A.edit('编辑镜头切换',[{op:'cameraCuts',cuts:next.sort((a,b)=>a.time-b.time)}]);
   const trackScroll=useRef<HTMLDivElement>(null);
@@ -330,9 +330,9 @@ export function AnimationDock(){
         }
         if(slot==='图元' && !(entity?.components.Primitive as {material?:string})?.material && /\.(metallic|roughness)$/.test(path)){
           const legacy=path.endsWith('metallic')?'Primitive.metallic':'Primitive.roughness';
-          entries.push({label:title(path),onClick:()=>m?putProperty(legacy):createChannels({[legacy]:values[path]})});continue;
+          entries.push({label:tx.label(title(path)),onClick:()=>m?putProperty(legacy):createChannels({[legacy]:values[path]})});continue;
         }
-        entries.push({label:title(path),hint:m?.properties?.[path]?tx('打帧'):tx('添加'),onClick:()=>m?putProperty(path):createChannels({[path]:values[path]})});
+        entries.push({label:tx.label(title(path)),hint:m?.properties?.[path]?tx('打帧'):tx('添加'),onClick:()=>m?putProperty(path):createChannels({[path]:values[path]})});
       }
     }
     if(!entries.length)entries.push({label:tx('模型或材质尚未加载'),disabled:true,onClick(){}});
@@ -475,7 +475,7 @@ export function AnimationDock(){
     if(section){
       items.push({label:tx('编辑片段'),onClick:()=>sections.choose(section.id)},
         {label:tx('定位到片段起点'),hint:format(section.start),onClick:()=>jump(section.start)},
-        {label:'移除片段',danger:true,onClick:()=>void A.edit('移除序列片段',[{op:'sequenceClips',clips:media.filter(c=>c!==section)}])});
+        {label:translate('移除片段'),danger:true,onClick:()=>void A.edit('移除序列片段',[{op:'sequenceClips',clips:media.filter(c=>c!==section)}])});
       return showMenu();
     }
 
@@ -606,12 +606,12 @@ export function AnimationDock(){
       }}>
         <option value="">{tx('编辑曲线…')}</option>
         {!shared && Object.entries(axes).map(([p,label])=><option key={p} value={p}>{label}</option>)}
-        {Object.keys(m.properties??{}).map(p=><option key={p} value={p}>{title(p as PropertyPath)}</option>)}
+        {Object.keys(m.properties??{}).map(p=><option key={p} value={p}>{tx.label(title(p as PropertyPath))}</option>)}
       </select>}
       {!!(shared || entity?.components.Primitive || entity?.components.Model) && <button disabled={!active || playing || rest} onClick={e=>materialMenu(e)}>{shared?tx('＋ 共享材质参数'):tx('＋ 材质轨道')}</button>}
       {shared && <strong>{tx('共享资产 · 所有非实例引用同步变化')}</strong>}
       {!entity?.components.PostProcessVolume && paths.length>0 && <button disabled={!active || playing || rest} onClick={e=>openMenu(e,paths.map(path=>({
-        label:title(path),hint:m.properties?.[path]?'打帧':'添加',onClick:()=>putProperty(path)
+        label:tx.label(title(path)),hint:m.properties?.[path]?tx('打帧'):tx('添加'),onClick:()=>putProperty(path)
       })))}>{tx('＋ 参数轨道')}</button>}
       <span>{rest?tx('原始姿态 · 手柄会修改基础变换，点「返回动画」继续。'):!active?tx('播放头已超过该轨道时长。'):editable?tx('拖动标尺定位 → 在视口用 W / E / R 编辑变换 → 拖动中间的 ◆ 调整时间'):playing?tx('正在预览全部轨道'):tx('在当前位置添加关键帧，或开启自动关键帧。')}</span>
     </div>}
@@ -660,8 +660,8 @@ export function AnimationDock(){
           const min=Math.min(...values),range=Math.max(...values)-min;
           return <div key={row??'parent'} data-track={track.id} data-row={row}
             className={'seq-row'+(!row?(id===track.id?' selected':''):' child-row '+(props?'curves':'property-lane')+(chosen?' channel-selected':''))}>
-            {row?<button aria-pressed={chosen} title={title(row)+' ' + tx('· 双击编辑曲线，右键添加关键帧')}
-              onClick={()=>focusRow(track.id,row)} onDoubleClick={()=>show(true)}>{title(row)}</button>:
+            {row?<button aria-pressed={chosen} title={tx.label(title(row))+' ' + tx('· 双击编辑曲线，右键添加关键帧')}
+              onClick={()=>focusRow(track.id,row)} onDoubleClick={()=>show(true)}>{tx.label(title(row))}</button>:
               header}
             <div className="seq-lane" tabIndex={0} onPointerDown={e=>{if(e.button===0){focusRow(track.id,row);capture(e);}}}>
               {!row && <div className="seq-clip" style={{width:clip.duration/duration*100+'%'}}/>}
@@ -697,13 +697,13 @@ export function AnimationDock(){
     </div></div>}
     {m && id && expanded.includes(id) && selectedRow && !isGroup(selectedRow) && m.properties?.[selectedRow] && <div className="seq-options">
       {colorPrefix && <label title={tx('选色时同时记录三个颜色通道')}>RGB <ColorInput value={'#'+colorAt(colorPrefix).getHexString()} onCommit={v=>keyColor(colorPrefix,new Color(v))}/></label>}
-      {isMaterialPath(selectedRow) && <strong>{shared?tx('共享资产'):tx('对象实例')}</strong>}{title(selectedRow)}
+      {isMaterialPath(selectedRow) && <strong>{shared?tx('共享资产'):tx('对象实例')}</strong>}{tx.label(title(selectedRow))}
       <NumberInput min={propertySpec(selectedRow)[1]} max={propertySpec(selectedRow)[2]} value={m.properties[selectedRow]!.length?scalarAt(m.properties[selectedRow]!,t,m.ease):isMaterialPath(selectedRow)?A.viewport()?.view.materialValues(id)[selectedRow]??0:Number((entity?.components[selectedRow.split('.')[0]!] as Record<string,unknown>)?.[selectedRow.split('.')[1]!])} onCommit={n=>putValue(selectedRow,n)}/>
       <button disabled={!active || !times(m,selectedRow).some(u=>same(u,t))} onClick={remove}>{tx('删参数帧')}</button>
     </div>}
     {!shared && current && editable && id && expanded.includes(id) && (!selectedRow || isGroup(selectedRow)) && <div className="seq-fields">
       {([[tx('位置偏移'),['x','y','z']],[tx('旋转 °'),['rx','ry','rz']],[tx('等比缩放'),['scale']]] as const).map(([label,props])=>
-        (!selectedRow || poseGroups[selectedRow][0]===props[0]) && <div key={label}>{label}{props.map(p=><NumberInput key={p} axis={p==='scale'?undefined:p.slice(-1).toUpperCase()} min={p==='scale'?0:undefined} value={current[p]} onCommit={n=>field(p,n)}/>)}</div>)}
+        (!selectedRow || poseGroups[selectedRow][0]===props[0]) && <div key={label}>{tx.label(label)}{props.map(p=><NumberInput key={p} axis={p==='scale'?undefined:p.slice(-1).toUpperCase()} min={p==='scale'?0:undefined} value={current[p]} onCommit={n=>field(p,n)}/>)}</div>)}
     </div>}
   </section>;
 }

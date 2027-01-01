@@ -26,6 +26,7 @@ async function catalog(home: string) {
       continue;
     }
     items.push({ name: '@aige/' + folder, version: String(pkg.version), description: String(pkg.description ?? ''),
+      ...(typeof pkg.descriptionEn === 'string' ? { descriptionEn: pkg.descriptionEn } : {}),
       ...(plugin ? { plugin } : {}),
       dependencies: Object.keys(pkg.dependencies ?? {}).filter((key) => builtin.test(key)) });
   }

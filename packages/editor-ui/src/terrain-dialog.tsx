@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import { NumberInput } from "./number-input";
 import { DEFAULT_CHUNK_SIZE, terrainHeightRes } from '@aige/core';
 import { useState } from 'react';
@@ -31,7 +31,7 @@ function TerrainForm({ source }: { source: string | null }) {
       await getRpc().call('scene.manage', { action: 'create', path: name.trim(), large: true,
         sourceScene: source ?? undefined, chunks: [+nx, +nz], chunkSize: +side });
       close();
-      if (source) toast('已切换至地形副本，原场景已保留');
+      if (source) toast(translate('已切换至地形副本，原场景已保留'));
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="dialog-backdrop" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' && !busy) close(); }}>

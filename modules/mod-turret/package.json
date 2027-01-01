@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "炮塔：索敌策略（最近 / 最前 / 最强 / 最弱）、射速、射程、弹道或即时命中、溅射、穿透、命中附加状态（docs/09 第 11 节，塔防模板）",
+  "descriptionEn": "Turret targeting, fire rate, range, projectile and instant hits, splash damage, piercing and on-hit effects (docs/09 §11)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

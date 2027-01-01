@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "局外货币和成长、存档（docs/09 第 4 节）",
+  "descriptionEn": "Persistent currency, progression and saves (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

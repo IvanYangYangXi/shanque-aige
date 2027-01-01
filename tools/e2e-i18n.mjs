@@ -16,8 +16,11 @@ try {
   const language = page.getByTestId('language');
   const play = page.locator('.play');
   const search = page.locator('.outliner-search');
-  await page.goto(url);
+  const entry = new URL(url);
+  entry.searchParams.set('lang', 'zh-CN');
+  await page.goto(entry.href);
   await page.waitForSelector('.conn.open');
+  assert.ok(!new URL(page.url()).searchParams.has('lang'));
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   await search.fill('Player');
   await page.locator('.outliner .name').filter({ hasText: /^Player$/ }).click();
@@ -40,9 +43,44 @@ try {
   for (const name of ['Tables', 'Workflow', 'History', 'Logs', 'Problems', 'Animation', 'Assets']) {
     await page.locator('.bottom .tabs').getByRole('button', { name, exact: true }).click();
     if (name === 'Tables') await page.locator('[data-cell="default.jumpSpeed"]').waitFor();
+    if (name === 'Workflow') {
+      await page.locator('.wf-stage').first().waitFor();
+      assert.doesNotMatch(await page.locator('.bottom').innerText(), /[\u4e00-\u9fff]/);
+    }
     await language.click();
     await language.click();
   }
+  await page.getByTestId('open-robotics').click();
+  const lab = page.frameLocator('.robot-lab iframe');
+  const clickLab = name => lab.getByRole('button', { name, exact: true }).click();
+  await lab.getByText('17.32°', { exact: true }).waitFor();
+  const checkLab = async () => assert.doesNotMatch((await lab.locator('main').innerText()).replace('中文', ''), /[\u4e00-\u9fff]/);
+  await checkLab();
+  await lab.locator('input[type=file]').setInputFiles({ name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from('bad') });
+  await lab.getByText(/CSV requires/).waitFor();
+  await lab.getByTestId('language').click();
+  await lab.getByText(/CSV 至少需要/).waitFor();
+  await page.locator('html[lang="zh-CN"]').waitFor();
+  await lab.getByTestId('language').click();
+  await clickLab('Close');
+  await clickLab('Batch tests');
+  await clickLab('Run four checks');
+  await lab.getByText('4 / 4 passed').waitFor();
+  await checkLab();
+  await clickLab('Live simulation');
+  await clickLab('Step');
+  await lab.getByTestId('steps').filter({ hasText: /^1$/ }).waitFor();
+  await checkLab();
+  await page.setViewportSize({ width: 375, height: 820 });
+  await lab.getByTestId('language').click();
+  await page.locator('html[lang="zh-CN"]').waitFor();
+  await clickLab('单步');
+  await lab.getByTestId('steps').filter({ hasText: /^2$/ }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 870 });
+  await lab.getByTestId('language').click();
+  await page.locator('html[lang="en"]').waitFor();
+  await clickLab('‹ Editor');
+  await page.locator('.robot-lab').waitFor({ state: 'detached' });
   await play.click();
   await page.getByTestId('play-debug').waitFor();
   await language.click();

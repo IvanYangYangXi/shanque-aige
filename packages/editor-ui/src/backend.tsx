@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText, localizedUrl } from './i18n';
 // 后台（Core）断线遮罩、后台状态和重启（docs/05 第 12 节）。
 // 编辑器页面由 Core 提供，Core 停了页面还在：遮罩里的“启动后台”调用启动器（127.0.0.1:7210，跨端口 fetch，启动器只对本机来源开放 CORS），
 // Core 按原来的端口和 token 起来后页面自动重连。启动器也连不上时给出不用终端的办法和 aige:// 链接。
@@ -40,22 +40,22 @@ try { const s = sessionStorage.getItem('aige_launcher'); if (s) setB({ launcher:
 
 async function callLauncher(api: 'start' | 'stop' | 'restart', project: string): Promise<{ url?: string; pid?: number }> {
   const L = useBackend.getState().launcher;
-  if (!L) throw Object.assign(new Error('不知道启动器地址'), { down: true });
+  if (!L) throw Object.assign(new Error(translate('不知道启动器地址')), { down: true });
   if (L.build && api !== 'stop') {
     const response=await fetch(new URL('/api/build?project='+encodeURIComponent(project),L.url), {
       headers:{'x-aige-launcher-token':L.token}, cache:'no-store', signal:AbortSignal.timeout(4000)
     }).catch(()=>null);
-    if(!response) throw Object.assign(new Error('当前版本的启动器未运行，请从原引擎启动项目。'),{down:true});
+    if(!response) throw Object.assign(new Error(translate('当前版本的启动器未运行，请从原引擎启动项目。')),{down:true});
     const info=await response.json().catch(()=>null);
     if(!response.ok || info?.build!==L.build)
-      throw new Error('启动器与当前编辑器版本不一致，已取消启动。请从当前引擎目录重新打开项目。');
+      throw new Error(translate('启动器与当前编辑器版本不一致，已取消启动。请从当前引擎目录重新打开项目。'));
   }
   let r: Response;
   try {
     r = await fetch(L.url.replace(/\/$/, '') + '/api/' + api, { method: 'POST', headers: { 'content-type': 'application/json', 'x-aige-launcher-token': L.token }, body: JSON.stringify({ project }), signal: AbortSignal.timeout(25000) });
   } catch (e) {
-    if ((e as Error).name === 'TimeoutError') throw new Error('启动器响应超时，请检查项目 .aige/core.log 后重试');
-    throw Object.assign(new Error('连不上启动器 ' + L.url), { down: true });
+    if ((e as Error).name === 'TimeoutError') throw new Error(translate('启动器响应超时，请检查项目 .aige/core.log 后重试'));
+    throw Object.assign(new Error(translate('连不上启动器') + ' ' + L.url), { down: true });
   }
   const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: { message?: string }; url?: string; pid?: number };
   if (!j.ok) throw new Error(j.error?.message ?? 'HTTP ' + r.status);
@@ -135,7 +135,7 @@ export function BackendOverlay() {
         {b.phase !== 'launcher-down' ? (
           <div className="backend-actions">
             <button className="on primary" disabled={b.phase === 'starting' || !root} onClick={() => void startBackend(root)}>{b.phase === 'starting' ? tx('启动中…') : tx('启动后台')}</button>
-            {b.launcher && <a className="link" href={b.launcher.projectUrl} rel="noreferrer">{tx('返回 Hub')}</a>}
+            {b.launcher && <a className="link" href={localizedUrl(b.launcher.projectUrl)} rel="noreferrer">{tx('返回 Hub')}</a>}
           </div>
         ) : (
           <div className="backend-help">
@@ -183,7 +183,7 @@ export function BackendStatus({ refresh }: { refresh: () => Promise<CoreInfo | n
           <tr><td>{tx('已运行')}</td><td>{c ? fmtDur(Date.now() - Date.parse(c.startedAt)) : '—'}</td></tr>
           <tr><td>{tx('空闲退出')}</td><td>{c ? (c.idleExitSec ? tx('没有页面和连接器连着') + ' ' + fmtDur(c.idleExitSec * 1000) + ' ' + tx('后退出') : tx('不自动退出')) : '—'}</td></tr>
           <tr><td>{tx('编辑器页面')}</td><td>{c ? c.editors + ' ' + tx('个') : '—'}</td></tr>
-          <tr><td>{tx('启动器')}</td><td>{b.launcher ? <><a className="link" href={b.launcher.projectUrl} target="_blank" rel="noreferrer">{b.launcher.url}</a>{launcherOk === null ? '' : launcherOk ? ' ' + tx('· 运行中') : ' ' + tx('· 没有运行')}</> : '—'}</td></tr>
+          <tr><td>{tx('启动器')}</td><td>{b.launcher ? <><a className="link" href={localizedUrl(b.launcher.projectUrl)} target="_blank" rel="noreferrer">{b.launcher.url}</a>{launcherOk === null ? '' : launcherOk ? ' ' + tx('· 运行中') : ' ' + tx('· 没有运行')}</> : '—'}</td></tr>
         </tbody></table>
         <div className="backend-actions">
           <button className="on primary" disabled={!project || b.phase === 'starting'} title={tx('保存并重启后台（运行中的游戏会停止）')} onClick={() => project && void restartBackend(project.root)}>{tx('重启后台')}</button>

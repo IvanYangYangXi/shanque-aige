@@ -24,7 +24,9 @@ node packages/cli/dist/aige.mjs new sky-hop --dir ../Projects --template platfor
 node packages/cli/dist/aige.mjs open ../Projects/sky-hop --browser
 ```
 
-Click **EN** in the top toolbar to switch from Chinese to English. Click **▶ Play** or press **Ctrl+P**. Move with **A / D**, hold **Space** to jump higher and press **R** to restart. Stop the game and select `Player` in the Outliner to inspect its components. Project names and in-game text keep their original language.
+Click **EN** in the top toolbar, then click **▶ Play** or press **Ctrl+P**. Move with **A / D**, hold **Space** to jump higher and press **R** to restart. Stop the game and select `Player` in the Outliner to inspect its components.
+
+**Language switch**　Use **EN / 中文** in the Hub, editor or Robotics Lab. Playtests and simulations keep running, and project names and in-game text stay in their original language.
 
 <a id="experiment"></a>
 ## Reproduce the jump experiment

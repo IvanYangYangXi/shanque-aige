@@ -1,3 +1,4 @@
+import { translate, initLocale } from './i18n';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as A from './actions';
@@ -39,6 +40,7 @@ async function syncScripts(reloadRunning: boolean): Promise<void> {
   }
 }
 
+initLocale('editor');
 const params = new URLSearchParams(location.search);
 const urlToken = params.get('token');
 if (urlToken) sessionStorage.setItem('aige_token', urlToken);
@@ -87,7 +89,7 @@ const rpc = new Rpc(wsUrl, async () => {
   if (reconnect) {
     // Core 可能重启过：运行状态已丢失，场景和历史都按 Core 的为准
     A.viewport()?.stopPlay();
-    addLocalLog('info', '已重新连接编辑器核心');
+    addLocalLog('info', translate('已重新连接编辑器核心'));
   }
   await A.refreshAssets();
   await A.refreshFolders();
@@ -96,9 +98,9 @@ const rpc = new Rpc(wsUrl, async () => {
   await A.refreshStatus();
   await onProjectOpened();
   await refreshScreens().catch(() => {});
-  await syncScripts(false).catch((e) => addLocalLog('warn', '读取脚本失败：' + (e as Error).message));
+  await syncScripts(false).catch((e) => addLocalLog('warn', translate('读取脚本失败：') + (e as Error).message));
   // 编辑器扩展（docs/05 第 8 节）
-  await loadExtensions().catch((e) => addLocalLog('warn', '加载编辑器扩展失败：' + (e as Error).message));
+  await loadExtensions().catch((e) => addLocalLog('warn', translate('加载编辑器扩展失败：') + (e as Error).message));
   startGizmoLoop();
 });
 A.bindRpc(rpc);

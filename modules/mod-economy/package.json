@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "经济：资源（金币）、被动收入、花费、奖励（docs/09 第 11 节，塔防模板）",
+  "descriptionEn": "Currency, passive income, spending and rewards (docs/09 §11)",
   "aige": {
     "entry": "src/index.ts"
   },

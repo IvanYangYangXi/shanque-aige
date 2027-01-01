@@ -1,3 +1,4 @@
+import { historyLabel } from './display-messages';
 import { useText } from './i18n';
 import { NumberInput } from './number-input';
 import { ColorPanel } from './color-panel';
@@ -67,7 +68,7 @@ function ComponentBox({ entity, name, data }: { entity: EntityData; name: string
             && !((name==='Spline'||name==='RoadJunction') && (k==='material'||k==='edgeMaterial'))
             && !(name==='RoadJunction' && ['ports','shape'].includes(k))
             && !(name==='Spline' && (['points','roll','incoming','outgoing','startJunction','endJunction','startPort','endPort'].includes(k) ||
-              (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} binding={[entity.id,name+'.'+k]} label={def.builtin ? tx.label(def.fields[k]!.label ?? k) : def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
+              (!data.road && ['width','material','worldUV','startWidth','endWidth'].includes(k))))).map((k) => <FieldEditor key={k} builtin={def.builtin} binding={[entity.id,name+'.'+k]} label={def.builtin ? tx.label(def.fields[k]!.label ?? k) : def.fields[k]!.label ?? k} def={def.fields[k]!} value={data?.[k] ?? def.fields[k]!.default}
             onCommit={(v) => A.setPath(entity.id, 'components.' + name + '.' + k, v)}
             onPreview={(v) => A.previewEntity(entity.id, 'components.' + name + '.' + k, v)} />)}
           {(name==='RoadJunction' || (name==='Spline' && !!data.road)) && <RoadSlots id={entity.id} name={name} data={data}/>}
@@ -156,7 +157,7 @@ function PostPanel({id,data}:{id:string;data:Record<string,unknown>}) {
   </div>;
 }
 
-export function FieldEditor({ label, def, value, onCommit, onPreview, binding }: { binding?:[string,string]; label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {
+export function FieldEditor({ label, def, value, onCommit, onPreview, binding, builtin = true }: { builtin?: boolean; binding?:[string,string]; label: string; def: FieldDef; value: unknown; onCommit: (v: unknown) => void; onPreview?: (v: unknown) => void }) {
   const tx = useText();
   const live=useStore(s=>binding && s.sequenceFields?.id===binding[0]?s.sequenceFields:undefined);
   const path=binding?.[1];
@@ -180,7 +181,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview, binding }:
     }
     case 'entityRef': input = <TextInput value={(value as string | null) ?? ''} onCommit={(v) => onCommit(v === '' ? null : v)} />; break;
     case 'bool': input = <input type="checkbox" checked={!!value} onChange={(ev) => onCommit(ev.target.checked)} />; break;
-    case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>; break;
+    case 'enum': input = <select value={String(value)} onChange={(ev) => onCommit(ev.target.value)}>{def.options!.map((o) => <option key={o} value={o}>{builtin ? tx.label(o) : o}</option>)}</select>; break;
     case 'color': input = <ColorInput value={String(value ?? '#ffffff')} onCommit={onCommit} onPreview={onPreview} />; break;
     case 'assetMap': input = <span className="muted">{Object.keys((value as object) ?? {}).length} {tx('项')}</span>; break;
     case 'spriteclips': input = <span className="muted" title={JSON.stringify(value)}>{((value as unknown[]) ?? []).length} {tx('个片段（点下面的“编辑动画…”）')}</span>; break;
@@ -189,7 +190,7 @@ export function FieldEditor({ label, def, value, onCommit, onPreview, binding }:
     case 'rowRef': input = <RowRefPicker def={def} value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     default: input = <TextInput value={String(value ?? '')} onCommit={onCommit} />;
   }
-  return <div className="field" title={def.description}><label>{label}</label>{input}{animated && <button className="field-key" title={tx('写入当前帧 ·') + ' '+label}
+  return <div className="field" title={builtin && def.description ? tx.label(def.description) : def.description}><label>{label}</label>{input}{animated && <button className="field-key" title={tx('写入当前帧 ·') + ' '+label}
     onClick={()=>{if(typeof value==='number')live.write(path,value);else {const v=A.viewport();if(v?.motionPreview)v.motionPreview.commit?.(v.motionPreview.key);}}}>◆</button>}</div>;
 }
 
@@ -246,7 +247,7 @@ export function HistoryPanel() {
       {items.map((t) => (
         <div key={t.id} className={'row hist' + (t.undone ? ' undone' : '')}>
           <span className={'badge ' + t.source}>{t.source === 'ai' ? 'AI' : t.source === 'external' ? tx('外部') : tx('你')}</span>
-          <span className="name" title={t.label}>{t.label}</span>
+          <span className="name" title={t.label}>{t.source === 'user' ? historyLabel(t.label, tx) : t.label}</span>
           <span className="muted mono">{t.id} · {t.count}</span>
           {t.undone
             ? <button onClick={() => A.redo(t.id)}>{tx('重做到此')}</button>

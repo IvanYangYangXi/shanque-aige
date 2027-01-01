@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, currentText, useText } from './i18n';
 // 编辑器视口的设备预览（docs/05 第 3.2 节）：自由 / 16:9 / 4:3 / 21:9 / 手机平板预设，横竖屏，安全区和刘海遮罩，模拟触屏。
 // 设备表在 @aige/core 的 devices.ts（界面编辑器的预览分辨率用同一份）。编辑模式和运行中都可用；选择记在 localStorage。
 import { useEffect } from 'react';
@@ -50,7 +50,7 @@ export function setDevice(p: { device?: string; orientation?: Orientation; mask?
     const cur = parseDeviceKey(s.key);
     const pd = p.device !== undefined ? parseDeviceKey(p.device) : null;
     const id = pd?.id ?? (cur.id === 'free' ? parseDeviceKey(s.last).id : cur.id);
-    if (!DEVICES.some((d) => d.id === id)) throw new Error('没有这个设备：' + id + '；可选：' + DEVICES.map((d) => d.id).join('、'));
+    if (!DEVICES.some((d) => d.id === id)) throw new Error(translate('没有这个设备：') + id + translate('；可选：') + DEVICES.map((d) => d.id).join('、'));
     const orientation = p.orientation ?? pd?.orientation ?? (cur.id !== 'free' && cur.id === id ? cur.orientation : undefined) ?? preferredOrientation() ?? (cur.id !== 'free' ? cur.orientation : undefined);
     next.key = deviceKey(id, orientation);
     if (next.key !== 'free') next.last = next.key;
@@ -64,14 +64,14 @@ export function setDevice(p: { device?: string; orientation?: Orientation; mask?
 
 export function rotateDevice(): void {
   const v = currentDevice();
-  if (!v || v.kind === 'ratio') { toast('自由和比例预设没有横竖屏之分，先选一个手机或平板'); return; }
+  if (!v || v.kind === 'ratio') { toast(translate('自由和比例预设没有横竖屏之分，先选一个手机或平板')); return; }
   setDevice({ orientation: v.orientation === 'portrait' ? 'landscape' : 'portrait' });
 }
 
 /** 快捷键：Shift+P 设备预览开 / 关（回到上次的设备），Shift+O 横竖屏切换 */
 export function handleDeviceKey(e: KeyboardEvent): boolean {
   if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
-  if (e.code === 'KeyP') { const s = useDevice.getState(); setD({ key: s.key === 'free' ? s.last : 'free' }); toast('设备预览：' + (currentDevice()?.label ?? '自由') + (currentDevice()?.kind === 'phone' || currentDevice()?.kind === 'tablet' ? (currentDevice()!.orientation === 'portrait' ? ' 竖屏' : ' 横屏') : '')); return true; }
+  if (e.code === 'KeyP') { const s = useDevice.getState(); setD({ key: s.key === 'free' ? s.last : 'free' }); toast(translate('设备预览：') + (currentText().label(currentDevice()?.label ?? '自由')) + (currentDevice()?.kind === 'phone' || currentDevice()?.kind === 'tablet' ? (currentDevice()!.orientation === 'portrait' ? ' ' + translate('竖屏') : ' ' + translate('横屏')) : '')); return true; }
   if (e.code === 'KeyO') { rotateDevice(); return true; }
   return false;
 }

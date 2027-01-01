@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "剧情分镜 · 轨道排序、对白、运镜、表演与灯光预览，按时间精确采样",
+  "descriptionEn": "Storyboards with ordered tracks, dialogue, camera moves, performance and lighting previews, and precise time sampling",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts",

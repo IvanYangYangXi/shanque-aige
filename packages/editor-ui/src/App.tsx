@@ -1,5 +1,7 @@
-import { useText, useLocale, setLocale } from './i18n';
+import { translate, useText, localizedUrl } from './i18n';
+import { LanguageButton } from './language-button';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as A from './actions';
 import { Details, Hierarchy, HistoryPanel, LogsPanel, ProblemsPanel } from './panels';
 import { AssetBrowser, AssetInspector, ASSET_MIME } from './assets-panel';
@@ -109,7 +111,7 @@ function HubButton() {
         if (get().playing) await A.getRpc().call('run.stop');
       }
       await A.getRpc().call('file.flush');
-      location.assign(launcher.projectUrl);
+      location.assign(localizedUrl(launcher.projectUrl));
     } catch (e) {
       await ask({title:tx('已留在编辑器'),message:tx('返回前未能完成保存或停止试玩：')+(e as Error).message,okLabel:tx('知道了')});
     } finally { setPending(false); }
@@ -146,9 +148,9 @@ function RoboticsButton() {
       if (e.data?.kind !== 'shanque.robotics.bake') return;
       writing = true;
       try {
-        if (get().playing || !get().doc || useTwoD.getState().enabled) throw Error(tx('请先打开 3D 场景并停止试玩'));
+        if (get().playing || !get().doc || useTwoD.getState().enabled) throw Error('请先打开 3D 场景并停止试玩');
         const result = await A.edit('机器人 · 写入鸭头关键帧',duckOps(e.data.angle,e.data.yaw));
-        if (!result?.refs.base) throw Error(tx('写入失败，请查看编辑器日志'));
+        if (!result?.refs.base) throw Error('写入失败，请查看编辑器日志');
         dialog.current?.close();
         setMode('scene');
         A.select([result.refs.base]);
@@ -164,7 +166,8 @@ function RoboticsButton() {
     <button data-testid="open-robotics" disabled={!project || playing} title={playing ? tx('停止试玩后打开机器人实验室') : tx('机器人实验室 · MuJoCo')} onClick={()=>setOpen(true)}>
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 0h4M9 12v3m6-3v3M1 12v4m22-4v4"/></svg>{tx('机器人')}
     </button>
-    {open && project && <dialog className="robot-lab" ref={dialog} aria-label={tx('机器人实验室')} onClose={() => {
+    {/* The toolbar collapses into a hidden menu on narrow screens. Keep the lab outside it. */}
+    {open && project && createPortal(<dialog className="robot-lab" ref={dialog} aria-label={tx('机器人实验室')} onClose={() => {
       setOpen(false);
       const u = new URL(location.href);
       if (u.searchParams.has('robotics')) {
@@ -173,21 +176,8 @@ function RoboticsButton() {
       }
     }}>
       <iframe ref={frame} title={tx('山雀机器人实验室')} src={'./robotics/index.html?project='+encodeURIComponent(project.name)+(direct==='live'?'&mode=live':'')} />
-    </dialog>}
+    </dialog>, document.body)}
   </>;
-}
-
-function LanguageButton() {
-  const locale = useLocale();
-  const english = locale === 'en';
-  const label = english ? 'Switch to Simplified Chinese' : '切换为英语';
-  return <button className="language" data-testid="language" title={label} aria-label={label}
-    onClick={() => setLocale(english ? 'zh-CN' : 'en')}>
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4">
-      <circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.7" ry="8"/><path d="M2 10h16"/>
-    </svg>
-    <span lang={english ? 'zh-CN' : 'en'}>{english ? '中文' : 'EN'}</span>
-  </button>;
 }
 
 function Toolbar() {
@@ -376,7 +366,7 @@ function ViewportView({children}:{children:React.ReactNode}) {
       loadScene: async (scene) => (await A.getRpc().call<{ doc: SceneDoc }>('scene.get', { scene })).doc,
     });
     A.bindViewport(v);
-    v.init().catch((e) => A.getRpc() && console.error('[aige] 视口初始化失败', e));
+    v.init().catch((e) => A.getRpc() && console.error(translate('[aige] 视口初始化失败'), e));
     return () => { A.bindViewport(null); v.dispose(); };
   }, []);
   useEffect(() => {
@@ -615,12 +605,12 @@ export function App() {
   const dropping = useFileDrop();
   const overlay = dropping && <div className="file-drop">{tx('松开导入（fbx / glb / gltf / obj / png / jpg / hdr / exr，可以拖整个文件夹）：落在资源浏览器的文件夹上就导入到那个文件夹；落在视口里的单个模型会直接放到落点')}</div>;
   return narrow ? (
-    <div className="app narrow"><Toolbar /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><Divider panel="mobile" /><NarrowPanels /><ImageViewer /><SpriteAnimEditor /><ContextMenu /><Dialog /></div>
+    <div className="app narrow"><Toolbar key="toolbar" /><BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />{overlay}<Center /><Divider panel="mobile" /><NarrowPanels /><ImageViewer /><SpriteAnimEditor /><ContextMenu /><Dialog /></div>
   ) : (
     <div className="app wide">
       <BackendOverlay /><BackendStatus refresh={() => A.getRpc().call<CoreInfo>('core.info')} />
       {overlay}
-      <Toolbar />
+      <Toolbar key="toolbar" />
       <div className="main">
         <aside className="left">{mode === 'ui' ? <UiLeft /> : <Hierarchy />}</aside>
         <Divider panel="left" />

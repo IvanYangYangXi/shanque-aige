@@ -1,3 +1,4 @@
+import { translate } from './i18n';
 // three 贴图 → canvas（贴图查看器、缩略图、把模型内嵌贴图导出成 PNG）。
 import { DataUtils, FloatType, HalfFloatType, type Texture } from 'three/webgpu';
 
@@ -26,7 +27,7 @@ function floatToByte(v: number): number {
 
 export function textureToCanvas(t: Texture, o: ToCanvasOptions = {}): HTMLCanvasElement {
   const img = t.image as (CanvasImageSource & { width: number; height: number }) | { data: ArrayLike<number>; width: number; height: number };
-  if (!hasImage(t)) throw new Error('贴图没有图像数据' + (t.name ? '：' + t.name : ''));
+  if (!hasImage(t)) throw new Error(translate('贴图没有图像数据') + (t.name ? '：' + t.name : ''));
   const w0 = img.width, h0 = img.height;
   const k = Math.min(1, (o.maxSize ?? 8192) / Math.max(w0, h0));
   const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
@@ -71,7 +72,7 @@ function drawScaled(ctx: CanvasRenderingContext2D, src: CanvasImageSource, w: nu
 }
 
 export function canvasToPngBlob(c: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('导出 PNG 失败'))), 'image/png'));
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(translate('导出 PNG 失败')))), 'image/png'));
 }
 
 /** 通过 URL 加载图片（同源，canvas 不会被污染） */
@@ -79,7 +80,7 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('图片加载失败：' + url));
+    img.onerror = () => reject(new Error(translate('图片加载失败：') + url));
     img.src = url;
   });
 }

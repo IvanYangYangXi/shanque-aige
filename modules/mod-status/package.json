@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Buff 和 Debuff：叠层、持续时间、标签互斥、属性修饰（docs/09 第 4 节）",
+  "descriptionEn": "Buffs and debuffs with stacking, duration, exclusive tags and attribute modifiers (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import { NumberInput } from "./number-input";
 import { roadEnds, mate, extendRoad } from './road-snap';
 import { useMemo, useState } from 'react';
@@ -26,7 +26,7 @@ function Grade({id}:{id:string}) {
   const enabled=useStore(s=>!!s.doc?.settings?.world);
   async function apply(all:boolean) {
     const view=A.viewport()?.view;
-    if (!view) return toast('视口正在加载，请稍后重试');
+    if (!view) return toast(translate('视口正在加载，请稍后重试'));
     const triangles:number[][]=[], owners:string[]=[], p=new THREE.Vector3();
     for (const [key,n] of view.nodes) {
       if (!all && key!==id) continue;
@@ -45,11 +45,11 @@ function Grade({id}:{id:string}) {
         }
       }
     }
-    if (!triangles.length) return toast('没有可贴合的路面');
+    if (!triangles.length) return toast(translate('没有可贴合的路面'));
     setBusy(true);
     try {
       await A.getRpc().call('terrain.fitRoad',{scene:get().scene,triangles,owners,shoulder});
-      toast('已更新独立道路高度层，可撤销');
+      toast(translate('已更新独立道路高度层，可撤销'));
     } catch(e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -128,7 +128,7 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
       return [+(x*scale).toFixed(3),old?.[1]??w,+(z*scale).toFixed(3)];
     });
     const removed=links.slice(incoming.length).filter(Boolean).length;
-    if (removed) toast('已移除的入口将解除连接，保留道路。可撤销');
+    if (removed) toast(translate('已移除的入口将解除连接，保留道路。可撤销'));
     choose(Math.min(i,incoming.length-1)); pick('');
     void A.edit('切换路口造型',[{op:'update',id,set:{'components.RoadJunction.shape':next,'components.RoadJunction.ports':incoming}}]);
   }
@@ -141,7 +141,7 @@ function Junction({id,data}:{id:string;data:Record<string,unknown>}) {
     <div className="port-tabs">{ports.map((_,j)=><button key={j} aria-pressed={i===j} title={links[j]?.label??tx('空闲入口')}
       onClick={()=>{choose(j);pick('');}}>{j+1}{links[j]?' ✓':''}</button>)}</div>
     <Vector label={tx('X 宽 Z')} value={ports[i]!} change={p=>{
-      if (p[1]<=0 || Math.hypot(p[0],p[2])<.1) return toast('请设置正宽度并让入口离开中心');
+      if (p[1]<=0 || Math.hypot(p[0],p[2])<.1) return toast(translate('请设置正宽度并让入口离开中心'));
       void A.setPath(id,'components.RoadJunction.ports',ports.map((v,j)=>j===i?p:v));
     }}/>
     {current ? <div>{tx('入口')} {i+1} · <button onClick={()=>A.select([current.id])}>{current.label}</button>
@@ -184,7 +184,7 @@ function RoadSnap({id,s}:{id:string;s:RoadData}) {
     setBusy(true);
     try {
       const r=await A.getRpc().call<{snapped:number;outside:number;locked:number}>('terrain.snapRoad',{scene:get().scene,id,detach});
-      toast('已贴地 '+r.snapped+' 点'+(r.locked?' · 保留路口 '+r.locked+' 点':'')+(r.outside?' · 地形外跳过 '+r.outside+' 点':''));
+      toast(translate('已贴地') + ' '+r.snapped+' ' + translate('点')+(r.locked?' ' + translate('· 保留路口') + ' '+r.locked+' ' + translate('点'):'')+(r.outside?' ' + translate('· 地形外跳过') + ' '+r.outside+' ' + translate('点'):''));
     } catch(e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -226,7 +226,7 @@ export function CurvePanel({id,name,data}:{id:string;name:string;data:Record<str
     {!locked && (s.closed||i>0)&&vector('incoming',tx('入切线'))}
     {!locked && (s.closed||i<n-1)&&vector('outgoing',tx('出切线'))}
     <div><button disabled={n>=256 || (!s.closed && i===n-1)} onClick={()=>{void save(id,splitSpline(s,i));choose(i+1);}}>{tx('段中插点')}</button>
-      <button disabled={n>=256 || !!s.endJunction} title={s.endJunction?tx('终点已连接，请使用段中插点'):tx('向终点追加')} onClick={()=>{if(s.road && mate(roadEnds(get().doc?.entities??[]),id,n-1)) return toast('终点已连接，请从空闲端续建');void save(id,{points:[...s.points,add3(s.points[n-1]!,[4,0,0])]});choose(n);}}>{tx('追加')}</button>
+      <button disabled={n>=256 || !!s.endJunction} title={s.endJunction?tx('终点已连接，请使用段中插点'):tx('向终点追加')} onClick={()=>{if(s.road && mate(roadEnds(get().doc?.entities??[]),id,n-1)) return toast(translate('终点已连接，请从空闲端续建'));void save(id,{points:[...s.points,add3(s.points[n-1]!,[4,0,0])]});choose(n);}}>{tx('追加')}</button>
       <button disabled={n<=2 || !!locked} onClick={()=>{
         const remove=(v:Vec3[]=[])=>v.filter((_,j)=>i!==j);
         void save(id,{points:remove(s.points),roll:s.roll?.filter((_,j)=>i!==j)??[],incoming:remove(s.incoming),outgoing:remove(s.outgoing)});

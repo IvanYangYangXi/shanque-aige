@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 // 编辑器扩展的宿主（docs/05 第 8 节）：从 Core 取扩展 bundle（模块的 editor/ + 项目的 scripts/editor/）并执行，
 // 把注册的检视器放进 Details、面板放进底部标签、手柄画进视口、工具和命令放进工具栏的“扩展 ▾”菜单。
 // 扩展代码变化后 Core 广播 editorExt.built，这里先调用上一版的清理函数再执行新版本（热加载）。
@@ -80,8 +80,8 @@ export function loadExtensions(): Promise<void> {
         // eslint-disable-next-line no-new-func
         new Function('__aige_editor_sdk', '__aige_sdk', r.code + '\n//# sourceURL=aige-editor-ext/build-' + r.id + '.js')(esdk, sdk);
       } catch (e) {
-        errors.push('执行出错：' + ((e as Error).stack ?? e));
-        addLocalLog('error', '编辑器扩展执行出错：' + ((e as Error).message ?? e), 'editor');
+        errors.push(translate('执行出错：') + ((e as Error).stack ?? e));
+        addLocalLog('error', translate('编辑器扩展执行出错：') + ((e as Error).message ?? e), 'editor');
       } finally { setActiveSdk(null); }
     }
     const tool = useExt.getState().activeTool;
@@ -112,7 +112,7 @@ export function registerExtRpc(): void {
     if (!imp) return { handled: false };
     try {
       const result = await imp.import(p.text, { ...editorContext(), file: p.file });
-      addLocalLog('info', '扩展导入器 ' + imp.id + ' 已处理 ' + p.file, 'editor');
+      addLocalLog('info', translate('扩展导入器') + ' ' + imp.id + ' ' + translate('已处理') + ' ' + p.file, 'editor');
       return { handled: true, importer: imp.id, result: result === undefined ? null : JSON.parse(JSON.stringify(result)) };
     } catch (e) {
       return { handled: true, importer: imp.id, error: (e as Error).message ?? String(e) };
@@ -176,7 +176,7 @@ function drawGizmos(): void {
     if ((g.when === 'edit' && play) || (g.when === 'play' && !play)) continue;
     for (const e of ents) {
       if (!(g.component in e.components) || (g.selectedOnly && !sel.has(e.id))) continue;
-      try { g.draw(layer, e, ctx); } catch (err) { addLocalLog('error', '手柄 ' + g.id + ' 出错：' + (err as Error).message, 'editor'); reg.gizmos.delete(g.id); break; }
+      try { g.draw(layer, e, ctx); } catch (err) { addLocalLog('error', translate('手柄') + ' ' + g.id + ' ' + translate('出错：') + (err as Error).message, 'editor'); reg.gizmos.delete(g.id); break; }
     }
   }
   if (!gizmoObj) {
@@ -216,7 +216,7 @@ export function bindToolClicks(): void {
     if (!tool) return;
     e.stopImmediatePropagation();
     const v = A.viewport()!;
-    void Promise.resolve(tool.onClick({ ...editorContext(), point: v.dropPoint(e.clientX, e.clientY), hit: v.entityAt(e.clientX, e.clientY) })).catch((err) => addLocalLog('error', '工具 ' + tool.label + ' 出错：' + (err as Error).message, 'editor'));
+    void Promise.resolve(tool.onClick({ ...editorContext(), point: v.dropPoint(e.clientX, e.clientY), hit: v.entityAt(e.clientX, e.clientY) })).catch((err) => addLocalLog('error', translate('工具') + ' ' + tool.label + ' ' + translate('出错：') + (err as Error).message, 'editor'));
   }, true);
 }
 
@@ -229,7 +229,7 @@ function Host({ render, deps }: { render: (host: HTMLElement) => void | (() => v
     if (!el) return;
     el.innerHTML = '';
     let dispose: void | (() => void);
-    try { dispose = render(el); } catch (e) { el.textContent = '扩展出错：' + ((e as Error).message ?? e); }
+    try { dispose = render(el); } catch (e) { el.textContent = translate('扩展出错：') + ((e as Error).message ?? e); }
     return () => { try { if (typeof dispose === 'function') dispose(); } catch { /* 忽略 */ } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

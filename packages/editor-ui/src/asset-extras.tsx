@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 // 资源浏览器的资产管线部分（docs/06 第 4、5 节）：检查状态角标、筛选、批量操作、资源属性里的检查结果/预设/标签/动画/音频/产物/引用，
 // 以及 3D 预览（旋转、线框、UV、骨骼）。
 import { useEffect, useRef, useState } from 'react';
@@ -64,7 +64,7 @@ export function FilterBar({ f, setF }: { f: AssetFilter; setF: (f: AssetFilter) 
         <option value="">{tx('全部状态')}</option><option value="fail">{tx('✕ 不合格')}</option><option value="warn">{tx('! 警告')}</option><option value="pass">{tx('✓ 通过')}</option><option value="unchecked">{tx('未检查')}</option>
       </select>
       <select value={f.source} title={tx('来源')} onChange={(e) => setF({ ...f, source: e.target.value })}>
-        <option value="">{tx('全部来源')}</option><option value="generated">{tx('生成')}</option><option value="imported">{tx('导入')}</option><option value="created">{tx('新建')}</option>
+        <option value="">{tx('全部来源')}</option><option value="generated">{tx('生成')}</option><option value="imported">{tx('导入')}</option><option value="created">{tx('新建来源')}</option>
       </select>
       {tags.length > 0 && <select value={f.tag} title={tx('标签')} onChange={(e) => setF({ ...f, tag: e.target.value })}><option value="">{tx('全部标签')}</option>{tags.map((t) => <option key={t} value={t}>{t}</option>)}</select>}
       <label className="chk" title={tx('没有被场景、配表、预制体、脚本、材质引用的资产')}><input type="checkbox" checked={f.unused} onChange={(e) => setF({ ...f, unused: e.target.checked })} />{tx('仅显示未引用资源')}</label>
@@ -269,5 +269,5 @@ function drawUv(root: THREE.Object3D, c: HTMLCanvasElement): void {
     }
     g.stroke();
   });
-  if (!drawn) { g.fillStyle = '#888'; g.fillText('模型没有 UV', 8, 16); }
+  if (!drawn) { g.fillStyle = '#888'; g.fillText(translate('模型没有 UV'), 8, 16); }
 }

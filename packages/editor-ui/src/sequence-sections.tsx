@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {overlap,sequenceClips,type SequenceClip} from '@aige/core';
 import {Vector3} from 'three/webgpu';
@@ -43,7 +43,7 @@ export function useSections(reveal:(id:string)=>void){
     const models=get().doc?.entities.filter(e=>e.components.Model && (!target || target===e.id))??[];
     if(v && !kind)for(const e of models){
       const {clips}=modelClips(v.view,e.id);
-      for(const [name,clip] of clips)out.push({label:'骨骼动画 · '+e.name+' / '+name,onClick:()=>{
+      for(const [name,clip] of clips)out.push({label:translate('骨骼动画 ·') + ' '+e.name+' / '+name,onClick:()=>{
         add({...base,kind:'skeleton',id:crypto.randomUUID(),entity:e.id,clip:name,length:Math.max(.01,clip.duration)});
       }});
     }
@@ -52,8 +52,8 @@ export function useSections(reveal:(id:string)=>void){
     if(target && !source)return out;
     const sounds=get().assets.filter(a=>a.type==='audio');
     if(out.length && sounds.length)out.push('sep');
-    if(!sounds.length && kind)out.push({label:'音频 · 请先在资源面板导入音频',disabled:true,onClick(){}});
-    for(const a of sounds)out.push({label:(source?'音源 · '+source.name:'全局音频')+' · '+a.name,onClick:()=>{
+    if(!sounds.length && kind)out.push({label:translate('音频 · 请先在资源面板导入音频'),disabled:true,onClick(){}});
+    for(const a of sounds)out.push({label:(source?translate('音源 ·') + ' '+source.name:translate('全局音频'))+' · '+a.name,onClick:()=>{
       const el=new Audio();
       const scene=get().scene;
       el.preload='metadata';
@@ -63,7 +63,7 @@ export function useSections(reveal:(id:string)=>void){
         add({...base,kind:'audio',id:crypto.randomUUID(),guid:a.guid,entity:source?.id,mix:source?'crossfade':'add',
           volume:1,length:Number.isFinite(el.duration)?Math.max(.01,el.duration/pitch):1});
       };
-      el.onerror=()=>toast('无法读取音频时长，请检查文件格式');
+      el.onerror=()=>toast(translate('无法读取音频时长，请检查文件格式'));
       el.src=assetUrl(a);
     }});
     return out;

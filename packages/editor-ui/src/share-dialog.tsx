@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 // 工具栏“分享”（docs/16 第 5 节）：选渠道 → 一键构建 → 产物位置、检查结果、二维码（本机 / 局域网 / 已发布链接）、
 // 接下来要在已连接山雀的 Agent 中说的话。只生成本地文件；发布和上传由用户在已连接山雀的 Agent 中确认后进行。
 import { useEffect, useState } from 'react';
@@ -27,7 +27,7 @@ const mb = (n: number) => (n / 1048576).toFixed(1) + ' MB';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function copy(text: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast('已复制'); } catch { toast('复制失败，请手动选择文字复制'); }
+  try { await navigator.clipboard.writeText(text); toast(translate('已复制')); } catch { toast(translate('复制失败，请手动选择文字复制')); }
 }
 
 let openFn: (() => void) | null = null;
@@ -80,9 +80,9 @@ export function ShareDialog() {
         setJob(j);
       }
       if (j.status === 'done' && j.result) {
-        addLocalLog('info', '分享产物已生成：' + j.result.outDir);
+        addLocalLog('info', translate('分享产物已生成：') + j.result.outDir);
         if (j.result.publicUrl) setPubQr((await rpc.call<{ qr: string }>('share.qr', { url: j.result.publicUrl })).qr);
-      } else addLocalLog('error', '分享失败：' + (typeof j.error === 'string' ? j.error : j.error?.message ?? j.status));
+      } else addLocalLog('error', translate('分享失败：') + (typeof j.error === 'string' ? j.error : j.error?.message ?? j.status));
     } catch (e) {
       setJob({ id: '', status: 'failed', progress: 0, error: (e as Error).message });
     } finally { setBusy(false); await sleep(0); }
@@ -94,7 +94,7 @@ export function ShareDialog() {
     try {
       const r = await rpc.call<{ url: string; qr: string; lan: boolean }>('share.serve', { dir: res.publishDir, lan });
       setLocal(r);
-    } catch (e) { toast('本机试玩启动失败：' + (e as Error).message); }
+    } catch (e) { toast(translate('本机试玩启动失败：') + (e as Error).message); }
   };
 
   return (

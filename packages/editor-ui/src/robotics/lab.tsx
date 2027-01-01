@@ -1,3 +1,6 @@
+import { LanguageButton } from '../language-button';
+import { labError } from './lab-error';
+import { useText, initLocale } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bounds, cases, csv, defaults, duration, FramePacer, mjcf, preset, validate, type Scalar, type Setup, type Trace, type sweep, type verify } from '@aige/runtime/robotics';
@@ -7,6 +10,7 @@ import { Continuous } from './continuous';
 import { parseRecording, type Recording } from './record';
 import './lab.css';
 
+initLocale('lab');
 const storageKey='shanque.robotics.v1.'+new URLSearchParams(location.search).get('project');
 function restore() {
   try { return validate(JSON.parse(localStorage.getItem(storageKey)??'')); } catch { return defaults; }
@@ -32,8 +36,10 @@ const icons={
 function Icon({id}:{id:keyof typeof icons}){return <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={id==='pause'?3:1.7} strokeLinecap="round" strokeLinejoin="round" fill={id==='play'?'currentColor':'none'} aria-hidden="true"><path d={icons[id]}/></svg>}
 
 function Field({id,value,change}:{id:Scalar;value:number;change:(n:number)=>void}){
+  const tx = useText();
   const [min,max,step]=bounds[id];
-  const [label,unit]=fields[id];
+  const [source,unit]=fields[id];
+  const label = tx.label(source);
   const [draft,setDraft]=useState(String(value));
   useEffect(()=>setDraft(String(value)),[value]);
   return <div className="field">
@@ -44,7 +50,7 @@ function Field({id,value,change}:{id:Scalar;value:number;change:(n:number)=>void
         const v=draft!==''&&Number.isFinite(n)?Math.min(max,Math.max(min,(id==='hz'||id==='delay')?Math.round(n):n)):value;
         setDraft(String(v));if(v!==value)change(v);
       }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>{unit}</div></div>
-    <input type="range" aria-label={label+'滑块'} value={value} min={min} max={max} step={step} onChange={e=>change(e.target.valueAsNumber)}/>
+    <input type="range" aria-label={label+tx('滑块')} value={value} min={min} max={max} step={step} onChange={e=>change(e.target.valueAsNumber)}/>
   </div>
 }
 function Switch({name,value,change}:{name:string;value:boolean;change:()=>void}){
@@ -58,6 +64,7 @@ function closeLab(){
   else location.assign('../');
 }
 function Lab({openClock,initial}:{openClock:(s:Setup)=>void;initial:Setup}){
+  const tx = useText();
   const [setup,setSetup]=useState(initial);
   const [trace,setTrace]=useState<Trace|null>(null);
   const [record,setRecord]=useState<Recording|null>(null);
@@ -189,95 +196,96 @@ function Lab({openClock,initial}:{openClock:(s:Setup)=>void;initial:Setup}){
   const passCount=checks.filter(r=>r.pass).length;
   return <main onClick={()=>menu&&setMenu(false)}>
     <header>
-      <button className="quiet" onClick={closeLab}><Icon id="back"/>返回编辑器</button>
-      <div className="brand"><img src="../shanque-128.png" alt=""/>机器人实验室</div>
+      <button className="quiet" onClick={closeLab}><Icon id="back"/>{tx('返回编辑器')}</button>
+      <div className="brand"><img src="../shanque-128.png" alt=""/>{tx('机器人实验室')}</div>
       <span className="badge">MuJoCo 4.2</span>
-      <button className="clockEntry" disabled={!trace||busy} onClick={()=>openClock(t)}>持续仿真</button>
+      <button className="clockEntry" disabled={!trace||busy} onClick={()=>openClock(t)}>{tx('持续仿真')}</button>
       <span className="spacer"/>
-      <span className="status"><b className={busy?'wait':''}/>{busy?'计算中':error?'检查输入':'本地仿真'}</span>
-      {parent!==window&&<button className="bake" disabled={!trace||busy||!!error} onClick={()=>{setPlaying(false);setBake(true)}}><Icon id="cube"/>写入场景</button>}
+      <LanguageButton />
+      <span className="status"><b className={busy?'wait':''}/>{busy?tx('计算中'):error?tx('检查输入'):tx('本地仿真')}</span>
+      {parent!==window&&<button className="bake" disabled={!trace||busy||!!error} onClick={()=>{setPlaying(false);setBake(true)}}><Icon id="cube"/>{tx('写入场景')}</button>}
       <input hidden type="file" accept=".json,.csv" ref={file} onChange={read}/>
-      <button title="导入实验 JSON 或 CSV 对照记录" onClick={()=>file.current?.click()}><Icon id="up"/>导入</button>
-      <div className="pop"><button disabled={!trace||busy} onClick={e=>{e.stopPropagation();setMenu(!menu)}}><Icon id="down"/>导出 ▾</button>
+      <button title={tx('导入实验 JSON 或 CSV 对照记录')} onClick={()=>file.current?.click()}><Icon id="up"/>{tx('导入实验')}</button>
+      <div className="pop"><button disabled={!trace||busy} onClick={e=>{e.stopPropagation();setMenu(!menu)}}><Icon id="down"/>{tx('导出 ▾')}</button>
         {menu&&trace&&<div className="options">
-          <button onClick={()=>download('duck-run.csv',csv(trace))}>仿真数据 · CSV</button>
-          <button onClick={()=>download('duck-setup.json',JSON.stringify({format:'shanque.duck/1',setup:t},null,2))}>实验参数 · JSON</button>
-          <button title="模型文件不包含外部 PD 控制器" onClick={()=>download('duck.xml',mjcf(t))}>物理模型 · MJCF</button>
-          {checks.length>0&&<button onClick={()=>download('verification.json',JSON.stringify(checks,null,2))}>验收结果 · JSON</button>}
-          {list.length>0&&<button onClick={()=>download('sweep.json',JSON.stringify(list,null,2))}>扫描结果 · JSON</button>}
+          <button onClick={()=>download('duck-run.csv',csv(trace))}>{tx('仿真数据 · CSV')}</button>
+          <button onClick={()=>download('duck-setup.json',JSON.stringify({format:'shanque.duck/1',setup:t},null,2))}>{tx('实验参数 · JSON')}</button>
+          <button title={tx('模型文件不包含外部 PD 控制器')} onClick={()=>download('duck.xml',mjcf(t))}>{tx('物理模型 · MJCF')}</button>
+          {checks.length>0&&<button onClick={()=>download('verification.json',JSON.stringify(checks,null,2))}>{tx('验收结果 · JSON')}</button>}
+          {list.length>0&&<button onClick={()=>download('sweep.json',JSON.stringify(list,null,2))}>{tx('扫描结果 · JSON')}</button>}
         </div>}
       </div>
     </header>
-    {bake&&trace&&<div className="shade" role="dialog" aria-label="写入场景确认">
-      <div><h2>写入鸭头动画</h2><p>将在当前 3D 场景原点新增一个等比例的简化鸭头和 2 秒关节关键帧。使用本次仿真数据，忽略 CSV 对照。可在动画面板编辑，也可以一次撤销。</p>
-      <button disabled={writing} onClick={()=>setBake(false)}>取消</button>
+    {bake&&trace&&<div className="shade" role="dialog" aria-label={tx('写入场景确认')}>
+      <div><h2>{tx('写入鸭头动画')}</h2><p>{tx('将在当前 3D 场景原点新增一个等比例的简化鸭头和 2 秒关节关键帧。使用本次仿真数据，忽略 CSV 对照。可在动画面板编辑，也可以一次撤销。')}</p>
+      <button disabled={writing} onClick={()=>setBake(false)}>{tx('取消')}</button>
       <button className="primary" disabled={writing} onClick={()=>{
         setWriting(true);
         parent.postMessage({kind:'shanque.robotics.bake',angle:trace.angle,yaw:t.dual?trace.yaw:undefined},location.origin);
-      }}>{writing?'正在写入…':'新增到场景'}</button></div>
+      }}>{writing?tx('正在写入…'):tx('新增到场景')}</button></div>
     </div>}
-    {error&&<div className="alert" role="alert">{error}<button onClick={()=>setError('')}>关闭</button></div>}
+    {error&&<div className="alert" role="alert">{labError(error, tx)}<button onClick={()=>setError('')}>{tx('关闭')}</button></div>}
     <section className="stage">
       <div className="viewport" ref={host} data-testid="rig"/>
-      {plotError&&<div className="hint">无法初始化 WebGL 2，仍可查看下方仿真数据</div>}
-      <div className="sceneTitle"><small>MICRODUCK　/　{t.dual?'02':'01'} DOF</small><h1>{t.dual?'头颈双轴':'鸭头俯仰'}<span>{replay?'记录回放':playing?'播放中':time===viewTime?'已完成':'已暂停'}</span></h1></div>
+      {plotError&&<div className="hint">{tx('无法初始化 WebGL 2，仍可查看下方仿真数据')}</div>}
+      <div className="sceneTitle"><small>MICRODUCK　/　{t.dual?'02':'01'} DOF</small><h1>{t.dual?tx('头颈双轴'):tx('鸭头俯仰')}<span>{replay?tx('记录回放'):playing?tx('播放中'):time===viewTime?tx('已完成'):tx('已暂停')}</span></h1></div>
       <div className="camera">
-        <button aria-pressed={guides} onClick={()=>setGuides(!guides)}>辅助线</button>
-        <button title="侧视图" onClick={()=>rig.current?.orient(true)}><Icon id="cube"/>侧视</button>
-        <button title="复位视角" aria-label="复位视角" onClick={()=>rig.current?.orient()}><Icon id="focus"/></button>
+        <button aria-pressed={guides} onClick={()=>setGuides(!guides)}>{tx('辅助线')}</button>
+        <button title={tx('侧视图')} onClick={()=>rig.current?.orient(true)}><Icon id="cube"/>{tx('侧视')}</button>
+        <button title={tx('复位视角')} aria-label={tx('复位视角')} onClick={()=>rig.current?.orient()}><Icon id="focus"/></button>
       </div>
       <div className="values">
-        <small>{replay?'记录俯仰':'俯仰角'}</small><strong data-testid="angle">{angle.toFixed(2)}°</strong>
-        <small>目标偏差</small><b>{(t.target-angle).toFixed(2)}°</b>
-        <small>仿真力矩</small><b>{torque.toFixed(4)} <em>N·m</em></b>
+        <small>{replay?tx('记录俯仰'):tx('俯仰角')}</small><strong data-testid="angle">{angle.toFixed(2)}°</strong>
+        <small>{tx('目标偏差')}</small><b>{(t.target-angle).toFixed(2)}°</b>
+        <small>{tx('仿真力矩')}</small><b>{torque.toFixed(4)} <em>N·m</em></b>
         <div className="meter"><i style={{width:Math.min(100,100*Math.abs(torque)/t.torque)+'%',background:limited?'var(--gold)':'var(--mint)'}}/></div>
-        <span className={limited?'gold':''}>{!t.powered?'电机断电':limited?'达到上限':'力矩利用率 '+Math.round(100*Math.abs(torque)/t.torque)+'%'}</span>
-        {t.dual&&<><small>转头角</small><b>{yaw.toFixed(2)}°</b></>}
+        <span className={limited?'gold':''}>{!t.powered?tx('电机断电'):limited?tx('达到上限'):tx('力矩利用率')+' '+Math.round(100*Math.abs(torque)/t.torque)+'%'}</span>
+        {t.dual&&<><small>{tx('转头角')}</small><b>{yaw.toFixed(2)}°</b></>}
       </div>
-      <div className="viewfoot"><span>拖动旋转　滚轮缩放　{guides&&<span className="mint">● 质心</span>}</span><span>积分 1 ms　·　控制 {t.hz} Hz</span></div>
+      <div className="viewfoot"><span>{tx('拖动旋转　滚轮缩放')}　{guides&&<span className="mint">{tx('● 质心')}</span>}</span><span>{tx('积分 1 ms　·　控制')} {t.hz} Hz</span></div>
       {record&&<div className="compare"><span title={record.name}>{record.name}</span>
-        <button aria-pressed={!!replay} onClick={()=>setFollow(!follow)}>{follow?'切回仿真':'跟随记录'}</button>
-        {follow&&!replay&&'当前无记录，显示仿真'}<button aria-label="移除记录" onClick={()=>{setRecord(null);setFollow(false)}}><Icon id="close"/></button>
+        <button aria-pressed={!!replay} onClick={()=>setFollow(!follow)}>{follow?tx('切回仿真'):tx('跟随记录')}</button>
+        {follow&&!replay&&tx('当前无记录，显示仿真')}<button aria-label={tx('移除记录')} onClick={()=>{setRecord(null);setFollow(false)}}><Icon id="close"/></button>
       </div>}
     </section>
     <aside>
-      <nav><button aria-pressed={tab==='setup'} onClick={()=>setTab('setup')}>实验参数</button>
-      <button aria-pressed={tab==='test'} onClick={()=>setTab('test')}>批量测试</button></nav>
+      <nav><button aria-pressed={tab==='setup'} onClick={()=>setTab('setup')}>{tx('实验参数')}</button>
+      <button aria-pressed={tab==='test'} onClick={()=>setTab('test')}>{tx('批量测试')}</button></nav>
       <article>
       {tab==='setup'?<>
         <div className="group">
-          <div className="label">实验模型<button className="text" onClick={()=>change(defaults)}>恢复默认</button></div>
-          <select aria-label="实验模型" value={setup.dual?'dual':'single'} onChange={e=>change({...setup,dual:e.target.value==='dual'})}>
-            <option value="single">单轴 · 俯仰</option><option value="dual">双轴 · 俯仰 + 转头</option>
+          <div className="label">{tx('实验模型')}<button className="text" onClick={()=>change(defaults)}>{tx('恢复默认')}</button></div>
+          <select aria-label={tx('实验模型')} value={setup.dual?'dual':'single'} onChange={e=>change({...setup,dual:e.target.value==='dual'})}>
+            <option value="single">{tx('单轴 · 俯仰')}</option><option value="dual">{tx('双轴 · 俯仰 + 转头')}</option>
           </select>
-          <div className="scenarios">{cases.map((c,i)=><button key={c.name} title={c.name+'，载入标准参数'} aria-pressed={Object.entries(preset(i)).every(([k,v])=>setup[k as keyof Setup]===v)} onClick={()=>change(preset(i))}>{c.powered?c.grams+' g':'断电'}</button>)}</div>
+          <div className="scenarios">{cases.map((c,i)=><button key={c.name} title={tx.label(c.name)+tx('，载入标准参数')} aria-pressed={Object.entries(preset(i)).every(([k,v])=>setup[k as keyof Setup]===v)} onClick={()=>change(preset(i))}>{c.powered?c.grams+' g':tx('断电')}</button>)}</div>
         </div>
         <div className="group">
-          <div className="label">关节设置<Switch name="电机" value={setup.powered} change={()=>change({...setup,powered:!setup.powered})}/></div>
+          <div className="label">{tx('关节设置')}<Switch name={tx('电机')} value={setup.powered} change={()=>change({...setup,powered:!setup.powered})}/></div>
           {field('target')}{setup.dual&&field('yaw')}{field('grams')}{field('radius')}{field('torque')}
         </div>
         <div className="group">
-          <div className="label">PD 控制器<Switch name="重力补偿" value={setup.compensate} change={()=>change({...setup,compensate:!setup.compensate})}/></div>
+          <div className="label">{tx('PD 控制器')}<Switch name={tx('重力补偿')} value={setup.compensate} change={()=>change({...setup,compensate:!setup.compensate})}/></div>
           {field('kp')}{field('kd')}
-          <label className="line">控制频率<select value={setup.hz} onChange={e=>change({...setup,hz:+e.target.value})}>
+          <label className="line">{tx('控制频率')}<select value={setup.hz} onChange={e=>change({...setup,hz:+e.target.value})}>
             {Array.from(new Set([50,60,100,200,500,1000,setup.hz])).map(n=><option key={n} value={n}>{n} Hz</option>)}
           </select></label>
           {field('delay')}
-          <p>关节参数与增益作用于俯仰轴。每次修改从水平静止开始，计算 2 秒。教学模型不含零件碰撞。</p>
+          <p>{tx('关节参数与增益作用于俯仰轴。每次修改从水平静止开始，计算 2 秒。教学模型不含零件碰撞。')}</p>
         </div>
       </>:<>
         <div className="group">
-          <div className="label">基准验收{checks.length>0&&<span className="mint">{passCount} / 4 通过</span>}</div>
-          <p>标准单轴，目标 20°。核对第 2 秒的角度与全程力矩上限，允许角差 0.01°。</p>
-          <button className="primary full" disabled={busy} onClick={()=>run('verify')}>运行四组验收</button>
-          {checks.length>0&&<table><thead><tr><th>工况</th><th>预期 °</th><th>实测 °</th><th>回放</th></tr></thead>
-          <tbody>{checks.map(c=><tr key={c.name}><td>{c.powered?c.grams+' g':'断电'}</td><td>{c.expected.toFixed(3)}</td><td>{c.final.toFixed(3)}</td><td><button className={c.pass?'mint':'gold'} onClick={()=>change(c.setup)}>{c.pass?'通过':'失败'}</button></td></tr>)}</tbody></table>}
+          <div className="label">{tx('基准验收')}{checks.length>0&&<span className="mint">{passCount} {tx('/ 4 通过')}</span>}</div>
+          <p>{tx('标准单轴，目标 20°。核对第 2 秒的角度与全程力矩上限，允许角差 0.01°。')}</p>
+          <button className="primary full" disabled={busy} onClick={()=>run('verify')}>{tx('运行四组验收')}</button>
+          {checks.length>0&&<table><thead><tr><th>{tx('工况')}</th><th>{tx('预期 °')}</th><th>{tx('实测 °')}</th><th>{tx('回放')}</th></tr></thead>
+          <tbody>{checks.map(c=><tr key={c.name}><td>{c.powered?c.grams+' g':tx('断电')}</td><td>{c.expected.toFixed(3)}</td><td>{c.final.toFixed(3)}</td><td><button className={c.pass?'mint':'gold'} onClick={()=>change(c.setup)}>{c.pass?tx('通过'):tx('失败')}</button></td></tr>)}</tbody></table>}
         </div>
         <div className="group">
-          <div className="label">比例增益扫描</div>
-          <p>使用当前参数，改变 Kp。按全程俯仰均方根误差升序排列。点击数值应用并回放。</p>
-          <button className="full" onClick={()=>run('sweep')} disabled={busy||!setup.powered}>{setup.powered?'扫描 Kp':'请先打开电机'}</button>
-          {list.length>0&&<table><thead><tr><th>Kp</th><th>RMS °</th><th>终值 °</th><th>饱和 ms</th></tr></thead>
+          <div className="label">{tx('比例增益扫描')}</div>
+          <p>{tx('使用当前参数，改变 Kp。按全程俯仰均方根误差升序排列。点击数值应用并回放。')}</p>
+          <button className="full" onClick={()=>run('sweep')} disabled={busy||!setup.powered}>{setup.powered?tx('扫描 Kp'):tx('请先打开电机')}</button>
+          {list.length>0&&<table><thead><tr><th>Kp</th><th>RMS °</th><th>{tx('终值 °')}</th><th>{tx('饱和 ms')}</th></tr></thead>
           <tbody>{list.map(c=><tr key={c.setup.kp}><td><button className="mint" onClick={()=>change(c.setup)}>{c.setup.kp}</button></td><td>{c.rms.toFixed(2)}</td><td>{c.final.toFixed(2)}</td><td>{c.saturation}</td></tr>)}</tbody></table>}
         </div>
       </>}
@@ -285,21 +293,21 @@ function Lab({openClock,initial}:{openClock:(s:Setup)=>void;initial:Setup}){
     </aside>
     <section className="timeline">
       <div className="transport">
-        <button aria-label="回到起点" title="回到起点" onClick={()=>seek(0)}><Icon id="reset"/></button>
-        <button aria-label="后退 1 ms" title="后退 1 ms" onClick={()=>seek(time-1)}><Icon id="prev"/></button>
-        <button className="primary" disabled={!trace||busy} aria-label={playing?'暂停':'播放'} title="播放 / 暂停" onClick={toggle}><Icon id={playing?'pause':'play'}/></button>
-        <button aria-label="前进 1 ms" title="前进 1 ms" onClick={()=>seek(time+1)}><Icon id="next"/></button>
+        <button aria-label={tx('回到起点')} title={tx('回到起点')} onClick={()=>seek(0)}><Icon id="reset"/></button>
+        <button aria-label={tx('后退 1 ms')} title={tx('后退 1 ms')} onClick={()=>seek(time-1)}><Icon id="prev"/></button>
+        <button className="primary" disabled={!trace||busy} aria-label={playing?tx('暂停'):tx('播放')} title={tx('播放 / 暂停')} onClick={toggle}><Icon id={playing?'pause':'play'}/></button>
+        <button aria-label={tx('前进 1 ms')} title={tx('前进 1 ms')} onClick={()=>seek(time+1)}><Icon id="next"/></button>
         <output>{(time/1000).toFixed(3)} <em>s</em></output>
-        <input aria-label="时间轴" type="range" min={0} max={viewTime} step={1} value={time} onChange={e=>seek(e.target.valueAsNumber)}/>
+        <input aria-label={tx('时间轴')} type="range" min={0} max={viewTime} step={1} value={time} onChange={e=>seek(e.target.valueAsNumber)}/>
         <span>{viewTime/1000} s</span>
-        <select aria-label="回放速度" value={rate} onChange={e=>setRate(+e.target.value)}>{[.05,.1,.25,.5,1,2].map(n=><option key={n} value={n}>{n}×</option>)}</select>
-        <select aria-label="回放帧率" title="回放显示帧率，不改变仿真步长" value={fps} onChange={e=>setFps(+e.target.value)}>{[30,60,90,120,144,165,240,0].map(n=><option key={n} value={n}>{n?n+' FPS':'不限帧'}</option>)}</select>
+        <select aria-label={tx('回放速度')} value={rate} onChange={e=>setRate(+e.target.value)}>{[.05,.1,.25,.5,1,2].map(n=><option key={n} value={n}>{n}×</option>)}</select>
+        <select aria-label={tx('回放帧率')} title={tx('回放显示帧率，不改变仿真步长')} value={fps} onChange={e=>setFps(+e.target.value)}>{[30,60,90,120,144,165,240,0].map(n=><option key={n} value={n}>{n?n+' FPS':tx('不限帧')}</option>)}</select>
       </div>
-      <div className="chartTitle"><b><Icon id="chart"/>示波器</b>
-        {(['angle','torque','speed',...(t.dual?['yaw']:[])] as Series[]).map(k=><button aria-pressed={series===k} key={k} onClick={()=>setSeries(k)}>{{angle:'俯仰角',speed:'角速度',torque:'力矩',yaw:'转头角'}[k]}</button>)}
-        <span className="spacer"/><button aria-pressed={zoom} onClick={()=>{setZoom(!zoom);seek(zoom?time:Math.min(200,time))}}>{zoom?'全程 2 s':'放大前 200 ms'}</button>
+      <div className="chartTitle"><b><Icon id="chart"/>{tx('示波器')}</b>
+        {(['angle','torque','speed',...(t.dual?['yaw']:[])] as Series[]).map(k=><button aria-pressed={series===k} key={k} onClick={()=>setSeries(k)}>{{angle:tx('俯仰角'),speed:tx('角速度'),torque:tx('力矩'),yaw:tx('转头角')}[k]}</button>)}
+        <span className="spacer"/><button aria-pressed={zoom} onClick={()=>{setZoom(!zoom);seek(zoom?time:Math.min(200,time))}}>{zoom?tx('全程 2 s'):tx('放大前 200 ms')}</button>
       </div>
-      {trace?<Scope trace={trace} time={time} seek={seek} view={series} zoom={zoom} record={record}/>:<p className="loading">{busy?'正在初始化 MuJoCo…':'未获得仿真数据'}</p>}
+      {trace?<Scope trace={trace} time={time} seek={seek} view={series} zoom={zoom} record={record}/>:<p className="loading">{busy?tx('正在初始化 MuJoCo…'):tx('未获得仿真数据')}</p>}
     </section>
   </main>
 }

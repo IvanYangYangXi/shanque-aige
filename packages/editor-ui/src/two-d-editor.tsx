@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 // 编辑器的 2D 模式（docs/05 第 13 节）：正交 XY 视图（中键 / 右键拖动平移、滚轮按光标缩放）、XY 网格、网格吸附、
 // Tilemap 工具（调色板、笔刷、矩形、油漆桶、橡皮、吸管、图层；规则图块自动拼接、多图块按权重的随机笔刷），一笔 = 一个事务（走 Core 的 tilemap.edit）、帧动画预览。
 // 2D 项目（project.json dimension = "2d"）打开时自动进入；工具栏“2D / 3D”手动切换。模式状态在这里，不进全局 store。
@@ -232,17 +232,17 @@ export class Editor2D {
     if (e.button !== 0 || s.tool === 'none') return;
     const tm = s.target;
     const ent = tilemapOf(tm);
-    if (!tm || !ent) { toast('场景里没有 Tilemap：先用 tilemap_edit(create=…) 或从资源浏览器拖一个图块集进来'); return; }
+    if (!tm || !ent) { toast(translate('场景里没有 Tilemap：先用 tilemap_edit(create=…) 或从资源浏览器拖一个图块集进来')); return; }
     const cell = this.cellAt(e.clientX, e.clientY, tm);
     if (!cell) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const d = tmData(ent.components.Tilemap);
-    if (s.layer >= d.layers.length) { toast('Tilemap 没有图层'); return; }
+    if (s.layer >= d.layers.length) { toast(translate('Tilemap 没有图层')); return; }
     if (s.tool === 'pick') {
       const g = new TileGrid(d.layers);
       const t = g.get(s.layer, cell[0], cell[1]);
-      if (t >= 0) { setSt({ tile: t, tool: 'brush' }); toast('吸管：图块 ' + t); }
+      if (t >= 0) { setSt({ tile: t, tool: 'brush' }); toast(translate('吸管：图块') + ' ' + t); }
       return;
     }
     if (s.tool === 'fill') { void this.commit(tm, [{ op: 'flood', layer: s.layer, at: cell, tile: s.tile, bound: 2 }], '油漆桶：图块 ' + s.tile); return; }
@@ -372,7 +372,7 @@ export class Editor2D {
     try {
       await rpc.call('tilemap.edit', { scene: getEditor().scene, entity: tm, ops, label });
     } catch (e) {
-      addLocalLog('error', 'Tilemap 编辑失败：' + ((e as Error).message ?? e), 'editor');
+      addLocalLog('error', translate('Tilemap 编辑失败：') + ((e as Error).message ?? e), 'editor');
       const n = this.v.view.nodes.get(tm);
       if (n) this.v.view.upsert({ ...(getEditor().doc!.entities.find((x) => x.id === tm)!) });
     }

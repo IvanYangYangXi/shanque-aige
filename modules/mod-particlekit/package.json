@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "粒子工坊 · 分阶段模块栈、确定性模拟、预算池与实时三维预览",
+  "descriptionEn": "Particle workshop with staged modules, deterministic simulation, budget pools and live 3D preview",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts",

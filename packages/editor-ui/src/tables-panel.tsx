@@ -1,4 +1,5 @@
-import { currentText, useText } from './i18n';
+import { workflowDetail } from './display-messages';
+import { translate, currentText, useText } from './i18n';
 import { NumberInput, ColorInput } from './panels';
 // 编辑器：配表面板、工作流面板、预制体信息、场景切换，以及运行时配表数据的同步（docs/05 第 1、6、7、10 节）。
 // 所有修改都走 Core（table.write / prefab.* / scene.manage / workflow.update），撤销统一用 Ctrl+Z。
@@ -15,6 +16,14 @@ import { addLocalLog, get, set, toast, useStore } from './store';
 type Row = Record<string, unknown> & { id: string };
 interface TableInfo { name: string; title?: string; rows: number; columns: number; errors: number; file: string }
 interface CheckItem { id: string; label: string; kind: string; manual: boolean; status: 'pass' | 'fail' | 'pending' | 'unavailable'; detail?: string }
+
+function workflowHint(h: string, wf: WorkflowStatus, tx: ReturnType<typeof useText>) {
+  if (tx.locale === 'zh-CN') return h;
+  if (h.startsWith('当前阶段「')) return 'Pending · ' + wf.checks.filter(c => c.status !== 'pass').map(c => tx.label(c.label)).join(', ');
+  if (h.startsWith('阶段「') && wf.stages[wf.index]) return 'Checks passed. Run workflow_update(action="advance") to enter ' + tx.label(wf.stages[wf.index]!.label) + '.';
+  return tx.label(h);
+}
+
 interface WorkflowStatus { stage: string; label: string; index: number; total: number; output: string; stages: { id: string; label: string; status: string }[]; checks: CheckItem[]; hints: string[] }
 
 const useLane = create<{ tables: TableInfo[]; current: string | null; workflow: WorkflowStatus | null; tick: number }>(() => ({ tables: [], current: null, workflow: null, tick: 0 }));
@@ -48,7 +57,7 @@ export function initTablesSync(r: Rpc) {
   r.onState((s) => { if (s === 'open') setTimeout(() => { void refreshTables(); void refreshWorkflow(); }, 0); });
   r.onEvent((e: { type: string; tables?: string[]; source?: string }) => {
     if (e.type === 'tables.changed') {
-      void refreshTables().then(() => { if (get().playing) addLocalLog('info', '配表热更新：' + (e.tables ?? []).join('、') + '（运行中的数据已替换）', 'runtime'); });
+      void refreshTables().then(() => { if (get().playing) addLocalLog('info', translate('配表热更新：') + (e.tables ?? []).join('、') + translate('（运行中的数据已替换）'), 'runtime'); });
       void refreshWorkflow();
     } else if (e.type === 'workflow.changed' || e.type === 'history.changed' || e.type === 'prefabs.changed') void refreshWorkflow();
   });
@@ -195,15 +204,15 @@ export function WorkflowPanel() {
   return (
     <div className="workflow-panel">
       <div className="wf-stages">
-        {wf.stages.map((s, i) => <span key={s.id} className={'wf-stage ' + s.status + (s.id === wf.stage ? ' cur' : '')} title={s.id}>{i + 1} {s.label}</span>)}
+        {wf.stages.map((s, i) => <span key={s.id} className={'wf-stage ' + s.status + (s.id === wf.stage ? ' cur' : '')} title={s.id}>{i + 1} {tx.label(s.label)}</span>)}
       </div>
       <div className="wf-body">
-        <div><b>{tx('当前阶段：')}{wf.label}</b> <span className="muted">（{wf.index}/{wf.total}{tx('）产出：')}{wf.output}</span></div>
+        <div><b>{tx('当前阶段：')}{tx.label(wf.label)}</b> <span className="muted">（{wf.index}/{wf.total}{tx('）产出：')}{tx.label(wf.output)}</span></div>
         {wf.checks.map((c) => (
           <div key={c.id} className={'wf-check ' + c.status}>
             <span className="icon">{ICON[c.status]}</span>
-            <span className="name">{c.label}{c.manual && <span className="muted">{tx('（人工确认）')}</span>}</span>
-            {c.detail && c.status !== 'pass' && <span className="muted detail">{c.detail}</span>}
+            <span className="name">{tx.label(c.label)}{c.manual && <span className="muted">{tx('（人工确认）')}</span>}</span>
+            {c.detail && c.status !== 'pass' && <span className="muted detail">{workflowDetail(c, tx)}</span>}
             {(c.manual || c.status === 'unavailable') && (c.status === 'pass'
               ? <button onClick={() => void call('workflow.update', { action: 'unconfirm', check: c.id })}>{tx('取消确认')}</button>
               : <button onClick={() => void call('workflow.update', { action: 'confirm', check: c.id })}>{tx('确认')}</button>)}
@@ -211,10 +220,10 @@ export function WorkflowPanel() {
         ))}
         <div className="wf-actions">
           <button disabled={blocking.length > 0} onClick={() => void call('workflow.update', { action: 'advance' })}>{tx('进入下一阶段')}</button>
-          <button onClick={async () => { const reason = await ask({ title: tx('跳过阶段「') + wf.label + '」', message: tx('写一下原因（会记录在 design/workflow.json）'), input: '' }); if (reason) void call('workflow.update', { action: 'skip', reason }); }}>{tx('跳过…')}</button>
+          <button onClick={async () => { const reason = await ask({ title: tx('跳过阶段「') + tx.label(wf.label) + '」', message: tx('写一下原因（会记录在 design/workflow.json）'), input: '' }); if (reason) void call('workflow.update', { action: 'skip', reason }); }}>{tx('跳过…')}</button>
           <button disabled={wf.index <= 1} onClick={async () => { const reason = await ask({ title: tx('回到上一阶段'), message: tx('写一下原因'), input: '' }); if (reason) void call('workflow.update', { action: 'back', reason }); }}>{tx('回退…')}</button>
         </div>
-        {wf.hints.map((h, i) => <div key={i} className="muted">· {h}</div>)}
+        {wf.hints.map((h, i) => <div key={i} className="muted">· {workflowHint(h, wf, tx)}</div>)}
       </div>
     </div>
   );
@@ -224,13 +233,13 @@ export function WorkflowPanel() {
 
 export async function createPrefabFromSelection() {
   const sel = get().selection;
-  if (sel.length !== 1) { toast('先选中一个对象（多个对象请先 Ctrl+G 打组）'); return; }
+  if (sel.length !== 1) { toast(translate('先选中一个对象（多个对象请先 Ctrl+G 打组）')); return; }
   const e = get().doc?.entities.find((x) => x.id === sel[0]);
-  if (!e || e.prefab || e.fromInstance) { toast('预制体实例不能再创建预制体（暂不支持嵌套）'); return; }
+  if (!e || e.prefab || e.fromInstance) { toast(translate('预制体实例不能再创建预制体（暂不支持嵌套）')); return; }
   const name = await ask({ title: '创建预制体', message: currentText()('会保存到 prefabs/<名字>.prefab.json，并把选中的对象换成预制体实例（可以撤销）'), input: e.name });
   if (!name) return;
   const r = await call<{ prefab: { path: string }; instance: string | null }>('prefab.create', { scene: get().scene, id: e.id, name });
-  if (r) { toast('已创建预制体 ' + r.prefab.path); if (r.instance) A.select([r.instance]); }
+  if (r) { toast(translate('已创建预制体') + ' ' + r.prefab.path); if (r.instance) A.select([r.instance]); }
 }
 
 export function PrefabInfo({ entity }: { entity: EntityData }) {

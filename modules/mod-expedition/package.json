@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "撤离收益、阵亡损失与背包结算",
+  "descriptionEn": "Extraction rewards, losses on defeat and inventory settlement",
   "aige": {
     "entry": "src/index.ts",
     "plugin": {

@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import { NumberInput, ColorInput } from './panels';
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
@@ -87,7 +87,7 @@ export async function showNavMesh(v: Viewport, on: boolean): Promise<void> {
   setWt({ navVisible: on });
   if (!on || !rpc) return;
   const res = await rpc.call<{ data: string | null; meta: { stats: { tiles: number; polygons: number; coverage: number | null } } | null }>('navmesh.get', { scene: getEditor().scene });
-  if (!res.data) { toast('还没有烘焙导航网格：用 navmesh_bake'); return; }
+  if (!res.data) { toast(translate('还没有烘焙导航网格：用 navmesh_bake')); return; }
   const nav = await NavRuntime.load(fromBase64(res.data));
   const dm = nav.debugMesh();
   nav.dispose();
@@ -101,7 +101,7 @@ export async function showNavMesh(v: Viewport, on: boolean): Promise<void> {
   navMesh = m;
   v.view.scene.add(m);
   const st = res.meta?.stats;
-  if (st) toast('导航网格：' + st.tiles + ' 个 Tile，' + st.polygons + ' 个多边形' + (st.coverage !== null ? '，覆盖 ' + Math.round(st.coverage * 100) + '%' : ''));
+  if (st) toast(translate('导航网格：') + st.tiles + ' ' + translate('个 Tile，') + st.polygons + ' ' + translate('个多边形') + (st.coverage !== null ? translate('，覆盖') + ' ' + Math.round(st.coverage * 100) + '%' : ''));
 }
 
 // ---------------- 笔刷 ----------------
@@ -181,7 +181,7 @@ class Brush {
       const layer=worldSettingsOf(getEditor().doc)?.heightLayers?.find(l=>l.id===brush.heightLayer);
       if(!layer?.visible || !layer.opacity || layer.owner){
         e.stopImmediatePropagation();
-        toast('当前高度层不可写，请启用绘制或选择其他雕刻层');
+        toast(translate('当前高度层不可写，请启用绘制或选择其他雕刻层'));
         return;
       }
     }
@@ -281,14 +281,14 @@ class Brush {
         const circle = (p: [number, number]) => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos((i / 16) * Math.PI * 2) * s.radius, p[1] + Math.sin((i / 16) * Math.PI * 2) * s.radius] as [number, number]);
         if (s.erase) await rpc!.call('foliage.scatter', { scene, action: 'erase', erase: { polygons: this.points.map(circle), types: s.foliageType ? [s.foliageType] : undefined }, label: '擦除植被' });
         else {
-          if (!s.foliageType) { toast('请先选择或新增植被种类'); return; }
+          if (!s.foliageType) { toast(translate('请先选择或新增植被种类')); return; }
           const rules = this.points.map((p) => ({ type: s.foliageType, density: s.density, polygon: circle(p), minSpacing: 1 / Math.sqrt(s.density) * 0.6, seed: Math.floor(Math.random() * 1e6) }));
           await rpc!.call('foliage.scatter', { scene, rules, label: '植被笔刷：' + s.foliageType });
         }
       }
     } catch (e) {
-      toast('笔刷失败：'+((e as Error).message??e));
-      addLocalLog('error', '笔刷失败：' + ((e as Error).message ?? e));
+      toast(translate('笔刷失败：')+((e as Error).message??e));
+      addLocalLog('error', translate('笔刷失败：') + ((e as Error).message ?? e));
       const w = this.v.view.world;
       if (scene===getEditor().scene && points===this.points) {
         for (const [k,c] of snapshot) w?.setTerrainData(k,c.clone());
@@ -319,7 +319,7 @@ class Brush {
       if (handle.component==='Spline') {
         const s=getEditor().doc?.entities.find(e=>e.id===handle.id)?.components.Spline as import('@aige/core').RoadData;
         if ((handle.index===0 && s.startJunction) || (handle.index===s.points.length-1 && s.endJunction)) {
-          toast('该端点已连接，请拖动路口入口或先断开连接');
+          toast(translate('该端点已连接，请拖动路口入口或先断开连接'));
           return true;
         }
       }
@@ -342,7 +342,7 @@ class Brush {
       if (!p) return false;
       e.stopImmediatePropagation();
       if (component==='Spline' && (ent.components.Spline as import('@aige/core').RoadData).endJunction) {
-        toast('终点已连接路口，请使用段中插点或先断开终点');
+        toast(translate('终点已连接路口，请使用段中插点或先断开终点'));
         return true;
       }
       const local = node.worldToLocal(p.clone());
@@ -351,7 +351,7 @@ class Brush {
       const s=ent.components.Spline as RoadData|undefined;
       if(doc && component==='Spline' && s?.road && !s.closed){
         const ends=roadEnds(doc.entities);
-        if(mate(ends,ent.id,s.points.length-1)) { toast('终点已连接，请从空闲端续建'); return true; }
+        if(mate(ends,ent.id,s.points.length-1)) { toast(translate('终点已连接，请从空闲端续建')); return true; }
         const m=entityMatrices(doc.entities)(ent.id);
         const t=nearest(candidates(ends,ent.id),p.toArray(),transformPoint(m,s.points.at(-1)!));
         if(t){
@@ -392,8 +392,8 @@ class Brush {
       c.detach=e.altKey;
       c.target=(c.peer || e.altKey || e.shiftKey || d.axis) ? undefined : nearest(c.pool,p.toArray(),c.neighbor);
       if(c.target) p.fromArray(c.target.at);
-      const label=c.target ? '吸附 · '+c.target.name+(c.target.i?' 终点':' 起点') :
-        c.peer ? (c.detach?'断开连接':'联动 · '+c.peer.name+'  · Alt 断开') : '';
+      const label=c.target ? translate('吸附 ·') + ' '+c.target.name+(c.target.i?' ' + translate('终点'):' ' + translate('起点')) :
+        c.peer ? (c.detach?translate('断开连接'):translate('联动 ·') + ' '+c.peer.name+' ' + translate('· Alt 断开')) : '';
       if(label){
         if(!this.hint){
           this.hint=document.createElement('div');
@@ -450,7 +450,7 @@ class Brush {
       if (Math.hypot(lp.x,lp.z)<.1) {
         d.mesh.position.copy(d.mesh.parent!.worldToLocal(d.origin));
         d.mesh.userData.previewPort(d.mesh.position);
-        toast('请让路口入口离开中心');
+        toast(translate('请让路口入口离开中心'));
         return;
       }
       ports[d.index]=[+lp.x.toFixed(3),ports[d.index]![1],+lp.z.toFixed(3)];

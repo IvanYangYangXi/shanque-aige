@@ -1,4 +1,4 @@
-import { currentText, useText } from './i18n';
+import { translate, currentText, useText } from './i18n';
 // UI 编辑模式（docs/05 第 6.4 节）：游戏界面 ui/*.ui.json 的可视化编辑。画布用运行时同一套渲染（ScreenView），所见即所得。
 // 所有修改都走 Core 的 uiDoc.edit（一次操作 = 一个可撤销事务，撤销历史里区分 AI 和你）；拖动和缩放时只在本地预览，松开才提交。
 import { useUiNavigation } from './ui-navigation';
@@ -68,7 +68,7 @@ export async function openScreen(name: string): Promise<void> {
   const ids = new Set<string>();
   if (r.doc) walkWidgets(r.doc.widgets, (w) => ids.add(w.id));
   setUi({ open: r.name, doc: r.doc, preview: null, sel: getUi().open === r.name ? getUi().sel.filter((x) => ids.has(x)) : [] });
-  if (r.error) toast('界面文件有问题：' + r.error);
+  if (r.error) toast(translate('界面文件有问题：') + r.error);
 }
 
 /** 一次修改 = 一个事务 */
@@ -516,7 +516,7 @@ export function copySel(): void {
   const list = topSel().map((id) => findWidget(d, id)?.widget).filter((x): x is UiWidget => !!x);
   setUi({ clipboard: JSON.parse(JSON.stringify(list)) });
   try { void navigator.clipboard?.writeText(JSON.stringify({ aigeUi: list })); } catch { /* 剪贴板不可用 */ }
-  toast('已复制 ' + list.length + ' 个控件');
+  toast(translate('已复制') + ' ' + list.length + ' ' + translate('个控件'));
 }
 
 export async function paste(): Promise<void> {
@@ -607,7 +607,7 @@ export function UiLeft() {
 
 async function addWidget(type: UiWidgetType): Promise<void> {
   const d = curDoc();
-  if (!d) { toast('先新建或打开一个界面'); return; }
+  if (!d) { toast(translate('先新建或打开一个界面')); return; }
   const s = getUi().sel;
   const t = s.length === 1 ? findWidget(d, s[0]!) : null;
   const parent = t && UI_CONTAINERS.has(t.widget.type) ? t.widget.id : null;
@@ -823,7 +823,7 @@ function UiField({ f, value, onCommit, dim, onReset }: { f: UiFieldDef; value: u
     case 'strings': input = <TextInput value={((value as string[]) ?? []).join('、')} onCommit={(v) => onCommit(v.split(/[、,，]/).map((s) => s.trim()).filter(Boolean))} placeholder={tx('用 、 分隔')} />; break;
     case 'json': input = <JsonInput value={value} onCommit={onCommit} />; break;
   }
-  return <div className={'field' + (dim ? ' dim' : '')} title={f.help}><label>{tx.label(f.label)}{onReset && <span className="reset" title={tx('恢复默认')} onClick={onReset}> ↺</span>}</label>{input}</div>;
+  return <div className={'field' + (dim ? ' dim' : '')} title={f.help && tx.label(f.help)}><label>{tx.label(f.label)}{onReset && <span className="reset" title={tx('恢复默认')} onClick={onReset}> ↺</span>}</label>{input}</div>;
 }
 
 function Vec({ value, n, onCommit, min, max }: { min?: number; max?: number; value: number[]; n: number; onCommit: (v: number[]) => void }) {
@@ -843,7 +843,7 @@ function JsonInput({ value, onCommit }: { value: unknown; onCommit: (v: unknown)
   const [t, setT] = useState(text);
   const [bad, setBad] = useState(false);
   useEffect(() => { setT(text); setBad(false); }, [text]);
-  return <textarea className={'ui-textarea mono' + (bad ? ' bad' : '')} rows={2} value={t} onChange={(e) => setT(e.target.value)} onBlur={() => { if (t === text) return; try { onCommit(JSON.parse(t)); setBad(false); } catch { setBad(true); toast('不是合法的 JSON'); } }} />;
+  return <textarea className={'ui-textarea mono' + (bad ? ' bad' : '')} rows={2} value={t} onChange={(e) => setT(e.target.value)} onBlur={() => { if (t === text) return; try { onCommit(JSON.parse(t)); setBad(false); } catch { setBad(true); toast(translate('不是合法的 JSON')); } }} />;
 }
 
 /** 锚点：3×3 点 + 横向拉伸（行）+ 竖向拉伸（列）+ 全拉伸 */

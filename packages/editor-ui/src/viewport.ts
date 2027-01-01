@@ -1,3 +1,4 @@
+import { translate, currentText } from './i18n';
 // 视口控制器：渲染、相机、点选、变换手柄、选中描边、Play、截图。只读 store，修改一律通过 actions 走命令总线。
 import { selectCurvePoint, useCurveSelection } from './curve-selection';
 import * as THREE from 'three/webgpu';
@@ -186,7 +187,7 @@ export class Viewport {
     this.lowGfxScale = Number(qs.get('pr')) || 0;
     this.applyGfx(false);
     set({ stats: { ...get().stats, backend, gpu, fps: 0, software: this.software, lowGfx: this.lowGfx, gfxMode: this.gfxMode } });
-    addLocalLog(this.software ? 'warn' : 'info', '渲染后端：' + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? '。这个页面没有用到显卡（软件渲染），阴影贴图已按后端能力降到 ' + shadowSize + '²；画质可在「视口 ▾ → 画质」里改' : ''));
+    addLocalLog(this.software ? 'warn' : 'info', translate('渲染后端：') + backend + (gpu ? '（' + gpu + '）' : '') + (this.software ? translate('。这个页面没有用到显卡（软件渲染），阴影贴图已按后端能力降到') + ' ' + shadowSize + translate('²；画质可在「视口 ▾ → 画质」里改') : ''));
 
     this.grid.userData.editorOnly = true;
     (this.grid.material as THREE.Material).depthWrite = false;
@@ -200,7 +201,7 @@ export class Viewport {
     this.cam.onFinish = () => { void this.flushPilot(); };
     this.cam.onSpeedChange = (s, source) => {
       set({ stats: { ...get().stats, camSpeed: s } });
-      if (source === 'wheel') toast('飞行速度 ' + camSpeedLabel(s) + ' m/s');
+      if (source === 'wheel') toast(translate('飞行速度') + ' ' + camSpeedLabel(s) + ' m/s');
     };
 
     const gizmo = new TransformControls(this.camera, this.canvas);
@@ -289,7 +290,7 @@ export class Viewport {
     this.forceDraw = true;
     set({ stats: { ...get().stats, software: this.software, lowGfx: low, gfxMode: this.gfxMode } });
     if (notify) {
-      const msg = '画质：' + GFX_LABEL[this.gfxMode] + (low ? '（低画质编辑：16 万像素预算、关阴影）' : '（按设备分辨率、开阴影）');
+      const msg = translate('画质：') + currentText().label(GFX_LABEL[this.gfxMode]) + (low ? translate('（低画质编辑：16 万像素预算、关阴影）') : translate('（按设备分辨率、开阴影）'));
       toast(msg);
       addLocalLog('info', msg);
     }
@@ -677,7 +678,7 @@ export class Viewport {
   // ---------- Play ----------
   async startPlay(seed = 1, timeScale = 1, scripts: ScriptBundle | null = null, input?: InputConfig, scriptEvents?: Pick<ScriptHostCallbacks, 'onError' | 'onLog' | 'onApplied'>, opts: { paused?: boolean; uiDocs?: UiDoc[] } = {}): Promise<void> {
     const doc = get().doc;
-    if (!doc) throw new Error('场景还没有加载');
+    if (!doc) throw new Error(translate('场景还没有加载'));
     this.switchCamera(null);
     this.stopPlay();
     this.gizmo.detach();
@@ -691,7 +692,7 @@ export class Viewport {
       project: get().project?.name ?? 'project', scene: get().scene ?? 'scenes/main.scene.json',
       loadScene: this.cb.loadScene ? (s) => this.cb.loadScene!(s) : undefined,
       forceTier: /^T[0-3]$/.test(tierParam ?? '') ? (tierParam as Tier) : undefined,
-      onTierChange: (t, reason) => toast('性能档位 ' + t + '：' + reason),
+      onTierChange: (t, reason) => toast(translate('性能档位') + ' ' + t + '：' + reason),
       // 游戏 UI 避开顶部的运行工具栏（暂停 / 单步 / 倍速）；设备预览时设备框已经在工具栏下面
       uiSafeTop: currentDevice() ? 0 : EDITOR_UI_SAFE_TOP,
       // 设备预览：按设备 DPR（再受档位上限约束）；软件渲染时仍守低画质的像素预算
@@ -831,7 +832,7 @@ export class Viewport {
             this.container.appendChild(label);
             this.curveLabels.push(label);
           }
-          const text=port?'入口 '+(index+1):first?'起点':last?'终点':'点 '+(index+1);
+          const text=port?translate('入口') + ' '+(index+1):first?translate('起点'):last?translate('终点'):translate('控制点编号')+(index+1);
           if (label.textContent!==text) label.textContent=text;
           label.dataset.kind=port?'port':first?'start':last?'end':'point';
           label.setAttribute('aria-pressed',String(selected));

@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 import { Divider } from './divider';
 // 资源浏览器（底部）和资源属性（右侧）。资源属性只显示资产本身的设置，场景实例的参数在 Details。
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -382,7 +382,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
       </div>
       {doc.parent !== 'post' && <><div className="comp">
         <div className="comp-title"><span>{tx('基础参数')}</span></div>
-        {P.order.map((k) => <FieldEditor key={k} label={P.fields[k]!.label ?? k} def={P.fields[k]!} value={(doc.params as Record<string, unknown>)[k]} onCommit={(v) => edit('params.' + k, v)} onPreview={(v) => A.previewMaterial(a.guid, 'params.' + k, v)} />)}
+        {P.order.map((k) => <FieldEditor key={k} label={tx.label(P.fields[k]!.label ?? k)} def={P.fields[k]!} value={(doc.params as Record<string, unknown>)[k]} onCommit={(v) => edit('params.' + k, v)} onPreview={(v) => A.previewMaterial(a.guid, 'params.' + k, v)} />)}
       </div>
       <div className="comp">
         <div className="comp-title"><span>{tx('贴图')}</span></div>
@@ -390,7 +390,7 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
           if (parentForSlot(slot)) return null;
           const disabled = (slot === 'orm' && separate) || ((slot === 'roughness' || slot === 'metallic' || slot === 'ao') && ormMode);
           return (
-            <div key={slot} className={'field' + (disabled ? ' disabled' : '')} title={TEXTURE_SLOTS[slot].description + (disabled ? tx('（ORM 和单独贴图二选一）') : '')}>
+            <div key={slot} className={'field' + (disabled ? ' disabled' : '')} title={tx.label(TEXTURE_SLOTS[slot].description) + (disabled ? tx('（ORM 和单独贴图二选一）') : '')}>
               <label>{tx.label(TEXTURE_SLOTS[slot].label)}</label>
               {disabled ? <span className="muted">{tx('与')} {slot === 'orm' ? tx('单独贴图') : 'ORM'} {tx('互斥')}</span> : <AssetPicker kind="texture" value={doc.textures[slot] ?? null} onCommit={(v) => edit('textures.' + slot, v)} />}
             </div>
@@ -412,20 +412,20 @@ function MaterialEditor({ a }: { a: AssetRecord }) {
         const on = special || !!v.enabled;
         return (
           <div key={f.name} className="comp">
-            <div className="comp-title" title={f.description}><span>{!special && <input type="checkbox" checked={on} onChange={(e) => edit('features.' + f.name + '.enabled', e.target.checked)} />} {f.label}</span><span className="muted">{special ? tx('母材质参数') : tx('通用特性')}</span></div>
+            <div className="comp-title" title={tx.label(f.description)}><span>{!special && <input type="checkbox" checked={on} onChange={(e) => edit('features.' + f.name + '.enabled', e.target.checked)} />} {tx.label(f.label)}</span><span className="muted">{special ? tx('母材质参数') : tx('通用特性')}</span></div>
             {on && f.name === 'outline' && <div className="muted">{doc.alpha.mode==='blend'
               ? tx('主体为半透明，已跳过描边。')
               : tx('材质 ID 为 -1 时应用到全部可用分区。每个选中的非透明分区额外绘制一次背面。')}</div>}
             {on && f.name === 'roadSurface' && <>
               <div className="muted">{tx('ID 0 为主体，ID 1 为路缘，透明模式由路缘所用材质决定。路缘宽度为 0 时只绘制主体。底纹用 UV0。方向层用 UV1，横跨路宽，纵向沿曲线重复。路口仅保留底纹。')}</div>
               {parent.slots.map(slot =>
-                <div key={slot} className="field" title={TEXTURE_SLOTS[slot].description}>
+                <div key={slot} className="field" title={tx.label(TEXTURE_SLOTS[slot].description)}>
                   <label>{tx.label(TEXTURE_SLOTS[slot].label)}</label>
                   <AssetPicker kind="texture" value={doc.textures[slot] ?? null} onCommit={v=>edit('textures.'+slot,v)}/>
                 </div>)}
               <div className="muted">{tx('方向层 Alpha 控制叠色。真半透模式下，路缘遮罩和基础色 Alpha 控制边缘过渡，宽度 0 关闭。')}</div>
             </>}
-            {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={f.def.fields[k]!.label ?? k} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} onPreview={(nv) => A.previewMaterial(a.guid, 'features.' + f.name + '.' + k, nv)} />)}
+            {on && f.def.order.filter((k) => k !== 'enabled').map((k) => <FieldEditor key={k} label={tx.label(f.def.fields[k]!.label ?? k)} def={f.def.fields[k]!} value={v[k] ?? f.def.fields[k]!.default} onCommit={(nv) => edit('features.' + f.name + '.' + k, nv)} onPreview={(nv) => A.previewMaterial(a.guid, 'features.' + f.name + '.' + k, nv)} />)}
           </div>
         );
       })}
@@ -442,7 +442,7 @@ export function useModelTemplate(guid: string | null | undefined): { tpl: ModelT
     if (!guid) return;
     let alive = true;
     const v = A.viewport();
-    if (!v) { setState({ tpl: null, err: '视口还没有初始化' }); return; }
+    if (!v) { setState({ tpl: null, err: translate('视口还没有初始化') }); return; }
     v.assets.model(guid).then((tpl) => alive && setState({ tpl, err: null })).catch((e) => alive && setState({ tpl: null, err: (e as Error).message }));
     return () => { alive = false; };
   }, [guid, version]);
@@ -463,7 +463,7 @@ function TexChip({ t, label, missing }: { t: Texture; label: string; missing: bo
 }
 
 const Swatch = ({ color }: { color: string }) => <span className="swatch" style={{ background: color }} />;
-const matName = (g: string | null | undefined, list: AssetRecord[]) => (g ? list.find((x) => x.guid === g)?.name ?? '缺失：' + g : null);
+const matName = (g: string | null | undefined, list: AssetRecord[]) => (g ? list.find((x) => x.guid === g)?.name ?? translate('缺失：') + g : null);
 
 /** 资源属性：模型自带材质槽 + 资源默认材质（所有实例生效） */
 function AssetSlots({ a }: { a: AssetRecord }) {

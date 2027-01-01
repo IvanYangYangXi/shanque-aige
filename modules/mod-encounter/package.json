@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "遭遇和波次、刷怪点、刷怪区、清场判定（docs/09 第 4 节）",
+  "descriptionEn": "Encounters, waves, spawn points, regions and clear conditions (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

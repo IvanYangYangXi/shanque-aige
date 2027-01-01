@@ -24,7 +24,9 @@ node packages/cli/dist/aige.mjs new sky-hop --dir ../Projects --template platfor
 node packages/cli/dist/aige.mjs open ../Projects/sky-hop --browser
 ```
 
-点 **▶ 运行** 或按 **Ctrl+P**。用 **A / D** 移动，按住 **空格** 跳得更高，按 **R** 重来。停止后，选中大纲里的 `Player` 查看组件。右上角 **EN / 中文** 可随时切换主编辑器语言，工程名称和游戏文字保持原样。
+点 **▶ 运行** 或按 **Ctrl+P**。用 **A / D** 移动，按住 **空格** 跳得更高，按 **R** 重来。停止后，选中大纲里的 `Player` 查看组件。
+
+**中英切换**　Hub、编辑器和机器人实验室都可用 **EN / 中文** 切换语言。试玩和仿真会继续运行，工程名称和游戏文字保持原样。
 
 <a id="experiment"></a>
 ## 复现这次跳跃实验

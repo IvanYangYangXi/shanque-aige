@@ -1,3 +1,4 @@
+import { useText } from '../i18n';
 import {useMemo} from 'react';
 import {duration,type Trace} from '@aige/runtime/robotics';
 import type {Recording} from './record';
@@ -6,6 +7,7 @@ export function Scope({trace,time,view,zoom,seek,record}:{
   trace:Trace; time:number; view:'angle'|'torque'|'speed'|'yaw';zoom:boolean;
   seek:(t:number)=>void;record:Recording|null;
 }){
+  const tx = useText();
   const n=zoom?200:duration;
   const series=trace[view], s=trace.setup;
   const reference=view==='angle'?s.target:view==='yaw'?s.yaw:view==='torque'?s.torque:0;
@@ -36,16 +38,16 @@ export function Scope({trace,time,view,zoom,seek,record}:{
   const read=(v:number)=>v.toFixed(precision)+' '+unit;
   return <div className="scope">
     <div className="legend">
-      <span className="mint">实算　{read(series[time])}</span>
-      {view!=='speed'&&<span className="gold">{view==='torque'?'限幅 ±':'目标　'}{read(reference)}</span>}
-      {overlay&&<span className="blue">对照　{other && Number.isFinite(other[time])?read(other[time]):'—'}</span>}
+      <span className="mint">{tx('实算')}　{read(series[time])}</span>
+      {view!=='speed'&&<span className="gold">{view==='torque'?tx('限幅 ±'):tx('目标')+'　'}{read(reference)}</span>}
+      {overlay&&<span className="blue">{tx('对照')}　{other && Number.isFinite(other[time])?read(other[time]):'—'}</span>}
     </div>
     <div className="plot" data-testid="plot"
       onPointerDown={e=>{const el=e.currentTarget; el.setPointerCapture(e.pointerId);seek(Math.round(n*Math.max(0,Math.min(1,(e.clientX-el.getBoundingClientRect().left)/el.clientWidth))));}}
       onPointerMove={e=>{const el=e.currentTarget;if(el.hasPointerCapture(e.pointerId))seek(Math.round(n*Math.max(0,Math.min(1,(e.clientX-el.getBoundingClientRect().left)/el.clientWidth))));}}>
       {[0,.25,.5,.75,1].map(k=><div className="grid-y" key={k} style={{top:k*100+'%'}}><span>{tick(high-(high-low)*k)}</span></div>)}
       {[0,.2,.4,.6,.8,1].map(k=><div className="grid-x" key={k} style={{left:k*100+'%'}}><span>{k*n} ms</span></div>)}
-      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-label="仿真曲线">
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-label={tx('仿真曲线')}>
         <defs><linearGradient id="wash" x2="0%" y2="100%"><stop stopColor="#48e3b7" stopOpacity=".16"/><stop offset="1" stopColor="#48e3b7" stopOpacity=".01"/></linearGradient></defs>
         <path fill="url(#wash)" d={main+' L1000 100 L0 100Z'}/>
         {[reference,...(view==='torque'?[-reference]:[])].map(v=><path key={v} stroke="#f5b75a" strokeDasharray="5 5" d={'M0 '+y(v)+'H1000'}/>)}

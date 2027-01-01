@@ -1,4 +1,4 @@
-import { useText } from './i18n';
+import { translate, useText } from './i18n';
 // 新手引导（docs/05 第 10 节）和帮助菜单（导出问题报告，docs/05 第 11 节）。
 import { useState } from 'react';
 import { useToolbarMenu } from './toolbar-menu';
@@ -47,12 +47,12 @@ export async function exportReport(): Promise<void> {
   if (!rpc) return;
   const st = get().stats;
   try {
-    toast('正在导出问题报告…');
+    toast(translate('正在导出问题报告…'));
     const r = await rpc.call<{ path: string; bytes: number }>('report.export', { client: { backend: st.backend, gpu: st.gpu, userAgent: navigator.userAgent, screen: screen.width + 'x' + screen.height + '@' + devicePixelRatio } });
-    toast('问题报告已导出：' + r.path);
-    addLocalLog('info', '问题报告已导出（不含资产文件）：' + r.path + '（' + (r.bytes / 1024).toFixed(1) + ' KB）');
+    toast(translate('问题报告已导出：') + r.path);
+    addLocalLog('info', translate('问题报告已导出（不含资产文件）：') + r.path + '（' + (r.bytes / 1024).toFixed(1) + ' KB）');
   } catch (e) {
-    addLocalLog('error', '导出问题报告失败：' + (e as Error).message);
+    addLocalLog('error', translate('导出问题报告失败：') + (e as Error).message);
   }
 }
 

@@ -2,7 +2,7 @@ import { useText } from './i18n';
 import { useRef, useState } from 'react';
 import { getRpc } from './actions';
 
-type Item = { name: string; version: string; dependencies: string[]; description: string; error?: string;
+type Item = { name: string; version: string; dependencies: string[]; description: string; descriptionEn?: string; error?: string;
   plugin?: { api: number; kind: string; provides: string[]; requires: string[]; conflicts: string[]; tags: string[] } };
 type Catalog = { current: Record<string, string>; available: Item[] };
 type Plan = { added: string[]; removed: string[]; updated: string[]; conflicts: string[]; token: string };
@@ -42,7 +42,7 @@ export function ModuleButton() {
   const shown = data?.available.filter(m => {
     if (filter === 'enabled' && !data.current[m.name]) return false;
     if (filter === 'plugin' && !m.plugin) return false;
-    const text = [m.name, m.description, m.plugin?.kind, ...m.plugin?.tags ?? [], ...m.plugin?.provides ?? [], ...m.dependencies].join(' ').toLowerCase();
+    const text = [m.name, m.description, m.descriptionEn, m.plugin?.kind, ...m.plugin?.tags ?? [], ...m.plugin?.provides ?? [], ...m.dependencies].join(' ').toLowerCase();
     return query.trim().toLowerCase().split(/\s+/).every(term => text.includes(term));
   }) ?? [];
   return <>
@@ -66,7 +66,7 @@ export function ModuleButton() {
               choose(e.target.checked ? [...chosen, m.name] : chosen.filter((n) => n !== m.name)); preview(undefined); show('');
             }} />
             <span style={{ flex: 1, whiteSpace: 'normal' }}>
-              <b>{m.name}</b>　<span className="muted">{m.version}</span><br />{m.description}
+              <b>{m.name}</b>　<span className="muted">{m.version}</span><br />{tx.locale === 'en' ? m.descriptionEn ?? m.description : m.description}
               {m.error && <div style={{color:'var(--err)'}}>{tx('清单异常：')}{m.error}</div>}
               {m.plugin && <div style={{marginTop:4}}>
                 <span style={{color:'var(--ok)'}}>{m.plugin.provides.join(' · ')}</span>

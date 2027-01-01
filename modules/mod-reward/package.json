@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "奖励池、稀有度、三选一、前置条件（docs/09 第 4 节）",
+  "descriptionEn": "Reward pools, rarity, three-way choices and prerequisites (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"
