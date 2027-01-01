@@ -81,8 +81,9 @@ plugin-workbuddy/aige/
 用户安装 AIGE 桌面端（注册 aige 命令行）→ 安装 aige MCP 连接器并在 WorkBuddy 里点“信任”（现阶段见 1.1 节；以后改为安装 WorkBuddy 插件）
 → 用户说“我想做一个类似哈迪斯的游戏”
 → aige-guide 技能 → project_create(template=roguelike-hades，dir=当前会话工作空间) → 返回编辑器 URL
-→ agent 把 URL 打开到预览面板（左边对话，右边编辑器）
-→ 按阶段推进；每一步都用 project_status 和检查清单来驱动
+→ Agent 尽早在可见的预览区打开工程（左边对话，右边山雀编辑器），已有页面就复用
+→ 按阶段推进，用 project_status 核对进度，在视口展示搭建过程和可玩环节
+→ 交付前确认最新场景可见，保留窗口供用户试玩
 ```
 
 ## 3. 七阶段创作流程
@@ -123,7 +124,7 @@ plugin-workbuddy/aige/
 ## 5. 技能的写法
 
 - 每个阶段技能都包含：目标、开始前读取 project_status、具体步骤、要用到的工具、完成标准、常见错误和处理方法。
-- 统一要求：做完每一步都要调用 project_status，并按 `hints.next` 继续；连接器报 EDITOR_UNAVAILABLE 时停下来，提示用户启动 AIGE。
+- 统一要求：做完每一步都要调用 project_status，并按 `hints.next` 继续；遇到 EDITOR_UNAVAILABLE 时，先核对工程并尝试恢复原页面。仍无法打开时，说明原因并给出启动器入口。
 - 技能里不能写死具体的游戏内容，游戏相关的知识放在模板自带的 `design/` 文档里。
 
 ## 6. 资源生成的协作方式

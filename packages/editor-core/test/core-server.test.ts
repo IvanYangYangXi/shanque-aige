@@ -155,6 +155,21 @@ describe('Core', () => {
   });
 });
 describe('编辑器页面心跳与运行状态自愈', () => {
+  it('只在全部页面都不可见时提示复用页面，避免重复开窗', async () => {
+    const ed = await RpcClient.connect(core.port, core.token, 'editor');
+    const other = await RpcClient.connect(core.port, core.token, 'editor');
+    const hints = async () => (await ai.call('project.status')).hints.join(' ');
+    try {
+      await ed.call('hello', { role: 'editor', visible: false });
+      await other.call('hello', { role: 'editor', visible: true });
+      expect(await hints()).not.toContain('当前不可见');
+      await other.call('editor.active', { visible: false });
+      expect(await hints()).toContain('复用已有页面');
+      await ed.call('editor.active', { visible: true });
+      expect(await hints()).not.toContain('当前不可见');
+    } finally { ed.ws.close(); other.ws.close(); }
+  });
+
   it('editor.stats 上报 playing=false 时清掉 Core 的 running；editorPages 带 lastPongAt', async () => {
     const ed = await RpcClient.connect(core.port, core.token, 'editor');
     try {
