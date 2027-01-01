@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {openMenu} from './overlays';
 import {useSections,SectionRows} from './sequence-sections';
@@ -14,6 +15,7 @@ const clamp=(x:number,max:number)=>Math.min(max,Math.max(0,x));
 const stamp=(s:number)=>Number(s.toFixed(3))+'s';
 const save=(id:string,m:Motion)=>void A.edit('编辑变换轨道',[{op:'update',id,components:{KeyframeMotion:{clip:JSON.stringify(m)}}}]);
 export function AnimationDock(){
+  const tx = useText();
   const doc=useStore(s=>s.doc);
   const id=useStore(s=>s.selection.length===1?s.selection[0]:undefined);
   const running=useStore(s=>s.playing);
@@ -311,18 +313,18 @@ export function AnimationDock(){
       const guid=A.viewport()?.view.materialGuid(id,slot);
       if(guid && !shared && !instanceSlot){
         const local=Object.keys(m?.properties??{}).some(path=>path.startsWith('Material.'+slot+'.'));
-        entries.push({label:'材质资产 · '+(A.assetOf(guid)?.name??slot),hint:'所有共享引用',onClick:()=>void A.animateMaterial(guid,duration)},
-          {label:(local?'编辑对象实例 · ':'创建对象实例 · ')+slot,hint:'仅当前槽 ›',onClick:()=>materialMenu(e,slot)});
+        entries.push({label:tx('材质资产 ·') + ' '+(A.assetOf(guid)?.name??slot),hint:tx('所有共享引用'),onClick:()=>void A.animateMaterial(guid,duration)},
+          {label:(local?tx('编辑对象实例 ·') + ' ':tx('创建对象实例 ·') + ' ')+slot,hint:tx('仅当前槽 ›'),onClick:()=>materialMenu(e,slot)});
         continue;
       }
-      entries.push({label:shared?'材质资产 · 所有共享引用':'对象实例 · '+slot,disabled:true,onClick(){}});
+      entries.push({label:shared?tx('材质资产 · 所有共享引用'):tx('对象实例 ·') + ' '+slot,disabled:true,onClick(){}});
       for(const path of paths){
         if(path.slice(9,path.lastIndexOf('.'))!==slot)continue;
         if(/\.(base|emissive)[RGB]$/.test(path)){
           if(path.endsWith('R')){
             const prefix=path.slice(0,-1);
-            entries.push({label:slot+' · '+(prefix.endsWith('.base')?'基础色':'自发光')+' RGB',
-              hint:'颜色',onClick:()=>m?keyColor(prefix,colorAt(prefix)):createChannels(Object.fromEntries(colorPaths(prefix).map(p=>[p,values[p]])))});
+            entries.push({label:slot+' · '+(prefix.endsWith('.base')?tx('基础色'):tx('自发光'))+' RGB',
+              hint:tx('颜色'),onClick:()=>m?keyColor(prefix,colorAt(prefix)):createChannels(Object.fromEntries(colorPaths(prefix).map(p=>[p,values[p]])))});
           }
           continue;
         }
@@ -330,13 +332,13 @@ export function AnimationDock(){
           const legacy=path.endsWith('metallic')?'Primitive.metallic':'Primitive.roughness';
           entries.push({label:title(path),onClick:()=>m?putProperty(legacy):createChannels({[legacy]:values[path]})});continue;
         }
-        entries.push({label:title(path),hint:m?.properties?.[path]?'打帧':'添加',onClick:()=>m?putProperty(path):createChannels({[path]:values[path]})});
+        entries.push({label:title(path),hint:m?.properties?.[path]?tx('打帧'):tx('添加'),onClick:()=>m?putProperty(path):createChannels({[path]:values[path]})});
       }
     }
-    if(!entries.length)entries.push({label:'模型或材质尚未加载',disabled:true,onClick(){}});
+    if(!entries.length)entries.push({label:tx('模型或材质尚未加载'),disabled:true,onClick(){}});
     openMenu(e,entries);
   };
-  const axes={x:'位置 X',y:'位置 Y',z:'位置 Z',rx:'旋转 X',ry:'旋转 Y',rz:'旋转 Z',scale:'等比缩放'};
+  const axes={x:tx('位置 X'),y:tx('位置 Y'),z:tx('位置 Z'),rx:tx('旋转 X'),ry:tx('旋转 Y'),rz:tx('旋转 Z'),scale:tx('等比缩放')};
   const axis=curve as MotionAxis;
   const propertyCurve=m?.properties?.[curve as PropertyPath];
   const group=groups.find(g=>poseGroups[g].some(p=>p===axis));
@@ -393,7 +395,7 @@ export function AnimationDock(){
     }}});
   },[entity,id,m,time,auto,editable,running,pending]);
   useLayoutEffect(()=>()=>set({sequenceFields:undefined}),[]);
-  if(running)return <div className="empty">停止运行后编辑动画</div>;
+  if(running)return <div className="empty">{tx('停止运行后编辑动画')}</div>;
   const bindPost=async(at:number)=>{
     const selected=entity?.components.PostProcessVolume?entity:undefined;
     const existing=selected && tracks.find(tr=>tr.id===selected.id);
@@ -415,11 +417,11 @@ export function AnimationDock(){
   };
   const addTrackMenu=(event:React.MouseEvent)=>{
     const items:MenuItem[]=[];
-    if(!cuts.length && !emptyCutLane && cameras.length)items.push({label:'镜头切换轨道',onClick:()=>{
+    if(!cuts.length && !emptyCutLane && cameras.length)items.push({label:tx('镜头切换轨道'),onClick:()=>{
       setEmptyCutLane(true);
       requestAnimationFrame(()=>trackScroll.current?.querySelector('.cut-row')?.scrollIntoView({block:'nearest'}));
     }});
-    items.push({label:'后处理体积',hint:entity?.components.PostProcessVolume?(m?'定位已有轨道':entity.name):'新建',onClick:()=>void bindPost(time)});
+    items.push({label:tx('后处理体积'),hint:entity?.components.PostProcessVolume?(m?tx('定位已有轨道'):entity.name):tx('新建'),onClick:()=>void bindPost(time)});
     if(id && entity?.components.AudioSource)items.push(...sections.items(time,id,'audio'));
     items.push(...sections.items(time));
     openMenu(event,items);
@@ -440,20 +442,20 @@ export function AnimationDock(){
       const cut=index!=null?cuts[Number(index)]:undefined;
       for(const c of cameras){
         if(cameraAt(cuts,at)===c.id)continue;
-        items.push({label:'切换到 · '+c.name,hint:format(at),onClick:()=>{
+        items.push({label:tx('切换到 ·') + ' '+c.name,hint:format(at),onClick:()=>{
           jump(at);setEmptyCutLane(false);
           saveCuts([...cuts.filter(k=>!same(k.time,at)),{time:at,camera:c.id}]);
         }});
       }
-      if(cuts.length)items.push({label:follow?'停止跟随切镜':'跟随切镜',onClick:()=>setFollow(!follow)});
-      else items.push({label:'移除空轨道',onClick:()=>setEmptyCutLane(false)});
-      if(cut)items.push({label:'删除切点',hint:format(cut.time),danger:true,onClick:()=>saveCuts(cuts.filter(c=>c!==cut))});
+      if(cuts.length)items.push({label:follow?tx('停止跟随切镜'):tx('跟随切镜'),onClick:()=>setFollow(!follow)});
+      else items.push({label:tx('移除空轨道'),onClick:()=>setEmptyCutLane(false)});
+      if(cut)items.push({label:tx('删除切点'),hint:format(cut.time),danger:true,onClick:()=>saveCuts(cuts.filter(c=>c!==cut))});
       return showMenu();
     }
     if(target.closest('.ruler')){
-      items.push({label:'移动播放头到此处',hint:format(at),onClick:()=>jump(at)},
-        {label:snap?'关闭帧吸附':'开启帧吸附',onClick:()=>setSnap(!snap)});
-      if(zoom!==1)items.push({label:'恢复全览',hint:'0',onClick:()=>setZoom(1)});
+      items.push({label:tx('移动播放头到此处'),hint:format(at),onClick:()=>jump(at)},
+        {label:snap?tx('关闭帧吸附'):tx('开启帧吸附'),onClick:()=>setSnap(!snap)});
+      if(zoom!==1)items.push({label:tx('恢复全览'),hint:'0',onClick:()=>setZoom(1)});
       return showMenu();
     }
     if(target.closest('.curve-edit')){
@@ -461,9 +463,9 @@ export function AnimationDock(){
       const point=node!=null?points?.[Number(node)]:undefined;
       if(point && m && id){
         const row=group??curve as PropertyPath;
-        items.push({label:'水平切线',onClick:()=>updatePoints(points!.map(k=>k===point?{...k,incoming:0,outgoing:0}:k))},
-          {label:'重置切线',onClick:()=>updatePoints(points!.map(k=>k===point?{t:k.t,value:k.value}:k))},
-          {label:'删帧',danger:true,onClick:()=>{jump(point.t*m.duration);save(id,erase(m,point.t,row));}});
+        items.push({label:tx('水平切线'),onClick:()=>updatePoints(points!.map(k=>k===point?{...k,incoming:0,outgoing:0}:k))},
+          {label:tx('重置切线'),onClick:()=>updatePoints(points!.map(k=>k===point?{t:k.t,value:k.value}:k))},
+          {label:tx('删帧'),danger:true,onClick:()=>{jump(point.t*m.duration);save(id,erase(m,point.t,row));}});
       }
       return showMenu();
     }
@@ -471,8 +473,8 @@ export function AnimationDock(){
     const sectionId=target.closest('[data-section]')?.getAttribute('data-section');
     const section=media.find(c=>c.id===sectionId);
     if(section){
-      items.push({label:'编辑片段',onClick:()=>sections.choose(section.id)},
-        {label:'定位到片段起点',hint:format(section.start),onClick:()=>jump(section.start)},
+      items.push({label:tx('编辑片段'),onClick:()=>sections.choose(section.id)},
+        {label:tx('定位到片段起点'),hint:format(section.start),onClick:()=>jump(section.start)},
         {label:'移除片段',danger:true,onClick:()=>void A.edit('移除序列片段',[{op:'sequenceClips',clips:media.filter(c=>c!==section)}])});
       return showMenu();
     }
@@ -491,34 +493,34 @@ export function AnimationDock(){
       const propertyOnly=obj.components.MaterialTrack || (obj.components.PostProcessVolume && !groups.some(g=>times(clip,g).length));
       if(marker!=null)jump(pos*clip.duration);
       if(pos<=1 && (!propertyOnly || Object.keys(clip.properties??{}).length)){
-        items.push({label:sub?'添加关键帧':'全部子轨道添加关键帧',hint:format(pos*clip.duration),onClick:()=>keyAt(owner,clip,pos,sub)});
+        items.push({label:sub?tx('添加关键帧'):tx('全部子轨道添加关键帧'),hint:format(pos*clip.duration),onClick:()=>keyAt(owner,clip,pos,sub)});
       }
       if(marker!=null){
-        if(!sub && hit && !propertyOnly)items.push({label:'复制帧',hint:'Ctrl+C',onClick:()=>copy(hit)});
-        items.push({label:'删帧',hint:'Delete',danger:true,onClick:()=>{
+        if(!sub && hit && !propertyOnly)items.push({label:tx('复制帧'),hint:'Ctrl+C',onClick:()=>copy(hit)});
+        items.push({label:tx('删帧'),hint:'Delete',danger:true,onClick:()=>{
           jump(pos*clip.duration);save(owner,erase(clip,pos,sub));
         }});
       }
-      if(!sub && !propertyOnly && copied && pos<=1 && (clip.keys.length<256 || hit))items.push({label:'粘贴帧',hint:'Ctrl+V',onClick:()=>{
+      if(!sub && !propertyOnly && copied && pos<=1 && (clip.keys.length<256 || hit))items.push({label:tx('粘贴帧'),hint:'Ctrl+V',onClick:()=>{
         jump(pos*clip.duration);save(owner,insert(clip,{...copied,t:pos}));
       }});
-      if(sub && times(clip,sub).length)items.push({label:'编辑关键帧曲线',onClick:()=>{
+      if(sub && times(clip,sub).length)items.push({label:tx('编辑关键帧曲线'),onClick:()=>{
         jump(Math.min(pos,1)*clip.duration);show(true);
       }});
       if(marker!=null)return showMenu();
       if(sub){
-        if(!isGroup(sub))items.push({label:'移除参数轨道',danger:true,onClick:()=>{
+        if(!isGroup(sub))items.push({label:tx('移除参数轨道'),danger:true,onClick:()=>{
           const properties={...clip.properties};delete properties[sub];
           focusRow(owner);show(false);setCurve('');save(owner,{...clip,properties});
         }});
         return showMenu();
       }
     }
-    if(obj.components.Camera)items.push({label:'操控相机 · '+obj.name,onClick:()=>{
+    if(obj.components.Camera)items.push({label:tx('操控相机 ·') + ' '+obj.name,onClick:()=>{
       oldPilot.current=owner;setFollow(false);A.viewport()?.switchCamera(owner);
     }});
     if(obj.components.Model || obj.components.AudioSource)items.push(...sections.items(at,owner));
-    items.push({label:'移除对象轨道',danger:true,onClick:()=>{
+    items.push({label:tx('移除对象轨道'),danger:true,onClick:()=>{
       play(false);setPending(undefined);
       const remaining=media.filter(c=>c.entity!==owner);
       void A.edit('移除对象轨道',[
@@ -553,77 +555,77 @@ export function AnimationDock(){
     e.stopPropagation();e.preventDefault();
   }}>
     <div className="seq-tools">
-      <strong>序列编辑器</strong>
-      {id && !!entity?.components.AudioSource && <button onClick={e=>openMenu(e,sections.items(time,id,'audio'))}>＋ 音源片段</button>}
-      <button title="添加镜头切换、后处理或媒体轨道" onClick={addTrackMenu}>＋ 轨道 ▾</button>
-      {m && (!shared || Object.keys(m.properties??{}).length>0) && <button aria-pressed={showCurve} onClick={()=>{if(id && (!points || !selectedRow))focusRow(id,shared?Object.keys(m.properties??{})[0] as PropertyPath:'position');show(!showCurve);}}>曲线</button>}
-      <button onClick={()=>jump(0)} title="回到开头">|◀</button>
-      <button onClick={()=>jump(time-1/fps)} title="上一帧">◀</button>
-      <button className="seq-play" onClick={toggle} disabled={empty}>{playing?'暂停':'▶ 预览'}</button>
-      <button onClick={()=>jump(time+1/fps)} title="下一帧">▶</button>
-      <button onClick={()=>jump(duration)} title="跳到末尾">▶|</button>
-      <button onClick={()=>{play(false);setRest(!rest);}} aria-pressed={rest}>{rest?'返回动画':'还原'}</button>
-      <button aria-pressed={loop} onClick={()=>setLoop(!loop)}>↻ 循环预览</button>
-      <button onClick={()=>setFrames(!frames)} title="切换标尺和时长单位">{frames?'帧':'秒'} ⇄</button>
-      <output>{time.toFixed(3)} s　{Math.round(time*fps)} 帧</output>
-      <button className="seq-auto" aria-pressed={auto} onClick={()=>{if(pending)add();setAuto(!auto);}}>● 自动关键帧{auto?' 开':' 关'}</button>
-      <button title="为当前对象的全部子轨道打帧（S）" disabled={(!pending && !editable) || playing || rest} onClick={add}>{pending?'◆ 记录当前姿态':'＋ 关键帧'}</button>
+      <strong>{tx('序列编辑器')}</strong>
+      {id && !!entity?.components.AudioSource && <button onClick={e=>openMenu(e,sections.items(time,id,'audio'))}>{tx('＋ 音源片段')}</button>}
+      <button title={tx('添加镜头切换、后处理或媒体轨道')} onClick={addTrackMenu}>{tx('＋ 轨道 ▾')}</button>
+      {m && (!shared || Object.keys(m.properties??{}).length>0) && <button aria-pressed={showCurve} onClick={()=>{if(id && (!points || !selectedRow))focusRow(id,shared?Object.keys(m.properties??{})[0] as PropertyPath:'position');show(!showCurve);}}>{tx('曲线')}</button>}
+      <button onClick={()=>jump(0)} title={tx('回到开头')}>|◀</button>
+      <button onClick={()=>jump(time-1/fps)} title={tx('上一帧')}>◀</button>
+      <button className="seq-play" onClick={toggle} disabled={empty}>{playing?tx('暂停'):tx('▶ 预览')}</button>
+      <button onClick={()=>jump(time+1/fps)} title={tx('下一帧')}>▶</button>
+      <button onClick={()=>jump(duration)} title={tx('跳到末尾')}>▶|</button>
+      <button onClick={()=>{play(false);setRest(!rest);}} aria-pressed={rest}>{rest?tx('返回动画'):tx('还原')}</button>
+      <button aria-pressed={loop} onClick={()=>setLoop(!loop)}>{tx('↻ 循环预览')}</button>
+      <button onClick={()=>setFrames(!frames)} title={tx('切换标尺和时长单位')}>{frames?tx('帧'):tx('秒')} ⇄</button>
+      <output>{time.toFixed(3)} s　{Math.round(time*fps)} {tx('帧')}</output>
+      <button className="seq-auto" aria-pressed={auto} onClick={()=>{if(pending)add();setAuto(!auto);}}>{tx('● 自动关键帧')}{auto?' ' + tx('开'):' ' + tx('关')}</button>
+      <button title={tx('为当前对象的全部子轨道打帧（S）')} disabled={(!pending && !editable) || playing || rest} onClick={add}>{pending?tx('◆ 记录当前姿态'):tx('＋ 关键帧')}</button>
 
-      <button aria-pressed={snap} onClick={()=>setSnap(!snap)}>吸附 30 fps</button>
-      <label title="时间轴内按 + / − 缩放，0 复位，Ctrl 或 Alt + 滚轮缩放">缩放
-        <input aria-label="时间轴缩放" type="range" min="0.1" max="64" step="any" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/>
+      <button aria-pressed={snap} onClick={()=>setSnap(!snap)}>{tx('吸附 30 fps')}</button>
+      <label title={tx('时间轴内按 + / − 缩放，0 复位，Ctrl 或 Alt + 滚轮缩放')}>{tx('缩放')}
+        <input aria-label={tx('时间轴缩放')} type="range" min="0.1" max="64" step="any" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/>
       </label>
-      <button onClick={()=>setZoom(1)} title="恢复全览（0）">{+zoom.toFixed(2)}×</button>
+      <button onClick={()=>setZoom(1)} title={tx('恢复全览（0）')}>{+zoom.toFixed(2)}×</button>
     </div>
-    {pending && <strong>未记录 · 请点「记录当前姿态」再移动时间线</strong>}
+    {pending && <strong>{tx('未记录 · 请点「记录当前姿态」再移动时间线')}</strong>}
     {!m && <div className="seq-intro">
       {entity?.components.Transform ? <>
         <strong>{entity.name}</strong>
-        {(entity.components.KeyframeMotion as {clip?:string}|undefined)?.clip && <span>数据无效，新建会替换原数据</span>}
-        <button onClick={()=>create()}>＋ 添加关键帧动画</button>
+        {(entity.components.KeyframeMotion as {clip?:string}|undefined)?.clip && <span>{tx('数据无效，新建会替换原数据')}</span>}
+        <button onClick={()=>create()}>{tx('＋ 添加关键帧动画')}</button>
         {!!(entity.components.Primitive || entity.components.Model) && !entity.components.KeyframeMotion &&
-          <button disabled={playing || rest} onClick={e=>materialMenu(e)}>＋ 材质轨道</button>}
-        <span>或选预设</span>
-        <button onClick={()=>create({y:.5},'pingpong')}>上浮</button>
-        <button onClick={()=>create({scale:1.15},'pingpong')}>呼吸</button>
-        <button onClick={()=>create({ry:360},'loop')}>旋转</button>
-      </> : '在大纲或视口选择对象，添加变换轨道。'}
+          <button disabled={playing || rest} onClick={e=>materialMenu(e)}>{tx('＋ 材质轨道')}</button>}
+        <span>{tx('或选预设')}</span>
+        <button onClick={()=>create({y:.5},'pingpong')}>{tx('上浮')}</button>
+        <button onClick={()=>create({scale:1.15},'pingpong')}>{tx('呼吸')}</button>
+        <button onClick={()=>create({ry:360},'loop')}>{tx('旋转')}</button>
+      </> : tx('在大纲或视口选择对象，添加变换轨道。')}
     </div>}
-    {m && <div className="seq-options">时长 <NumberInput min={frames?Math.ceil(.05*fps):.05} max={frames?600*fps:600} step={frames?1:.05} integer={frames} key={frames?"frames":"seconds"} value={frames?Math.round(m.duration*fps):m.duration} onCommit={n=>patch({duration:Math.max(.05,Math.min(frames?Math.round(n)/fps:n,600))})}/> {frames?'帧':'秒'}
+    {m && <div className="seq-options">{tx('时长')} <NumberInput min={frames?Math.ceil(.05*fps):.05} max={frames?600*fps:600} step={frames?1:.05} integer={frames} key={frames?"frames":"seconds"} value={frames?Math.round(m.duration*fps):m.duration} onCommit={n=>patch({duration:Math.max(.05,Math.min(frames?Math.round(n)/fps:n,600))})}/> {frames?tx('帧'):tx('秒')}
 
-      <select aria-label="运行时播放方式" value={m.mode} onChange={e=>patch({mode:e.target.value as Motion['mode']})}>
-        <option value="once">单次</option><option value="loop">循环</option><option value="pingpong">往返</option>
+      <select aria-label={tx('运行时播放方式')} value={m.mode} onChange={e=>patch({mode:e.target.value as Motion['mode']})}>
+        <option value="once">{tx('单次')}</option><option value="loop">{tx('循环')}</option><option value="pingpong">{tx('往返')}</option>
       </select>
-      <select aria-label="插值" value={m.ease} onChange={e=>patch({ease:e.target.value as Motion['ease']})}>
-        <option value="linear">线性</option><option value="smooth">缓入缓出</option>
+      <select aria-label={tx('插值')} value={m.ease} onChange={e=>patch({ease:e.target.value as Motion['ease']})}>
+        <option value="linear">{tx('线性')}</option><option value="smooth">{tx('缓入缓出')}</option>
       </select>
-      {showCurve && <select aria-label="曲线通道" value={points?curve:''} onChange={e=>{
+      {showCurve && <select aria-label={tx('曲线通道')} value={points?curve:''} onChange={e=>{
         const v=e.target.value;
         if(id && v)focusRow(id,groups.find(g=>poseGroups[g].some(p=>p===v))??v as PropertyPath);
         setCurve(v);
       }}>
-        <option value="">编辑曲线…</option>
+        <option value="">{tx('编辑曲线…')}</option>
         {!shared && Object.entries(axes).map(([p,label])=><option key={p} value={p}>{label}</option>)}
         {Object.keys(m.properties??{}).map(p=><option key={p} value={p}>{title(p as PropertyPath)}</option>)}
       </select>}
-      {!!(shared || entity?.components.Primitive || entity?.components.Model) && <button disabled={!active || playing || rest} onClick={e=>materialMenu(e)}>{shared?'＋ 共享材质参数':'＋ 材质轨道'}</button>}
-      {shared && <strong>共享资产 · 所有非实例引用同步变化</strong>}
+      {!!(shared || entity?.components.Primitive || entity?.components.Model) && <button disabled={!active || playing || rest} onClick={e=>materialMenu(e)}>{shared?tx('＋ 共享材质参数'):tx('＋ 材质轨道')}</button>}
+      {shared && <strong>{tx('共享资产 · 所有非实例引用同步变化')}</strong>}
       {!entity?.components.PostProcessVolume && paths.length>0 && <button disabled={!active || playing || rest} onClick={e=>openMenu(e,paths.map(path=>({
         label:title(path),hint:m.properties?.[path]?'打帧':'添加',onClick:()=>putProperty(path)
-      })))}>＋ 参数轨道</button>}
-      <span>{rest?'原始姿态 · 手柄会修改基础变换，点「返回动画」继续。':!active?'播放头已超过该轨道时长。':editable?'拖动标尺定位 → 在视口用 W / E / R 编辑变换 → 拖动中间的 ◆ 调整时间':playing?'正在预览全部轨道':'在当前位置添加关键帧，或开启自动关键帧。'}</span>
+      })))}>{tx('＋ 参数轨道')}</button>}
+      <span>{rest?tx('原始姿态 · 手柄会修改基础变换，点「返回动画」继续。'):!active?tx('播放头已超过该轨道时长。'):editable?tx('拖动标尺定位 → 在视口用 W / E / R 编辑变换 → 拖动中间的 ◆ 调整时间'):playing?tx('正在预览全部轨道'):tx('在当前位置添加关键帧，或开启自动关键帧。')}</span>
     </div>}
     {(!empty || emptyCutLane) && <div className="seq-scroll" style={{overflowX:zoom<=1?'clip':'auto'}} ref={trackScroll}><div style={{width:"calc("+zoom*100+"% + "+(206*(1-zoom))+"px)",minWidth:246}}>
-      <div className="seq-row"><b>右键标尺定位</b>
-        <div className="seq-lane ruler" tabIndex={0} aria-label="时间标尺" onPointerDown={e=>capture(e)}>
+      <div className="seq-row"><b>{tx('右键标尺定位')}</b>
+        <div className="seq-lane ruler" tabIndex={0} aria-label={tx('时间标尺')} onPointerDown={e=>capture(e)}>
           {Array.from({length:steps},(_,i)=><span key={i} style={{left:i/steps*100+'%'}}>{format(i*duration/steps)}</span>)}
           <i style={{left:time/duration*100+'%'}}/>
         </div>
       </div>
-      {(!!cuts.length || emptyCutLane) && <div className="seq-row cut-row"><button aria-pressed={follow} title="右键此轨道添加切点，点击跟随切镜" onClick={e=>cuts.length?setFollow(!follow):menu(e)}>{follow?"● 跟随切镜":"镜头切换"}</button><div className="seq-lane cuts">
-        {!cuts.length && <span className="muted" style={{paddingLeft:10}}>右键此轨道选择相机</span>}
+      {(!!cuts.length || emptyCutLane) && <div className="seq-row cut-row"><button aria-pressed={follow} title={tx('右键此轨道添加切点，点击跟随切镜')} onClick={e=>cuts.length?setFollow(!follow):menu(e)}>{follow?tx('● 跟随切镜'):tx('镜头切换')}</button><div className="seq-lane cuts">
+        {!cuts.length && <span className="muted" style={{paddingLeft:10}}>{tx('右键此轨道选择相机')}</span>}
         {cuts.map((c,i)=><button data-cut={i} key={c.time} style={{left:c.time/duration*100+'%',width:Math.max(0,((cuts[i+1]?.time??duration)-c.time)/duration*100)+'%'}}
-          title="拖动调整切点" onPointerDown={e=>{
+          title={tx('拖动调整切点')} onPointerDown={e=>{
             if(e.button!==0)return;
             retime(e,c.time,duration,n=>{
               if(!cuts.some(other=>other!==c && same(other.time,n)))saveCuts(cuts.map(other=>other===c?{...c,time:n}:other));
@@ -658,7 +660,7 @@ export function AnimationDock(){
           const min=Math.min(...values),range=Math.max(...values)-min;
           return <div key={row??'parent'} data-track={track.id} data-row={row}
             className={'seq-row'+(!row?(id===track.id?' selected':''):' child-row '+(props?'curves':'property-lane')+(chosen?' channel-selected':''))}>
-            {row?<button aria-pressed={chosen} title={title(row)+' · 双击编辑曲线，右键添加关键帧'}
+            {row?<button aria-pressed={chosen} title={title(row)+' ' + tx('· 双击编辑曲线，右键添加关键帧')}
               onClick={()=>focusRow(track.id,row)} onDoubleClick={()=>show(true)}>{title(row)}</button>:
               header}
             <div className="seq-lane" tabIndex={0} onPointerDown={e=>{if(e.button===0){focusRow(track.id,row);capture(e);}}}>
@@ -691,16 +693,16 @@ export function AnimationDock(){
         return <div key={track.id} data-binding={track.id}>{lane()}{children}{open && rows(clip).filter(row=>!isGroup(row) || (!obj.components.MaterialTrack && (!obj.components.PostProcessVolume || times(clip,row).length>0))).map(lane)}</div>;
       })}
       {m && showCurve && !!points?.length && <CurveEditor min={propertyCurve?propertySpec(curve as PropertyPath)[1]:axis==='scale'||axis==='alpha'?0:undefined} max={propertyCurve?propertySpec(curve as PropertyPath)[2]:axis==='alpha'?1:undefined} close={()=>show(false)} key={id+curve} keys={points} ease={m.ease} update={updatePoints} jump={jump} t={time/m.duration} duration={m.duration} total={duration} frames={frames}/>}
-      {m && showCurve && points?.length===0 && <div className="seq-options">此通道暂无关键帧，右键子轨道添加关键帧。</div>}
+      {m && showCurve && points?.length===0 && <div className="seq-options">{tx('此通道暂无关键帧，右键子轨道添加关键帧。')}</div>}
     </div></div>}
     {m && id && expanded.includes(id) && selectedRow && !isGroup(selectedRow) && m.properties?.[selectedRow] && <div className="seq-options">
-      {colorPrefix && <label title="选色时同时记录三个颜色通道">RGB <ColorInput value={'#'+colorAt(colorPrefix).getHexString()} onCommit={v=>keyColor(colorPrefix,new Color(v))}/></label>}
-      {isMaterialPath(selectedRow) && <strong>{shared?'共享资产':'对象实例'}</strong>}{title(selectedRow)}
+      {colorPrefix && <label title={tx('选色时同时记录三个颜色通道')}>RGB <ColorInput value={'#'+colorAt(colorPrefix).getHexString()} onCommit={v=>keyColor(colorPrefix,new Color(v))}/></label>}
+      {isMaterialPath(selectedRow) && <strong>{shared?tx('共享资产'):tx('对象实例')}</strong>}{title(selectedRow)}
       <NumberInput min={propertySpec(selectedRow)[1]} max={propertySpec(selectedRow)[2]} value={m.properties[selectedRow]!.length?scalarAt(m.properties[selectedRow]!,t,m.ease):isMaterialPath(selectedRow)?A.viewport()?.view.materialValues(id)[selectedRow]??0:Number((entity?.components[selectedRow.split('.')[0]!] as Record<string,unknown>)?.[selectedRow.split('.')[1]!])} onCommit={n=>putValue(selectedRow,n)}/>
-      <button disabled={!active || !times(m,selectedRow).some(u=>same(u,t))} onClick={remove}>删参数帧</button>
+      <button disabled={!active || !times(m,selectedRow).some(u=>same(u,t))} onClick={remove}>{tx('删参数帧')}</button>
     </div>}
     {!shared && current && editable && id && expanded.includes(id) && (!selectedRow || isGroup(selectedRow)) && <div className="seq-fields">
-      {([['位置偏移',['x','y','z']],['旋转 °',['rx','ry','rz']],['等比缩放',['scale']]] as const).map(([label,props])=>
+      {([[tx('位置偏移'),['x','y','z']],[tx('旋转 °'),['rx','ry','rz']],[tx('等比缩放'),['scale']]] as const).map(([label,props])=>
         (!selectedRow || poseGroups[selectedRow][0]===props[0]) && <div key={label}>{label}{props.map(p=><NumberInput key={p} axis={p==='scale'?undefined:p.slice(-1).toUpperCase()} min={p==='scale'?0:undefined} value={current[p]} onCommit={n=>field(p,n)}/>)}</div>)}
     </div>}
   </section>;

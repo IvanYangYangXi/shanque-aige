@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {overlap,sequenceClips,type SequenceClip} from '@aige/core';
 import {Vector3} from 'three/webgpu';
@@ -74,6 +75,7 @@ export function SectionRows({sections,duration,frames,time,jump,snap,owner}:{
   owner?:string;
   sections:ReturnType<typeof useSections>;duration:number;frames:boolean;time:number;jump:(s:number)=>void;snap:boolean;
 }){
+  const tx = useText();
   const {clips,chosen,choose}=sections;
   const [draft,setDraft]=useState<SequenceClip>();
   const display=clips.filter(c=>c.entity===owner).map(c=>draft?.id===c.id?draft:c);
@@ -102,7 +104,7 @@ export function SectionRows({sections,duration,frames,time,jump,snap,owner}:{
     el.onlostpointercapture=()=>end(false);
   };
   return <>{display.map(c=>{
-    const label=c.kind==='audio'?(owner?'♪ ':'全局音频 · ')+(A.assetOf(c.guid)?.name??'音频缺失'):'骨骼 · '+c.clip;
+    const label=c.kind==='audio'?(owner?'♪ ':tx('全局音频 ·') + ' ')+(A.assetOf(c.guid)?.name??tx('音频缺失')):tx('骨骼 ·') + ' '+c.clip;
     const zones=display.flatMap(other=>{
       const region=overlap(c,other);
       if(!region)return [];
@@ -114,26 +116,26 @@ export function SectionRows({sections,duration,frames,time,jump,snap,owner}:{
         <button onClick={()=>choose(chosen===c.id?'':c.id)} title={label}>{label}</button>
         <div className="seq-lane">
           <button className={'section-block '+c.kind} style={{left:c.start/duration*100+'%',width:c.length/duration*100+'%'}}
-            title="拖动调整起点，点击编辑片段" onPointerDown={e=>drag(e,c)}>{c.kind==='skeleton'?c.clip:label}
-            {zones.map((z,i)=><span className={'section-mix'+(z.add?' additive':'')} title={z.add?'叠加播放':'交叉淡化'} key={i} style={{left:(z.start-c.start)/c.length*100+'%',width:z.length/c.length*100+'%'}}/>)}
+            title={tx('拖动调整起点，点击编辑片段')} onPointerDown={e=>drag(e,c)}>{c.kind==='skeleton'?c.clip:label}
+            {zones.map((z,i)=><span className={'section-mix'+(z.add?' additive':'')} title={z.add?tx('叠加播放'):tx('交叉淡化')} key={i} style={{left:(z.start-c.start)/c.length*100+'%',width:z.length/c.length*100+'%'}}/>)}
           </button>
           <i style={{left:time/duration*100+'%'}}/>
         </div>
       </div>
       {chosen===c.id && <div className="seq-options section-edit">
-        起点 <NumberInput min={0} integer={frames} value={fmt(c.start)} onCommit={n=>change(c,{start:Math.max(0,n/rate)})}/>
-        长度 <NumberInput min={frames?1:1/30} integer={frames} value={fmt(c.length)} onCommit={n=>change(c,{length:Math.max(1/30,n/rate)})}/>
-        素材偏移 <NumberInput min={0} integer={frames} value={fmt(c.offset)} onCommit={n=>change(c,{offset:Math.max(0,n/rate)})}/>
-        {frames?'帧':'秒'}　速度 <NumberInput min={.1} max={8} step={.01} value={c.speed} onCommit={n=>change(c,{speed:Math.max(.1,Math.min(8,n))})}/>
+        {tx('起点')} <NumberInput min={0} integer={frames} value={fmt(c.start)} onCommit={n=>change(c,{start:Math.max(0,n/rate)})}/>
+        {tx('长度')} <NumberInput min={frames?1:1/30} integer={frames} value={fmt(c.length)} onCommit={n=>change(c,{length:Math.max(1/30,n/rate)})}/>
+        {tx('素材偏移')} <NumberInput min={0} integer={frames} value={fmt(c.offset)} onCommit={n=>change(c,{offset:Math.max(0,n/rate)})}/>
+        {frames?tx('帧'):tx('秒')}　{tx('速度')} <NumberInput min={.1} max={8} step={.01} value={c.speed} onCommit={n=>change(c,{speed:Math.max(.1,Math.min(8,n))})}/>
         {c.kind==='audio' && <>
-          <label title="后进入的片段决定交叠方式。不同混音组独立播放">进入方式
-            <select aria-label="音频交叠方式" value={c.mix??'crossfade'} onChange={e=>change(c,{mix:e.target.value as 'add'|'crossfade'})}>
-              <option value="add">叠加播放</option><option value="crossfade">交叉淡化</option>
+          <label title={tx('后进入的片段决定交叠方式。不同混音组独立播放')}>{tx('进入方式')}
+            <select aria-label={tx('音频交叠方式')} value={c.mix??'crossfade'} onChange={e=>change(c,{mix:e.target.value as 'add'|'crossfade'})}>
+              <option value="add">{tx('叠加播放')}</option><option value="crossfade">{tx('交叉淡化')}</option>
             </select>
-          </label> 混音组 <NumberInput min={1} integer value={c.lane??1} onCommit={n=>change(c,{lane:Math.max(1,Math.round(n))})}/> 音量 <NumberInput min={0} max={1} value={c.volume} onCommit={n=>change(c,{volume:Math.max(0,Math.min(1,n))})}/></>}
-        <button aria-pressed={c.loop} onClick={()=>change(c,{loop:!c.loop})}>片段循环</button>
-        <span>{zones.length?'交叠 '+zones.map(z=>(z.add?'叠加 ':'混合 ')+fmt(z.length)).join(' / ')+(frames?' 帧':' 秒'):c.kind==='audio'?'同组按后进入片段的方式交叠，不同组独立播放':'同一模型的动作交叠时自动混合'}</span>
-        <button onClick={()=>save(clips.filter(x=>x!==c))}>移除片段</button>
+          </label> {tx('混音组')} <NumberInput min={1} integer value={c.lane??1} onCommit={n=>change(c,{lane:Math.max(1,Math.round(n))})}/> {tx('音量')} <NumberInput min={0} max={1} value={c.volume} onCommit={n=>change(c,{volume:Math.max(0,Math.min(1,n))})}/></>}
+        <button aria-pressed={c.loop} onClick={()=>change(c,{loop:!c.loop})}>{tx('片段循环')}</button>
+        <span>{zones.length?tx('交叠') + ' '+zones.map(z=>(z.add?tx('叠加') + ' ':tx('混合') + ' ')+fmt(z.length)).join(' / ')+(frames?' ' + tx('帧'):' ' + tx('秒')):c.kind==='audio'?tx('同组按后进入片段的方式交叠，不同组独立播放'):tx('同一模型的动作交叠时自动混合')}</span>
+        <button onClick={()=>save(clips.filter(x=>x!==c))}>{tx('移除片段')}</button>
       </div>}
     </div>;
   })}</>;

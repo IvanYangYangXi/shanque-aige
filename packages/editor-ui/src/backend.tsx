@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 后台（Core）断线遮罩、后台状态和重启（docs/05 第 12 节）。
 // 编辑器页面由 Core 提供，Core 停了页面还在：遮罩里的“启动后台”调用启动器（127.0.0.1:7210，跨端口 fetch，启动器只对本机来源开放 CORS），
 // Core 按原来的端口和 token 起来后页面自动重连。启动器也连不上时给出不用终端的办法和 aige:// 链接。
@@ -112,6 +113,7 @@ function useTick(on: boolean) {
 
 /** 断线遮罩：收到退出原因时立即显示，否则断线 2.5 秒后显示（短暂抖动不打扰） */
 export function BackendOverlay() {
+  const tx = useText();
   const since = useStore((s) => s.disconnectedAt);
   const project = useStore((s) => s.project);
   const b = useBackend();
@@ -123,27 +125,27 @@ export function BackendOverlay() {
   const restarting = (b.exitReason === 'restart' || b.phase === 'waiting' || b.phase === 'starting') && elapsed < 20000;
   const aigeLink = 'aige://open?project=' + encodeURIComponent(root);
   return (
-    <div className="backend-down" role="dialog" aria-label="后台已停止">
+    <div className="backend-down" role="dialog" aria-label={tx('后台已停止')}>
       <div className="backend-card">
-        <div className="backend-title">{restarting ? (b.phase === 'starting' ? '正在启动后台…' : '正在连接后台…') : '后台已停止'}</div>
-        {!restarting && <div className="backend-reason">{REASON[b.exitReason ?? 'crash']}</div>}
-        <div className="muted">项目：{project?.displayName ?? ''} <span className="mono">{root}</span></div>
-        <div className="muted">已写盘的修改不会丢；后台起来后这个页面会自动重新连上（地址不变）。</div>
-        {b.phase === 'error' && <div className="backend-err">启动失败：{b.error}</div>}
+        <div className="backend-title">{restarting ? (b.phase === 'starting' ? tx('正在启动后台…') : tx('正在连接后台…')) : tx('后台已停止')}</div>
+        {!restarting && <div className="backend-reason">{tx.label(REASON[b.exitReason ?? 'crash'])}</div>}
+        <div className="muted">{tx('项目：')}{project?.displayName ?? ''} <span className="mono">{root}</span></div>
+        <div className="muted">{tx('已写盘的修改不会丢；后台起来后这个页面会自动重新连上（地址不变）。')}</div>
+        {b.phase === 'error' && <div className="backend-err">{tx('启动失败：')}{b.error}</div>}
         {b.phase !== 'launcher-down' ? (
           <div className="backend-actions">
-            <button className="on primary" disabled={b.phase === 'starting' || !root} onClick={() => void startBackend(root)}>{b.phase === 'starting' ? '启动中…' : '启动后台'}</button>
-            {b.launcher && <a className="link" href={b.launcher.projectUrl} rel="noreferrer">返回 Hub</a>}
+            <button className="on primary" disabled={b.phase === 'starting' || !root} onClick={() => void startBackend(root)}>{b.phase === 'starting' ? tx('启动中…') : tx('启动后台')}</button>
+            {b.launcher && <a className="link" href={b.launcher.projectUrl} rel="noreferrer">{tx('返回 Hub')}</a>}
           </div>
         ) : (
           <div className="backend-help">
-            <div className="backend-err">启动器也没有运行（{b.error}）。启动器由 Agent 的山雀 MCP 连接器或桌面版托管，任选一种办法：</div>
+            <div className="backend-err">{tx('启动器也没有运行（')}{b.error}{tx('）。启动器由 Agent 的山雀 MCP 连接器或桌面版托管，任选一种办法：')}</div>
             <ol>
-              <li>在已连接山雀的 Agent 对话里说：「打开山雀项目 {project?.name ?? ''}」</li>
-              <li>点这个链接（安装时注册了 aige:// 链接才有效）：<a className="link" href={aigeLink}>启动 {project?.displayName ?? '项目'}</a></li>
-              <li>在终端运行：<code>aige launcher</code> 并保持运行，然后点击重试。也可以在另一个常驻终端运行 <code>aige core --project "{root}" --idle-exit 0 --log-file</code></li>
+              <li>{tx('在已连接山雀的 Agent 对话里说：「打开山雀项目')} {project?.name ?? ''}」</li>
+              <li>{tx('点这个链接（安装时注册了 aige:// 链接才有效）：')}<a className="link" href={aigeLink}>{tx('启动')} {project?.displayName ?? tx('项目')}</a></li>
+              <li>{tx('在终端运行：')}<code>aige launcher</code> {tx('并保持运行，然后点击重试。也可以在另一个常驻终端运行')} <code>aige core --project "{root}" --idle-exit 0 --log-file</code></li>
             </ol>
-            <div className="backend-actions"><button onClick={() => void startBackend(root)}>重试</button></div>
+            <div className="backend-actions"><button onClick={() => void startBackend(root)}>{tx('重试')}</button></div>
           </div>
         )}
       </div>
@@ -151,10 +153,10 @@ export function BackendOverlay() {
   );
 }
 
-const fmtDur = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' 秒' : s < 3600 ? Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒' : Math.floor(s / 3600) + ' 小时 ' + Math.floor((s % 3600) / 60) + ' 分'; };
-
 /** 后台状态（帮助菜单 / 工具栏连接状态点开） */
 export function BackendStatus({ refresh }: { refresh: () => Promise<CoreInfo | null> }) {
+  const tx = useText();
+  const fmtDur = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' ' + tx('秒') : s < 3600 ? Math.floor(s / 60) + ' ' + tx('分') + ' ' + (s % 60) + ' ' + tx('秒') : Math.floor(s / 3600) + ' ' + tx('小时') + ' ' + Math.floor((s % 3600) / 60) + ' ' + tx('分'); };
   const b = useBackend();
   const conn = useStore((s) => s.conn);
   const project = useStore((s) => s.project);
@@ -172,20 +174,20 @@ export function BackendStatus({ refresh }: { refresh: () => Promise<CoreInfo | n
   const close = () => setB({ statusOpen: false });
   return (
     <div className="backend-down soft" onClick={close}>
-      <div className="backend-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="后台状态">
-        <div className="backend-title">后台状态</div>
+      <div className="backend-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={tx('后台状态')}>
+        <div className="backend-title">{tx('后台状态')}</div>
         {b.error && <div className="backend-err" role="alert">{b.error}</div>}
         <table className="backend-table"><tbody>
-          <tr><td>连接</td><td>{conn === 'open' ? '已连接' : '已断开'}</td></tr>
-          <tr><td>进程</td><td className="mono">{c ? 'pid ' + c.pid + ' · 端口 ' + c.port : '—'}</td></tr>
-          <tr><td>已运行</td><td>{c ? fmtDur(Date.now() - Date.parse(c.startedAt)) : '—'}</td></tr>
-          <tr><td>空闲退出</td><td>{c ? (c.idleExitSec ? '没有页面和连接器连着 ' + fmtDur(c.idleExitSec * 1000) + ' 后退出' : '不自动退出') : '—'}</td></tr>
-          <tr><td>编辑器页面</td><td>{c ? c.editors + ' 个' : '—'}</td></tr>
-          <tr><td>启动器</td><td>{b.launcher ? <><a className="link" href={b.launcher.projectUrl} target="_blank" rel="noreferrer">{b.launcher.url}</a>{launcherOk === null ? '' : launcherOk ? ' · 运行中' : ' · 没有运行'}</> : '—'}</td></tr>
+          <tr><td>{tx('连接')}</td><td>{conn === 'open' ? tx('已连接') : tx('已断开')}</td></tr>
+          <tr><td>{tx('进程')}</td><td className="mono">{c ? 'pid ' + c.pid + ' ' + tx('· 端口') + ' ' + c.port : '—'}</td></tr>
+          <tr><td>{tx('已运行')}</td><td>{c ? fmtDur(Date.now() - Date.parse(c.startedAt)) : '—'}</td></tr>
+          <tr><td>{tx('空闲退出')}</td><td>{c ? (c.idleExitSec ? tx('没有页面和连接器连着') + ' ' + fmtDur(c.idleExitSec * 1000) + ' ' + tx('后退出') : tx('不自动退出')) : '—'}</td></tr>
+          <tr><td>{tx('编辑器页面')}</td><td>{c ? c.editors + ' ' + tx('个') : '—'}</td></tr>
+          <tr><td>{tx('启动器')}</td><td>{b.launcher ? <><a className="link" href={b.launcher.projectUrl} target="_blank" rel="noreferrer">{b.launcher.url}</a>{launcherOk === null ? '' : launcherOk ? ' ' + tx('· 运行中') : ' ' + tx('· 没有运行')}</> : '—'}</td></tr>
         </tbody></table>
         <div className="backend-actions">
-          <button className="on primary" disabled={!project || b.phase === 'starting'} title="保存并重启后台（运行中的游戏会停止）" onClick={() => project && void restartBackend(project.root)}>重启后台</button>
-          <button onClick={close}>关闭</button>
+          <button className="on primary" disabled={!project || b.phase === 'starting'} title={tx('保存并重启后台（运行中的游戏会停止）')} onClick={() => project && void restartBackend(project.root)}>{tx('重启后台')}</button>
+          <button onClick={close}>{tx('关闭')}</button>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import { useRef, useState } from 'react';
 import { getRpc } from './actions';
 
@@ -7,6 +8,7 @@ type Catalog = { current: Record<string, string>; available: Item[] };
 type Plan = { added: string[]; removed: string[]; updated: string[]; conflicts: string[]; token: string };
 
 export function ModuleButton() {
+  const tx = useText();
   const box = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<Catalog>();
   const [query, search] = useState('');
@@ -29,7 +31,7 @@ export function ModuleButton() {
       }
       if (action === 'apply') {
         await rpc.call('modules.manage', { action, add, remove, token: plan?.token });
-        show('已应用。可在工具栏撤销。请检查脚本与场景引用。');
+        show(tx('已应用。可在工具栏撤销。请检查脚本与场景引用。'));
       }
       const result = await rpc.call<Catalog>('modules.manage', { action: 'list' });
       setUpdates([]); setData(result); choose(Object.keys(result.current)); preview(undefined);
@@ -44,19 +46,19 @@ export function ModuleButton() {
     return query.trim().toLowerCase().split(/\s+/).every(term => text.includes(term));
   }) ?? [];
   return <>
-    <button onClick={() => { box.current?.showModal(); search(''); setFilter('all'); void run('list'); }}>模块</button>
+    <button onClick={() => { box.current?.showModal(); search(''); setFilter('all'); void run('list'); }}>{tx('模块')}</button>
     <dialog ref={box} onKeyDown={(e) => e.stopPropagation()} style={{ background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 10, width: 680, maxWidth: '94vw', padding: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <strong style={{ fontSize: 17 }}>玩法模块</strong>
-        <input style={{ flex: 1, minWidth: 0, padding: 7 }} placeholder="搜索名称、功能、能力或标签" value={query} onChange={(e) => search(e.target.value)} />
-        <select aria-label="模块范围" value={filter} onChange={e => setFilter(e.target.value)}>
-          <option value="all">全部</option><option value="plugin">标准插件</option><option value="enabled">已启用</option>
+        <strong style={{ fontSize: 17 }}>{tx('玩法模块')}</strong>
+        <input style={{ flex: 1, minWidth: 0, padding: 7 }} placeholder={tx('搜索名称、功能、能力或标签')} value={query} onChange={(e) => search(e.target.value)} />
+        <select aria-label={tx('模块范围')} value={filter} onChange={e => setFilter(e.target.value)}>
+          <option value="all">{tx('全部')}</option><option value="plugin">{tx('标准插件')}</option><option value="enabled">{tx('已启用')}</option>
         </select>
-        <button onClick={() => box.current?.close()}>关闭</button>
+        <button onClick={() => box.current?.close()}>{tx('关闭')}</button>
       </div>
-      <p className="muted">勾选启用，取消勾选移除。先预览自动添加的依赖。移除不会删除项目中的脚本或组件。</p>
+      <p className="muted">{tx('勾选启用，取消勾选移除。先预览自动添加的依赖。移除不会删除项目中的脚本或组件。')}</p>
       <div style={{ height: '45vh', overflow: 'auto', borderBlock: '1px solid var(--line)' }}>
-        {!busy && !shown.length && <p className="muted">没有匹配的模块</p>}
+        {!busy && !shown.length && <p className="muted">{tx('没有匹配的模块')}</p>}
         {data && shown.map((m) =>
           <label key={m.name} style={{ display: 'flex', padding: '10px 6px', gap: 10, borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
             <input type="checkbox" disabled={busy || !!m.error && !data.current[m.name]} checked={chosen.includes(m.name)} onChange={(e) => {
@@ -65,35 +67,35 @@ export function ModuleButton() {
             }} />
             <span style={{ flex: 1, whiteSpace: 'normal' }}>
               <b>{m.name}</b>　<span className="muted">{m.version}</span><br />{m.description}
-              {m.error && <div style={{color:'var(--err)'}}>清单异常：{m.error}</div>}
+              {m.error && <div style={{color:'var(--err)'}}>{tx('清单异常：')}{m.error}</div>}
               {m.plugin && <div style={{marginTop:4}}>
                 <span style={{color:'var(--ok)'}}>{m.plugin.provides.join(' · ')}</span>
                 <span className="muted">　API {m.plugin.api} / {m.plugin.kind}　{m.plugin.tags.join(' · ')}</span>
-                {!!m.plugin.requires.length && <div>需要 {m.plugin.requires.join(' · ')}</div>}
-                {!!m.plugin.conflicts.length && <div>互斥 {m.plugin.conflicts.join(' · ')}</div>}
+                {!!m.plugin.requires.length && <div>{tx('需要')} {m.plugin.requires.join(' · ')}</div>}
+                {!!m.plugin.conflicts.length && <div>{tx('互斥')} {m.plugin.conflicts.join(' · ')}</div>}
               </div>}
-              {!!m.dependencies.length && <div className="muted">依赖 {m.dependencies.join(' · ')}</div>}
+              {!!m.dependencies.length && <div className="muted">{tx('依赖')} {m.dependencies.join(' · ')}</div>}
             </span>
-            <span style={{ color: 'var(--ok)' }}>{data.current[m.name] && '已启用 ' + data.current[m.name]}</span>
+            <span style={{ color: 'var(--ok)' }}>{data.current[m.name] && tx('已启用') + ' ' + data.current[m.name]}</span>
             {!m.error && chosen.includes(m.name) && data.current[m.name] && data.current[m.name] !== m.version &&
               <button disabled={busy} onClick={(e) => {
                 e.preventDefault(); preview(undefined); show('');
                 setUpdates(updates.includes(m.name) ? updates.filter((n) => n !== m.name) : [...updates, m.name]);
-              }}>{updates.includes(m.name) ? '取消更新' : '使用本机版本'}</button>}
+              }}>{updates.includes(m.name) ? tx('取消更新') : tx('使用本机版本')}</button>}
           </label>)}
       </div>
       <div role="status" style={{ whiteSpace: 'normal', marginBlock: 12, maxHeight: '18vh', overflow: 'auto' }}>
         {message}
         {plan && <>
-          {!!plan.added.length && <div>添加　{plan.added.join('、')}</div>}
-          {!!plan.removed.length && <div>移除　{plan.removed.join('、')}</div>}
-          {!!plan.updated.length && <div>更新　{plan.updated.join('、')}</div>}
+          {!!plan.added.length && <div>{tx('添加')}　{plan.added.join('、')}</div>}
+          {!!plan.removed.length && <div>{tx('移除')}　{plan.removed.join('、')}</div>}
+          {!!plan.updated.length && <div>{tx('更新')}　{plan.updated.join('、')}</div>}
           {plan.conflicts.map((c, i) => <div key={i} style={{ color: 'var(--err)' }}>{c}</div>)}
         </>}
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-        <button disabled={busy || !dirty} onClick={() => void run('preview')}>预览变更</button>
-        <button className="on" disabled={busy || !plan || !!plan.conflicts.length} onClick={() => void run('apply')}>应用变更</button>
+        <button disabled={busy || !dirty} onClick={() => void run('preview')}>{tx('预览变更')}</button>
+        <button className="on" disabled={busy || !plan || !!plan.conflicts.length} onClick={() => void run('apply')}>{tx('应用变更')}</button>
       </div>
     </dialog>
   </>;

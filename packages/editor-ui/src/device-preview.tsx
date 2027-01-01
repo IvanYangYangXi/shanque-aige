@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 编辑器视口的设备预览（docs/05 第 3.2 节）：自由 / 16:9 / 4:3 / 21:9 / 手机平板预设，横竖屏，安全区和刘海遮罩，模拟触屏。
 // 设备表在 @aige/core 的 devices.ts（界面编辑器的预览分辨率用同一份）。编辑模式和运行中都可用；选择记在 localStorage。
 import { useEffect } from 'react';
@@ -77,28 +78,29 @@ export function handleDeviceKey(e: KeyboardEvent): boolean {
 
 /** 工具栏的“设备 ▾”菜单 */
 export function DeviceMenu() {
+  const tx = useText();
   const s = useDevice();
   const {open, setOpen, ref} = useToolbarMenu();
   const v = currentDevice();
   const cur = parseDeviceKey(s.key).id;
-  const short = !v ? '自由' : v.kind === 'ratio' ? v.label : v.label.replace(/（.*$/, '') + (v.orientation === 'portrait' ? ' 竖' : ' 横');
+  const short = !v ? tx('自由') : v.kind === 'ratio' ? v.label : v.label.replace(/（.*$/, '') + (v.orientation === 'portrait' ? ' ' + tx('竖') : ' ' + tx('横'));
   const check = (label: string, on: boolean, fn: () => void, hint?: string) => <label className="item check"><input type="checkbox" checked={on} onChange={fn} /> {label}{hint && <span className="muted"> {hint}</span>}</label>;
   return (
     <div ref={ref} className="group menu-wrap device-menu">
-      <button className={v ? 'on' : ''} title="设备预览：按手机 / 平板 / 比例显示视口（Shift+P 开关，Shift+O 横竖屏）" data-testid="device-btn" aria-expanded={open} onClick={() => setOpen(!open)}><svg width="13" height="16" viewBox="0 0 16 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="1" width="10" height="18" rx="2"/><path d="M6 16h4"/></svg><span>{short}</span> ▾</button>
-      {v && (v.kind === 'phone' || v.kind === 'tablet') && <button title="横竖屏切换（Shift+O）" data-testid="device-rotate" onClick={rotateDevice}>⟲</button>}
+      <button className={v ? 'on' : ''} title={tx('设备预览：按手机 / 平板 / 比例显示视口（Shift+P 开关，Shift+O 横竖屏）')} data-testid="device-btn" aria-expanded={open} onClick={() => setOpen(!open)}><svg width="13" height="16" viewBox="0 0 16 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="1" width="10" height="18" rx="2"/><path d="M6 16h4"/></svg><span>{short}</span> ▾</button>
+      {v && (v.kind === 'phone' || v.kind === 'tablet') && <button title={tx('横竖屏切换（Shift+O）')} data-testid="device-rotate" onClick={rotateDevice}>⟲</button>}
       {open && <div className="menu device-list">
         {DEVICES.map((d) => (
           <div key={d.id} className={'item' + (cur === d.id ? ' on' : '')} data-device={d.id} onClick={() => { setDevice({ device: d.id }); if (d.kind === 'free' || d.kind === 'ratio') setOpen(false); }}>
-            {cur === d.id ? '● ' : '○ '}{d.label}{d.kind === 'phone' || d.kind === 'tablet' ? <span className="muted"> {d.size[0]}×{d.size[1]} @{d.dpr}x</span> : null}
+            {cur === d.id ? '● ' : '○ '}{tx.label(d.label)}{d.kind === 'phone' || d.kind === 'tablet' ? <span className="muted"> {d.size[0]}×{d.size[1]} @{d.dpr}x</span> : null}
           </div>
         ))}
         <div className="sep" />
-        <div className="item" onClick={rotateDevice}>⟲ 横屏 / 竖屏 <span className="muted">Shift+O</span></div>
-        {check('圆角和刘海遮罩', s.mask, () => setD({ mask: !s.mask }))}
-        {check('安全区虚线', s.safeLines, () => setD({ safeLines: !s.safeLines }))}
-        {check('模拟触屏（运行时显示虚拟摇杆和按钮，用鼠标操作）', s.touch, () => setD({ touch: !s.touch }))}
-        <div className="menu-note">分辨率按设备逻辑像素 × DPR 渲染（运行时再受性能档位的 DPR 上限约束）；游戏界面按设备安全区排版。</div>
+        <div className="item" onClick={rotateDevice}>{tx('⟲ 横屏 / 竖屏')} <span className="muted">Shift+O</span></div>
+        {check(tx('圆角和刘海遮罩'), s.mask, () => setD({ mask: !s.mask }))}
+        {check(tx('安全区虚线'), s.safeLines, () => setD({ safeLines: !s.safeLines }))}
+        {check(tx('模拟触屏（运行时显示虚拟摇杆和按钮，用鼠标操作）'), s.touch, () => setD({ touch: !s.touch }))}
+        <div className="menu-note">{tx('分辨率按设备逻辑像素 × DPR 渲染（运行时再受性能档位的 DPR 上限约束）；游戏界面按设备安全区排版。')}</div>
       </div>}
     </div>
   );
@@ -131,10 +133,11 @@ export function useDeviceStage(outer: React.RefObject<HTMLDivElement | null>, st
 
 /** 视口底部的设备信息条（设备模式下） */
 export function DeviceInfo() {
+  const tx = useText();
   useDevice();
   const v = currentDevice();
   if (!v) return null;
-  return <div className="device-info" data-testid="device-info">{v.kind === 'ratio' ? v.label : v.label.replace(/（.*$/, '') + ' · ' + (v.orientation === 'portrait' ? '竖屏' : '横屏') + ' · ' + v.width + '×' + v.height + ' @' + v.dpr + 'x · ' + v.ratio}</div>;
+  return <div className="device-info" data-testid="device-info">{v.kind === 'ratio' ? v.label : v.label.replace(/（.*$/, '') + ' · ' + (v.orientation === 'portrait' ? tx('竖屏') : tx('横屏')) + ' · ' + v.width + '×' + v.height + ' @' + v.dpr + 'x · ' + v.ratio}</div>;
 }
 
 /** editor_view / run_start 的 device 参数 */

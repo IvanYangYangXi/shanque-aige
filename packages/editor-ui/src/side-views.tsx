@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Box3, OrthographicCamera, PerspectiveCamera, Spherical, Vector3 } from 'three/webgpu';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -10,6 +11,7 @@ const axes = {正视:[0,0,1], 右视:[1,0,0], 俯视:[0,1,0]} as const;
 type Axis = keyof typeof axes;
 
 export function ViewLayout({count,setCount}:{count:number;setCount:(n:number)=>void}) {
+  const tx = useText();
   const [wire,setWire]=useState(false);
   useEffect(()=>{
     const v=viewport();
@@ -19,10 +21,10 @@ export function ViewLayout({count,setCount}:{count:number;setCount:(n:number)=>v
     return ()=>{v.mainWire=false;v.poke();};
   },[wire]);
   return <>
-    <select className="view-layout" aria-label="视口布局" value={count} onChange={e=>setCount(Number(e.target.value))}>
-      <option value={1}>单视口</option><option value={2}>双视口</option><option value={4}>四视口</option>
+    <select className="view-layout" aria-label={tx('视口布局')} value={count} onChange={e=>setCount(Number(e.target.value))}>
+      <option value={1}>{tx('单视口')}</option><option value={2}>{tx('双视口')}</option><option value={4}>{tx('四视口')}</option>
     </select>
-    <button aria-pressed={wire} onClick={()=>setWire(!wire)}>线框</button>
+    <button aria-pressed={wire} onClick={()=>setWire(!wire)}>{tx('线框')}</button>
   </>;
 }
 
@@ -35,6 +37,7 @@ export function SideViews({count}:{count:number}) {
 }
 
 function SideView({initial}:{initial:Axis}) {
+  const tx = useText();
   const [choice,setChoice]=useState<string>(initial);
   const [wire,setWire]=useState(false);
   const wireRef=useRef(false);
@@ -162,7 +165,7 @@ function SideView({initial}:{initial:Axis}) {
       if(p){
         pin.style.left=(1+p.x)*50+'%';
         pin.style.top=(1-p.y)*50+'%';
-        pin.title=v!.motionPreview?'拖动修改当前关键帧位置':'拖动移动所选对象';
+        pin.title=v!.motionPreview?tx('拖动修改当前关键帧位置'):tx('拖动移动所选对象');
       }
     }
     const wheel=(e:WheelEvent)=>{
@@ -280,23 +283,24 @@ function SideView({initial}:{initial:Axis}) {
     };
   },[axis,cameraId,orbit,reset]);
   return <div className="side-view" tabIndex={-1}>
-    <canvas ref={canvas} tabIndex={-1} title={cameraId?'有动画轨道时右键 + WASDQE 编辑镜头，否则自由查看':orbit?'左键选择 · 右键转向 + WASDQE 飞行 · Ctrl+右键环绕 · 中键平移 · 滚轮缩放':'左键选择 · 右键 + WASD 平移 · QE 或滚轮缩放'}/>
-    <button hidden ref={handle} className="move-pin" aria-label="拖动调整位置">✛</button>
-    <div><select aria-label="辅助视角" value={axis} onChange={e=>setChoice(e.target.value)}>
-      <option>透视</option>
-      {Object.keys(axes).map(a=><option key={a}>{a}</option>)}
-      {cameras.map(c=><option key={c.id} value={'camera:'+c.id}>相机 · {c.name}</option>)}
+    <canvas ref={canvas} tabIndex={-1} title={cameraId?tx('有动画轨道时右键 + WASDQE 编辑镜头，否则自由查看'):orbit?tx('左键选择 · 右键转向 + WASDQE 飞行 · Ctrl+右键环绕 · 中键平移 · 滚轮缩放'):tx('左键选择 · 右键 + WASD 平移 · QE 或滚轮缩放')}/>
+    <button hidden ref={handle} className="move-pin" aria-label={tx('拖动调整位置')}>✛</button>
+    <div><select aria-label={tx('辅助视角')} value={axis} onChange={e=>setChoice(e.target.value)}>
+      <option value="透视">{tx('透视')}</option>
+      {Object.keys(axes).map(a=><option key={a} value={a}>{tx.label(a)}</option>)}
+      {cameras.map(c=><option key={c.id} value={'camera:'+c.id}>{tx('相机 ·')} {c.name}</option>)}
     </select>
-    <button aria-pressed={wire} onClick={()=>setWire(!wire)}>线框</button>
-    {cameraId ? <button disabled={!detached} onClick={()=>focus(n=>n+1)}>{detached?'回到镜头':'跟随中'}</button> :
-      <button onClick={()=>canvas.current?.parentElement?.dispatchEvent(new Event('frame-selection'))}>聚焦</button>}</div>
+    <button aria-pressed={wire} onClick={()=>setWire(!wire)}>{tx('线框')}</button>
+    {cameraId ? <button disabled={!detached} onClick={()=>focus(n=>n+1)}>{detached?tx('回到镜头'):tx('跟随中')}</button> :
+      <button onClick={()=>canvas.current?.parentElement?.dispatchEvent(new Event('frame-selection'))}>{tx('聚焦')}</button>}</div>
   </div>;
 }
 
 function ViewSplit({horizontal=false}:{horizontal?:boolean}) {
+  const tx = useText();
   const prop=horizontal?'--split-y':'--split-x';
   return <div className={'view-split '+(horizontal?'rows':'cols')}
-    title="拖动调整视口比例，双击复位"
+    title={tx('拖动调整视口比例，双击复位')}
     onDoubleClick={e=>e.currentTarget.parentElement!.style.removeProperty(prop)}
     onPointerDown={e=>{e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);}}
     onPointerMove={e=>{

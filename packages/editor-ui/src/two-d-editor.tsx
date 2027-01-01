@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 编辑器的 2D 模式（docs/05 第 13 节）：正交 XY 视图（中键 / 右键拖动平移、滚轮按光标缩放）、XY 网格、网格吸附、
 // Tilemap 工具（调色板、笔刷、矩形、油漆桶、橡皮、吸管、图层；规则图块自动拼接、多图块按权重的随机笔刷），一笔 = 一个事务（走 Core 的 tilemap.edit）、帧动画预览。
 // 2D 项目（project.json dimension = "2d"）打开时自动进入；工具栏“2D / 3D”手动切换。模式状态在这里，不进全局 store。
@@ -423,6 +424,7 @@ export class Editor2D {
 const TOOLS: [TileTool, string, string][] = [['brush', '笔刷', 'B'], ['rect', '矩形', 'R'], ['fill', '油漆桶', 'G'], ['erase', '橡皮', 'E'], ['pick', '吸管', 'I']];
 
 export function TwoDToolbar() {
+  const tx = useText();
   const s = useTwoD();
   const doc = useStore((x) => x.doc);
   const assets = useStore((x) => x.assets);
@@ -447,28 +449,28 @@ export function TwoDToolbar() {
   }, [s.enabled]);
   return (
     <div ref={ref} className="group menu-wrap two-d-bar">
-      <button className={s.enabled ? 'on' : ''} title={'切换 2D / 3D 视图' + (s.project2D ? '（这是 2D 项目）' : '')} onClick={() => { setOpen(false); editor?.setEnabled(!s.enabled); }}>{s.enabled ? '2D' : '3D'}</button>
+      <button className={s.enabled ? 'on' : ''} title={tx('切换 2D / 3D 视图') + (s.project2D ? tx('（这是 2D 项目）') : '')} onClick={() => { setOpen(false); editor?.setEnabled(!s.enabled); }}>{s.enabled ? '2D' : '3D'}</button>
       {s.enabled && <>
-        <select title="网格吸附（移动手柄）" value={s.snap} onChange={(e) => setSt({ snap: e.target.value as Snap2D })}>
-          <option value="pixel">吸附：像素（1/{s.ppu} 米）</option><option value="tile">吸附：格子（1 米）</option><option value="off">吸附：关</option>
+        <select title={tx('网格吸附（移动手柄）')} value={s.snap} onChange={(e) => setSt({ snap: e.target.value as Snap2D })}>
+          <option value="pixel">{tx('吸附：像素（1/')}{s.ppu} {tx('米）')}</option><option value="tile">{tx('吸附：格子（1 米）')}</option><option value="off">{tx('吸附：关')}</option>
         </select>
-        <button className={s.tool !== 'none' ? 'on' : ''} title="Tilemap 工具：调色板、笔刷、矩形、油漆桶、橡皮、吸管（一笔 = 一个可撤销事务）" aria-expanded={open} onClick={() => { setOpen(!open); if (s.tool === 'none' && ent) setSt({ tool: 'brush' }); }}>Tilemap</button>
-        <button className={s.animPreview ? 'on' : ''} title="在编辑视图里预览帧动画（SpriteAnimator 的默认片段）" onClick={() => setSt({ animPreview: !s.animPreview })}>动画</button>
-        <button title="显示全部内容" onClick={() => editor?.frameAll()}>全部</button>
+        <button className={s.tool !== 'none' ? 'on' : ''} title={tx('Tilemap 工具：调色板、笔刷、矩形、油漆桶、橡皮、吸管（一笔 = 一个可撤销事务）')} aria-expanded={open} onClick={() => { setOpen(!open); if (s.tool === 'none' && ent) setSt({ tool: 'brush' }); }}>Tilemap</button>
+        <button className={s.animPreview ? 'on' : ''} title={tx('在编辑视图里预览帧动画（SpriteAnimator 的默认片段）')} onClick={() => setSt({ animPreview: !s.animPreview })}>{tx('动画')}</button>
+        <button title={tx('显示全部内容')} onClick={() => editor?.frameAll()}>{tx('全部')}</button>
       </>}
       {open && s.enabled && <div className="menu tile-menu">
-        {!ent ? <div className="menu-note">场景里没有 Tilemap：用 MCP 的 tilemap_edit(create=…) 新建，或把图块集从资源浏览器拖进视口</div> : <>
-          <div className="menu-note">{ent.name}{ts ? '（' + ts.tileSize.join('×') + ' 像素，' + ts.count + ' 个图块）' : '（没有图块集）'}</div>
-          <div className="item tools">{TOOLS.map(([t, l, k]) => <button key={t} className={s.tool === t ? 'on' : ''} title={l + '（' + k + '）'} onClick={() => setSt({ tool: s.tool === t ? 'none' : t })}>{l}</button>)}</div>
-          <label className="item">图层 <select value={s.layer} onChange={(e) => setSt({ layer: Number(e.target.value) })}>{layers.map((l, i) => <option key={i} value={i}>{l.name}{l.collide ? '（碰撞）' : ''}</option>)}</select></label>
-          {ts?.rules?.length ? <div className="tile-rules" data-testid="tile-rules"><span className="muted">规则图块：</span>{ts.rules.map((r) => <button key={r.name} className={s.rule === r.name ? 'on' : ''} title={'自动拼接（' + r.template + ' 格模板）：笔刷、矩形、橡皮都会按 8 邻接重新选图块'} onClick={() => setSt({ rule: s.rule === r.name ? null : r.name, random: null, tool: s.tool === 'none' || s.tool === 'pick' || s.tool === 'fill' ? 'brush' : s.tool })}>{r.name}</button>)}</div> : null}
-          {s.random && <div className="tile-rules"><span className="muted">随机笔刷：</span>{s.random.map(([t, w]) => <span key={t} className="chip">#{t}×{w}</span>)}<button onClick={() => setSt({ random: null })}>清除</button></div>}
+        {!ent ? <div className="menu-note">{tx('场景里没有 Tilemap：用 MCP 的 tilemap_edit(create=…) 新建，或把图块集从资源浏览器拖进视口')}</div> : <>
+          <div className="menu-note">{ent.name}{ts ? '（' + ts.tileSize.join('×') + ' ' + tx('像素，') + ts.count + ' ' + tx('个图块）') : tx('（没有图块集）')}</div>
+          <div className="item tools">{TOOLS.map(([t, l, k]) => <button key={t} className={s.tool === t ? 'on' : ''} title={tx.label(l) + '（' + k + '）'} onClick={() => setSt({ tool: s.tool === t ? 'none' : t })}>{tx.label(l)}</button>)}</div>
+          <label className="item">{tx('图层')} <select value={s.layer} onChange={(e) => setSt({ layer: Number(e.target.value) })}>{layers.map((l, i) => <option key={i} value={i}>{l.name}{l.collide ? tx('（碰撞）') : ''}</option>)}</select></label>
+          {ts?.rules?.length ? <div className="tile-rules" data-testid="tile-rules"><span className="muted">{tx('规则图块：')}</span>{ts.rules.map((r) => <button key={r.name} className={s.rule === r.name ? 'on' : ''} title={tx('自动拼接（') + r.template + ' ' + tx('格模板）：笔刷、矩形、橡皮都会按 8 邻接重新选图块')} onClick={() => setSt({ rule: s.rule === r.name ? null : r.name, random: null, tool: s.tool === 'none' || s.tool === 'pick' || s.tool === 'fill' ? 'brush' : s.tool })}>{r.name}</button>)}</div> : null}
+          {s.random && <div className="tile-rules"><span className="muted">{tx('随机笔刷：')}</span>{s.random.map(([t, w]) => <span key={t} className="chip">#{t}×{w}</span>)}<button onClick={() => setSt({ random: null })}>{tx('清除')}</button></div>}
           {ts && <Palette ts={ts} url={tex ? assetUrl(tex) : null} tile={s.rule ? -1 : s.tile} random={s.random} onPick={(t, mod) => {
             if (mod === 'add') { const list = [...(s.random ?? (s.rule ? [] : [[s.tile, 1]] as [number, number][]))]; const i = list.findIndex(([x]) => x === t); if (i >= 0) list[i] = [t, list[i]![1] + 1]; else list.push([t, 1]); setSt({ random: list, rule: null, tool: s.tool === 'none' || s.tool === 'erase' || s.tool === 'pick' ? 'brush' : s.tool }); return; }
             if (mod === 'remove') { const list = (s.random ?? []).filter(([x]) => x !== t); setSt({ random: list.length ? list : null }); return; }
             setSt({ tile: t, rule: null, random: null, tool: s.tool === 'none' || s.tool === 'erase' || s.tool === 'pick' ? 'brush' : s.tool });
           }} />}
-          <div className="menu-note">Ctrl+点击：加入随机笔刷（再点权重 +1）；Alt+点击：移出</div>
+          <div className="menu-note">{tx('Ctrl+点击：加入随机笔刷（再点权重 +1）；Alt+点击：移出')}</div>
         </>}
       </div>}
     </div>
@@ -476,6 +478,7 @@ export function TwoDToolbar() {
 }
 
 function Palette({ ts, url, tile, random, onPick }: { ts: TilesetDoc; url: string | null; tile: number; random: [number, number][] | null; onPick: (t: number, mod?: 'add' | 'remove') => void }) {
+  const tx = useText();
   const scale = 2;
   const rows = Math.ceil(ts.count / Math.max(1, ts.columns));
   const cell = (t: number) => { const c = t % ts.columns, r = Math.floor(t / ts.columns); return [ts.margin + c * (ts.tileSize[0] + ts.spacing), ts.margin + r * (ts.tileSize[1] + ts.spacing)]; };
@@ -484,7 +487,7 @@ function Palette({ ts, url, tile, random, onPick }: { ts: TilesetDoc; url: strin
       {Array.from({ length: ts.count }, (_, t) => {
         const [x, y] = cell(t);
         const props = ts.tiles[String(t)];
-        return <div key={t} className={'tile' + (t === tile && !random ? ' on' : '') + (random?.some(([x]) => x === t) ? ' rnd' : '')} title={'图块 ' + t + (props?.name ? '：' + props.name : '') + '，碰撞 ' + (props?.collide ?? ts.collide) + (props?.shape && props.shape !== 'full' ? '（' + (Array.isArray(props.shape) ? '自定义形状' : props.shape) + '）' : '') + (props?.tags?.length ? '，标签 ' + props.tags.join('、') : '')}
+        return <div key={t} className={'tile' + (t === tile && !random ? ' on' : '') + (random?.some(([x]) => x === t) ? ' rnd' : '')} title={tx('图块') + ' ' + t + (props?.name ? '：' + props.name : '') + tx('，碰撞') + ' ' + (props?.collide ?? ts.collide) + (props?.shape && props.shape !== 'full' ? '（' + (Array.isArray(props.shape) ? tx('自定义形状') : props.shape) + '）' : '') + (props?.tags?.length ? tx('，标签') + ' ' + props.tags.join('、') : '')}
           style={{ width: ts.tileSize[0] * scale, height: ts.tileSize[1] * scale, backgroundImage: url ? 'url("' + url + '")' : undefined, backgroundPosition: (-x * scale) + 'px ' + (-y * scale) + 'px', backgroundSize: (ts.margin * 2 + ts.columns * (ts.tileSize[0] + ts.spacing)) * scale + 'px ' + (ts.margin * 2 + rows * (ts.tileSize[1] + ts.spacing)) * scale + 'px' }}
           onClick={(e) => onPick(t, e.ctrlKey || e.metaKey ? 'add' : e.altKey ? 'remove' : undefined)} />;
       })}

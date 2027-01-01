@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import {useState,useLayoutEffect,useRef} from 'react';
 import {type Motion,type ScalarKey} from '@aige/core';
 import {NumberInput} from './panels';
@@ -17,6 +18,7 @@ export function CurveEditor({keys,ease,update,jump,t,duration,total,frames,close
   keys:ScalarKey[];ease:Motion['ease'];update:(keys:ScalarKey[])=>void;
   jump:(seconds:number)=>void;t:number;duration:number;total:number;frames:boolean;close:()=>void;
 }){
+  const tx = useText();
   const [draft,setDraft]=useState<ScalarKey[]>();
   const [linked,link]=useState(false);
   const series=draft??keys;
@@ -74,30 +76,30 @@ export function CurveEditor({keys,ease,update,jump,t,duration,total,frames,close
   const sides:Side[]=['incoming','outgoing'];
   return <div className="curve-edit" tabIndex={0}>
     <div>
-      <strong>贝塞尔 · {frames?Math.round(k.t*duration*30)+' 帧':+(k.t*duration).toFixed(3)+' 秒'}</strong>
-      数值 <NumberInput min={min} max={max} value={k.value} onCommit={value=>update(change(index,{value}))}/>
+      <strong>{tx('贝塞尔 ·')} {frames?Math.round(k.t*duration*30)+' ' + tx('帧'):+(k.t*duration).toFixed(3)+' ' + tx('秒')}</strong>
+      {tx('数值')} <NumberInput min={min} max={max} value={k.value} onCommit={value=>update(change(index,{value}))}/>
       {sides.map(side=>{
         const h=control(series,index,side,ease);
         if(!h)return null;
-        return <label key={side}>{side==='incoming'?'入斜率':'出斜率'} <NumberInput value={h.slope/duration}
+        return <label key={side}>{side==='incoming'?tx('入斜率'):tx('出斜率')} <NumberInput value={h.slope/duration}
           onCommit={n=>update(change(index,slopePatch(side,n*duration)))}/></label>;
       })}
-      <button aria-pressed={linked} onClick={()=>link(!linked)}>{linked?'切线联动':'独立切线'}</button>
-      <button onClick={()=>update(change(index,{incoming:0,outgoing:0}))}>水平</button>
-      <button onClick={()=>update(change(index,{incoming:undefined,outgoing:undefined,inWeight:undefined,outWeight:undefined}))}>重置</button>
-      <span>拖动节点改时间和数值，拖动橙色手柄改方向和长度</span>
-      <button onClick={close}>收起曲线</button>
+      <button aria-pressed={linked} onClick={()=>link(!linked)}>{linked?tx('切线联动'):tx('独立切线')}</button>
+      <button onClick={()=>update(change(index,{incoming:0,outgoing:0}))}>{tx('水平')}</button>
+      <button onClick={()=>update(change(index,{incoming:undefined,outgoing:undefined,inWeight:undefined,outWeight:undefined}))}>{tx('重置')}</button>
+      <span>{tx('拖动节点改时间和数值，拖动橙色手柄改方向和长度')}</span>
+      <button onClick={close}>{tx('收起曲线')}</button>
     </div>
-    <section className="seq-row curve-plot"><b>数值 ↑</b><div className="seq-lane"><svg ref={canvas}>
+    <section className="seq-row curve-plot"><b>{tx('数值 ↑')}</b><div className="seq-lane"><svg ref={canvas}>
       <path d={path} fill="none" stroke="#66c2ff" strokeWidth="2"/>
       <line x1={x(t)} x2={x(t)} y1="0" y2="206" stroke="#ff625c"/>
-      {series.map((node,i)=><circle key={i} data-node={i} aria-label={'曲线关键帧 '+(i+1)} cx={x(node.t)} cy={y(node.value)} r="5"
+      {series.map((node,i)=><circle key={i} data-node={i} aria-label={tx('曲线关键帧') + ' '+(i+1)} cx={x(node.t)} cy={y(node.value)} r="5"
         fill={index===i?'white':'#63bfff'} onPointerDown={e=>drag(e,i)}/>)}
       {sides.map(side=>{
         const h=control(series,index,side,ease);
         return h && <g key={side}>
           <line x1={x(k.t)} y1={y(k.value)} x2={x(h.t)} y2={y(h.value)} stroke="#ffbe60"/>
-          <circle aria-label={side==='incoming'?'入切线':'出切线'} cx={x(h.t)} cy={y(h.value)} r="6" fill="#ffbe60"
+          <circle aria-label={side==='incoming'?tx('入切线'):tx('出切线')} cx={x(h.t)} cy={y(h.value)} r="6" fill="#ffbe60"
             onPointerDown={e=>drag(e,index,side)}/>
         </g>;
       })}

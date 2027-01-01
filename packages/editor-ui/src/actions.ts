@@ -1,3 +1,4 @@
+import { currentText } from './i18n';
 // 编辑器的所有修改操作：一律通过 Core 的命令总线（scene.edit / history.*），不直接改本地数据。
 import { readTransform } from '@aige/runtime';
 import { junctionPorts,restKey } from '@aige/core';
@@ -180,7 +181,7 @@ export async function redo(txn?: string) {
 
 export async function flush() {
   await vp?.flushPilot();
-  try { await rpc.call('file.flush'); toast('已写盘'); } catch (e) { report(e); }
+  try { await rpc.call('file.flush'); toast(currentText()('已写盘')); } catch (e) { report(e); }
 }
 
 export async function resolveConflict(scene: string, keep: 'disk' | 'memory') {
@@ -313,7 +314,7 @@ export function setViewSetting<K extends keyof import('./store').ViewSettings>(k
 export function toggleGameView() {
   const v = !get().gameView;
   set({ gameView: v });
-  toast(v ? '游戏视图：开（G 退出）' : '游戏视图：关');
+  toast(v ? currentText()('游戏视图：开（G 退出）') : currentText()('游戏视图：关'));
 }
 
 // ---------------- 实时预览（不写盘、不进撤销历史；提交时才走命令总线） ----------------
@@ -414,7 +415,7 @@ export function openFolder(dir: string) {
 const baseName = (p: string) => p.split('/').pop() ?? p;
 
 export async function newFolder(parent: string) {
-  const name = await ask({ title: '新建文件夹', message: '在 ' + parent + ' 下新建', input: 'NewFolder', okLabel: '新建' });
+  const name = await ask({ title: '新建文件夹', message: currentText()('在 {folder} 下新建').replace('{folder}', () => parent), input: 'NewFolder', okLabel: '新建' });
   if (!name) return;
   try {
     const r = await rpc.call<{ path: string }>('asset.mkdir', { path: parent + '/' + name });
@@ -446,17 +447,18 @@ export async function moveItems(items: string[], to: string) {
 export async function deleteItems(items: string[]) {
   try {
     const plan = await rpc.call<{ items: string[]; assets: number; references: { asset: string; by: string; where: string }[] }>('asset.delete', { items, dryRun: true });
-    const what = plan.items.length === 1 ? baseName(plan.items[0]!) : plan.items.length + ' 项';
+    const tx = currentText();
+    const what = plan.items.length === 1 ? baseName(plan.items[0]!) : plan.items.length + ' ' + tx('项');
     const ok = await ask({
-      title: '删除 ' + what + '？',
-      message: '共 ' + plan.assets + ' 个资源。' + (plan.references.length ? '下面这些引用会失效（场景里会显示为“缺失”）：' : '没有被引用。') + '删除后可以用 Ctrl+Z 撤销。',
+      title: tx('删除 {item}？').replace('{item}', () => what),
+      message: tx('共 {count} 个资源。').replace('{count}', String(plan.assets)) + (plan.references.length ? tx('下面这些引用会失效（场景里会显示为“缺失”）：') : tx('没有被引用。')) + tx('删除后可以用 Ctrl+Z 撤销。'),
       details: plan.references.map((r) => baseName(r.asset) + ' ← ' + r.by + '（' + r.where + '）'),
       okLabel: '删除', danger: true,
     });
     if (ok === null) return;
     await rpc.call('asset.delete', { items, confirm: true });
     if (get().assetSel && !get().assets.some((x) => x.guid === get().assetSel)) set({ assetSel: null });
-    toast('已删除 ' + what + '（Ctrl+Z 可撤销）');
+    toast(tx('已删除 {item}（Ctrl+Z 可撤销）').replace('{item}', () => what));
   } catch (e) { report(e); }
 }
 
@@ -524,7 +526,7 @@ export async function reparentTo(ids: string[], parent: string | null, folder?: 
 }
 
 export async function newOutlinerFolder(parentFolder: string, moveIds: string[] = []) {
-  const name = await ask({ title: '新建大纲文件夹', message: parentFolder ? '在 ' + parentFolder + ' 下新建' : '大纲文件夹只用于整理，不影响位置和运行', input: 'NewFolder', okLabel: '新建' });
+  const name = await ask({ title: '新建大纲文件夹', message: parentFolder ? currentText()('在 {folder} 下新建').replace('{folder}', () => parentFolder) : currentText()('大纲文件夹只用于整理，不影响位置和运行'), input: 'NewFolder', okLabel: '新建' });
   if (!name) return;
   const path = (parentFolder ? parentFolder + '/' : '') + name.replace(/\//g, '_');
   const top = topLevel(moveIds);

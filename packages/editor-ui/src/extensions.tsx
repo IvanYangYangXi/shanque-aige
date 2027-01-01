@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 编辑器扩展的宿主（docs/05 第 8 节）：从 Core 取扩展 bundle（模块的 editor/ + 项目的 scripts/editor/）并执行，
 // 把注册的检视器放进 Details、面板放进底部标签、手柄画进视口、工具和命令放进工具栏的“扩展 ▾”菜单。
 // 扩展代码变化后 Core 广播 editorExt.built，这里先调用上一版的清理函数再执行新版本（热加载）。
@@ -237,12 +238,13 @@ function Host({ render, deps }: { render: (host: HTMLElement) => void | (() => v
 
 /** Details 里某个组件的自定义检视器；返回 null 表示没有注册 */
 export function ExtInspector({ entity, name, data }: { entity: EntityData; name: string; data: Record<string, unknown> }) {
+  const tx = useText();
   const version = useExt((s) => s.version);
   const ins = useExt((s) => s.registry.inspectors.get(name));
   if (!ins) return null;
   const view = viewOf(entity.id, entity.name, entity.tags ?? [], entity.components as Record<string, any>, A.viewport()?.view.nodes.get(entity.id)?.node);
   return (
-    <div className="ext-inspector" title={'扩展检视器 · ' + ins.source}>
+    <div className="ext-inspector" title={tx('扩展检视器 ·') + ' ' + ins.source}>
       {ins.title && <div className="muted">{ins.title}</div>}
       <Host deps={[version, entity.id, JSON.stringify(data)]} render={(host) => ins.render(host, { ...editorContext(), entity: view, value: data, set: async (f, v) => { await A.setPath(entity.id, 'components.' + name + '.' + f, v); } })} />
     </div>
@@ -252,20 +254,23 @@ export const inspectorReplaces = (name: string) => useExt.getState().registry.in
 
 /** 底部标签里扩展面板的按钮 */
 export function ExtPanelTabs() {
+  const tx = useText();
   const panels = useExt((s) => s.registry.panels);
   const tab = useStore((s) => s.bottomTab) as string;
-  return <>{[...panels.values()].map((p) => <button key={p.id} className={tab === 'ext:' + p.id ? 'on' : ''} title={'扩展面板 · ' + p.source} onClick={() => setMain({ bottomTab: ('ext:' + p.id) as never })}>{p.title}</button>)}</>;
+  return <>{[...panels.values()].map((p) => <button key={p.id} className={tab === 'ext:' + p.id ? 'on' : ''} title={tx('扩展面板 ·') + ' ' + p.source} onClick={() => setMain({ bottomTab: ('ext:' + p.id) as never })}>{p.title}</button>)}</>;
 }
 
 export function ExtPanelBody({ tab }: { tab: string }) {
+  const tx = useText();
   const version = useExt((s) => s.version);
   const p = useExt((s) => s.registry.panels.get(tab.slice(4)));
-  if (!p) return <div className="empty">扩展面板已移除</div>;
+  if (!p) return <div className="empty">{tx('扩展面板已移除')}</div>;
   return <div className="panel ext-panel"><Host deps={[version, p.id]} render={(host) => p.render(host, editorContext())} /></div>;
 }
 
 /** 工具栏的“扩展 ▾”菜单：视口工具 + 菜单命令 */
 export function ExtMenu() {
+  const tx = useText();
   const reg = useExt((s) => s.registry);
   const active = useExt((s) => s.activeTool);
   const errors = useExt((s) => s.errors);
@@ -279,13 +284,13 @@ export function ExtMenu() {
   const activeLabel = active ? reg.tools.get(active)?.label : null;
   return (
     <div ref={ref} className="group menu-wrap">
-      <button className={active ? 'on' : ''} aria-expanded={open} onClick={() => setOpen(!open)} title="玩法模块和项目脚本注册的编辑器扩展">{activeLabel ? '工具：' + activeLabel : '扩展 ▾'}{errors.length ? ' ⚠' : ''}</button>
+      <button className={active ? 'on' : ''} aria-expanded={open} onClick={() => setOpen(!open)} title={tx('玩法模块和项目脚本注册的编辑器扩展')}>{activeLabel ? tx('工具：') + activeLabel : tx('扩展 ▾')}{errors.length ? ' ⚠' : ''}</button>
       {open && <div className="menu">
-        {tools.length > 0 && <div className="muted item">视口工具（左键点击视口）</div>}
+        {tools.length > 0 && <div className="muted item">{tx('视口工具（左键点击视口）')}</div>}
         {tools.map((t) => <div key={t.id} className="item" title={t.hint} onClick={() => { setOpen(false); useExt.setState({ activeTool: active === t.id ? null : t.id }); }}>{active === t.id ? '✓ ' : ''}{t.label}</div>)}
-        {active && <div className="item" onClick={() => { setOpen(false); useExt.setState({ activeTool: null }); }}>退出工具</div>}
+        {active && <div className="item" onClick={() => { setOpen(false); useExt.setState({ activeTool: null }); }}>{tx('退出工具')}</div>}
         {[...groups].map(([g, list]) => <div key={g}><div className="muted item">{g}</div>
-          {list.map((c) => <div key={c.id} className="item" title={c.description} onClick={() => { setOpen(false); void Promise.resolve(c.run(editorContext(), {})).catch((e) => addLocalLog('error', '命令 ' + c.label + ' 出错：' + (e as Error).message, 'editor')); }}>{c.label}</div>)}</div>)}
+          {list.map((c) => <div key={c.id} className="item" title={c.description} onClick={() => { setOpen(false); void Promise.resolve(c.run(editorContext(), {})).catch((e) => addLocalLog('error', tx('命令') + ' ' + c.label + ' ' + tx('出错：') + (e as Error).message, 'editor')); }}>{c.label}</div>)}</div>)}
         {errors.map((e, i) => <div key={i} className="item muted" title={e}>⚠ {e.slice(0, 80)}</div>)}
       </div>}
     </div>

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 贴图查看器：RGBA / RGB / R / G / B / A 通道切换（单通道显示为灰度），滚轮缩放、拖动平移、像素值读数。
 import { useEffect, useRef, useState } from 'react';
 import { set, useStore } from './store';
@@ -13,6 +14,7 @@ const CHANNELS: { id: Channel; label: string; key: string; tip: string }[] = [
 ];
 
 export function ImageViewer() {
+  const tx = useText();
   const req = useStore((s) => s.viewer);
   const [base, setBase] = useState<ImageData | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -105,23 +107,23 @@ export function ImageViewer() {
           <span className="strong viewer-title" title={req.title}>{req.title}</span>
           {base && <span className="muted mono">{base.width} × {base.height}</span>}
           <div className="group">
-            {CHANNELS.map((c) => <button key={c.id} className={'ch ch-' + c.id + (channel === c.id ? ' on' : '')} title={c.tip + '（' + c.key.toUpperCase() + '）'} onClick={() => setChannel(c.id)}>{c.label}</button>)}
+            {CHANNELS.map((c) => <button key={c.id} className={'ch ch-' + c.id + (channel === c.id ? ' on' : '')} title={tx.label(c.tip) + '（' + c.key.toUpperCase() + '）'} onClick={() => setChannel(c.id)}>{c.label}</button>)}
           </div>
           <div className="group">
-            <button title="适应窗口（F）" onClick={fit}>适应</button>
-            <button title="原始大小" onClick={() => setView((v) => ({ ...v, zoom: 1 }))}>1:1</button>
+            <button title={tx('适应窗口（F）')} onClick={fit}>{tx('适应')}</button>
+            <button title={tx('原始大小')} onClick={() => setView((v) => ({ ...v, zoom: 1 }))}>1:1</button>
             <span className="muted mono">{Math.round(view.zoom * 100)}%</span>
           </div>
-          <button className="viewer-close" title="关闭（Esc）" onClick={close}>×</button>
+          <button className="viewer-close" title={tx('关闭（Esc）')} onClick={close}>×</button>
         </div>
         <div ref={stage} className={'viewer-stage' + (channel === 'rgba' ? ' checker' : '')} onWheel={onWheel}
           onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; }}
           onPointerUp={() => { drag.current = null; }} onPointerMove={onMove} onPointerLeave={() => setPixel(null)}>
-          {err ? <div className="empty">{err}</div> : !base ? <div className="empty">加载中…</div> : null}
+          {err ? <div className="empty">{err}</div> : !base ? <div className="empty">{tx('加载中…')}</div> : null}
           <canvas ref={canvas} className="viewer-canvas" style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')', imageRendering: view.zoom >= 2 ? 'pixelated' : 'auto', visibility: base ? 'visible' : 'hidden' }} />
         </div>
         <div className="viewer-foot muted mono">
-          {pixel ? '(' + pixel.x + ', ' + pixel.y + ')  R ' + pixel.v[0] + '  G ' + pixel.v[1] + '  B ' + pixel.v[2] + '  A ' + pixel.v[3] : '滚轮缩放 · 拖动平移 · 1/2/R/G/B/A 切换通道 · F 适应 · Esc 关闭'}
+          {pixel ? '(' + pixel.x + ', ' + pixel.y + ')  R ' + pixel.v[0] + '  G ' + pixel.v[1] + '  B ' + pixel.v[2] + '  A ' + pixel.v[3] : tx('滚轮缩放 · 拖动平移 · 1/2/R/G/B/A 切换通道 · F 适应 · Esc 关闭')}
           {req.note && <span className="viewer-note">{req.note}</span>}
         </div>
       </div>

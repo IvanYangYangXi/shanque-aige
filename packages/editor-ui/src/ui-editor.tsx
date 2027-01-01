@@ -1,3 +1,4 @@
+import { currentText, useText } from './i18n';
 // UI 编辑模式（docs/05 第 6.4 节）：游戏界面 ui/*.ui.json 的可视化编辑。画布用运行时同一套渲染（ScreenView），所见即所得。
 // 所有修改都走 Core 的 uiDoc.edit（一次操作 = 一个可撤销事务，撤销历史里区分 AI 和你）；拖动和缩放时只在本地预览，松开才提交。
 import { useUiNavigation } from './ui-navigation';
@@ -87,7 +88,7 @@ export async function uiEdit(label: string, ops: UiEditOp[], extra: { create?: b
 }
 
 export async function newScreen(): Promise<void> {
-  const name = await ask({ title: '新建游戏界面', message: '界面名（文件 ui/<名字>.ui.json；脚本里 ui.screen(名字)）。例如 hud、pause、upgrade-choice', input: 'hud', okLabel: '新建' });
+  const name = await ask({ title: '新建游戏界面', message: currentText()('界面名（文件 ui/<名字>.ui.json；脚本里 ui.screen(名字)）。例如 hud、pause、upgrade-choice'), input: 'hud', okLabel: '新建' });
   if (!name) return;
   setMode('ui');
   const r = await uiEdit('新建界面 ' + name, [], { create: true, screen: name.trim() });
@@ -134,6 +135,7 @@ interface DragState {
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 export function UiCanvas() {
+  const tx = useText();
   const backdrop = useUi(s => s.sceneBackdrop);
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<HTMLDivElement>(null);
@@ -360,23 +362,23 @@ export function UiCanvas() {
     const id = hit(px, py);
     e.preventDefault();
     if(!id){
-      if(doc && getUi().clipboard.length)openMenu(e,[{label:'粘贴到画布',hint:'Ctrl+V',onClick:()=>{setUi({sel:[]});void paste();}}]);
+      if(doc && getUi().clipboard.length)openMenu(e,[{label:tx('粘贴到画布'),hint:'Ctrl+V',onClick:()=>{setUi({sel:[]});void paste();}}]);
       return;
     }
     if(!getUi().sel.includes(id))setUi({sel:[id]});
     const layers = hits(px, py);
     openMenu(e, [
       ...(layers.length > 1 ? [...layers.map(w => ({
-        label: '选中 · ' + (w.name || w.id), onClick: () => setUi({ sel: [w.id] }),
+        label: tx('选中 ·') + ' ' + (w.name || w.id), onClick: () => setUi({ sel: [w.id] }),
       })), 'sep' as const] : []),
-      { label: '复制', hint: 'Ctrl+C', onClick: () => copySel() },
-      ...(getUi().clipboard.length?[{ label: '粘贴', hint: 'Ctrl+V', onClick: () => void paste() }]:[]),
-      { label: '创建副本', hint: 'Ctrl+D', onClick: () => void duplicateSel() },
+      { label: tx('复制文本'), hint: 'Ctrl+C', onClick: () => copySel() },
+      ...(getUi().clipboard.length?[{ label: tx('粘贴'), hint: 'Ctrl+V', onClick: () => void paste() }]:[]),
+      { label: tx('创建副本'), hint: 'Ctrl+D', onClick: () => void duplicateSel() },
       'sep',
-      { label: '移到最上层', onClick: () => void reorder(1e6) },
-      { label: '移到最下层', onClick: () => void reorder(0) },
+      { label: tx('移到最上层'), onClick: () => void reorder(1e6) },
+      { label: tx('移到最下层'), onClick: () => void reorder(0) },
       'sep',
-      { label: '删除', hint: 'Delete', danger: true, onClick: () => void deleteSel() },
+      { label: tx('删除'), hint: 'Delete', danger: true, onClick: () => void deleteSel() },
     ]);
   };
 
@@ -410,8 +412,8 @@ export function UiCanvas() {
         onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-aige-ui-widget')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onDrop}>
         <div className="ui-frame" style={{ left: P2.x, top: P2.y, width: P2.w, height: P2.h }} />
         <div className="ui-game" ref={game} style={{ left: P2.x, top: P2.y, width: devW, height: devH, transform: 'scale(' + zoom + ')' }} data-tick={tick} />
-        {guides && safeR && <div className="ui-safe" style={{ left: safeR.x, top: safeR.y, width: safeR.w, height: safeR.h }} title="界面根区域（去掉安全区和 safePadding）" />}
-        {!doc && <div className="ui-empty-hint">{screens.length ? '在上方选择一个界面' : '还没有游戏界面：点「+ 新建界面」，或者在已连接山雀的 Agent 中说「帮我做一个血条和金币的 HUD」'}</div>}
+        {guides && safeR && <div className="ui-safe" style={{ left: safeR.x, top: safeR.y, width: safeR.w, height: safeR.h }} title={tx('界面根区域（去掉安全区和 safePadding）')} />}
+        {!doc && <div className="ui-empty-hint">{screens.length ? tx('在上方选择一个界面') : tx('还没有游戏界面：点「+ 新建界面」，或者在已连接山雀的 Agent 中说「帮我做一个血条和金币的 HUD」')}</div>}
         {doc && sel.map((id) => {
           const r = rects.get(id);
           if (!r) return null;
@@ -420,7 +422,7 @@ export function UiCanvas() {
           const single = sel.length === 1;
           return (
             <div key={id} className="ui-sel" style={{ left: s.x, top: s.y, width: s.w, height: s.h }}>
-              <span className="ui-sel-tag" data-move-selection="1" title="拖动选中控件" style={{ pointerEvents: "auto", cursor: "move" }}>{w?.name || id} · {w?.type}</span>
+              <span className="ui-sel-tag" data-move-selection="1" title={tx('拖动选中控件')} style={{ pointerEvents: "auto", cursor: "move" }}>{w?.name || id} · {w?.type}</span>
               {single && HANDLES.map((h) => <div key={h} className={'ui-handle ' + h} data-handle={h} />)}
               {single && guides && w && <AnchorLine w={w} parent={toScreen(parentOf(id).rect)} self={s} />}
             </div>
@@ -429,7 +431,7 @@ export function UiCanvas() {
         {snap.x.map((x, i) => { const s = toScreen({ x, y: 0, w: 0, h: m?.height ?? 0 }); return <div key={'x' + i} className="ui-snap v" style={{ left: s.x, top: s.y, height: s.h }} />; })}
         {snap.y.map((y, i) => { const s = toScreen({ x: 0, y, w: m?.width ?? 0, h: 0 }); return <div key={'y' + i} className="ui-snap h" style={{ left: s.x, top: s.y, width: s.w }} />; })}
         {marquee && <div className="ui-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
-        <div className="ui-help">左键选择 · 拖动移动 · 手柄缩放（Alt 不吸附）· Ctrl/Shift 多选 · 方向键微调（Shift ×10）· Ctrl+C / V / D · Delete 删除 · 把左侧控件拖进来</div>
+        <div className="ui-help">{tx('左键选择 · 拖动移动 · 手柄缩放（Alt 不吸附）· Ctrl/Shift 多选 · 方向键微调（Shift ×10）· Ctrl+C / V / D · Delete 删除 · 把左侧控件拖进来')}</div>
       </div>
     </div>
   );
@@ -458,6 +460,7 @@ function snapAxis(vals: number[], lines: number[], tol: number): { delta: number
 }
 
 function UiStageBar({nav}: {nav: ReturnType<typeof useUiNavigation>}) {
+  const tx = useText();
   const backdrop = useUi(s => s.sceneBackdrop);
   const screens = useUi((s) => s.screens);
   const open = useUi((s) => s.open);
@@ -466,27 +469,27 @@ function UiStageBar({nav}: {nav: ReturnType<typeof useUiNavigation>}) {
   const doc = useUi((s) => s.doc);
   return (
     <div className="ui-bar">
-      <select value={open ?? ''} onChange={(e) => { if (e.target.value) void openScreen(e.target.value); }} title="当前界面">
-        {!open && <option value="">（选择界面）</option>}
-        {screens.map((s) => <option key={s.name} value={s.name}>{s.name}{s.error ? '（有问题）' : ''}</option>)}
+      <select value={open ?? ''} onChange={(e) => { if (e.target.value) void openScreen(e.target.value); }} title={tx('当前界面')}>
+        {!open && <option value="">{tx('（选择界面）')}</option>}
+        {screens.map((s) => <option key={s.name} value={s.name}>{s.name}{s.error ? tx('（有问题）') : ''}</option>)}
       </select>
-      <button onClick={() => void newScreen()}>+ 新建界面</button>
-      <span className="muted">预览</span>
-      <select value={preset} onChange={(e) => { localStorage.setItem('aige.ui.preset', e.target.value); setUi({ preset: e.target.value }); }} title="预览分辨率">
-        {Object.entries(UI_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+      <button onClick={() => void newScreen()}>{tx('+ 新建界面')}</button>
+      <span className="muted">{tx('预览')}</span>
+      <select value={preset} onChange={(e) => { localStorage.setItem('aige.ui.preset', e.target.value); setUi({ preset: e.target.value }); }} title={tx('预览分辨率')}>
+        {Object.entries(UI_PRESETS).map(([k, p]) => <option key={k} value={k}>{tx.label(p.label)}</option>)}
       </select>
-      <div className="ui-zoom" title="滚轮缩放 · 中键或空格＋左键拖动画布">
-        <button aria-label="缩小画布" disabled={nav.scale <= nav.min} onClick={()=>nav.change(.8)}>−</button>
-        <button title="恢复 100% 原始尺寸" onClick={nav.actual}>{Math.round(nav.scale*100)}%</button>
-        <button aria-label="放大画布" disabled={nav.scale >= nav.max} onClick={()=>nav.change(1.25)}>＋</button>
-        <button title="居中并适配窗口" onClick={nav.reset}>适配</button>
+      <div className="ui-zoom" title={tx('滚轮缩放 · 中键或空格＋左键拖动画布')}>
+        <button aria-label={tx('缩小画布')} disabled={nav.scale <= nav.min} onClick={()=>nav.change(.8)}>−</button>
+        <button title={tx('恢复 100% 原始尺寸')} onClick={nav.actual}>{Math.round(nav.scale*100)}%</button>
+        <button aria-label={tx('放大画布')} disabled={nav.scale >= nav.max} onClick={()=>nav.change(1.25)}>＋</button>
+        <button title={tx('居中并适配窗口')} onClick={nav.reset}>{tx('适配')}</button>
       </div>
-      <label className="check" title="显示当前场景视口，回到场景模式可调整视角"><input type="checkbox" checked={backdrop} onChange={() => {
+      <label className="check" title={tx('显示当前场景视口，回到场景模式可调整视角')}><input type="checkbox" checked={backdrop} onChange={() => {
         localStorage.setItem('aige.ui.sceneBackdrop', backdrop ? '0' : '1');
         setUi({sceneBackdrop:!backdrop});
-      }} /> 场景背景</label>
-      <label className="check" title="显示安全区和锚点参考线"><input type="checkbox" checked={guides} onChange={() => setUi({ guides: !guides })} /> 参考线</label>
-      {doc && <span className="muted">参考分辨率 {doc.ref[0]}×{doc.ref[1]} · 按{doc.scale === 'height' ? '高' : doc.scale === 'width' ? '宽' : '适配'}缩放{doc.visible ? '' : ' · 开局隐藏'}</span>}
+      }} /> {tx('场景背景')}</label>
+      <label className="check" title={tx('显示安全区和锚点参考线')}><input type="checkbox" checked={guides} onChange={() => setUi({ guides: !guides })} /> {tx('参考线')}</label>
+      {doc && <span className="muted">{tx('参考分辨率')} {doc.ref[0]}×{doc.ref[1]} {tx('· 按')}{doc.scale === 'height' ? tx('按高') : doc.scale === 'width' ? tx('宽') : tx('适配')}{tx('缩放后缀')}{doc.visible ? '' : ' ' + tx('· 开局隐藏')}</span>}
     </div>
   );
 }
@@ -584,15 +587,16 @@ const TYPE_LABEL: Record<UiWidgetType, string> = { Panel: '面板', Text: '文�
 const TYPE_ICON: Record<UiWidgetType, string> = { Panel: '▭', Text: 'T', Image: '🖼', Button: '⏺', ProgressBar: '▬', ActionBar: '▦', List: '☰', Cards: '🂠', Dialog: '💬' };
 
 export function UiLeft() {
+  const tx = useText();
   return (
     <div className="panel ui-left">
-      <div className="panel-title">控件（拖到画布上）</div>
+      <div className="panel-title">{tx('控件（拖到画布上）')}</div>
       <div className="ui-palette">
         {UI_WIDGET_TYPES.map((t) => (
-          <div key={t} className="ui-pal" draggable title={'拖到画布上添加' + TYPE_LABEL[t] + '；双击添加到选中的容器'}
+          <div key={t} className="ui-pal" draggable title={tx('拖到画布上添加') + tx.label(TYPE_LABEL[t]) + tx('；双击添加到选中的容器')}
             onDragStart={(e) => { e.dataTransfer.setData('application/x-aige-ui-widget', t); e.dataTransfer.effectAllowed = 'copy'; }}
             onDoubleClick={() => void addWidget(t)}>
-            <span className="icon">{TYPE_ICON[t]}</span>{TYPE_LABEL[t]}
+            <span className="icon">{TYPE_ICON[t]}</span>{tx.label(TYPE_LABEL[t])}
           </div>
         ))}
       </div>
@@ -613,6 +617,7 @@ async function addWidget(type: UiWidgetType): Promise<void> {
 }
 
 function UiTree() {
+  const tx = useText();
   const doc = useUi((s) => s.preview ?? s.doc);
   const sel = useUi((s) => s.sel);
   const screens = useUi((s) => s.screens);
@@ -671,19 +676,19 @@ function UiTree() {
   };
   return (
     <div className="ui-tree">
-      <div className="panel-title"><span>层级 · {open ?? '—'}</span><button className="mini" title="新建界面" onClick={() => void newScreen()}>+ 界面</button></div>
+      <div className="panel-title"><span>{tx('层级 ·')} {open ?? '—'}</span><button className="mini" title={tx('新建界面')} onClick={() => void newScreen()}>{tx('+ 界面')}</button></div>
       <div className="list">
-        {!doc && <div className="empty">{screens.length ? '选择一个界面' : '还没有界面'}</div>}
-        {doc && !rows.length && <div className="empty">界面是空的：把上面的控件拖到画布上</div>}
+        {!doc && <div className="empty">{screens.length ? tx('选择一个界面') : tx('还没有界面')}</div>}
+        {doc && !rows.length && <div className="empty">{tx('界面是空的：把上面的控件拖到画布上')}</div>}
         {rows.map(({ w, depth, parent }) => (
           <div key={w.id} className={'row' + (sel.includes(w.id) ? ' sel' : '') + (over?.id === w.id ? ' drop-' + over.where : '') + (w.visible === false ? ' is-hidden' : '')} title={w.name || w.id} style={{ paddingLeft: 3 + depth * 9 }}
             draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-aige-ui-node', w.id); e.dataTransfer.effectAllowed = 'move'; }}
             onDragOver={(e) => { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const fy = (e.clientY - r.top) / r.height; setOver({ id: w.id, where: UI_CONTAINERS.has(w.type) && fy > 0.25 && fy < 0.75 ? 'in' : fy < 0.5 ? 'before' : 'after' }); }}
             onDragLeave={() => setOver(null)} onDrop={(e) => drop(w, parent, over?.where ?? 'after', e)}
             onClick={(e) => click(w.id, e)}
-            onDoubleClick={async () => { const n = await ask({ title: '控件名称', input: w.name ?? '', okLabel: '确定' }); if (n !== null) void uiEdit('重命名控件', [{ op: 'update', id: w.id, set: { name: n } }]); }}>
+            onDoubleClick={async () => { const n = await ask({ title: tx('控件名称'), input: w.name ?? '', okLabel: tx('确定') }); if (n !== null) void uiEdit('重命名控件', [{ op: 'update', id: w.id, set: { name: n } }]); }}>
             {w.children?.length ? <button type="button" aria-expanded={!collapsed.has(w.id)}
-              title={collapsed.has(w.id) ? '展开组合' : '折叠组合'}
+              title={collapsed.has(w.id) ? tx('展开组合') : tx('折叠组合')}
               style={{ width: 16, padding: 0, color: 'inherit', background: 'transparent', border: 0 }}
               onDoubleClick={e => e.stopPropagation()} onClick={e => {
                 e.stopPropagation();
@@ -693,10 +698,10 @@ function UiTree() {
               }}>{collapsed.has(w.id) ? '▸' : '▾'}</button> : <span style={{ width: 16 }} />}
             <span className="icon">{TYPE_ICON[w.type]}</span>
             <span className="name">{w.name || w.id}{w.name ? <span className="muted mono"> {w.id}</span> : null}</span>
-            <span className={'eye' + (w.visible === false ? '' : ' all')} title="可见（编辑器预览）" onClick={(e) => { e.stopPropagation(); void uiEdit((w.visible === false ? '显示' : '隐藏') + '控件 ' + w.id, [{ op: 'update', id: w.id, set: { visible: w.visible === false } }]); }}>{w.visible === false ? '◌' : '●'}</span>
+            <span className={'eye' + (w.visible === false ? '' : ' all')} title={tx('可见（编辑器预览）')} onClick={(e) => { e.stopPropagation(); void uiEdit((w.visible === false ? '显示' : '隐藏') + '控件 ' + w.id, [{ op: 'update', id: w.id, set: { visible: w.visible === false } }]); }}>{w.visible === false ? '◌' : '●'}</span>
           </div>
         ))}
-        {doc && rows.length > 0 && <div className="ui-tree-root" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('application/x-aige-ui-node'); if (id) void uiEdit('移动控件 ' + id, [{ op: 'reparent', id, parent: null }]); }}>拖到这里：移到最外层</div>}
+        {doc && rows.length > 0 && <div className="ui-tree-root" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('application/x-aige-ui-node'); if (id) void uiEdit('移动控件 ' + id, [{ op: 'reparent', id, parent: null }]); }}>{tx('拖到这里：移到最外层')}</div>}
       </div>
     </div>
   );
@@ -705,36 +710,39 @@ function UiTree() {
 // ---------------- 右侧：属性面板（按 Schema 自动生成） ----------------
 
 export function UiProps() {
+  const tx = useText();
   const doc = useUi((s) => s.doc);
   const sel = useUi((s) => s.sel);
   useStore((s) => s.componentsVersion);
-  if (!doc) return <div className="panel"><div className="panel-title">界面属性</div><div className="empty">没有打开的界面</div></div>;
-  if (sel.length > 1) return <div className="panel"><div className="panel-title">界面属性</div><div className="empty">已选中 {sel.length} 个控件（可以一起拖动、删除、复制）</div></div>;
+  if (!doc) return <div className="panel"><div className="panel-title">{tx('界面属性')}</div><div className="empty">{tx('没有打开的界面')}</div></div>;
+  if (sel.length > 1) return <div className="panel"><div className="panel-title">{tx('界面属性')}</div><div className="empty">{tx('已选中')} {sel.length} {tx('个控件（可以一起拖动、删除、复制）')}</div></div>;
   const f = sel.length === 1 ? findWidget(doc, sel[0]!) : null;
   if (!f) return <ScreenProps doc={doc} />;
   return <WidgetProps key={f.widget.id} w={f.widget} parent={f.parent} />;
 }
 
 function ScreenProps({ doc }: { doc: UiDoc }) {
+  const tx = useText();
   const set = (k: string, v: unknown) => void uiEdit('界面设置 ' + k, [{ op: 'screen', set: { [k]: v } }]);
   return (
     <div className="panel">
-      <div className="panel-title">界面 · {doc.name}</div>
+      <div className="panel-title">{tx('界面 ·')} {doc.name}</div>
       <div className="details">
-        <div className="field"><label>文件</label><span className="mono muted sel-text">ui/{doc.name}.ui.json</span></div>
-        <div className="field"><label>参考分辨率</label><Vec min={100} max={10000} value={doc.ref} n={2} onCommit={(v) => set('ref', v)} /></div>
-        <div className="field"><label>缩放</label><select value={doc.scale} onChange={(e) => set('scale', e.target.value)}><option value="height">按高（横屏推荐）</option><option value="width">按宽（竖屏）</option><option value="fit">完整显示</option></select></div>
-        <div className="field"><label>开局显示</label><input type="checkbox" checked={doc.visible} onChange={() => set('visible', !doc.visible)} /></div>
-        <div className="field"><label>层级</label><NumberInput integer value={doc.layer} onCommit={(v) => set('layer', Math.round(v))} /></div>
-        <div className="field"><label>安全边距</label><Vec value={doc.safePadding} n={4} onCommit={(v) => set('safePadding', v)} /></div>
-        <div className="field"><label>变量</label><JsonInput value={doc.vars} onCommit={(v) => set('vars', v)} /></div>
-        <div className="muted ui-note">脚本：ui.screen('{doc.name}').set('变量', 值) / show() / hide()；按钮点击用 events.read('aige.ui.click') 读。</div>
+        <div className="field"><label>{tx('文件')}</label><span className="mono muted sel-text">ui/{doc.name}.ui.json</span></div>
+        <div className="field"><label>{tx('参考分辨率')}</label><Vec min={100} max={10000} value={doc.ref} n={2} onCommit={(v) => set('ref', v)} /></div>
+        <div className="field"><label>{tx('缩放')}</label><select value={doc.scale} onChange={(e) => set('scale', e.target.value)}><option value="height">{tx('按高（横屏推荐）')}</option><option value="width">{tx('按宽（竖屏）')}</option><option value="fit">{tx('完整显示')}</option></select></div>
+        <div className="field"><label>{tx('开局显示')}</label><input type="checkbox" checked={doc.visible} onChange={() => set('visible', !doc.visible)} /></div>
+        <div className="field"><label>{tx('层级')}</label><NumberInput integer value={doc.layer} onCommit={(v) => set('layer', Math.round(v))} /></div>
+        <div className="field"><label>{tx('安全边距')}</label><Vec value={doc.safePadding} n={4} onCommit={(v) => set('safePadding', v)} /></div>
+        <div className="field"><label>{tx('变量')}</label><JsonInput value={doc.vars} onCommit={(v) => set('vars', v)} /></div>
+        <div className="muted ui-note">{tx('脚本：ui.screen(\'')}{doc.name}{tx('\').set(\'变量\', 值) / show() / hide()；按钮点击用 events.read(\'aige.ui.click\') 读。')}</div>
       </div>
     </div>
   );
 }
 
 function WidgetProps({ w, parent }: { w: UiWidget; parent: UiWidget | null }) {
+  const tx = useText();
   const up = (k: string, v: unknown) => void uiEdit('修改 ' + w.id + '.' + k, [{ op: 'update', id: w.id, set: { [k]: v } }]);
   const unset = (k: string) => void uiEdit('清除 ' + w.id + '.' + k, [{ op: 'update', id: w.id, unset: [k] }]);
   const inFlow = parent?.type === 'Panel' && !!parent.layout && parent.layout !== 'none';
@@ -743,36 +751,36 @@ function WidgetProps({ w, parent }: { w: UiWidget; parent: UiWidget | null }) {
   const typeFields = UI_TYPE_FIELDS[w.type];
   return (
     <div className="panel">
-      <div className="panel-title">{TYPE_LABEL[w.type]} · {w.type}</div>
+      <div className="panel-title">{tx.label(TYPE_LABEL[w.type])} · {w.type}</div>
       <div className="details">
         <div className="field"><label>ID</label><TextInput value={w.id} onCommit={(v) => up('id', v)} /></div>
-        <div className="field"><label>名称</label><TextInput value={w.name ?? ''} onCommit={(v) => up('name', v || null)} /></div>
+        <div className="field"><label>{tx('名称')}</label><TextInput value={w.name ?? ''} onCommit={(v) => up('name', v || null)} /></div>
         <div className="comp">
-          <div className="comp-title">布局{inFlow ? <span className="muted">（父容器 {String(parent!.layout)} 排布：位置由父容器决定）</span> : null}</div>
-          <div className="field"><label>锚点</label><AnchorPicker value={w.anchor} onCommit={(a) => {
+          <div className="comp-title">{tx('布局')}{inFlow ? <span className="muted">{tx('（父容器')} {String(parent!.layout)} {tx('排布：位置由父容器决定）')}</span> : null}</div>
+          <div className="field"><label>{tx('锚点')}</label><AnchorPicker value={w.anchor} onCommit={(a) => {
             // 换锚点时保持控件在屏幕上的位置不变：按当前矩形重新换算
             const r = rectNow(w.id);
             const p = parentRectNow(w.id);
             if (r && p) { const lay = rectToLayout(a, { x: r.x - p.x, y: r.y - p.y, w: r.w, h: r.h }, p.w, p.h); void uiEdit('锚点 ' + w.id + ' → ' + a, [{ op: 'update', id: w.id, set: { anchor: a, pos: lay.pos, size: lay.size, margin: lay.margin } }]); }
             else up('anchor', a);
           }} /></div>
-          {(ax !== 'stretch' || ay !== 'stretch') && <div className="field"><label>偏移</label><Vec value={w.pos} n={2} onCommit={(v) => up('pos', v)} /></div>}
-          {(ax !== 'stretch' || ay !== 'stretch') && <div className="field"><label>尺寸</label><Vec value={w.size} n={2} onCommit={(v) => up('size', v)} /></div>}
-          {(ax === 'stretch' || ay === 'stretch') && <div className="field" title="左、上、右、下"><label>拉伸边距</label><Vec value={w.margin ?? [0, 0, 0, 0]} n={4} onCommit={(v) => up('margin', v)} /></div>}
-          <div className="field"><label>可见</label><input type="checkbox" checked={w.visible !== false} onChange={() => up('visible', w.visible === false)} /></div>
-          <div className="field"><label>透明度</label><NumberInput min={0} max={1} value={Number(w.opacity ?? 1)} onCommit={(v) => up('opacity', Math.max(0, Math.min(1, v)))} /></div>
+          {(ax !== 'stretch' || ay !== 'stretch') && <div className="field"><label>{tx('偏移')}</label><Vec value={w.pos} n={2} onCommit={(v) => up('pos', v)} /></div>}
+          {(ax !== 'stretch' || ay !== 'stretch') && <div className="field"><label>{tx('尺寸')}</label><Vec value={w.size} n={2} onCommit={(v) => up('size', v)} /></div>}
+          {(ax === 'stretch' || ay === 'stretch') && <div className="field" title={tx('左、上、右、下')}><label>{tx('拉伸边距')}</label><Vec value={w.margin ?? [0, 0, 0, 0]} n={4} onCommit={(v) => up('margin', v)} /></div>}
+          <div className="field"><label>{tx('可见')}</label><input type="checkbox" checked={w.visible !== false} onChange={() => up('visible', w.visible === false)} /></div>
+          <div className="field"><label>{tx('透明度')}</label><NumberInput min={0} max={1} value={Number(w.opacity ?? 1)} onCommit={(v) => up('opacity', Math.max(0, Math.min(1, v)))} /></div>
         </div>
         <div className="comp">
-          <div className="comp-title">关键帧动画</div>
+          <div className="comp-title">{tx('关键帧动画')}</div>
           <MotionPanel id={w.id} ui={true} motion={w.motion} save={m => up('motion',m)}
             remove={() => unset('motion')} preview={k => canvasView?.previewMotion(w.id,k)} />
         </div>
         {typeFields.length > 0 && <div className="comp">
-          <div className="comp-title">{TYPE_LABEL[w.type]}</div>
+          <div className="comp-title">{tx.label(TYPE_LABEL[w.type])}</div>
           {typeFields.map((f) => <UiField key={f.key} f={f} value={w[f.key]} onCommit={(v) => up(f.key, v)} />)}
         </div>}
         <div className="comp">
-          <div className="comp-title" onClick={() => setStyleOpen(!styleOpen)}>{styleOpen ? '▾' : '▸'} 样式</div>
+          <div className="comp-title" onClick={() => setStyleOpen(!styleOpen)}>{styleOpen ? '▾' : '▸'} {tx('样式')}</div>
           {styleOpen && UI_STYLE_FIELDS.map((f) => {
             const v = (w.style as Record<string, unknown> | undefined)?.[f.key];
             return <UiField key={f.key} f={f} value={v ?? f.default} dim={v === undefined} onCommit={(nv) => up('style.' + f.key, nv)} onReset={v !== undefined ? () => unset('style.' + f.key) : undefined} />;
@@ -800,6 +808,7 @@ function parentRectNow(id: string): UiRect | null {
 }
 
 function UiField({ f, value, onCommit, dim, onReset }: { f: UiFieldDef; value: unknown; onCommit: (v: unknown) => void; dim?: boolean; onReset?: () => void }) {
+  const tx = useText();
   let input: React.ReactNode;
   switch (f.kind) {
     case 'string': input = <TextInput value={String(value ?? '')} onCommit={onCommit} />; break;
@@ -811,14 +820,15 @@ function UiField({ f, value, onCommit, dim, onReset }: { f: UiFieldDef; value: u
     case 'asset': input = <AssetPicker kind="texture" value={(value as string | null) ?? null} onCommit={onCommit} />; break;
     case 'vec2': input = <Vec value={(value as number[]) ?? [0, 0]} n={2} onCommit={onCommit} />; break;
     case 'vec4': input = <Vec value={(value as number[]) ?? [0, 0, 0, 0]} n={4} onCommit={onCommit} />; break;
-    case 'strings': input = <TextInput value={((value as string[]) ?? []).join('、')} onCommit={(v) => onCommit(v.split(/[、,，]/).map((s) => s.trim()).filter(Boolean))} placeholder="用 、 分隔" />; break;
+    case 'strings': input = <TextInput value={((value as string[]) ?? []).join('、')} onCommit={(v) => onCommit(v.split(/[、,，]/).map((s) => s.trim()).filter(Boolean))} placeholder={tx('用 、 分隔')} />; break;
     case 'json': input = <JsonInput value={value} onCommit={onCommit} />; break;
   }
-  return <div className={'field' + (dim ? ' dim' : '')} title={f.help}><label>{f.label}{onReset && <span className="reset" title="恢复默认" onClick={onReset}> ↺</span>}</label>{input}</div>;
+  return <div className={'field' + (dim ? ' dim' : '')} title={f.help}><label>{tx.label(f.label)}{onReset && <span className="reset" title={tx('恢复默认')} onClick={onReset}> ↺</span>}</label>{input}</div>;
 }
 
 function Vec({ value, n, onCommit, min, max }: { min?: number; max?: number; value: number[]; n: number; onCommit: (v: number[]) => void }) {
-  const labels = n === 2 ? ['X', 'Y'] : ['左', '上', '右', '下'];
+  const tx = useText();
+  const labels = n === 2 ? ['X', 'Y'] : [tx('左'), tx('上'), tx('右'), tx('下')];
   return <div className="vec3" style={{ gridTemplateColumns: 'repeat(' + n + ', 1fr)' }}>{Array.from({ length: n }, (_, i) => <NumberInput key={i} min={min} max={max} value={value[i] ?? 0} axis={n === 2 ? labels[i] : undefined} onCommit={(x) => { const c = [...value]; c[i] = x; onCommit(c); }} />)}</div>;
 }
 
@@ -859,19 +869,21 @@ export function AnchorPicker({ value, onCommit }: { value: UiAnchor; onCommit: (
 
 /** 绑定：每个可绑定属性一行；来源可选 变量 / 实体字段 / 标签字段 / 列表项 / 手写 */
 function BindingsBox({ w }: { w: UiWidget }) {
+  const tx = useText();
   const keys = bindableKeys(w.type);
   const [open, setOpen] = useState(true);
   const bound = Object.keys(w.bind ?? {});
   return (
     <div className="comp">
-      <div className="comp-title" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} 数据绑定{bound.length ? <span className="muted">（{bound.length}）</span> : null}</div>
+      <div className="comp-title" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} {tx('数据绑定')}{bound.length ? <span className="muted">（{bound.length}）</span> : null}</div>
       {open && keys.map((k) => <BindingRow key={k} w={w} prop={k} expr={w.bind?.[k] ?? ''} />)}
-      {open && <div className="muted ui-note">绑定后运行时每帧取值。文字也可以直接写 {'{var:gold}'}、{'{entity:Player Health.current|int}'}。</div>}
+      {open && <div className="muted ui-note">{tx('绑定后运行时每帧取值。文字也可以直接写')} {'{var:gold}'}、{'{entity:Player Health.current|int}'}。</div>}
     </div>
   );
 }
 
 function BindingRow({ w, prop, expr }: { w: UiWidget; prop: string; expr: string }) {
+  const tx = useText();
   const sceneDoc = useStore((s) => s.doc);
   const kind = expr.startsWith('var:') ? 'var' : expr.startsWith('entity:') ? 'entity' : expr.startsWith('tag:') ? 'tag' : expr.startsWith('item:') || expr === 'index' ? 'item' : expr ? 'raw' : '';
   const commit = (v: string) => void uiEdit((v ? '绑定 ' : '取消绑定 ') + w.id + '.' + prop, [{ op: 'update', id: w.id, ...(v ? { set: { ['bind.' + prop]: v } } : { unset: ['bind.' + prop] }) } as UiEditOp]);
@@ -892,19 +904,19 @@ function BindingRow({ w, prop, expr }: { w: UiWidget; prop: string; expr: string
           const k = e.target.value;
           if (!k) commit('');
           else if (k === 'var') commit('var:' + prop.replace(/^style\./, ''));
-          else if (k === 'entity') { const e0 = entities.find((x) => x.components.Health) ?? entities[0]; const c0 = e0 ? Object.keys(e0.components).find((c) => c !== 'Transform') : undefined; const d0 = c0 ? getComponentDef(c0) : undefined; if (e0 && c0 && d0?.order[0]) commit(build('entity', e0.name, c0, d0.order[0])); else toast('场景里没有可绑定的实体'); }
-          else if (k === 'tag') { if (tags[0]) commit('tag:' + tags[0] + ' Health.current'); else toast('场景里没有带标签的实体'); }
+          else if (k === 'entity') { const e0 = entities.find((x) => x.components.Health) ?? entities[0]; const c0 = e0 ? Object.keys(e0.components).find((c) => c !== 'Transform') : undefined; const d0 = c0 ? getComponentDef(c0) : undefined; if (e0 && c0 && d0?.order[0]) commit(build('entity', e0.name, c0, d0.order[0])); else toast(tx('场景里没有可绑定的实体')); }
+          else if (k === 'tag') { if (tags[0]) commit('tag:' + tags[0] + ' Health.current'); else toast(tx('场景里没有带标签的实体')); }
           else if (k === 'item') commit('item:' + prop);
         }}>
-          <option value="">（不绑定）</option><option value="var">变量</option><option value="entity">实体字段</option><option value="tag">标签字段</option><option value="item">列表项</option>
-          {kind === 'raw' && <option value="raw">表达式</option>}
+          <option value="">{tx('（不绑定）')}</option><option value="var">{tx('变量')}</option><option value="entity">{tx('实体字段')}</option><option value="tag">{tx('标签字段')}</option><option value="item">{tx('列表项')}</option>
+          {kind === 'raw' && <option value="raw">{tx('表达式')}</option>}
         </select>
-        {kind === 'var' && <TextInput value={expr.slice(4)} onCommit={(v) => commit(v ? 'var:' + v : '')} placeholder="变量名" />}
-        {kind === 'item' && <TextInput value={expr === 'index' ? 'index' : expr.slice(5)} onCommit={(v) => commit(v === 'index' ? 'index' : v ? 'item:' + v : '')} placeholder="字段" />}
+        {kind === 'var' && <TextInput value={expr.slice(4)} onCommit={(v) => commit(v ? 'var:' + v : '')} placeholder={tx('变量名')} />}
+        {kind === 'item' && <TextInput value={expr === 'index' ? 'index' : expr.slice(5)} onCommit={(v) => commit(v === 'index' ? 'index' : v ? 'item:' + v : '')} placeholder={tx('字段')} />}
         {(kind === 'entity' || kind === 'tag') && <>
           <select value={target} onChange={(e) => commit(build(kind, e.target.value, comp, field))}>
             {kind === 'entity' ? entities.map((e) => <option key={e.id} value={e.name}>{e.name}</option>) : tags.map((t) => <option key={t} value={t}>{t}</option>)}
-            {target && !(kind === 'entity' ? entities.some((e) => e.name === target || e.id === target) : tags.includes(target)) && <option value={target}>{target}（场景里没有）</option>}
+            {target && !(kind === 'entity' ? entities.some((e) => e.name === target || e.id === target) : tags.includes(target)) && <option value={target}>{target}{tx('（场景里没有）')}</option>}
           </select>
           <select value={comp} onChange={(e) => { const d = getComponentDef(e.target.value); commit(build(kind, target, e.target.value, d?.order[0] ?? field)); }}>
             {comps.filter((c) => c !== 'Transform').map((c) => <option key={c} value={c}>{c}</option>)}

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import { NumberInput, ColorInput } from './panels';
 // 编辑器的大场景工具（docs/05 第 6 节）：地形笔刷（抬高/降低/平滑/压平/绘制图层）、植被笔刷（刷/擦）、导航网格显示、样条和区域的点编辑。
 // 工具参数放在工具栏的弹出层里，不进 Details（05 第 2 节）。笔刷精度只影响手感，存储分辨率固定。
@@ -476,22 +477,24 @@ export function attachWorldTools(v: Viewport | null): void {
 
 // ---------------- 工具栏 ----------------
 function ScaleControls({ scale, save }: { scale: [number, number]; save: (value: [number, number]) => void }) {
+  const tx = useText();
   const [lo, setLo] = useState(String(scale[0])), [hi, setHi] = useState(String(scale[1]));
   const valid = Number.isFinite(+lo) && Number.isFinite(+hi) && +lo > 0 && +hi >= +lo;
   return <>
-    <label className="world-field">最小缩放<NumberInput positive step={.1} value={+lo} onCommit={v=>setLo(String(v))}/></label>
-    <label className="world-field">最大缩放<NumberInput min={+lo} step={.1} value={+hi} onCommit={v=>setHi(String(v))}/></label>
-    {!valid && <small>最小值必须大于零，最大值不能小于最小值。</small>}
-    <button disabled={!valid || (+lo === scale[0] && +hi === scale[1])} onClick={() => save([+lo, +hi])}>应用到新刷植被</button>
+    <label className="world-field">{tx('最小缩放')}<NumberInput positive step={.1} value={+lo} onCommit={v=>setLo(String(v))}/></label>
+    <label className="world-field">{tx('最大缩放')}<NumberInput min={+lo} step={.1} value={+hi} onCommit={v=>setHi(String(v))}/></label>
+    {!valid && <small>{tx('最小值必须大于零，最大值不能小于最小值。')}</small>}
+    <button disabled={!valid || (+lo === scale[0] && +hi === scale[1])} onClick={() => save([+lo, +hi])}>{tx('应用到新刷植被')}</button>
   </>;
 }
 
 function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean }) {
+  const tx = useText();
   const assets = useStore(s => s.assets);
   const brush = useWorldTool();
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('');
-  const search = <label className="world-field">{paint ? '搜索纹理' : '搜索模型'}<input type="search" placeholder="文件名或路径" value={filter} onChange={e => setFilter(e.target.value)} /></label>;
+  const search = <label className="world-field">{paint ? tx('搜索纹理') : tx('搜索模型')}<input type="search" placeholder={tx('文件名或路径')} value={filter} onChange={e => setFilter(e.target.value)} /></label>;
   const layer = world.layers[brush.layer];
   const plant = world.foliage.find(f => f.id === brush.foliageType);
   const save = async (set: Partial<WorldSettings>, after?: () => void) => {
@@ -511,10 +514,10 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
     const matches = choices.filter(a => a.path.toLowerCase().includes(query));
     const current = choices.find(a => a.guid === guid);
     return <label className="world-field">{label}<select value={guid ?? ''} onChange={e => change(e.target.value || null)}>
-      <option value="">{type!=='model' ? '使用默认值' : '使用内置模型'}</option>
-      {guid && !choices.some(a => a.guid === guid) && <option value={guid}>资产缺失</option>}
-      {current && !matches.includes(current) && <option value={guid!}>{current.path}（当前）</option>}
-      {query && !matches.length && <option disabled>没有匹配资源</option>}
+      <option value="">{type!=='model' ? tx('使用默认值') : tx('使用内置模型')}</option>
+      {guid && !choices.some(a => a.guid === guid) && <option value={guid}>{tx('资产缺失')}</option>}
+      {current && !matches.includes(current) && <option value={guid!}>{current.path}{tx('（当前）')}</option>}
+      {query && !matches.length && <option disabled>{tx('没有匹配资源')}</option>}
       {matches.map(a => <option key={a.guid} value={a.guid}>{a.path}</option>)}
     </select></label>;
   };
@@ -523,35 +526,36 @@ function WorldAssets({ world, paint }: { world: WorldSettings; paint: boolean })
       <button disabled={world.layers.length >= MAX_LAYERS} onClick={() => {
         const index = world.layers.length;
         void save({ layers: [...world.layers, { name: '图层 ' + (index + 1), color: '#998969', texture: null, packed: null, tiling: 4 }] }, () => setWt({ layer: index }));
-      }}>＋ 添加图层 · {world.layers.length}/{MAX_LAYERS}</button>
+      }}>{tx('＋ 添加图层 ·')} {world.layers.length}/{MAX_LAYERS}</button>
       {layer && <>
-        <label className="world-field">图层名<input key={brush.layer + layer.name} defaultValue={layer.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== layer.name) void patchLayer({ name }); }} /></label>
+        <label className="world-field">{tx('图层名')}<input key={brush.layer + layer.name} defaultValue={layer.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== layer.name) void patchLayer({ name }); }} /></label>
         {search}
-        {asset('颜色 RGB · 高度 A', layer.texture, texture => void patchLayer({ texture }))}
-        {asset('法线 RG · 粗糙 B · AO A', layer.packed ?? null, packed => void patchLayer({ packed }))}
-        <label className="world-field">平铺尺寸（米）<NumberInput min={.1} step={.1} value={layer.tiling} onCommit={tiling=>void patchLayer({tiling})}/></label>
+        {asset(tx('颜色 RGB · 高度 A'), layer.texture, texture => void patchLayer({ texture }))}
+        {asset(tx('法线 RG · 粗糙 B · AO A'), layer.packed ?? null, packed => void patchLayer({ packed }))}
+        <label className="world-field">{tx('平铺尺寸（米）')}<NumberInput min={.1} step={.1} value={layer.tiling} onCommit={tiling=>void patchLayer({tiling})}/></label>
       </>}
     </> : <>
       <button onClick={() => {
         const id = 'plant_' + crypto.randomUUID().slice(0, 8);
         void save({ foliage: [...world.foliage, defaultFoliageType(id, 'bush', { name: '植被 ' + (world.foliage.length + 1) })] }, () => setWt({ foliageType: id, erase: false }));
-      }}>＋ 新增植被种类</button>
+      }}>{tx('＋ 新增植被种类')}</button>
       {plant && <>
         <ScaleControls key={plant.id + plant.scale.join(',')} scale={plant.scale} save={scale => void patchPlant({ scale })} />
-        <label className="world-field">名称<input key={plant.id + plant.name} defaultValue={plant.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== plant.name) void patchPlant({ name }); }} /></label>
+        <label className="world-field">{tx('名称')}<input key={plant.id + plant.name} defaultValue={plant.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== plant.name) void patchPlant({ name }); }} /></label>
         {search}
-        {asset('自定义模型', plant.model, model => void patchPlant({ model }))}
-        {asset('植被材质', plant.material ?? null, material => void patchPlant({ material }), 'material')}
-        <label className="world-field">内置模型<select disabled={!!plant.model} value={plant.mesh} onChange={e => void patchPlant({ mesh: e.target.value as typeof plant.mesh })}>
-          {FOLIAGE_MESHES.map((m,i) => <option key={m} value={m}>{['树木','松树','灌木','草','岩石','花'][i]}</option>)}
+        {asset(tx('自定义模型'), plant.model, model => void patchPlant({ model }))}
+        {asset(tx('植被材质'), plant.material ?? null, material => void patchPlant({ material }), 'material')}
+        <label className="world-field">{tx('内置模型')}<select disabled={!!plant.model} value={plant.mesh} onChange={e => void patchPlant({ mesh: e.target.value as typeof plant.mesh })}>
+          {FOLIAGE_MESHES.map((m,i) => <option key={m} value={m}>{[tx('树木'),tx('松树'),tx('灌木'),tx('草'),tx('岩石'),tx('花')][i]}</option>)}
         </select></label>
       </>}
     </>}
-    <small>{paint ? '在「资源」中导入纹理，建议使用 RGBA PNG。' : '在「资源」中导入静态模型，替换后保留摆放位置。'}</small>
+    <small>{paint ? tx('在「资源」中导入纹理，建议使用 RGBA PNG。') : tx('在「资源」中导入静态模型，替换后保留摆放位置。')}</small>
   </fieldset>;
 }
 
 function HeightLayers({world}:{world:WorldSettings}) {
+  const tx = useText();
   const layers=world.heightLayers??[], current=useWorldTool(s=>s.heightLayer);
   const entities=useStore(s=>s.doc?.entities);
   const entityIds=useMemo(()=>new Set(entities?.map(e=>e.id)),[entities]);
@@ -571,34 +575,35 @@ function HeightLayers({world}:{world:WorldSettings}) {
   }
   const choose=(id:string)=>setWt({heightLayer:id});
   return <fieldset className="height-stack" disabled={busy}>
-    <div><b>高度层</b><button onClick={()=>void change('add')}>＋ 雕刻层</button></div>
-    <label className="world-field">笔刷写入<select aria-label="笔刷写入" value={current} onChange={e=>choose(e.target.value)}>
-      <option value="">基础高度</option>
-      {layers.filter(l=>!l.owner).map(l=><option key={l.id} value={l.id}>{l.name}{!l.visible?'（隐藏）':!l.opacity?'（强度为零）':''}</option>)}
+    <div><b>{tx('高度层')}</b><button onClick={()=>void change('add')}>{tx('＋ 雕刻层')}</button></div>
+    <label className="world-field">{tx('笔刷写入')}<select aria-label={tx('笔刷写入')} value={current} onChange={e=>choose(e.target.value)}>
+      <option value="">{tx('基础高度')}</option>
+      {layers.filter(l=>!l.owner).map(l=><option key={l.id} value={l.id}>{l.name}{!l.visible?tx('（隐藏）'):!l.opacity?tx('（强度为零）'):''}</option>)}
     </select></label>
-    {disabled && <div className="height-warning">当前层{!disabled.visible?'已隐藏':'强度为零'}，笔刷暂停。
-      <button onClick={()=>void change('update',disabled.id,{visible:true,opacity:disabled.opacity||1})}>启用绘制</button></div>}
-    {layers.length>6 && <input className="layer-search" type="search" aria-label="搜索高度层" placeholder="搜索雕刻层或道路名称" value={filter} onChange={e=>setFilter(e.target.value)}/>}
+    {disabled && <div className="height-warning">{tx('当前层')}{!disabled.visible?tx('已隐藏'):tx('强度为零')}{tx('，笔刷暂停。')}
+      <button onClick={()=>void change('update',disabled.id,{visible:true,opacity:disabled.opacity||1})}>{tx('启用绘制')}</button></div>}
+    {layers.length>6 && <input className="layer-search" type="search" aria-label={tx('搜索高度层')} placeholder={tx('搜索雕刻层或道路名称')} value={filter} onChange={e=>setFilter(e.target.value)}/>}
     <section className="height-list">
     {layers.filter(l=>layers.length<=6 || l.name.toLowerCase().includes(filter.trim().toLowerCase())).map(l=>{
       const owner=l.owner && !l.detached && entityIds.has(l.owner);
       return <div key={l.id} className={'height-row'+(current===l.id?' active':'')}>
-        <input type="checkbox" title="显示高度层" checked={l.visible} onChange={e=>void change('update',l.id,{visible:e.target.checked})}/>
-        {l.owner ? (owner ? <button title="定位关联道路" onClick={()=>A.select([l.owner!])}>道路</button>
-          : <span title="原路面已删除，勾选可单独恢复保留的地形高度">留存</span>)
-          : <button aria-pressed={current===l.id} title={'写入 '+l.name} onClick={()=>choose(l.id)}>{current===l.id?'绘制中':'绘制'}</button>}
-        <input type="text" title="图层名称" onFocus={()=>{if(!l.owner) choose(l.id);}} key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
+        <input type="checkbox" title={tx('显示高度层')} checked={l.visible} onChange={e=>void change('update',l.id,{visible:e.target.checked})}/>
+        {l.owner ? (owner ? <button title={tx('定位关联道路')} onClick={()=>A.select([l.owner!])}>{tx('道路')}</button>
+          : <span title={tx('原路面已删除，勾选可单独恢复保留的地形高度')}>{tx('留存')}</span>)
+          : <button aria-pressed={current===l.id} title={tx('写入') + ' '+l.name} onClick={()=>choose(l.id)}>{current===l.id?tx('绘制中'):tx('绘制')}</button>}
+        <input type="text" title={tx('图层名称')} onFocus={()=>{if(!l.owner) choose(l.id);}} key={l.name} defaultValue={l.name} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
           onBlur={e=>{if(e.target.value.trim() && e.target.value!==l.name)void change('update',l.id,{name:e.target.value});else e.target.value=l.name;}}/>
-        <NumberInput min={0} max={100} step={1} label="图层强度（%）" value={l.opacity*100} onCommit={v=>void change('update',l.id,{opacity:v/100})}/>%
-        <button title="移除图层，保留下层高度（可撤销）" onClick={()=>void change('remove',l.id)}>移除</button>
+        <NumberInput min={0} max={100} step={1} label={tx('图层强度（%）')} value={l.opacity*100} onCommit={v=>void change('update',l.id,{opacity:v/100})}/>%
+        <button title={tx('移除图层，保留下层高度（可撤销）')} onClick={()=>void change('remove',l.id)}>{tx('移除')}</button>
       </div>;
     })}
     </section>
-    <small>选「绘制」切换雕刻层。道路和留存层覆盖雕刻，取消勾选可查看下层。</small>
+    <small>{tx('选「绘制」切换雕刻层。道路和留存层覆盖雕刻，取消勾选可查看下层。')}</small>
   </fieldset>;
 }
 
 export function WorldToolbar() {
+  const tx = useText();
   const doc = useStore((st) => st.doc);
   const s = useWorldTool();
   const [open, setOpen] = useState<WorldTool>('none');
@@ -641,45 +646,45 @@ export function WorldToolbar() {
     if (!settings.layers[s.layer]) setWt({ layer: 0 });
     if (s.foliageType && !settings.foliage.some(f => f.id === s.foliageType)) setWt({ foliageType: '', erase: false });
   }, [settings, s.layer, s.foliageType]);
-  if (!settings) return scene && doc && !playing && !is2D() ? <button onClick={() => openTerrainDialog(scene)}>＋ 添加地形</button> : null;
+  if (!settings) return scene && doc && !playing && !is2D() ? <button onClick={() => openTerrainDialog(scene)}>{tx('＋ 添加地形')}</button> : null;
   const toggle = (t: WorldTool) => { const tool = open === t ? "none" : t; setWt({ tool }); setOpen(tool); };
   const slider = (label: string, key: 'radius' | 'strength' | 'falloff' | 'amount' | 'density' | 'slopeMin' | 'slopeMax', min: number, max: number, step: number) => (
     <label className="item slider">{label} <input type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => setWt({ [key]: Number(e.target.value) } as Partial<WorldToolState>)} /> <span className="mono">{s[key]}</span></label>
   );
   return (
     <div className="group menu-wrap">
-      <button className={s.tool === 'terrain' ? 'on' : ''} title="地形笔刷：左键拖动绘制（按住右键仍然是转视角）" onClick={() => toggle('terrain')}>地形</button>
-      <button className={s.tool === 'foliage' ? 'on' : ''} title="植被笔刷" onClick={() => toggle('foliage')}>植被</button>
-      <button className={s.navVisible ? 'on' : ''} title="显示导航网格（烘焙用 navmesh_bake）" onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>导航</button>
+      <button className={s.tool === 'terrain' ? 'on' : ''} title={tx('地形笔刷：左键拖动绘制（按住右键仍然是转视角）')} onClick={() => toggle('terrain')}>{tx('地形')}</button>
+      <button className={s.tool === 'foliage' ? 'on' : ''} title={tx('植被笔刷')} onClick={() => toggle('foliage')}>{tx('植被')}</button>
+      <button className={s.navVisible ? 'on' : ''} title={tx('显示导航网格（烘焙用 navmesh_bake）')} onClick={() => { const v = A.viewport(); if (v) void showNavMesh(v, !s.navVisible); }}>{tx('导航')}</button>
       {open === 'terrain' && s.tool === 'terrain' && <div ref={menu} className="menu world-menu">
         {s.mode!=='paint' && s.mode!=='tint' && <HeightLayers world={settings}/>}
-        <div className="menu-note">每块 {settings.chunkSize} 米 · 每边 {settings.heightRes - 1} 格 / {settings.heightRes} 顶点 · 每格 {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} 米</div>
-        <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: '抬高', lower: '降低', smooth: '平滑', flatten: '压平', paint: '绘制', tint: '颜色' }[m]}</button>)}</div>
-        {slider('大小', 'radius', 1, 60, 0.5)}
-        {(s.mode === 'raise' || s.mode === 'lower') ? slider('幅度(米)', 'amount', 0.1, 10, 0.1) : slider('强度', 'strength', 0.05, 1, 0.05)}
-        {slider('衰减', 'falloff', 0, 1, 0.05)}
+        <div className="menu-note">{tx('每块')} {settings.chunkSize} {tx('米 · 每边')} {settings.heightRes - 1} {tx('格 /')} {settings.heightRes} {tx('顶点 · 每格')} {Number((settings.chunkSize / (settings.heightRes - 1)).toFixed(3))} {tx('米')}</div>
+        <div className="item">{(['raise', 'lower', 'smooth', 'flatten', 'paint', 'tint'] as TerrainMode[]).map((m) => <button key={m} className={s.mode === m ? 'on' : ''} onClick={() => setWt({ mode: m })}>{{ raise: tx('抬高'), lower: tx('降低'), smooth: tx('平滑'), flatten: tx('压平'), paint: tx('绘制'), tint: tx('颜色') }[m]}</button>)}</div>
+        {slider(tx('大小'), 'radius', 1, 60, 0.5)}
+        {(s.mode === 'raise' || s.mode === 'lower') ? slider(tx('幅度(米)'), 'amount', 0.1, 10, 0.1) : slider(tx('强度'), 'strength', 0.05, 1, 0.05)}
+        {slider(tx('衰减'), 'falloff', 0, 1, 0.05)}
         {s.mode === 'tint' && <div className="world-assets">
-          <label className="world-field">叠加色<ColorInput value={s.color} onCommit={color=>setWt({color})}/></label>
-          <button onClick={() => setWt({ color: '#ffffff', strength: 1 })}>恢复原色笔刷</button>
-          <small>颜色与纹理相乘。白色恢复原色，降低强度可柔和叠色。</small>
+          <label className="world-field">{tx('叠加色')}<ColorInput value={s.color} onCommit={color=>setWt({color})}/></label>
+          <button onClick={() => setWt({ color: '#ffffff', strength: 1 })}>{tx('恢复原色笔刷')}</button>
+          <small>{tx('颜色与纹理相乘。白色恢复原色，降低强度可柔和叠色。')}</small>
         </div>}
-        {s.mode === 'paint' && <div className="paint-layers" role="group" aria-label="绘制材质层">
+        {s.mode === 'paint' && <div className="paint-layers" role="group" aria-label={tx('绘制材质层')}>
           {settings.layers.map((l,i)=><button key={i} title={l.name} aria-pressed={s.layer===i}
             onClick={()=>setWt({layer:i})}><i style={{backgroundColor:l.color}}/>{i+1} · {l.name}</button>)}
         </div>}
         {s.mode === 'paint' && <>
-          {slider('最小坡度(°)', 'slopeMin', 0, s.slopeMax, 1)}
-          {slider('最大坡度(°)', 'slopeMax', s.slopeMin, 90, 1)}
+          {slider(tx('最小坡度(°)'), 'slopeMin', 0, s.slopeMax, 1)}
+          {slider(tx('最大坡度(°)'), 'slopeMax', s.slopeMin, 90, 1)}
           <WorldAssets world={settings} paint />
         </>}
       </div>}
       {open === 'foliage' && s.tool === 'foliage' && <div ref={menu} className="menu world-menu">
-        <div className="menu-note">植被笔刷</div>
-        <label className="item">类型 <select value={s.foliageType} onChange={(e) => setWt({ foliageType: e.target.value })}><option value="">（擦除时为全部）</option>{settings.foliage.map((f) => <option key={f.id} value={f.id}>{f.name}（{f.mesh}）</option>)}</select></label>
-        {slider('大小', 'radius', 1, 60, 0.5)}
+        <div className="menu-note">{tx('植被笔刷')}</div>
+        <label className="item">{tx('类型')} <select value={s.foliageType} onChange={(e) => setWt({ foliageType: e.target.value })}><option value="">{tx('（擦除时为全部）')}</option>{settings.foliage.map((f) => <option key={f.id} value={f.id}>{f.name}（{f.mesh}）</option>)}</select></label>
+        {slider(tx('大小'), 'radius', 1, 60, 0.5)}
         <WorldAssets world={settings} paint={false} />
-        {slider('密度(株/m²)', 'density', 0.005, 4, 0.005)}
-        <label className="item check"><input type="checkbox" checked={s.erase} onChange={() => setWt({ erase: !s.erase })} /> 擦除</label>
+        {slider(tx('密度(株/m²)'), 'density', 0.005, 4, 0.005)}
+        <label className="item check"><input type="checkbox" checked={s.erase} onChange={() => setWt({ erase: !s.erase })} /> {tx('擦除')}</label>
       </div>}
     </div>
   );
