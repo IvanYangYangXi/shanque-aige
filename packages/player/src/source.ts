@@ -1,6 +1,6 @@
 // 播放器的数据来源：Core 模式（独立窗口 / 浏览器，经 WS 调试桥）和静态模式（Web 构建的 game.json）。
 // 这里只放纯函数，方便单元测试；DOM 和渲染在 main.ts。
-import type { GameAsset } from '@aige/core';
+import { isMaxFps, type GameAsset } from '@aige/core';
 
 export type PlayerMode = 'core' | 'static';
 
@@ -11,6 +11,7 @@ export interface PlayerQuery {
   run: string | null;
   seed: number;
   timeScale: number;
+  maxFps: number;
   forceWebGL: boolean;
   /** run_start mode=window 打开的窗口：停止运行时自己关掉 */
   windowed: boolean;
@@ -26,6 +27,7 @@ export function parsePlayerQuery(search: string): PlayerQuery {
   const q = new URLSearchParams(search);
   const token = q.get('token');
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return Number.isFinite(v) && q.get(k) !== null && q.get(k) !== '' ? v : d; };
+  const fps = num('maxFps', 60);
   return {
     mode: token ? 'core' : 'static',
     token,
@@ -33,6 +35,7 @@ export function parsePlayerQuery(search: string): PlayerQuery {
     run: q.get('run'),
     seed: num('seed', 1),
     timeScale: num('timeScale', 1),
+    maxFps: isMaxFps(fps) ? fps : 60,
     forceWebGL: q.get('backend') === 'webgl2',
     windowed: q.get('mode') === 'window',
     device: q.get('device') || null,

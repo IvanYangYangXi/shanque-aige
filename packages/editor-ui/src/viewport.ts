@@ -1045,8 +1045,9 @@ export class Viewport {
     if (play && this.playRt) this.playRt.activeCamera(this.camera).getWorldPosition(this.streamPos);
     if (play) play.view.updateStreaming(this.streamPos);
     else this.view.updateStreaming(this.camera.position);
+    let draw = true;
     if (this.playRt) {
-      try { this.playRt.frame(dt); } catch { this.stopPlay(); }
+      try { draw = this.playRt.frame(dt, now); } catch { this.stopPlay(); }
       // 监视栏：每 0.25 秒刷新一次 debug.watch 的值
       const w = this.play?.world;
       if (w && now - this.watchAt > 250) {
@@ -1054,7 +1055,7 @@ export class Viewport {
         if (JSON.stringify(w.watches) !== JSON.stringify(get().watches)) set({ watches: { ...w.watches } });
       }
     }
-    if (this.shouldDraw(now)) {
+    if (draw && this.shouldDraw(now)) {
       const t0 = performance.now();
       if(!this.play && (this.motionPreview || this.trackPreviews.size || this.shotPreview)){
         const poses=new Map(this.trackPreviews);
@@ -1085,7 +1086,7 @@ export class Viewport {
       if (this.renderTimes.length > 600) this.renderTimes.splice(0, this.renderTimes.length - 600);
       this.lastDrawAt = now;
     }
-    this.frames++;
+    if (draw) this.frames++;
     if (now - this.fpsAt >= 1000) {
       const fps = Math.round((this.frames * 1000) / (now - this.fpsAt));
       this.frames = 0;

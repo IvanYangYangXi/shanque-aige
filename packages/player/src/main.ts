@@ -112,7 +112,7 @@ async function startScene(sceneRel: string, doc: SceneDoc, seed: number, timeSca
   stats.scene = sceneRel; // 大场景数据源按当前场景取数据
   const tierParam = new URLSearchParams(location.search).get('tier');
   rt = await PlayRuntime.start(doc, {
-    seed, timeScale, assets, scripts, input: inputConfig, scriptEvents,
+    seed, timeScale, maxFps: q.maxFps, assets, scripts, input: inputConfig, scriptEvents,
     gravity: m.settings.physics?.gravity,
     log: (level, msg) => log(level, msg, 'runtime'),
     renderer: rinfo!, container: stage, canvas,
@@ -279,7 +279,7 @@ function loop(now: number): void {
     // 大场景流式加载：按游戏相机位置
     const play = current();
     if (play) { rt.activeCamera(fallbackCamera).getWorldPosition(streamPos); play.view.updateStreaming(streamPos); }
-    try { rt.frame(dt); } catch (e) {
+    try { if (!rt.frame(dt, now)) return; } catch (e) {
       stopScene();
       setStatus('运行出错已停止：' + (e as Error).message);
       bridge?.notify('runtime.status', { running: false, run: q.run, error: (e as Error).message });
@@ -342,9 +342,10 @@ function registerBridgeHandlers(b: Bridge): void {
     const r = rt.report();
     return p?.brief ? frameTimeBrief(r) : r;
   });
-  b.handle('ui.runControl', async (p: { pause?: boolean; step?: number; timeScale?: number; colliders?: boolean; triggers?: boolean; tier?: Tier | 'auto' }) => {
+  b.handle('ui.runControl', async (p: { pause?: boolean; step?: number; timeScale?: number; maxFps?: number; colliders?: boolean; triggers?: boolean; tier?: Tier | 'auto' }) => {
     if (!rt) throw new Error('没有在运行');
     if (p.timeScale !== undefined) rt.timeScale = p.timeScale;
+    if (p.maxFps !== undefined) rt.maxFps = p.maxFps;
     if (p.pause !== undefined) rt.pause(p.pause);
     if (p.step) rt.step(p.step);
     if (p.colliders !== undefined) rt.debug.colliders = p.colliders;

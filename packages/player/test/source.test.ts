@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { assetUrlFor, bridgeUrl, parsePlayerQuery } from '@aige/player';
 
 describe('播放器参数', () => {
+  it('默认 60，允许高刷或不限帧', () => {
+    expect(['', '144', '0', '-1', '0.5', 'NaN'].map(v => parsePlayerQuery('?maxFps=' + v).maxFps))
+      .toEqual([60, 144, 0, 60, 60, 60]);
+  });
   it('带 token 是 Core 模式，否则是静态模式', () => {
     const q = parsePlayerQuery('?token=abc&scene=scenes%2Fmain.scene.json&run=r_1&seed=7&timeScale=2&backend=webgl2');
     expect(q).toMatchObject({ mode: 'core', token: 'abc', scene: 'scenes/main.scene.json', run: 'r_1', seed: 7, timeScale: 2, forceWebGL: true });

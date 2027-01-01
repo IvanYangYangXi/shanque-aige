@@ -115,9 +115,20 @@ export interface SpawnSpec {
 
 export interface FindAllFilter { name?: string; tag?: string; components?: CompKey[] }
 
+/** 0 取消软件限帧，显示仍受设备刷新率约束。 */
+export function isMaxFps(n: unknown): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+}
+
 export class World {
   readonly entities = new Map<string, EntityRecord>();
   readonly fixedDt = 1 / 60;
+  private fpsLimit = 60;
+  get maxFps(): number { return this.fpsLimit; }
+  set maxFps(n: number) {
+    if (!isMaxFps(n)) throw new RangeError('maxFps 必须是非负安全整数，0 表示不限帧');
+    this.fpsLimit = n;
+  }
   readonly time = { elapsed: 0, frame: 0, fixedFrame: 0 };
   rng: Rng;
   readonly events = new EventQueue();

@@ -1,6 +1,7 @@
 // 运行调试和性能采集的 Core RPC（docs/07 第 10 节）：run.control（暂停、单步、倍速、碰撞体可视化、档位）、run.perf（帧统计和归因）。
 // 实际执行在编辑器页面（ui.runControl / ui.perf），Core 只做转发和校验。
 import { CoreError } from '../errors';
+import { isMaxFps } from '@aige/core';
 
 export interface RenderHandlerContext {
   /** 取一个已连接的编辑器页面，没有时抛 EDITOR_UNAVAILABLE */
@@ -23,6 +24,10 @@ export function renderHandlers(ctx: RenderHandlerContext): Record<string, Method
       if (!ctx.running()) throw notRunning();
       const details: { path: string; reason: string }[] = [];
       const out: Record<string, unknown> = {};
+      if (params.maxFps !== undefined) {
+        if (!isMaxFps(params.maxFps)) details.push({ path: 'maxFps', reason: '必须是非负安全整数，0 表示不限帧' });
+        else out.maxFps = params.maxFps;
+      }
       if (params.pause !== undefined) { if (typeof params.pause !== 'boolean') details.push({ path: 'pause', reason: '必须是 true 或 false' }); else out.pause = params.pause; }
       if (params.step !== undefined) { const n = Number(params.step); if (!Number.isInteger(n) || n < 1 || n > 600) details.push({ path: 'step', reason: '必须是 1～600 的整数（固定步，每步 1/60 秒）' }); else out.step = n; }
       if (params.timeScale !== undefined) { const n = Number(params.timeScale); if (!(n >= 0.05 && n <= 10)) details.push({ path: 'timeScale', reason: '必须在 0.05～10 之间' }); else out.timeScale = n; }

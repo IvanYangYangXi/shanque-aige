@@ -6,7 +6,7 @@ import { frameTimeBrief, type PlayRuntime } from '@aige/runtime';
 import * as A from './actions';
 import type { Rpc } from './rpc';
 
-export interface RunControl { pause?: boolean; step?: number; timeScale?: number; colliders?: boolean; triggers?: boolean; tier?: Tier | 'auto' }
+export interface RunControl { pause?: boolean; step?: number; timeScale?: number; maxFps?: number; colliders?: boolean; triggers?: boolean; tier?: Tier | 'auto' }
 
 function runtime(): PlayRuntime {
   const rt = A.viewport()?.playRt;
@@ -18,6 +18,7 @@ function runtime(): PlayRuntime {
 export function applyRunControl(p: RunControl) {
   const rt = runtime();
   if (p.timeScale !== undefined) rt.timeScale = p.timeScale;
+  if (p.maxFps !== undefined) rt.maxFps = p.maxFps;
   if (p.pause !== undefined) rt.pause(p.pause);
   if (p.step) rt.step(p.step);
   if (p.colliders !== undefined) rt.debug.colliders = p.colliders;
@@ -60,6 +61,10 @@ export function PlayDebugBar() {
       <button data-act="step" title="单步（1/60 秒）" onClick={() => ctl({ step: 1 })}>⏭ 单步</button>
       <select data-act="speed" title="时间倍速" value={String(rt.timeScale)} onChange={(e) => ctl({ timeScale: Number(e.target.value) })}>
         {[...new Set([...SPEEDS, rt.timeScale])].sort((a, b) => a - b).map((s) => <option key={s} value={String(s)}>{s}×</option>)}
+      </select>
+      <select data-act="max-fps" aria-label="渲染帧率上限" title="渲染帧率上限（不影响逻辑和物理步长）" value={rt.maxFps} onChange={(e) => ctl({ maxFps: Number(e.target.value) })}>
+        {[...new Set([30, 60, 90, 120, 144, 165, 240, rt.maxFps])].filter(Boolean).sort((a, b) => a - b).map((fps) => <option key={fps} value={fps}>{fps} FPS</option>)}
+        <option value={0}>不限帧</option>
       </select>
       <label title="显示碰撞体"><input type="checkbox" data-act="colliders" checked={rt.debug.colliders} onChange={(e) => ctl({ colliders: e.target.checked })} />碰撞体</label>
       <label title="显示触发区"><input type="checkbox" data-act="triggers" checked={rt.debug.triggers} onChange={(e) => ctl({ triggers: e.target.checked })} />触发区</label>

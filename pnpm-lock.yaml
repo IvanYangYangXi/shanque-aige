@@ -432,6 +432,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
+      '@mujoco/mujoco':
+        specifier: 4.2.0
+        version: 4.2.0
       recast-navigation:
         specifier: 0.44.0
         version: 0.44.0
@@ -511,6 +514,9 @@ packages:
 
   '@dimforge/rapier2d-compat@0.21.0':
     resolution: {integrity: sha512-cMStLQZbY5D/ajAPjOwTwoYuAJAungTYB45MNFEa5B+LGaMiZfxLwjHsfpxH5B0sDa+gkmcQFJJKiHNKnlpMnA==}
+
+  '@mujoco/mujoco@4.2.0':
+    resolution: {integrity: sha512-qNtsCHBSppTgkiOwdowduAUfDvF5witRrKwTle3HAT2NI1+tpjFdRc/VuWaZzplfSUDvZ1mmiPfj28xZk/Jy3A==}
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
@@ -2926,6 +2932,8 @@ packages:
 snapshots:
 
   '@dimforge/rapier2d-compat@0.21.0': {}
+
+  '@mujoco/mujoco@4.2.0': {}
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 

@@ -60,7 +60,11 @@ export class FrameProfiler {
   constructor(readonly renderer: THREE.WebGPURenderer) { renderer.info.autoReset = false; }
 
   /** 一帧开始：传入上一帧到这一帧的真实时长（毫秒） */
-  begin(frameMs: number): void { if (frameMs > 0 && frameMs < 1000) this.frames.push(frameMs); this.renderer.info.reset(); }
+  begin(frameMs: number, maxFps = 60): void {
+    // 排除后台长暂停，但保留设为 1 FPS 时的正常刷新间隔。
+    if (frameMs > 0 && frameMs < (maxFps === 1 ? 2000 : 1000)) this.frames.push(frameMs);
+    this.renderer.info.reset();
+  }
   logicTime(ms: number): void { this.logic.push(ms); }
   renderTime(ms: number): void {
     this.render.push(ms);
