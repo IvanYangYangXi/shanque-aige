@@ -1,3 +1,4 @@
+import { currentText, translate } from './i18n';
 // 模型材质槽：整理自带贴图、转成可编辑的 AIGE 材质。
 import { DoubleSide, type MeshStandardMaterial, type Texture } from 'three/webgpu';
 import type { ModelSlot } from '@aige/runtime';
@@ -12,7 +13,8 @@ const MAPS: [keyof MeshStandardMaterial, string][] = [
 /** 槽里用到的贴图（同一张贴图用在多个用途时合并成一项，例如 glTF 的粗糙度+金属度） */
 export function slotTextures(m: MeshStandardMaterial): SlotTexture[] {
   const out: SlotTexture[] = [];
-  for (const [k, label] of MAPS) {
+  for (const [k, key] of MAPS) {
+    const label = currentText().label(key);
     const t = m[k] as Texture | null | undefined;
     if (!t) continue;
     const same = out.find((x) => x.texture === t);
@@ -55,24 +57,24 @@ export function planSlots(slots: ModelSlot[], baseName: string, gltf: boolean, e
     const warnings: string[] = [];
     const ok = (t: Texture | null | undefined, what: string): t is Texture => {
       if (!t) return false;
-      if (!hasImage(t)) { warnings.push(what + '贴图缺失（' + (t.name || '未命名') + '）'); return false; }
+      if (!hasImage(t)) { warnings.push(what + translate('贴图缺失（') + (t.name || translate('未命名')) + '）'); return false; }
       return true;
     };
-    if (ok(m.map, '基础色')) tex.baseColor = want(m.map, slot.key, 'basecolor');
-    if (ok(m.normalMap, '法线')) tex.normal = want(m.normalMap, slot.key, 'normal');
-    if (ok(m.emissiveMap, '自发光')) tex.emissive = want(m.emissiveMap, slot.key, 'emissive');
+    if (ok(m.map, translate('基础色'))) tex.baseColor = want(m.map, slot.key, 'basecolor');
+    if (ok(m.normalMap, translate('法线'))) tex.normal = want(m.normalMap, slot.key, 'normal');
+    if (ok(m.emissiveMap, translate('自发光'))) tex.emissive = want(m.emissiveMap, slot.key, 'emissive');
     const r = m.roughnessMap, mt = m.metalnessMap, ao = m.aoMap;
     if (r && r === mt && r === ao && ok(r, 'ORM')) tex.orm = want(r, slot.key, 'orm');
     else {
       if (r && r === mt) {
-        if (ok(r, '粗糙度/金属度')) { tex.roughness = want(r, slot.key, 'roughness', 'g'); tex.metallic = want(r, slot.key, 'metallic', 'b'); }
+        if (ok(r, translate('粗糙度/金属度'))) { tex.roughness = want(r, slot.key, 'roughness', 'g'); tex.metallic = want(r, slot.key, 'metallic', 'b'); }
       } else {
-        if (ok(r, '粗糙度')) tex.roughness = want(r, slot.key, 'roughness', gltf ? 'g' : 'r');
-        if (ok(mt, '金属度')) tex.metallic = want(mt, slot.key, 'metallic', gltf ? 'b' : 'r');
+        if (ok(r, translate('粗糙度'))) tex.roughness = want(r, slot.key, 'roughness', gltf ? 'g' : 'r');
+        if (ok(mt, translate('金属度'))) tex.metallic = want(mt, slot.key, 'metallic', gltf ? 'b' : 'r');
       }
       if (ok(ao, 'AO')) tex.ao = want(ao, slot.key, 'ao', 'r');
     }
-    if (m.alphaMap) warnings.push('透明贴图（alphaMap）暂不支持，已忽略');
+    if (m.alphaMap) warnings.push(translate('透明贴图（alphaMap）暂不支持，已忽略'));
     const alpha = m.alphaTest > 0 ? { mode: 'mask', cutoff: Math.min(1, m.alphaTest) } : m.transparent ? { mode: 'blend' } : { mode: 'opaque' };
     const material: Record<string, unknown> = {
       shading: 'pbr',

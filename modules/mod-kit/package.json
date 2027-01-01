@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "背包交易、属性与标签、任务对话、卡组、网格和计分",
+  "descriptionEn": "Inventory transactions, attributes, tags, quest dialogue, decks, grids and scoring",
   "aige": {
     "entry": "src/index.ts"
   },

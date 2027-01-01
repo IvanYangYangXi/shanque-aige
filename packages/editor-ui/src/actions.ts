@@ -1,3 +1,4 @@
+import { translate, currentText } from './i18n';
 // 编辑器的所有修改操作：一律通过 Core 的命令总线（scene.edit / history.*），不直接改本地数据。
 import { readTransform } from '@aige/runtime';
 import { junctionPorts,restKey } from '@aige/core';
@@ -125,7 +126,7 @@ export async function createEntity(kind: NewKind) {
   const r = await edit('新建 ' + (op as { name: string }).name, [op]);
   if (r?.refs.n) {
     select([r.refs.n]);
-    if (kind === 'road' || kind === 'curve' || kind === 'polygon') toast('拖动控制点调整形状，Ctrl + 单击地面追加点');
+    if (kind === 'road' || kind === 'curve' || kind === 'polygon') toast(translate('拖动控制点调整形状，Ctrl + 单击地面追加点'));
   }
 }
 
@@ -180,7 +181,7 @@ export async function redo(txn?: string) {
 
 export async function flush() {
   await vp?.flushPilot();
-  try { await rpc.call('file.flush'); toast('已写盘'); } catch (e) { report(e); }
+  try { await rpc.call('file.flush'); toast(currentText()('已写盘')); } catch (e) { report(e); }
 }
 
 export async function resolveConflict(scene: string, keep: 'disk' | 'memory') {
@@ -222,11 +223,11 @@ export async function uploadFiles(files: { file: File; path: string }[], targetD
     for (const f of files) {
       const rel = 'assets/_inbox/' + folder + '/' + f.path.replace(/^\/+/, '');
       const r = await fetch('/api/upload?path=' + encodeURIComponent(rel), { method: 'POST', body: f.file });
-      if (!r.ok) throw new Error('上传失败：' + f.path + '（' + ((await r.json().catch(() => ({}))) as { error?: string }).error + '）');
+      if (!r.ok) throw new Error(translate('上传失败：') + f.path + '（' + ((await r.json().catch(() => ({}))) as { error?: string }).error + '）');
     }
     const r = await rpc.call<{ imported: AssetRecord[]; skipped: string[]; warnings: string[] }>('asset.processInbox', { folder, targetDir });
     await refreshAssets();
-    const msg = '已导入 ' + r.imported.length + ' 个资源' + (targetDir ? '到 ' + targetDir : '') + (r.skipped.length ? '，' + r.skipped.length + ' 个文件类型不支持' : '');
+    const msg = translate('已导入') + ' ' + r.imported.length + ' ' + translate('个资源') + (targetDir ? ' ' + translate('到') + ' ' + targetDir : '') + (r.skipped.length ? '，' + r.skipped.length + ' ' + translate('个文件类型不支持') : '');
     toast(msg);
     addLocalLog(r.skipped.length ? 'warn' : 'info', msg + (r.skipped.length ? '：' + r.skipped.join('、') : ''));
     return r.imported;
@@ -245,9 +246,9 @@ export async function dropAsset(guid: string, point: [number, number, number], t
     const r = await edit('放置模型 ' + name, [{ op: 'create', ref: 'n', name, components: { Transform: { pos: point }, Model: { asset: guid } } }]);
     if (r?.refs.n) select([r.refs.n]);
   } else if (a.type === 'material') {
-    if (!target) { toast('把材质拖到场景里的物体上'); return; }
+    if (!target) { toast(translate('把材质拖到场景里的物体上')); return; }
     const comp = target.components.Primitive ? 'Primitive' : target.components.Model ? 'Model' : target.components.RoadJunction ? 'RoadJunction' : (target.components.Spline as {road?:boolean})?.road ? 'Spline' : null;
-    if (!comp) { toast(target.name + ' 不支持材质'); return; }
+    if (!comp) { toast(target.name + ' ' + translate('不支持材质')); return; }
     await edit('给 ' + target.name + ' 赋材质 ' + a.name, [{ op: 'update', id: target.id, set: { ['components.' + comp + '.material']: guid } }]);
   } else if (a.type === 'hdri') {
     const sky = doc?.entities.find((e) => e.components.SkyLight);
@@ -264,9 +265,9 @@ export async function dropAsset(guid: string, point: [number, number, number], t
     if (tm) await edit('Tilemap 换图块集 ' + name, [{ op: 'update', id: tm.id, set: { 'components.Tilemap.tileset': guid } }]);
     else { const r = await edit('新建 Tilemap ' + name, [{ op: 'create', ref: 'n', name: 'Tilemap', components: { Transform: { pos: [Math.round(point[0]), Math.round(point[1]), 0] }, Tilemap: { tileset: guid } } }]); if (r?.refs.n) select([r.refs.n]); }
   } else if (a.type === 'texture') {
-    toast('贴图请拖到材质的贴图槽，或在资源属性里选择（2D 视图里拖进视口会新建精灵）');
+    toast(translate('贴图请拖到材质的贴图槽，或在资源属性里选择（2D 视图里拖进视口会新建精灵）'));
   } else {
-    toast('这类资源还不能放进场景');
+    toast(translate('这类资源还不能放进场景'));
   }
 }
 
@@ -313,7 +314,7 @@ export function setViewSetting<K extends keyof import('./store').ViewSettings>(k
 export function toggleGameView() {
   const v = !get().gameView;
   set({ gameView: v });
-  toast(v ? '游戏视图：开（G 退出）' : '游戏视图：关');
+  toast(v ? currentText()('游戏视图：开（G 退出）') : currentText()('游戏视图：关'));
 }
 
 // ---------------- 实时预览（不写盘、不进撤销历史；提交时才走命令总线） ----------------
@@ -356,10 +357,10 @@ export function openAssetViewer(a: AssetRecord) {
   const plain = /\.(png|jpe?g|webp)$/i.test(a.path);
   set({ viewer: {
     title: a.path,
-    note: plain ? undefined : 'HDR/EXR 经过色调映射（Reinhard + 伽马）显示，像素值是映射后的 8 位值',
+    note: plain ? undefined : translate('HDR/EXR 经过色调映射（Reinhard + 伽马）显示，像素值是映射后的 8 位值'),
     load: async () => {
       if (plain) return loadImage(assetUrl(a));
-      if (!vp) throw new Error('视口还没有初始化');
+      if (!vp) throw new Error(translate('视口还没有初始化'));
       return textureToCanvas(await vp.assets.texture(a.guid, false));
     },
   } });
@@ -388,15 +389,15 @@ export async function extractSlotMaterials(modelGuid: string, keys?: string[]) {
     const metaSet: Record<string, string> = {};
     for (const p of plans) {
       const textures: Record<string, string> = {};
-      for (const [slot, file] of Object.entries(p.textures)) { const g = byName.get(file); if (g) textures[slot] = g; else p.warnings.push(file + ' 导入失败'); }
+      for (const [slot, file] of Object.entries(p.textures)) { const g = byName.get(file); if (g) textures[slot] = g; else p.warnings.push(file + ' ' + translate('导入失败')); }
       const r = await rpc.call<{ asset: AssetRecord }>('asset.createMaterial', { name: base + '_' + p.slot.key, material: { ...p.material, textures } });
       metaSet['materials.' + p.slot.key] = r.asset.guid;
     }
     if (Object.keys(metaSet).length) await rpc.call('asset.updateMeta', { guid: modelGuid, set: metaSet });
     await refreshAssets();
     const warns = plans.flatMap((p) => p.warnings.map((w) => p.slot.key + '：' + w));
-    toast('已转换 ' + plans.length + ' 个材质槽' + (warns.length ? '，' + warns.length + ' 条提醒见日志' : ''));
-    addLocalLog(warns.length ? 'warn' : 'info', a.name + ' 转为可编辑材质：' + plans.map((p) => p.slot.key).join('、') + (warns.length ? '；' + warns.join('；') : ''));
+    toast(translate('已转换') + ' ' + plans.length + ' ' + translate('个材质槽') + (warns.length ? '，' + warns.length + ' ' + translate('条提醒见日志') : ''));
+    addLocalLog(warns.length ? 'warn' : 'info', a.name + ' ' + translate('转为可编辑材质：') + plans.map((p) => p.slot.key).join('、') + (warns.length ? '；' + warns.join('；') : ''));
   } catch (e) { report(e); }
 }
 // ---------------- 资源目录 ----------------
@@ -414,7 +415,7 @@ export function openFolder(dir: string) {
 const baseName = (p: string) => p.split('/').pop() ?? p;
 
 export async function newFolder(parent: string) {
-  const name = await ask({ title: '新建文件夹', message: '在 ' + parent + ' 下新建', input: 'NewFolder', okLabel: '新建' });
+  const name = await ask({ title: '新建文件夹', message: currentText()('在 {folder} 下新建').replace('{folder}', () => parent), input: 'NewFolder', okLabel: '新建' });
   if (!name) return;
   try {
     const r = await rpc.call<{ path: string }>('asset.mkdir', { path: parent + '/' + name });
@@ -438,7 +439,7 @@ export async function moveItems(items: string[], to: string) {
   try {
     const r = await rpc.call<{ moved: unknown[]; warnings: string[] }>('asset.move', { items, to });
     for (const w of r.warnings) { toast(w); addLocalLog('warn', w); }
-    if (r.moved.length) toast('已移动 ' + r.moved.length + ' 项到 ' + to + '（Ctrl+Z 可撤销）');
+    if (r.moved.length) toast(translate('已移动') + ' ' + r.moved.length + ' ' + translate('项到') + ' ' + to + translate('（Ctrl+Z 可撤销）'));
   } catch (e) { report(e); }
 }
 
@@ -446,17 +447,18 @@ export async function moveItems(items: string[], to: string) {
 export async function deleteItems(items: string[]) {
   try {
     const plan = await rpc.call<{ items: string[]; assets: number; references: { asset: string; by: string; where: string }[] }>('asset.delete', { items, dryRun: true });
-    const what = plan.items.length === 1 ? baseName(plan.items[0]!) : plan.items.length + ' 项';
+    const tx = currentText();
+    const what = plan.items.length === 1 ? baseName(plan.items[0]!) : plan.items.length + ' ' + tx('项');
     const ok = await ask({
-      title: '删除 ' + what + '？',
-      message: '共 ' + plan.assets + ' 个资源。' + (plan.references.length ? '下面这些引用会失效（场景里会显示为“缺失”）：' : '没有被引用。') + '删除后可以用 Ctrl+Z 撤销。',
+      title: tx('删除 {item}？').replace('{item}', () => what),
+      message: tx('共 {count} 个资源。').replace('{count}', String(plan.assets)) + (plan.references.length ? tx('下面这些引用会失效（场景里会显示为“缺失”）：') : tx('没有被引用。')) + tx('删除后可以用 Ctrl+Z 撤销。'),
       details: plan.references.map((r) => baseName(r.asset) + ' ← ' + r.by + '（' + r.where + '）'),
       okLabel: '删除', danger: true,
     });
     if (ok === null) return;
     await rpc.call('asset.delete', { items, confirm: true });
     if (get().assetSel && !get().assets.some((x) => x.guid === get().assetSel)) set({ assetSel: null });
-    toast('已删除 ' + what + '（Ctrl+Z 可撤销）');
+    toast(tx('已删除 {item}（Ctrl+Z 可撤销）').replace('{item}', () => what));
   } catch (e) { report(e); }
 }
 
@@ -470,7 +472,7 @@ export async function copyText(text: string, what: string) {
     const ta = document.createElement('textarea');
     ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
   }
-  toast('已复制' + what + '：' + text);
+  toast(translate('复制结果') + currentText().label(what) + '：' + text);
 }
 // ---------------- 大纲 ----------------
 const ents = () => get().doc?.entities ?? [];
@@ -486,14 +488,14 @@ export const isGroup = (id: string) => { const e = entOf(id); return !!e && Obje
 
 export async function groupSelected() {
   const ids = topLevel(get().selection);
-  if (!ids.length) { toast('先选中要打组的对象'); return; }
+  if (!ids.length) { toast(translate('先选中要打组的对象')); return; }
   const r = await edit('打组 ' + nm(ids), [{ op: 'group', ids, ref: 'g', name: 'Group' }]);
   if (r?.refs.g) { select([r.refs.g]); set({ renaming: r.refs.g }); }
 }
 
 export async function ungroupSelected() {
   const groups = get().selection.filter(isGroup);
-  if (!groups.length) { toast('选中的对象里没有组（只有 Transform、带子对象的空实体才是组）'); return; }
+  if (!groups.length) { toast(translate('选中的对象里没有组（只有 Transform、带子对象的空实体才是组）')); return; }
   const kids = ents().filter((e) => groups.includes(e.parent ?? '')).map((e) => e.id);
   const r = await edit('解组 ' + nm(groups), groups.map((id) => ({ op: 'ungroup', id })));
   if (r) select(kids);
@@ -524,7 +526,7 @@ export async function reparentTo(ids: string[], parent: string | null, folder?: 
 }
 
 export async function newOutlinerFolder(parentFolder: string, moveIds: string[] = []) {
-  const name = await ask({ title: '新建大纲文件夹', message: parentFolder ? '在 ' + parentFolder + ' 下新建' : '大纲文件夹只用于整理，不影响位置和运行', input: 'NewFolder', okLabel: '新建' });
+  const name = await ask({ title: '新建大纲文件夹', message: parentFolder ? currentText()('在 {folder} 下新建').replace('{folder}', () => parentFolder) : currentText()('大纲文件夹只用于整理，不影响位置和运行'), input: 'NewFolder', okLabel: '新建' });
   if (!name) return;
   const path = (parentFolder ? parentFolder + '/' : '') + name.replace(/\//g, '_');
   const top = topLevel(moveIds);

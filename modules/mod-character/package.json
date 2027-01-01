@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "俯视角移动、冲刺（无敌帧）、瞄准（docs/09 第 4 节）",
+  "descriptionEn": "Top-down movement, dashing with invincibility frames and aiming (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

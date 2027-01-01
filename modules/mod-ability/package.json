@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "技能定义（攻击、特殊、施法、冲刺攻击）、连段、冷却、充能（docs/09 第 4 节）",
+  "descriptionEn": "Abilities, combos, cooldowns and charges (docs/09 §4)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

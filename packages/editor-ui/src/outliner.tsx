@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 大纲：文件夹（只用于整理）、父子层级、显示/隐藏、打组、拖动整理、右键菜单。
 import { useEffect, useMemo, useState } from 'react';
 import type { EntityData } from '@aige/core';
@@ -28,6 +29,7 @@ function iconOf(e: EntityData, group: boolean) {
 }
 
 export function Outliner() {
+  const tx = useText();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
   const renaming = useStore((s) => s.renaming);
@@ -106,21 +108,21 @@ export function Outliner() {
     if (!get().selection.includes(e.id)) A.select([e.id]);
     const allHidden = sel.every((id) => get().doc?.entities.find((x) => x.id === id)?.hidden);
     const items: MenuItem[] = [
-      { label: '重命名', hint: 'F2', disabled: sel.length !== 1, onClick: () => set({ renaming: e.id }) },
-      { label: '复制', hint: 'Ctrl+D', onClick: () => A.duplicateSelected() },
-      { label: '聚焦', hint: 'F', onClick: () => A.viewport()?.focus(sel) },
+      { label: tx('重命名'), hint: 'F2', disabled: sel.length !== 1, onClick: () => set({ renaming: e.id }) },
+      { label: tx('复制'), hint: 'Ctrl+D', onClick: () => A.duplicateSelected() },
+      { label: tx('聚焦'), hint: 'F', onClick: () => A.viewport()?.focus(sel) },
       'sep',
-      { label: '打组', hint: 'Ctrl+G', onClick: () => A.groupSelected() },
-      { label: '解组', hint: 'Shift+G', disabled: !sel.some(A.isGroup), onClick: () => A.ungroupSelected() },
-      { label: '从父级分离', disabled: !sel.some((id) => get().doc?.entities.find((x) => x.id === id)?.parent), onClick: () => A.reparentTo(sel, null, null) },
-      { label: '新建文件夹并移入…', onClick: () => A.newOutlinerFolder('', sel) },
-      { label: '移出文件夹', disabled: !sel.some((id) => get().doc?.entities.find((x) => x.id === id)?.folder), onClick: () => A.reparentTo(sel, null, null) },
+      { label: tx('打组'), hint: 'Ctrl+G', onClick: () => A.groupSelected() },
+      { label: tx('解组'), hint: 'Shift+G', disabled: !sel.some(A.isGroup), onClick: () => A.ungroupSelected() },
+      { label: tx('从父级分离'), disabled: !sel.some((id) => get().doc?.entities.find((x) => x.id === id)?.parent), onClick: () => A.reparentTo(sel, null, null) },
+      { label: tx('新建文件夹并移入…'), onClick: () => A.newOutlinerFolder('', sel) },
+      { label: tx('移出文件夹'), disabled: !sel.some((id) => get().doc?.entities.find((x) => x.id === id)?.folder), onClick: () => A.reparentTo(sel, null, null) },
       'sep',
-      { label: allHidden ? '显示' : '隐藏', hint: 'H', onClick: () => A.setHidden(sel, !allHidden) },
-      { label: '复制 ID', disabled: sel.length !== 1, onClick: () => A.copyText(e.id, ' ID') },
-      { label: '创建预制体…', disabled: sel.length !== 1 || !!e.prefab || !!e.fromInstance, onClick: () => createPrefabFromSelection() },
+      { label: allHidden ? tx('显示') : tx('隐藏'), hint: 'H', onClick: () => A.setHidden(sel, !allHidden) },
+      { label: tx('复制 ID'), disabled: sel.length !== 1, onClick: () => A.copyText(e.id, ' ID') },
+      { label: tx('创建预制体…'), disabled: sel.length !== 1 || !!e.prefab || !!e.fromInstance, onClick: () => createPrefabFromSelection() },
       'sep',
-      { label: '删除', hint: 'Delete', danger: true, onClick: () => A.deleteSelected() },
+      { label: tx('删除'), hint: 'Delete', danger: true, onClick: () => A.deleteSelected() },
     ];
     openMenu(ev, availableItems(items));
   };
@@ -128,31 +130,31 @@ export function Outliner() {
     setSelFolder(path);
     const inside = A.entitiesInFolder(path);
     openMenu(ev, availableItems([
-      { label: '新建子文件夹…', onClick: () => A.newOutlinerFolder(path) },
-      { label: '重命名…', onClick: () => A.renameOutlinerFolder(path) },
-      { label: '选中里面的全部对象', disabled: !inside.length, onClick: () => A.select(inside) },
+      { label: tx('新建子文件夹…'), onClick: () => A.newOutlinerFolder(path) },
+      { label: tx('重命名…'), onClick: () => A.renameOutlinerFolder(path) },
+      { label: tx('选中里面的全部对象'), disabled: !inside.length, onClick: () => A.select(inside) },
       'sep',
-      { label: '全部显示', disabled: !inside.length, onClick: () => A.setHidden(inside, false) },
-      { label: '全部隐藏', disabled: !inside.length, onClick: () => A.setHidden(inside, true) },
+      { label: tx('全部显示'), disabled: !inside.length, onClick: () => A.setHidden(inside, false) },
+      { label: tx('全部隐藏'), disabled: !inside.length, onClick: () => A.setHidden(inside, true) },
       'sep',
-      { label: '删除文件夹（保留里面的对象）', danger: true, onClick: () => A.deleteOutlinerFolder(path) },
+      { label: tx('删除文件夹（保留里面的对象）'), danger: true, onClick: () => A.deleteOutlinerFolder(path) },
     ]));
   };
   const blankMenu = (ev: React.MouseEvent) => openMenu(ev, availableItems([
-    { label: '新建文件夹…', onClick: () => A.newOutlinerFolder('') },
-    { label: '全部显示', hint: 'Ctrl+H', disabled:!hiddenCount, onClick: () => A.showAll() },
+    { label: tx('新建文件夹…'), onClick: () => A.newOutlinerFolder('') },
+    { label: tx('全部显示'), hint: 'Ctrl+H', disabled:!hiddenCount, onClick: () => A.showAll() },
   ]));
 
   const hiddenCount = doc?.entities.filter((e) => e.hidden).length ?? 0;
   return (
     <div className="panel outliner">
       <div className="panel-title">
-        <span>大纲 <span className="muted">{doc?.entities.length ?? 0}{hiddenCount ? ' · 隐藏 ' + hiddenCount : ''}</span></span>
+        <span>{tx('大纲')} <span className="muted">{doc?.entities.length ?? 0}{hiddenCount ? ' ' + tx('· 隐藏') + ' ' + hiddenCount : ''}</span></span>
         <span className="title-btns">
-          <button className="mini" title="新建文件夹（只用于整理）" onClick={() => A.newOutlinerFolder(selFolder ?? '')}>+ 文件夹</button>
+          <button className="mini" title={tx('新建文件夹（只用于整理）')} onClick={() => A.newOutlinerFolder(selFolder ?? '')}>{tx('+ 文件夹')}</button>
         </span>
       </div>
-      <input className="outliner-search" placeholder="搜索对象" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="outliner-search" placeholder={tx('搜索对象')} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className={'list' + (dropKey === 'root' ? ' drop' : '')}
         onClick={(ev) => { if (ev.target === ev.currentTarget) { A.select([]); setSelFolder(null); } }}
         onContextMenu={(ev) => { if (ev.target === ev.currentTarget) blankMenu(ev); }}
@@ -182,12 +184,12 @@ export function Outliner() {
               ? <input autoFocus className="inline" defaultValue={r.e.name} onClick={(e) => e.stopPropagation()}
                   onBlur={(ev) => { set({ renaming: null }); void A.rename(r.e.id, ev.currentTarget.value); }}
                   onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') set({ renaming: null }); }} />
-              : <span className="name">{r.e.name || '(未命名)'}</span>}
+              : <span className="name">{r.e.name || tx('(未命名)')}</span>}
             {q && r.e.folder && <span className="muted mini-path">{r.e.folder}</span>}
             <Eye state={r.e.hidden ? 'all' : 'none'} inherited={r.inheritedHidden} onClick={() => void A.setHidden(draggedIds(r.e.id), !r.e.hidden)} />
           </div>
         ))}
-        {rows.length === 0 && <div className="empty">{q ? '没有匹配的对象' : '场景是空的'}</div>}
+        {rows.length === 0 && <div className="empty">{q ? tx('没有匹配的对象') : tx('场景是空的')}</div>}
       </div>
     </div>
   );
@@ -195,7 +197,8 @@ export function Outliner() {
 
 
 function Eye({ state, inherited, onClick }: { state: 'all' | 'some' | 'none'; inherited?: boolean; onClick: () => void }) {
-  const title = state === 'all' ? '已隐藏（点击显示）' : state === 'some' ? '部分隐藏（点击全部隐藏）' : inherited ? '上级已隐藏' : '点击隐藏';
+  const tx = useText();
+  const title = state === 'all' ? tx('已隐藏（点击显示）') : state === 'some' ? tx('部分隐藏（点击全部隐藏）') : inherited ? tx('上级已隐藏') : tx('点击隐藏');
   return (
     <span className={'eye ' + state + (inherited ? ' inherited' : '')} title={title} onClick={(e) => { e.stopPropagation(); onClick(); }}>
       {state === 'all' ? <EyeOff /> : <EyeOn />}

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // Details 里的天光面板：全景预览（可以直接拖 6 个方向点）+ 每个方向的颜色、强度、方位角、仰角。
 // 拖动时只预览（不写盘），松手时提交一次，进撤销历史。
 import { useEffect, useRef, useState } from 'react';
@@ -42,6 +43,7 @@ function LiveRange({ value, min, max, step = 1, onPreview, onCommit }: { value: 
 }
 
 export function SkyLightEditor({ entity, data }: { entity: EntityData; data: Record<string, unknown> }) {
+  const tx = useText();
   const def = getComponentDef('SkyLight')!;
   const saved = skyWithDefaults(data);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
@@ -53,7 +55,7 @@ export function SkyLightEditor({ entity, data }: { entity: EntityData; data: Rec
     A.previewEntity(entity.id, path(k), v);
   };
   const commit = (k: string, v: unknown) => A.setPath(entity.id, path(k), v);
-  const field = (k: string) => <FieldEditor key={k} label={def.fields[k]!.label ?? k} def={def.fields[k]!} value={saved[k] ?? def.fields[k]!.default} onCommit={(v) => commit(k, v)} onPreview={(v) => preview(k, v)} />;
+  const field = (k: string) => <FieldEditor key={k} label={tx.label(def.fields[k]!.label ?? k)} def={def.fields[k]!} value={saved[k] ?? def.fields[k]!.default} onCommit={(v) => commit(k, v)} onPreview={(v) => preview(k, v)} />;
 
   // 全景预览
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -102,30 +104,30 @@ export function SkyLightEditor({ entity, data }: { entity: EntityData; data: Rec
       {sky.mode === 'colors' ? <>
         <div className="sky-pano">
           <canvas ref={canvas} width={PW} height={PH} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
-          {SKY_LOBES.map((l) => { const q = toXY(sky[l.key + 'Dir'] as [number, number]); return <span key={l.key} className="sky-dot" style={{ left: (q.x / PW) * 100 + '%', top: (q.y / PH) * 100 + '%', background: sky[l.key] as string }}>{l.label}</span>; })}
-          <div className="sky-axis"><span>西</span><span>北</span><span>东</span><span>南</span><span>西</span></div>
+          {SKY_LOBES.map((l) => { const q = toXY(sky[l.key + 'Dir'] as [number, number]); return <span key={l.key} className="sky-dot" style={{ left: (q.x / PW) * 100 + '%', top: (q.y / PH) * 100 + '%', background: sky[l.key] as string }}>{tx.label(l.label)}</span>; })}
+          <div className="sky-axis"><span>{tx('西')}</span><span>{tx('北')}</span><span>{tx('东')}</span><span>{tx('南')}</span><span>{tx('西')}</span></div>
         </div>
-        <div className="hint-line">全景图上方是天顶、下方是地面。拖动圆点直接改方向，松手才提交。</div>
+        <div className="hint-line">{tx('全景图上方是天顶、下方是地面。拖动圆点直接改方向，松手才提交。')}</div>
         <div className="sky-lobes">{SKY_LOBES.map((l) => {
           const dir = (sky[l.key + 'Dir'] as [number, number]) ?? [l.dir[0], l.dir[1]];
           const sd = (saved[l.key + 'Dir'] as [number, number]) ?? [l.dir[0], l.dir[1]];
           return (
             <div key={l.key} className={'sky-lobe sky-row-' + l.key}>
-              <span className="sky-name strong">{l.label}</span>
+              <span className="sky-name strong">{tx.label(l.label)}</span>
               <ColorInput value={saved[l.key] as string} onCommit={(v) => commit(l.key, v)} onPreview={(v) => preview(l.key, v)} />
-              <span className="muted">强度</span>
+              <span className="muted">{tx('强度')}</span>
               <NumberInput min={0} max={20} step={.05} onPreview={v=>preview(l.key+'Intensity',v)} value={Number(saved[l.key + 'Intensity'] ?? 1)} onCommit={(v) => commit(l.key + 'Intensity', v)} />
-              <span className="muted" title="方位角：0 北，90 东，180 南，270 西">方位</span>
+              <span className="muted" title={tx('方位角：0 北，90 东，180 南，270 西')}>{tx('方位')}</span>
               <LiveRange value={sd[0]} min={0} max={360} onPreview={(v) => preview(l.key + 'Dir', v === undefined ? undefined : [v, sd[1]])} onCommit={(v) => commit(l.key + 'Dir', [v, sd[1]])} />
               <span className="mono">{Math.round(dir[0])}°</span>
-              <span className="muted" title="仰角：90 朝上，-90 朝下">仰角</span>
+              <span className="muted" title={tx('仰角：90 朝上，-90 朝下')}>{tx('仰角')}</span>
               <LiveRange value={sd[1]} min={-90} max={90} onPreview={(v) => preview(l.key + 'Dir', v === undefined ? undefined : [sd[0], v])} onCommit={(v) => commit(l.key + 'Dir', [sd[0], v])} />
               <span className="mono">{Math.round(dir[1])}°</span>
             </div>
           );
         })}</div>
         {field('sharpness')}
-        <div className="field"><label></label><button onClick={resetDirs}>方向恢复为 6 个轴</button></div>
+        <div className="field"><label></label><button onClick={resetDirs}>{tx('方向恢复为 6 个轴')}</button></div>
       </> : <>
         {field('texture')}
         {field('rotation')}

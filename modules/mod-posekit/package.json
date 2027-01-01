@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "可中断的姿态过渡、共享相位与显示朝向补偿",
+  "descriptionEn": "Interruptible pose transitions, shared phase and facing correction",
   "aige": {
     "entry": "src/index.ts",
     "plugin": {

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { bounded } from './input-values';
 
@@ -19,6 +20,7 @@ interface Props {
 const fmt = (n: number) => Number.isFinite(n) ? String(n!==0 && Math.abs(n)<.000001 ? n : +n.toFixed(6)) : '';
 
 export function NumberInput({value,onCommit,onPreview,min,max,integer,positive,step,axis,label,testId,track}: Props) {
+  const tx = useText();
   const [text,setText] = useState(fmt(value));
   const editing = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -48,7 +50,7 @@ export function NumberInput({value,onCommit,onPreview,min,max,integer,positive,s
     } else commit(d.next);
   };
   const percent = range ? bounded((Number(text)-min)/(max-min),0,1)*100 : 0;
-  const hint = range ? '左右拖动调整，单击输入，Shift 微调' : '按住鼠标中键左右拖动调整，Shift 微调';
+  const hint = range ? tx('左右拖动调整，单击输入，Shift 微调') : tx('按住鼠标中键左右拖动调整，Shift 微调');
   return <span className={'num'+(range?' bounded':'')} title={[label,limits,hint].filter(Boolean).join(' · ')}
     onPointerDown={e=>{
       const middle = e.button === 1;

@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // 右键菜单和对话框（确认 / 输入名字）。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { get, set, useStore, type DialogRequest, type MenuItem } from './store';
@@ -27,6 +28,7 @@ export function ask(req: Omit<DialogRequest, 'resolve'>): Promise<string | null>
 }
 
 export function ContextMenu() {
+  const tx = useText();
   const m = useStore((s) => s.ctxMenu);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -34,7 +36,7 @@ export function ContextMenu() {
     if (!m || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
     setPos({ x: Math.min(m.x, innerWidth - r.width - 4), y: Math.min(m.y, innerHeight - r.height - 4) });
-  }, [m]);
+  }, [m, tx]);
   useEffect(() => {
     if (!m) return;
     const close = (e: Event) => { if (!(e.target instanceof Node) || !ref.current?.contains(e.target)) set({ ctxMenu: null }); };
@@ -51,13 +53,14 @@ export function ContextMenu() {
       {m.items.map((it, i) => it === 'sep'
         ? <div key={i} className="sep" />
         : <div key={i} className={'item' + (it.danger ? ' danger' : '') + (it.disabled ? ' disabled' : '')} onClick={() => { if (it.disabled) return; set({ ctxMenu: null }); it.onClick(); }}>
-            <span>{it.label}</span>{it.hint && <span className="muted">{it.hint}</span>}
+            <span>{tx.label(it.label)}</span>{it.hint && <span className="muted">{tx.label(it.hint)}</span>}
           </div>)}
     </div>
   );
 }
 
 export function Dialog() {
+  const tx = useText();
   const d = useStore((s) => s.dialog);
   const [value, setValue] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -80,13 +83,13 @@ export function Dialog() {
     <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) done(null); }}
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') done(null); if (e.key === 'Enter') ok(); }}>
       <div className="dialog" tabIndex={-1} ref={(el) => { if (el && d.input === undefined) el.focus(); }}>
-        <div className="dialog-title">{d.title}</div>
+        <div className="dialog-title">{tx.label(d.title)}</div>
         {d.message && <div className="dialog-msg">{d.message}</div>}
         {d.details && d.details.length > 0 && <div className="dialog-details">{d.details.map((x, i) => <div key={i}>{x}</div>)}</div>}
         {d.input !== undefined && <input ref={input} className="dialog-input" value={value} onChange={(e) => setValue(e.target.value)} />}
         <div className="dialog-btns">
-          <button onClick={() => done(null)}>取消</button>
-          <button className={d.danger ? 'danger' : 'primary'} onClick={ok}>{d.okLabel ?? '确定'}</button>
+          <button onClick={() => done(null)}>{tx('取消')}</button>
+          <button className={d.danger ? 'danger' : 'primary'} onClick={ok}>{tx.label(d.okLabel ?? '确定')}</button>
         </div>
       </div>
     </div>

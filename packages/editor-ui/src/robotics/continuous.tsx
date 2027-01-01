@@ -1,3 +1,6 @@
+import { LanguageButton } from '../language-button';
+import { labError } from './lab-error';
+import { useText } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clockDefaults, FramePacer, rates, validateClock, type ClockConfig, type Sample, type Setup, type Simulation } from '@aige/runtime/robotics';
 import { buildRig } from './rig';
@@ -15,6 +18,7 @@ function restore():Options{
 }
 
 function LivePlot({points}:{points:Points}){
+  const tx = useText();
   const now=points.at(-1)?.seconds??0;
   const start=Math.max(0,now-2);
   const path=(key:'target'|'angle')=>points.map((p,i)=>
@@ -22,7 +26,7 @@ function LivePlot({points}:{points:Points}){
   return <div className="plot rolling">
     {[-45,0,45].map(d=><div key={d} className="grid-y" style={{top:(50-d)+'%'}}><span>{d}°</span></div>)}
     {[0,.5,1,1.5,2].map(d=><div className="grid-x" key={d} style={{left:d*50+'%'}}><span>{(start+d).toFixed(2)} s</span></div>)}
-    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" fill="none" aria-label="过去两秒的目标与实际角度">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" fill="none" aria-label={tx('过去两秒的目标与实际角度')}>
       <path stroke="#ffc370" strokeWidth="1.6" strokeDasharray="5 4" d={path('target')}/>
       <path stroke="#69e4c0" strokeWidth="2" d={path('angle')}/>
     </svg>
@@ -30,6 +34,7 @@ function LivePlot({points}:{points:Points}){
 }
 
 export function Continuous({setup,back,exit,save}:{setup:Setup;back:()=>void;exit:()=>void;save:(name:string,data:string)=>void}){
+  const tx = useText();
   const [initial]=useState(restore);
   const [config,setConfig]=useState(initial.config);
   const [draft,setDraft]=useState(initial.config);
@@ -154,78 +159,79 @@ export function Continuous({setup,back,exit,save}:{setup:Setup;back:()=>void;exi
   const time=(s?.seconds??0).toFixed(4);
   return <main className="live">
     <header>
-      <button className="quiet" onClick={exit}>‹ 返回编辑器</button>
-      <div className="brand"><img src="../shanque-128.png" alt=""/>机器人实验室</div>
-      <button onClick={back} title="结束当前仿真并返回两秒实验">两秒实验</button>
-      <span className="badge">持续仿真</span>
+      <button className="quiet" onClick={exit}>{tx('‹ 返回编辑器')}</button>
+      <div className="brand"><img src="../shanque-128.png" alt=""/>{tx('机器人实验室')}</div>
+      <button onClick={back} title={tx('结束当前仿真并返回两秒实验')}>{tx('两秒实验')}</button>
+      <span className="badge">{tx('持续仿真')}</span>
       <span className="spacer"/>
-      <span className="status"><b className={active?'':'wait'}/>{active?'运行中':ready?'已暂停':error?'异常':'正在初始化'}</span>
-      <button disabled={!ready||!s?.steps} onClick={()=>send('export')}>导出最近 2 秒</button>
+      <LanguageButton />
+      <span className="status"><b className={active?'':'wait'}/>{active?tx('运行中'):ready?tx('已暂停'):error?tx('异常'):tx('正在初始化')}</span>
+      <button disabled={!ready||!s?.steps} onClick={()=>send('export')}>{tx('导出最近 2 秒')}</button>
     </header>
-    {error&&<div className="alert" role="alert">{error} <button onClick={()=>setError('')}>关闭</button></div>}
+    {error&&<div className="alert" role="alert">{labError(error, tx)} <button onClick={()=>setError('')}>{tx('关闭')}</button></div>}
     <section className="stage">
       {render?<div className="viewport" data-testid="live-viewport" ref={host}/>:<div className="noRender">
-        <small>HEADLESS</small><h2>视口已关闭</h2>
-        <p>{active?'仿真继续运行，仅更新数值。':'当前未绘制三维画面和曲线。'}</p>
-        <button onClick={()=>setRender(true)}>恢复渲染</button>
+        <small>HEADLESS</small><h2>{tx('视口已关闭')}</h2>
+        <p>{active?tx('仿真继续运行，仅更新数值。'):tx('当前未绘制三维画面和曲线。')}</p>
+        <button onClick={()=>setRender(true)}>{tx('恢复渲染')}</button>
       </div>}
       <div className="sceneTitle"><small>MICRODUCK　/　{setup.dual?'02':'01'} DOF</small>
-        <h1>持续仿真<span>{setup.grams} g · {setup.powered?'通电':'断电'}</span></h1>
+        <h1>{tx('持续仿真')}<span>{setup.grams} g · {setup.powered?tx('通电'):tx('断电')}</span></h1>
       </div>
-      {render&&<div className="camera"><button aria-pressed={guides} onClick={()=>setGuides(!guides)}>辅助线</button>
-        <button onClick={()=>rig.current?.orient(true)}>侧视</button><button onClick={()=>rig.current?.orient()}>复位视角</button></div>}
+      {render&&<div className="camera"><button aria-pressed={guides} onClick={()=>setGuides(!guides)}>{tx('辅助线')}</button>
+        <button onClick={()=>rig.current?.orient(true)}>{tx('侧视')}</button><button onClick={()=>rig.current?.orient()}>{tx('复位视角')}</button></div>}
       <div className="values">
-        <small>俯仰角</small><strong>{s?.angle.toFixed(2)??'—'}°</strong>
-        <small>决策目标</small><b>{s?.target.toFixed(2)??'—'}°</b>
-        <small>电机力矩</small><b>{s?.torque.toFixed(4)??'—'} <em>N·m</em></b>
-        {setup.dual&&<><small>转头角</small><b>{s?.yaw.toFixed(2)??'—'}°</b></>}
+        <small>{tx('俯仰角')}</small><strong>{s?.angle.toFixed(2)??'—'}°</strong>
+        <small>{tx('决策目标')}</small><b>{s?.target.toFixed(2)??'—'}°</b>
+        <small>{tx('电机力矩')}</small><b>{s?.torque.toFixed(4)??'—'} <em>N·m</em></b>
+        {setup.dual&&<><small>{tx('转头角')}</small><b>{s?.yaw.toFixed(2)??'—'}°</b></>}
       </div>
-      <div className="viewfoot"><span>{render?'拖动旋转　滚轮缩放':'无视口渲染'}</span><span>物理步长 {(1000/config.physicsHz).toFixed(3)} ms</span></div>
+      <div className="viewfoot"><span>{render?tx('拖动旋转　滚轮缩放'):tx('无视口渲染')}</span><span>{tx('物理步长')} {(1000/config.physicsHz).toFixed(3)} ms</span></div>
     </section>
     <aside><article>
       <div className="group">
-        <div className="label">仿真时钟<button className="text" onClick={()=>setDraft(clockDefaults)}>默认值</button></div>
-        {frequency('物理仿真','physicsHz')}
-        {frequency('电机控制','motorHz')}
-        {frequency('AI 决策','policyHz')}
-        <label className="line">决策策略<select aria-label="决策策略" value={draft.policy} onChange={e=>setDraft({...draft,policy:e.target.value as ClockConfig['policy']})}>
-          <option value="hold">保持目标</option><option value="nod">周期点头</option><option value="feedback">反馈换向</option>
+        <div className="label">{tx('仿真时钟')}<button className="text" onClick={()=>setDraft(clockDefaults)}>{tx('默认值')}</button></div>
+        {frequency(tx('物理仿真'),'physicsHz')}
+        {frequency(tx('电机控制'),'motorHz')}
+        {frequency(tx('AI 决策'),'policyHz')}
+        <label className="line">{tx('决策策略')}<select aria-label={tx('决策策略')} value={draft.policy} onChange={e=>setDraft({...draft,policy:e.target.value as ClockConfig['policy']})}>
+          <option value="hold">{tx('保持目标')}</option><option value="nod">{tx('周期点头')}</option><option value="feedback">{tx('反馈换向')}</option>
         </select></label>
-        <p>物理支持 100～10000 Hz。电机与决策频率独立设置，均不高于物理频率。内置策略使用规则。</p>
-        {changed&&<div className="pending"><button className="primary" onClick={()=>reset(draft)}>应用并归零</button><button onClick={()=>{setDraft(config);setError('')}}>取消修改</button></div>}
+        <p>{tx('物理支持 100～10000 Hz。电机与决策频率独立设置，均不高于物理频率。内置策略使用规则。')}</p>
+        {changed&&<div className="pending"><button className="primary" onClick={()=>reset(draft)}>{tx('应用并归零')}</button><button onClick={()=>{setDraft(config);setError('')}}>{tx('取消修改')}</button></div>}
       </div>
       <div className="group">
-        <div className="label">视口显示<button className="switch" role="switch" aria-checked={render} aria-label="视口渲染" onClick={()=>setRender(!render)}>{render?'开启':'关闭'}<i/></button></div>
-        <label className="line">渲染上限<select aria-label="渲染上限" value={fps} disabled={!render} onChange={e=>setFps(+e.target.value)}>
-          {[1,5,10,15,24,30,60,90,120,144,165,240,0].map(n=><option key={n} value={n}>{n?n+' FPS':'不限帧'}</option>)}
+        <div className="label">{tx('视口显示')}<button className="switch" role="switch" aria-checked={render} aria-label={tx('视口渲染')} onClick={()=>setRender(!render)}>{render?tx('开启'):tx('关闭（禁用）')}<i/></button></div>
+        <label className="line">{tx('渲染上限')}<select aria-label={tx('渲染上限')} value={fps} disabled={!render} onChange={e=>setFps(+e.target.value)}>
+          {[1,5,10,15,24,30,60,90,120,144,165,240,0].map(n=><option key={n} value={n}>{n?n+' FPS':tx('不限帧')}</option>)}
         </select></label>
-        <label className="line">仿真倍速<select aria-label="仿真倍速" value={rate} onChange={e=>{const rate=+e.target.value;setRate(rate);send('speed',{rate})}}>
-          {rates.map(n=><option key={n} value={n}>{n?n+'×':'全速'}</option>)}
+        <label className="line">{tx('仿真倍速')}<select aria-label={tx('仿真倍速')} value={rate} onChange={e=>{const rate=+e.target.value;setRate(rate);send('speed',{rate})}}>
+          {rates.map(n=><option key={n} value={n}>{n?n+'×':tx('全速')}</option>)}
         </select></label>
-        <p>倍速和渲染可随时切换。全速会持续占用一个工作线程，实际速度取决于设备负载。</p>
+        <p>{tx('倍速和渲染可随时切换。全速会持续占用一个工作线程，实际速度取决于设备负载。')}</p>
       </div>
       <div className="group">
-        <div className="label">累计执行次数</div>
-        {([['物理步',config.physicsHz,s?.steps,'steps'],['电机更新',config.motorHz,s?.updates,'updates'],['AI 决策',config.policyHz,s?.decisions,'decisions']] as const).map(([name,hz,count,key])=>
+        <div className="label">{tx('累计执行次数')}</div>
+        {([[tx('物理步'),config.physicsHz,s?.steps,'steps'],[tx('电机更新'),config.motorHz,s?.updates,'updates'],[tx('AI 决策'),config.policyHz,s?.decisions,'decisions']] as const).map(([name,hz,count,key])=>
           <div className="clockCount" key={key}><span>{name} <em>{hz} Hz</em></span><b data-testid={key}>{format(count)}</b></div>)}
-        <p>沿用两秒实验中的模型、增益和供电。切换回两秒实验将结束本次仿真。</p>
+        <p>{tx('沿用两秒实验中的模型、增益和供电。切换回两秒实验将结束本次仿真。')}</p>
       </div>
     </article></aside>
     <section className="timeline">
       <div className="transport">
-        <button className="primary" disabled={!ready} onClick={()=>send(active?'pause':'play')}>{active?'暂停':s?.steps?'继续':'开始'}</button>
-        <button disabled={!ready||active} onClick={()=>send('step')}>单步</button>
-        <button onClick={()=>reset(config)}>归零</button>
+        <button className="primary" disabled={!ready} onClick={()=>send(active?'pause':'play')}>{active?tx('暂停'):s?.steps?tx('继续'):tx('开始仿真')}</button>
+        <button disabled={!ready||active} onClick={()=>send('step')}>{tx('单步')}</button>
+        <button onClick={()=>reset(config)}>{tx('归零')}</button>
         <output data-testid="clock-time">{time} <em>s</em></output>
         <span className="spacer"/>
-        <span>实测 <b className="mint">{active?speed.toFixed(2):'0.00'}×</b></span>
+        <span>{tx('实测')} <b className="mint">{active?speed.toFixed(2):'0.00'}×</b></span>
         <span>{render&&active?drawRate.toFixed(1):'0'} FPS</span>
       </div>
-      {render?<><div className="chartTitle"><b>俯仰角 · 最近 2 秒</b><span className="spacer"/><span className="mint">实算</span><span className="gold">目标</span></div>
+      {render?<><div className="chartTitle"><b>{tx('俯仰角 · 最近 2 秒')}</b><span className="spacer"/><span className="mint">{tx('实算')}</span><span className="gold">{tx('目标')}</span></div>
         <LivePlot points={points}/></>:<div className="noGraph">
-        <div>累计饱和时间<b>{((s?.saturationMs??0)/1000).toFixed(3)} s</b></div>
-        <div>力矩峰值<b>{s?.peak.toFixed(4)} N·m</b></div>
-        <div>均方根误差<b>{s?.rms.toFixed(2)}°</b></div>
+        <div>{tx('累计饱和时间')}<b>{((s?.saturationMs??0)/1000).toFixed(3)} s</b></div>
+        <div>{tx('力矩峰值')}<b>{s?.peak.toFixed(4)} N·m</b></div>
+        <div>{tx('均方根误差')}<b>{s?.rms.toFixed(2)}°</b></div>
       </div>}
     </section>
   </main>

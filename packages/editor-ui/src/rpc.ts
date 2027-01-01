@@ -1,3 +1,4 @@
+import { translate } from './i18n';
 // 编辑器页面 ↔ Core 的 WS JSON-RPC 客户端（自动重连）。
 export type ConnState = 'connecting' | 'open' | 'closed';
 type Handler = (params: any) => unknown | Promise<unknown>;
@@ -28,11 +29,11 @@ export class Rpc {
     ws.onopen = () => {
       this.retry = 500;
       this.setState('open');
-      this.onOpen().catch((e) => console.error('[aige] 初始化失败', e));
+      this.onOpen().catch((e) => console.error(translate('[aige] 初始化失败'), e));
     };
     ws.onmessage = (ev) => { void this.onMessage(String(ev.data)); };
     ws.onclose = () => {
-      for (const p of this.pending.values()) p.reject(new RpcError('与 Core 的连接已断开', 'EDITOR_UNAVAILABLE'));
+      for (const p of this.pending.values()) p.reject(new RpcError(translate('与 Core 的连接已断开'), 'EDITOR_UNAVAILABLE'));
       this.pending.clear();
       this.setState('closed');
       this.retryTimer = setTimeout(() => { this.retryTimer = null; this.connect(); }, this.retry);
@@ -59,7 +60,7 @@ export class Rpc {
   handle(method: string, fn: Handler) { this.handlers.set(method, fn); }
 
   call<T = any>(method: string, params: unknown = {}): Promise<T> {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return Promise.reject(new RpcError('没有连接到 Core', 'EDITOR_UNAVAILABLE'));
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return Promise.reject(new RpcError(translate('没有连接到 Core'), 'EDITOR_UNAVAILABLE'));
     const id = ++this.seq;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "多层关卡设计器 · 分区、成对楼梯和传送、主支路与回环、净宽检测及三维白模",
+  "descriptionEn": "Multilevel design with zones, paired stairs and portals, branches, loops, clearance checks and 3D blockouts",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts",

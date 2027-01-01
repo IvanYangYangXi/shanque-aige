@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "房间预制体规范、房间图生成、房间类型、门和出入口、一局的流程（docs/09 第 4、6 节）",
+  "descriptionEn": "Room prefabs, graph generation, room types, doors, entrances and run flow (docs/09 §§4, 6)",
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts"

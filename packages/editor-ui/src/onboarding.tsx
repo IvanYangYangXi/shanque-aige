@@ -1,3 +1,4 @@
+import { translate, useText } from './i18n';
 // 新手引导（docs/05 第 10 节）和帮助菜单（导出问题报告，docs/05 第 11 节）。
 import { useState } from 'react';
 import { useToolbarMenu } from './toolbar-menu';
@@ -20,6 +21,7 @@ export function shouldShowGuide(): boolean {
 }
 
 export function WelcomeGuide() {
+  const tx = useText();
   const [step, setStep] = useState<number | null>(() => (shouldShowGuide() ? 0 : null));
   const playing = useStore((s) => s.playing);
   // 帮助菜单里的「新手引导」会重新打开
@@ -28,13 +30,13 @@ export function WelcomeGuide() {
   const s = STEPS[step]!;
   const done = () => { try { localStorage.setItem(KEY, 'done'); } catch { /* 隐私模式 */ } setStep(null); };
   return (
-    <div className="guide" role="dialog" aria-label="新手引导">
-      <div className="guide-head"><b>{step + 1} / {STEPS.length} · {s.title}</b><button className="guide-x" title="关闭" onClick={done}>×</button></div>
-      <div className="guide-body">{s.body}</div>
+    <div className="guide" role="dialog" aria-label={tx('新手引导')}>
+      <div className="guide-head"><b>{step + 1} / {STEPS.length} · {tx.label(s.title)}</b><button className="guide-x" title={tx('关闭')} onClick={done}>×</button></div>
+      <div className="guide-body">{tx.label(s.body)}</div>
       <div className="guide-foot">
-        <button onClick={done}>不再显示</button>
-        {step > 0 && <button onClick={() => setStep(step - 1)}>上一步</button>}
-        {step < STEPS.length - 1 ? <button className="on" onClick={() => setStep(step + 1)}>下一步</button> : <button className="on" onClick={done}>开始</button>}
+        <button onClick={done}>{tx('不再显示')}</button>
+        {step > 0 && <button onClick={() => setStep(step - 1)}>{tx('上一步')}</button>}
+        {step < STEPS.length - 1 ? <button className="on" onClick={() => setStep(step + 1)}>{tx('下一步')}</button> : <button className="on" onClick={done}>{tx('开始')}</button>}
       </div>
     </div>
   );
@@ -45,28 +47,29 @@ export async function exportReport(): Promise<void> {
   if (!rpc) return;
   const st = get().stats;
   try {
-    toast('正在导出问题报告…');
+    toast(translate('正在导出问题报告…'));
     const r = await rpc.call<{ path: string; bytes: number }>('report.export', { client: { backend: st.backend, gpu: st.gpu, userAgent: navigator.userAgent, screen: screen.width + 'x' + screen.height + '@' + devicePixelRatio } });
-    toast('问题报告已导出：' + r.path);
-    addLocalLog('info', '问题报告已导出（不含资产文件）：' + r.path + '（' + (r.bytes / 1024).toFixed(1) + ' KB）');
+    toast(translate('问题报告已导出：') + r.path);
+    addLocalLog('info', translate('问题报告已导出（不含资产文件）：') + r.path + '（' + (r.bytes / 1024).toFixed(1) + ' KB）');
   } catch (e) {
-    addLocalLog('error', '导出问题报告失败：' + (e as Error).message);
+    addLocalLog('error', translate('导出问题报告失败：') + (e as Error).message);
   }
 }
 
 export function HelpMenu() {
+  const tx = useText();
   const {open, setOpen, ref} = useToolbarMenu();
   return (
     <div ref={ref} className="group menu-wrap">
-      <button title="帮助" aria-expanded={open} onClick={() => setOpen(!open)}>帮助 ▾</button>
+      <button title={tx('帮助')} aria-expanded={open} onClick={() => setOpen(!open)}>{tx('帮助 ▾')}</button>
       {open && <div className="menu">
-        <div className="item" onClick={() => { setOpen(false); (window as unknown as { __aigeShowGuide?: () => void }).__aigeShowGuide?.(); }}>新手引导</div>
-        <div className="item" onClick={() => { setOpen(false); void exportReport(); }}>导出问题报告…</div>
+        <div className="item" onClick={() => { setOpen(false); (window as unknown as { __aigeShowGuide?: () => void }).__aigeShowGuide?.(); }}>{tx('新手引导')}</div>
+        <div className="item" onClick={() => { setOpen(false); void exportReport(); }}>{tx('导出问题报告…')}</div>
         <div className="sep" />
-        <div className="item" onClick={() => { setOpen(false); openBackendStatus(); }}>后台状态…</div>
-        <div className="item" onClick={() => { setOpen(false); const p = get().project; if (p) void restartBackend(p.root); }}>重启后台</div>
+        <div className="item" onClick={() => { setOpen(false); openBackendStatus(); }}>{tx('后台状态…')}</div>
+        <div className="item" onClick={() => { setOpen(false); const p = get().project; if (p) void restartBackend(p.root); }}>{tx('重启后台')}</div>
         <div className="sep" />
-        <div className="menu-note">报告里有日志、环境信息和项目摘要，不含资产文件</div>
+        <div className="menu-note">{tx('报告里有日志、环境信息和项目摘要，不含资产文件')}</div>
       </div>}
     </div>
   );

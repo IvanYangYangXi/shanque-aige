@@ -1,8 +1,10 @@
+import { useText } from './i18n';
 import { useStore } from './store';
 import { useLayoutEffect, useRef } from 'react';
 
 const sizes = {left:220,right:300,bottom:250,folders:190,mobile:0};
 export function Divider({panel}:{panel:keyof typeof sizes}) {
+  const tx = useText();
   const ref = useRef<HTMLDivElement>(null);
   const horizontal = panel==='bottom' || panel==='mobile';
   const reverse = panel==='right' || panel==='bottom';
@@ -21,10 +23,10 @@ export function Divider({panel}:{panel:keyof typeof sizes}) {
   useLayoutEffect(()=>{apply(Number(localStorage.getItem(key)) || initial);},[key]);
   const save = () => localStorage.setItem(key,String(size()));
   const start = useRef(0);
-  const label = {left:'大纲宽度',right:'属性宽度',bottom:'底栏高度',mobile:'视口高度',folders:'文件夹宽度'}[panel];
+  const label = {left:tx('大纲宽度'),right:tx('属性宽度'),bottom:tx('底栏高度'),mobile:tx('视口高度'),folders:tx('文件夹宽度')}[panel];
   return <div ref={ref} className={'divider '+(horizontal?'horizontal':'vertical')} tabIndex={0}
     role="separator" aria-orientation={horizontal?'horizontal':'vertical'} aria-label={label}
-    title={'拖动调整'+label+'，双击恢复默认'}
+    title={tx('拖动调整')+label+tx('，双击恢复默认')}
     onDoubleClick={()=>{localStorage.removeItem(key);apply(initial);}}
     onKeyDown={e=>{
       const delta=horizontal ? (e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0) : (e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0);

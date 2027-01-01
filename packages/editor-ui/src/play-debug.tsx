@@ -1,3 +1,4 @@
+import { useText } from './i18n';
 // Play 调试（docs/05 第 9 节）：暂停、单步、倍速、碰撞体/触发区可视化、性能档位切换和帧统计。
 // 同时提供 Core 调用的 ui.runControl / ui.perf（MCP 的 run_control 和 run_observe.frameTime 走这里）。
 import { useEffect, useState } from 'react';
@@ -48,6 +49,7 @@ export function registerPlayDebugHandlers(rpc: Rpc): void {
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 
 export function PlayDebugBar() {
+  const tx = useText();
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 500); return () => clearInterval(t); }, []);
   const rt = A.viewport()?.playRt;
@@ -57,22 +59,22 @@ export function PlayDebugBar() {
   const k = (n: number) => (n >= 10000 ? Math.round(n / 1000) + 'k' : String(n));
   return (
     <div className="play-debug" data-testid="play-debug" style={{ position: 'absolute', left: '50%', top: 8, transform: 'translateX(-50%)', display: 'flex', gap: 6, alignItems: 'center', padding: '4px 8px', borderRadius: 6, background: 'rgba(20,23,29,.88)', border: '1px solid #3a404c', fontSize: 12, zIndex: 6, whiteSpace: 'nowrap' }}>
-      <button data-act="pause" title="暂停 / 继续" onClick={() => ctl({ pause: !rt.paused })}>{rt.paused ? '▶ 继续' : '⏸ 暂停'}</button>
-      <button data-act="step" title="单步（1/60 秒）" onClick={() => ctl({ step: 1 })}>⏭ 单步</button>
-      <select data-act="speed" title="时间倍速" value={String(rt.timeScale)} onChange={(e) => ctl({ timeScale: Number(e.target.value) })}>
+      <button data-act="pause" title={tx('暂停 / 继续')} onClick={() => ctl({ pause: !rt.paused })}>{rt.paused ? tx('▶ 继续') : tx('⏸ 暂停')}</button>
+      <button data-act="step" title={tx('单步（1/60 秒）')} onClick={() => ctl({ step: 1 })}>{tx('⏭ 单步')}</button>
+      <select data-act="speed" title={tx('时间倍速')} value={String(rt.timeScale)} onChange={(e) => ctl({ timeScale: Number(e.target.value) })}>
         {[...new Set([...SPEEDS, rt.timeScale])].sort((a, b) => a - b).map((s) => <option key={s} value={String(s)}>{s}×</option>)}
       </select>
-      <select data-act="max-fps" aria-label="渲染帧率上限" title="渲染帧率上限（不影响逻辑和物理步长）" value={rt.maxFps} onChange={(e) => ctl({ maxFps: Number(e.target.value) })}>
+      <select data-act="max-fps" aria-label={tx('渲染帧率上限')} title={tx('渲染帧率上限（不影响逻辑和物理步长）')} value={rt.maxFps} onChange={(e) => ctl({ maxFps: Number(e.target.value) })}>
         {[...new Set([30, 60, 90, 120, 144, 165, 240, rt.maxFps])].filter(Boolean).sort((a, b) => a - b).map((fps) => <option key={fps} value={fps}>{fps} FPS</option>)}
-        <option value={0}>不限帧</option>
+        <option value={0}>{tx('不限帧')}</option>
       </select>
-      <label title="显示碰撞体"><input type="checkbox" data-act="colliders" checked={rt.debug.colliders} onChange={(e) => ctl({ colliders: e.target.checked })} />碰撞体</label>
-      <label title="显示触发区"><input type="checkbox" data-act="triggers" checked={rt.debug.triggers} onChange={(e) => ctl({ triggers: e.target.checked })} />触发区</label>
-      <select data-act="tier" title={'性能档位（自动检测：' + rt.tierInfo.auto + '；' + rt.tierInfo.reasons.join('；') + '）'} value={rt.tierInfo.override ? rt.settings.tier : 'auto'} onChange={(e) => ctl({ tier: e.target.value as Tier | 'auto' })}>
-        <option value="auto">自动（{rt.tierInfo.auto}）</option>
+      <label title={tx('显示碰撞体')}><input type="checkbox" data-act="colliders" checked={rt.debug.colliders} onChange={(e) => ctl({ colliders: e.target.checked })} />{tx('碰撞体')}</label>
+      <label title={tx('显示触发区')}><input type="checkbox" data-act="triggers" checked={rt.debug.triggers} onChange={(e) => ctl({ triggers: e.target.checked })} />{tx('触发区')}</label>
+      <select data-act="tier" title={tx('性能档位（自动检测：') + rt.tierInfo.auto + '；' + rt.tierInfo.reasons.join('；') + '）'} value={rt.tierInfo.override ? rt.settings.tier : 'auto'} onChange={(e) => ctl({ tier: e.target.value as Tier | 'auto' })}>
+        <option value="auto">{tx('自动（')}{rt.tierInfo.auto}{tx('右括号')}</option>
         {(['T0', 'T1', 'T2', 'T3'] as const).map((t) => <option key={t} value={t}>{t}</option>)}
       </select>
-      <span data-testid="play-stats" title="帧时间平均 / P99；Draw Call；三角形；动态分辨率">{r.tier} · {r.frameTime.fps} fps · {r.frameTime.avg}/{r.frameTime.p99} ms · DC {r.drawCalls} · △ {k(r.triangles)} · {Math.round(r.resolutionScale * 100)}%</span>
+      <span data-testid="play-stats" title={tx('帧时间平均 / P99；Draw Call；三角形；动态分辨率')}>{r.tier} · {r.frameTime.fps} fps · {r.frameTime.avg}/{r.frameTime.p99} ms · DC {r.drawCalls} · △ {k(r.triangles)} · {Math.round(r.resolutionScale * 100)}%</span>
     </div>
   );
 }

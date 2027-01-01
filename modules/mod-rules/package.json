@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "玩法状态机、整数条件与有界事件队列",
+  "descriptionEn": "Gameplay state machines, integer conditions and bounded event queues",
   "aige": {
     "entry": "src/runtime.ts",
     "editor": "editor/index.ts"

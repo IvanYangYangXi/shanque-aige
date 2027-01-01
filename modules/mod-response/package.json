@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "时机判定与多段格挡",
+  "descriptionEn": "Timing windows and chained blocks",
   "aige": {
     "entry": "src/index.ts",
     "plugin": {

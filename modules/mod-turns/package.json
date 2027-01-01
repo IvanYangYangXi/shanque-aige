@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "按阶段和轮数生成可扩展的规则",
+  "descriptionEn": "Extensible rules by stage and round",
   "aige": {
     "entry": "src/index.ts"
   },
