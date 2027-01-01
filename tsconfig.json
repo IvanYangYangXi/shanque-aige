@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "paths": {
       "@aige/runtime/logic": ["./packages/runtime/src/logic.ts"],
+      "@aige/runtime/robotics": ["./packages/runtime/src/robotics.ts"],
       "@aige/sdk/host": ["./packages/sdk/src/host.ts"],
       "@aige/sim/*": ["./packages/sim/src/*.ts"],
       "@aige/*": ["./packages/*/src/index.ts"]

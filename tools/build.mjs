@@ -53,6 +53,11 @@ mkdirSync(r('packages/sdk/dist/types'), { recursive: true });
 cpSync(r('packages/sdk/types/index.d.ts'), r('packages/sdk/dist/types/index.d.ts'));
 
 const copyStatic = () => {
+  const robot = path.join(uiDist, 'robotics');
+  mkdirSync(robot, {recursive:true});
+  for (const file of ['mujoco.js','mujoco.wasm'])
+    cpSync(r('packages/runtime/node_modules/@mujoco/mujoco',file),path.join(robot,file));
+  cpSync(r('packages/editor-ui/robotics.html'), path.join(robot,'index.html'));
   cpSync(r('assets/shanque.png'), path.join(uiDist, 'shanque.png'));
   cpSync(r('assets/shanque.ico'), path.join(uiDist, 'shanque.ico'));
   cpSync(r('brand/shanque-128.png'), path.join(uiDist, 'shanque-128.png'));
@@ -130,12 +135,24 @@ const shareOpts = {
   outdir: playerDist, bundle: true, platform: 'browser', format: 'iife', target: 'chrome90', minify: !watch, logLevel: 'info',
 };
 
+// 机器人工作台按需打开。Web 游戏和普通编辑器入口均不引用 WASM。
+const robotOpts = {
+  ...uiOpts, outfile: undefined, outdir: path.join(uiDist,'robotics'),
+  entryPoints: {
+    lab: r('packages/editor-ui/src/robotics/lab.tsx'),
+    worker: r('packages/runtime/src/robotics-worker.ts'),
+    kernel: r('packages/runtime/src/robotics.ts'),
+  },
+  plugins: [{name:'robot-engine', setup(b) {
+    b.onResolve({filter:/^@mujoco\/mujoco$/},()=>({path:'./mujoco.js',external:true}));
+  }}],
+};
 if (watch) {
-  const ctxs = await Promise.all([context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(gameServerOpts), context(cloudClientOpts), context(edgeOpts), context(shareOpts)]);
+  const ctxs = await Promise.all([context(robotOpts), context(nodeOpts), context(uiOpts), context(navWorkerOpts), context(playerOpts), context(simWorkerOpts), context(netServerOpts), context(gameServerOpts), context(cloudClientOpts), context(edgeOpts), context(shareOpts)]);
   await Promise.all(ctxs.map((x) => x.watch()));
   console.log('watching…');
 } else {
-  await Promise.all([build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(gameServerOpts), build(cloudClientOpts), build(edgeOpts), build(shareOpts)]);
+  await Promise.all([build(robotOpts), build(nodeOpts), build(uiOpts), build(navWorkerOpts), build(playerOpts), build(simWorkerOpts), build(netServerOpts), build(gameServerOpts), build(cloudClientOpts), build(edgeOpts), build(shareOpts)]);
   if (isolated) await build({
     ...nodeOpts, entryPoints: [r('packages/asset-convert/src/model.ts')],
     outfile: r('packages/cli/dist/check-model.mjs'),

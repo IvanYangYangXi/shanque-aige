@@ -17,6 +17,7 @@ export { EDITOR_UI_SAFE_TOP } from './game-ui';
 import { IndexedDbSave } from './save';
 import { PhysicsDebugDraw } from './physics-debug';
 import { FrameProfiler, type PerfReport } from './profiler';
+import { FramePacer } from './frame-pacer';
 import { detectTier, loadStoredTier, PerfGovernor, saveStoredTier, TIER_SETTINGS, TIERS, type StoredTier, type TierSettings } from './perf';
 import type { RendererInfo } from './renderer';
 import { fitOrthoCamera } from './two-d/view2d';
@@ -92,6 +93,9 @@ export class PlayRuntime {
   private basePixelRatio: number;
   private bench: { until: number; samples: number[] } | null = null;
   private lastNow = 0;
+  private readonly pacer = new FramePacer();
+  private lastDraw: number | undefined;
+  private sampledLimit = -1;
   private R: Awaited<ReturnType<typeof initPhysics>> | null = null;
   readonly downgrades: PerfReport['downgrades'] = [];
   hasHighlight = false;
@@ -143,6 +147,8 @@ export class PlayRuntime {
   }
 
   get world(): World | null { return this.session?.world ?? null; }
+  get maxFps(): number { return this.world?.maxFps ?? this.o.maxFps ?? 60; }
+  set maxFps(n: number) { if (this.world) this.world.maxFps = n; }
   get timeScale(): number { return this.session?.timeScale ?? 1; }
   set timeScale(v: number) { if (this.session) this.session.timeScale = Math.max(0, Math.min(10, v)); }
 
@@ -183,11 +189,11 @@ export class PlayRuntime {
   }
 
   /** 创建 PlaySession 并挂上所有运行时系统 */
-  private async attach(doc: SceneDoc): Promise<void> {
+  private async attach(doc: SceneDoc, maxFps = this.o.maxFps): Promise<void> {
     const o = this.o;
     const prevTimeScale = this.session?.timeScale ?? o.timeScale ?? 1;
     // 运行中切换场景：沿用热重载后的脚本版本
-    this.session = await PlaySession.start(doc, { ...o, timeScale: prevTimeScale, scripts: this.session?.latestBundle ?? o.scripts });
+    this.session = await PlaySession.start(doc, { ...o, maxFps, timeScale: prevTimeScale, scripts: this.session?.latestBundle ?? o.scripts });
     this.session.audio=this.audio;
     const s = this.session;
     const world = s.world!;
@@ -334,10 +340,11 @@ export class PlayRuntime {
         if (!r || doc.entities.some((e) => e.id === r.id)) continue;
         doc.entities.push({ id: r.id, name: r.name, parent: null, tags: [...r.tags], components: Object.fromEntries([...r.components].map(([c, v]) => [c, JSON.parse(JSON.stringify(v))])) } as EntityData);
       }
+      const maxFps = this.maxFps;
       this.detach();
       this.scene = scene;
       this.insidePortal.clear();
-      await this.attach(doc);
+      await this.attach(doc, maxFps);
       if (spawn) for (const r of this.world!.entities.values()) if (r.tags.includes('player') || keep.includes(r.id)) this.teleport(r.id, spawn);
       this.stack.configure(this.activeCamera(new THREE.PerspectiveCamera()), this.features());
       this.o.log?.('info', '切换场景：' + scene + (spawn ? '（出生点 ' + spawn + '）' : ''));
@@ -415,14 +422,22 @@ export class PlayRuntime {
   /** 暂停状态下单步推进 n 个固定步（1/60 秒） */
   step(n = 1): void { this.pause(); this.stepQueue += Math.max(1, Math.floor(n)); }
 
-  /** dt：真实经过的秒数 */
-  frame(dt: number): void {
+  /** 每次 rAF 都推进逻辑和输入，仅当返回 true 时提交画面。 */
+  frame(dt: number, now = performance.now()): boolean {
     const w = this.world;
-    if (!w || this.switching) return;
-    const now = performance.now();
+    if (!w || this.switching) return false;
     const realMs = this.lastNow ? now - this.lastNow : dt * 1000;
     this.lastNow = now;
-    this.profiler.begin(realMs);
+    if (this.sampledLimit !== w.maxFps) {
+      this.profiler.reset();
+      this.lastDraw = undefined;
+      this.sampledLimit = w.maxFps;
+    }
+    const draw = this.pacer.due(now, w.maxFps) || this.stepQueue > 0;
+    if (draw) {
+      this.profiler.begin(this.lastDraw === undefined ? 0 : now - this.lastDraw, w.maxFps);
+      this.lastDraw = now;
+    }
     const t0 = performance.now();
     if (!this.paused) {
       this.session.frame(dt);
@@ -434,6 +449,7 @@ export class PlayRuntime {
     } else w.frame(0);
     if(this.paused)this.session.syncSections(true);
     this.profiler.logicTime(performance.now() - t0);
+    return draw;
   }
 
   private runBench(ms: number): void {
@@ -554,7 +570,7 @@ export class PlayRuntime {
   /** 调试和测试用的状态快照 */
   debugState() {
     return {
-      scene: this.scene, paused: this.paused, timeScale: this.timeScale, tier: this.settings.tier, tierInfo: { ...this.tierInfo },
+      scene: this.scene, paused: this.paused, timeScale: this.timeScale, maxFps: this.maxFps, tier: this.settings.tier, tierInfo: { ...this.tierInfo },
       frame: this.world?.time.fixedFrame ?? 0,
       audio: { state: this.audio.state, voices: this.audio.activeVoices, ...this.audio.stats, buses: { master: this.audio.getBusVolume('master'), music: this.audio.getBusVolume('music'), sfx: this.audio.getBusVolume('sfx'), ui: this.audio.getBusVolume('ui') } },
       ui: this.ui.snapshot(),

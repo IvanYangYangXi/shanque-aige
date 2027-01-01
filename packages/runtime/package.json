@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./logic": "./src/logic.ts"
+    "./logic": "./src/logic.ts",
+    "./robotics": "./src/robotics.ts"
   },
   "devDependencies": {
     "@types/three": "0.187.0"
@@ -15,6 +16,7 @@
     "@aige/sdk": "workspace:*",
     "@dimforge/rapier2d-compat": "0.21.0",
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@mujoco/mujoco": "4.2.0",
     "recast-navigation": "0.44.0",
     "three": "0.187.0"
   }

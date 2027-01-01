@@ -459,10 +459,11 @@ project_create 的 template 增加 `roguelike-hades`（docs/09）。
 | pause | bool | true 暂停，false 继续 |
 | step | int 1～600 | 暂停并推进 N 个固定步（每步 1/60 秒） |
 | timeScale | 0.05～10 | 时间倍速 |
+| maxFps | 非负安全整数 | 渲染上限，默认 60，可设 120、144 等。0 跟随设备刷新，不改变固定步长 |
 | colliders / triggers | bool | 显示碰撞体（绿，角色控制器青）/ 触发区（黄：仅触发碰撞体、传送点范围） |
 | tier | auto / T0～T3 | 性能档位，只影响这次运行（玩家设置保存在浏览器 localStorage） |
 
-- 返回运行状态：scene、paused、timeScale、tier、tierInfo（自动检测结果和原因）、frame（逻辑帧号）、audio、ui、animation、debugDraw、post（当前后处理）等。
+- 返回运行状态：scene、paused、timeScale、maxFps、tier、tierInfo（自动检测结果和原因）、frame（逻辑帧号）、audio、ui、animation、debugDraw、post（当前后处理）等。
 - 没有运行时返回 NOT_RUNNING；参数不合法返回 VALIDATION_FAILED（MCP 层的 schema 先拦一遍）。
 - 实现：`packages/mcp/src/tools/render.ts` → Core `run.control`（`packages/editor-core/src/handlers/render.ts`）→ 编辑器页面 `ui.runControl`。
 

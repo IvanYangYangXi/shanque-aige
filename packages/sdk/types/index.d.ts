@@ -101,7 +101,12 @@ export interface Rng {
 }
 
 /** 只能在系统的 init / update / dispose 里使用 */
-export declare const time: { readonly dt: number; readonly elapsed: number; readonly frame: number };
+export declare const time: {
+  readonly dt: number; readonly elapsed: number; readonly frame: number;
+  /** 渲染上限，默认 60，0 跟随设备。不改变 dt 和游戏速度。 */
+  readonly maxFps: number;
+  setMaxFps(fps: number): void;
+};
 export declare const rng: Rng;
 /** 一个玩家的输入（联机：input.of(玩家 ID)） */
 export interface PlayerInput {

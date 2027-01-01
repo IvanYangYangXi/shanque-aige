@@ -36,7 +36,7 @@ const evalv = async (expr) => { const r = await call('run_eval', { expr }); retu
 const until = async (fn, ok, ms = 8000) => { let v; const t0 = Date.now(); while (Date.now() - t0 < ms) { v = await fn(); if (ok(v)) return v; await sleep(150); } return v; };
 
 const SCRIPT = (mult) => [
-  "import { defineComponent, defineSystem, t, navigation, events, Transform } from '@aige/sdk';",
+  "import { defineComponent, defineSystem, t, navigation, events, Transform, time } from '@aige/sdk';",
   '',
   "export const Seeker = defineComponent('Seeker', {",
   '  target: t.vec3([5, 0, 0]),',
@@ -55,6 +55,7 @@ const SCRIPT = (mult) => [
   "  phase: 'logic',",
   "  query: [Seeker, 'Transform'],",
   '  update({ entities }) {',
+  '    if (time.frame === 0) time.setMaxFps(144);',
   "    const enters = events.read<RegionEv>('aige.region.enter');",
   "    const exits = events.read<RegionEv>('aige.region.exit');",
   '    for (const e of entities) {',
@@ -123,6 +124,8 @@ try {
   const rs = await call('run_start', { seed: 1 });
   check(rs.ok, 'run_start' + (rs.ok ? '' : '：' + JSON.stringify(rs.error)));
   const s1 = await until(() => evalv("get('Walker','Seeker')"), (v) => v && v.enters >= 1, 12000);
+  const rate = await call('run_control', {});
+  check(rate.ok && rate.data.maxFps === 144, '游戏脚本 time.setMaxFps(144) 可从运行状态读回');
   check(s1?.pathLen >= 2, 'navigation.findPath 返回 ' + s1?.pathLen + ' 个路点');
   check(s1?.enters >= 1 && s1?.lastRegion === 'goal', '脚本 events.read(aige.region.enter) 收到进入 goal：' + JSON.stringify(s1));
   const pos = await until(() => evalv("get('Walker','Transform').pos"), (p) => Array.isArray(p) && Math.hypot(p[0] - 5, p[2]) < 1.5, 8000);
@@ -154,7 +157,10 @@ try {
   const ob2 = await call('run_observe', { screenshot: true });
   check(ob2.data?.mode === 'browser' && ob2.data?.frameTime?.fps >= 0 && ob2.data?.screenshot?.view === 'game', '独立运行时 run_observe：mode、frameTime、截图');
   check(ob2.data?.build?.id >= 2 && (ob2.data?.scriptErrors ?? []).length === 0, '独立运行时 run_observe：build ' + ob2.data?.build?.id + '、scriptErrors 为空');
-  const rc = await call('run_control', { pause: true });
+  const rc = await call('run_control', { pause: true, maxFps: 120 });
+  check(rc.ok && rc.data.maxFps === 120, '独立运行时设置 120 FPS');
+  const uncapped = await call('run_control', { maxFps: 0 });
+  check(uncapped.ok && uncapped.data.maxFps === 0 && uncapped.data.paused, '不限帧不改变暂停状态');
   check(rc.ok && rc.data.paused === true, '独立运行时 run_control 暂停');
   await call('run_stop');
   check(playerErrors.length === 0, '播放器页面 0 异常' + (playerErrors.length ? '：' + playerErrors.join('；') : ''));

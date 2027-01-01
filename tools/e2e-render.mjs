@@ -181,6 +181,18 @@ for (const backend of values.backends.split(',')) {
   const ft = obs.data.frameTime;
   check(ft && ft.samples > 30 && ft.avgMs > 0 && ft.p99Ms >= ft.avgMs * 0.5 && ft.drawCalls > 0 && ft.triangles > 0, 'run_observe.frameTime：' + JSON.stringify(ft && { avg: ft.avgMs, p99: ft.p99Ms, fps: ft.fps, dc: ft.drawCalls, tris: ft.triangles, tier: ft.tier }));
   let st = await page.evaluate(() => window.__aigePlay.state());
+  check(st.maxFps === 60, '默认渲染上限 60 FPS');
+  const cap = await call('run_control', { maxFps: 144 });
+  check(cap.ok && cap.data.maxFps === 144, '运行时允许高刷 144 FPS');
+  const picker = page.locator('[data-act="max-fps"]');
+  await picker.selectOption('0');
+  check((await page.evaluate(() => window.__aigePlay.state())).maxFps === 0, '运行栏可取消限帧');
+  await call('run_control', { maxFps: 10 });
+  await sleep(1200);
+  const limited = await page.evaluate(() => window.__aigePlay.report().frameTime);
+  check(limited.fps > 0 && limited.fps < 12, '按实际绘制统计 FPS：' + limited.fps);
+  await picker.selectOption('60');
+  await sleep(500);
   const rep = await page.evaluate(() => window.__aigePlay.report());
   check(rep.instancing.batches >= 1 && rep.instancing.instances >= 40, '静态立方体实例化合批：' + rep.instancing.batches + ' 批 ' + rep.instancing.instances + ' 个实例');
   check(st.faded.length >= 1, '挡在相机和玩家之间的墙被淡出（' + st.faded.length + ' 个）');

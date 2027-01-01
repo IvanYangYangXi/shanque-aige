@@ -16,6 +16,7 @@ export function registerRenderTools(server: McpServer, d: { core: () => Promise<
       pause: z.boolean().optional().describe('true 暂停，false 继续'),
       step: z.number().int().min(1).max(600).optional().describe('暂停并单步推进 N 个固定步'),
       timeScale: z.number().min(0.05).max(10).optional(),
+      maxFps: z.number().int().nonnegative().optional().describe('渲染帧率上限，默认 60，可设 120、144 等，0 跟随设备。不影响逻辑步长和倍速。'),
       colliders: z.boolean().optional().describe('显示碰撞体（绿色；角色控制器青色）'),
       triggers: z.boolean().optional().describe('显示触发区（黄色：仅触发碰撞体、传送点范围）'),
       tier: z.enum(['auto', 'T0', 'T1', 'T2', 'T3']).optional().describe('性能档位；auto 恢复自动检测结果'),

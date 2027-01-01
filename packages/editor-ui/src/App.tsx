@@ -20,6 +20,7 @@ import { DEFAULT_GFX_MODE, GFX_LABEL, GFX_MODES } from './gfx-mode';
 import { HelpMenu, WelcomeGuide } from './onboarding';
 import { CloudButton } from './cloud-dialog';
 import { ModuleButton } from './module-dialog';
+import { duckOps } from './robotics/bake';
 import { ShareButton, ShareDialog } from './share-dialog';
 import { handleUiKey, setMode, UiCanvas, UiLeft, UiProps, useUi } from './ui-editor';
 import { useToolbarMenu } from './toolbar-menu';
@@ -123,6 +124,54 @@ function CameraTools() {
   </div>;
 }
 
+function RoboticsButton() {
+  const playing = useStore(s => s.playing);
+  const project = useStore(s => s.project);
+  const direct = new URLSearchParams(location.search).get('robotics');
+  const [open, setOpen] = useState(() => direct === '1' || direct === 'live');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!open || !project || !dialog.current) return;
+    dialog.current.showModal();
+    let writing = false;
+    const receive = async (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== frame.current?.contentWindow || writing) return;
+      if (e.data === 'shanque.robotics.close') dialog.current?.close();
+      if (e.data?.kind !== 'shanque.robotics.bake') return;
+      writing = true;
+      try {
+        if (get().playing || !get().doc || useTwoD.getState().enabled) throw Error('请先打开 3D 场景并停止试玩');
+        const result = await A.edit('机器人 · 写入鸭头关键帧',duckOps(e.data.angle,e.data.yaw));
+        if (!result?.refs.base) throw Error('写入失败，请查看编辑器日志');
+        dialog.current?.close();
+        setMode('scene');
+        A.select([result.refs.base]);
+        requestAnimationFrame(()=>A.viewport()?.focus([result.refs.base]));
+      } catch (error) {
+        frame.current?.contentWindow?.postMessage({kind:'shanque.robotics.error',message:String(error)},location.origin);
+      } finally { writing = false; }
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [open, project]);
+  return <>
+    <button data-testid="open-robotics" disabled={!project || playing} title={playing ? '停止试玩后打开机器人实验室' : '机器人实验室 · MuJoCo'} onClick={()=>setOpen(true)}>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 0h4M9 12v3m6-3v3M1 12v4m22-4v4"/></svg>机器人
+    </button>
+    {open && project && <dialog className="robot-lab" ref={dialog} aria-label="机器人实验室" onClose={() => {
+      setOpen(false);
+      const u = new URL(location.href);
+      if (u.searchParams.has('robotics')) {
+        u.searchParams.delete('robotics');
+        history.replaceState(history.state, '', u);
+      }
+    }}>
+      <iframe ref={frame} title="山雀机器人实验室" src={'./robotics/index.html?project='+encodeURIComponent(project.name)+(direct==='live'?'&mode=live':'')} />
+    </dialog>}
+  </>;
+}
+
 function Toolbar() {
   const tool = useStore(s => s.tool);
   const space = useStore(s => s.space);
@@ -149,6 +198,7 @@ function Toolbar() {
         <div className="project-actions" ref={more.ref}>
           <button className="more-button" aria-expanded={more.open} onClick={()=>more.setOpen(!more.open)}>更多 ▾</button>
           <div className={'project-options'+(more.open?' expanded':'')}>
+            <RoboticsButton />
             <ModuleButton />
             <ExtMenu />
             <HelpMenu />

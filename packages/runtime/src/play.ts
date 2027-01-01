@@ -21,6 +21,7 @@ export interface PlayOptions {
   canvas?: HTMLCanvasElement;
   seed?: number;
   timeScale?: number;
+  maxFps?: number;
   gravity?: Vec3;
   log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
   assets?: AssetLibrary;
@@ -88,6 +89,7 @@ export class PlaySession {
     await s.view.ready(); // 模型加载完才能按包围盒生成碰撞体
     const R = await initPhysics();
     const world = World.fromScene(s.doc, opts.seed ?? 1);
+    if (opts.maxFps !== undefined) world.maxFps = opts.maxFps;
     if (opts.input) world.input.setConfig(opts.input);
     s.physics = createPhysicsSystem(R, { gravity: opts.gravity, onWarn: (m) => opts.log?.('warn', m), boundsOf: (id) => s.view.boundsOf(id) });
     world.addSystem(s.physics);
