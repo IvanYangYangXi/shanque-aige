@@ -1,0 +1,17 @@
+.dm{width:min(1080px,96vw);max-height:94dvh;background:#161e26;color:#e4ecf4;border:1px solid #425262;border-radius:14px;padding:22px;box-shadow:0 18px 80px #0008;font-variant-numeric:tabular-nums}
+.dm::backdrop{background:#070c14c9}
+.dm h2,.dm h3{margin:0;font-weight:600}
+.dm h3{font-size:16px}
+.dm small,.dm form span,.dm-plot .dm-line span{color:var(--muted);font-size:12px;font-weight:400}
+.dm-line,.dm form,.dm-xyz{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dm form{margin:16px 0}
+.dm input{border:1px solid #445564;border-radius:6px;background:#10171d;padding:7px 10px;width:184px}
+.dm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}
+.dm-card{border:1px solid var(--edge);padding:18px;background:#1c2630;border-radius:10px;min-width:0}
+.dm-card b{color:var(--blue)}
+.dm-card p{margin:14px 0 0;color:#c5d2df}
+.dm-value{font-size:38px;color:var(--mint);margin-top:22px}
+.dm-plot{background:#10171e;border-radius:8px;margin-top:12px;padding:12px}
+.dm-plot svg{display:block;width:100%;margin:8px 0}
+.dm-xyz{font-family:monospace;font-size:13px}
+@media(max-width:800px){.dm-grid{grid-template-columns:1fr}.dm{padding:12px}header{overflow-x:auto}}

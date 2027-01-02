@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
+import {privateAddress, readDuck} from './duck-status';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { describeComponents, describeMaterials, ENGINE_VERSION, queryScene, type AssetType, type EditOp, type SceneQuery } from '@aige/core';
@@ -242,6 +243,21 @@ export class CoreServer {
     try {
       if (u.pathname === '/') { res.writeHead(302, { ...headers, location: '/editor/' }); res.end(); return; }
       if (this.gameService && u.pathname.startsWith('/api/game/')) return this.gameService.handle(req, res, u.pathname);
+      if (u.pathname === '/api/robotics/status') {
+        const ip=u.searchParams.get('ip') ?? '';
+        if(req.method!=='GET' || req.headers['x-shanque-monitor']!=='1' || !privateAddress(ip)){
+          this.json(res,400,{ok:false},headers);return;
+        }
+        const abort=new AbortController();
+        res.once('close',()=>abort.abort());
+        try {
+          const sample=await readDuck(ip,abort.signal);
+          if(!res.destroyed)this.json(res,200,sample,headers);
+        } catch {
+          if(!res.destroyed)this.json(res,502,{ok:false},headers);
+        }
+        return;
+      }
       if (u.pathname === '/api/health') { this.json(res, 200, { ok: true, name: 'aige-core', project: this.project.manifest.name, pid: this.pid, engineVersion: ENGINE_VERSION }, headers); return; }
       if (u.pathname === '/api/upload' && req.method === 'POST') { await this.handleUpload(req, res, u, headers); return; }
       if (u.pathname === '/editor' ) { res.writeHead(302, { ...headers, location: '/editor/' + u.search }); res.end(); return; }

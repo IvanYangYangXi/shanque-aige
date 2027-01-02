@@ -1,3 +1,4 @@
+import { Monitor } from './monitor';
 import { LanguageButton } from '../language-button';
 import { labError } from './lab-error';
 import { useText, initLocale } from '../i18n';
@@ -81,6 +82,7 @@ function Lab({openClock,initial}:{openClock:(s:Setup)=>void;initial:Setup}){
   const [tab,setTab]=useState<'setup'|'test'>('setup');
   const [checks,setChecks]=useState<ReturnType<typeof verify>>([]);
   const [list,setList]=useState<ReturnType<typeof sweep>>([]);
+  const [monitor,setMonitor]=useState(false);
   const [menu,setMenu]=useState(false);
   const [bake,setBake]=useState(false);
   const [writing,setWriting]=useState(false);
@@ -195,11 +197,13 @@ function Lab({openClock,initial}:{openClock:(s:Setup)=>void;initial:Setup}){
   const limited=Math.abs(torque)>=t.torque-1e-8;
   const passCount=checks.filter(r=>r.pass).length;
   return <main onClick={()=>menu&&setMenu(false)}>
+    {monitor&&<Monitor close={()=>setMonitor(false)}/>}
     <header>
       <button className="quiet" onClick={closeLab}><Icon id="back"/>{tx('返回编辑器')}</button>
       <div className="brand"><img src="../shanque-128.png" alt=""/>{tx('机器人实验室')}</div>
       <span className="badge">MuJoCo 4.2</span>
       <button className="clockEntry" disabled={!trace||busy} onClick={()=>openClock(t)}>{tx('持续仿真')}</button>
+      <button aria-haspopup="dialog" onClick={()=>{setPlaying(false);setMonitor(true)}}>{tx('实体设备')}</button>
       <span className="spacer"/>
       <LanguageButton />
       <span className="status"><b className={busy?'wait':''}/>{busy?tx('计算中'):error?tx('检查输入'):tx('本地仿真')}</span>
