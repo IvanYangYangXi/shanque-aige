@@ -46,7 +46,10 @@ for (const pkg of Object.keys(ALLOW)) {
     const text = readFileSync(file, 'utf8');
     text.split(/\r?\n/).forEach((line, i) => {
       const code = line.replace(/\/\/.*$/, '');
-      const w = gameplayWord(code);
+      // MCP Skills names refer to Agent instructions. Keep the gameplay checks for all other words.
+      const agentLibrary = /^packages\/(editor-core|mcp|editor-ui)\/src\/(tools\/)?agent-(library|catalog)\.tsx?$/.test(rel);
+      const w = gameplayWord(agentLibrary ? code.replace(/\bskills?(?:_(?:list|search|read))?\b|技能/gi, '')
+        : rel === 'packages/mcp/src/server.ts' ? code.replace(/\bskill_(list|search|read)\b/g, '') : code);
       if (w) errors.push(rel + ':' + (i + 1) + ' 出现玩法关键词“' + w + '”');
     });
     for (const m of text.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)) {

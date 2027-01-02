@@ -39,5 +39,8 @@ try {
     assert.ok(source.split(/\r?\n/).includes('name: ' + name), name);
   }
   skills('uninstall');
+  skills('export');
+  assert.match(skills('status'), /aige-guide\s+ok/);
+  assert.equal(run('skills/aige-skills','check','--platform','workbuddy','--hook'), '');
   console.log('4 种配置、stdio 工具发现、通用配置增删、Skills 安装与校验通过');
 } finally { rmSync(dir,{recursive:true,force:true,maxRetries:3}); }

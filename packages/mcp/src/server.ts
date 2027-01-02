@@ -21,6 +21,7 @@ import { registerPerfTools, registerSimTools } from './tools/sim';
 import { registerUiTools } from './tools/ui';
 import { registerTwoDTools, TWO_D_DOC } from './tools/two-d';
 import { registerShareTools } from './tools/share';
+import { guideInstructions, recommend, registerAgentLibrary } from './tools/agent-library';
 
 /** 设备预览参数（docs/05 第 3.2 节；editor_view 和 run_start 共用） */
 const DEVICE_PARAMS = {
@@ -82,7 +83,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     if (!current) throw new CoreError('NOT_FOUND', '当前 MCP 会话未绑定工程', [], ['先调用 project_status 自动发现，或 project_list 查看后用 project_open 指定工程']);
     if (client && !client.closed && client.session.project === current) return client;
     client?.close();
-    client = await ensureCore(current, { cliPath: o.cliPath });
+    client = await ensureCore(current, { cliPath: o.cliPath, engineHome: o.engineHome });
     return client;
   };
 
@@ -108,14 +109,15 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
   const icon = path.join(engineDir, 'packages/editor-ui/dist/shanque-128.png');
   const icons = existsSync(icon) ? [{ src: 'data:image/png;base64,' + readFileSync(icon).toString('base64'), mimeType: 'image/png', sizes: ['128x128'] }] : undefined;
   const showEditor = '制作游戏时尽早在用户可见的预览区或浏览器打开工程 url，复用已有页面，让用户看到制作过程。交付前核对目标场景和 editorPages[].visible，保留山雀编辑器供用户试玩。用户明确要求无头运行时遵从其选择。';
-  const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version, icons }, {
-    instructions: '山雀（AIGE）3D 游戏编辑器。先 project_status 自动连接唯一正在编辑的工程，未绑定时 project_list 查询，按用户目标 project_open（绝对路径）或 project_create（dir 传当前会话的工作空间目录）。' + showEditor + '先查 module_manage 和 editor_command 的可用能力，优先复用。新增插件默认不加面板，确认需要人工交互后再加。每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。',
-  });
+  const instructions = guideInstructions +
+    '山雀（AIGE）2D / 3D 游戏编辑器。先 project_status 自动连接唯一正在编辑的工程，未绑定时 project_list 查询，按用户目标 project_open（绝对路径）或 project_create（dir 传当前会话的工作空间目录）。' + showEditor + '先查 module_manage 和 editor_command 的可用能力，优先复用。新增插件默认不加面板，确认需要人工交互后再加。每一步之后调用 project_status，按 hints.next 和工作流检查清单（七阶段，workflow_update 推进）继续。摆放和修改场景只用 scene_edit（不要手写场景 JSON），场景文件用 scene_manage，配表用 table_query / table_write（改完表结构调用 project_validate），资源用 asset_import / asset_manage，材质用 material_create / material_edit；每次写操作都可以用 editor_undo 撤销；删除类操作先 dry_run 再 confirm。玩法脚本写在 scripts/**/*.ts（API 见 sdk_docs(topic=sdk)），写完用 script_check 检查；用 run_start 运行，run_observe 截图并看 scriptErrors，run_input 模拟操作，run_eval 读取状态，run_control 暂停单步。长任务（navmesh_bake 等）返回 job_id，用 job_status 等结果。发布用 project_build；分享给好友（网页链接、微信、小程序、小红书小工具）用 project_share，它只生成本地文件，发布和上传都要用户当轮确认。不适用于 Unreal/UE。';
+  const server = new McpServer({ name: 'aige', title: '山雀-AI游戏编辑器', version: o.version, icons }, { instructions });
 
   const wrap = <A>(fn: (a: A) => Promise<ToolResult>) => async (a: A): Promise<ToolResult> => {
     try { return await fn(a); } catch (e) { return fail(e); }
   };
 
+  const library = registerAgentLibrary(server, { wrap, ok }, engineDir, () => current, o.version, instructions);
   // ---------------- 项目 ----------------
   // 可用模板 = 引擎 templates/ 下带 project.json 的目录；说明取 README 标题后的第一段（模板内容不写在引擎代码里）
   const TEMPLATES = listTemplates(o.engineHome);
@@ -222,7 +224,7 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
 
   server.registerTool('project_status', {
     title: '项目状态',
-    description: '未绑定时自动连接最近工程中唯一有编辑器页面的工程。返回当前项目、场景、工作流、问题、编辑器页面、撤销历史和建议。',
+    description: '未绑定时自动连接最近工程中唯一有编辑器页面的工程。返回项目、场景、工作流、问题、编辑器页面、撤销历史与推荐指引。按需 skill_search 检索、skill_read 读取。',
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, wrap(async () => {
@@ -240,6 +242,14 @@ export async function runMcpServer(o: McpOptions): Promise<void> {
     const hints = s.hints as string[];
     delete s.hints;
     s.launcherUrl = launcherFor(current!);
+    try {
+      const lib = library();
+      const suggested = recommend(lib, s);
+      s.agentLibrary = { version: lib.version, recommended: suggested, warnings: lib.warnings };
+      if (suggested.length) hints.push('按需用 skill_read(name) 读取 ' + suggested.join('、') + '，其他目标用 skill_search 查询');
+    } catch {
+      s.agentLibrary = { recommended: [], warnings: ['当前引擎没有可用的内置创作指引'] };
+    }
     // 编辑器页面没连上：可能是页面显示“无法连接”（Core 重启前打开的旧标签）或用户关掉了，给出不用终端的恢复办法
     if (!s.editors) hints.splice(Math.min(1, hints.length), 0, '编辑器页面打不开（显示无法连接或“后台已停止”）时，可用启动器 ' + s.launcherUrl + ' 恢复目标工程');
     return ok(s, hints);

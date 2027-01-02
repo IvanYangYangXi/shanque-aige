@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import catalog from '@agent-catalog';
 import { useText, type Locale } from './i18n';
+import { getRpc } from './actions';
 
 export const catalogTitle = (locale: Locale) => locale === 'en' ? catalog.titleEn : catalog.title;
-const entries = catalog.groups.flatMap(({ items, ...group }) =>
+const defaults = catalog.groups.flatMap(({ items, ...group }) =>
   items.map(item => ({ ...group, ...item })));
-const roles = [...new Map(entries.map(e => [e.role, e.roleEn]))];
+type Entry = typeof defaults[number] & { source?: string };
 
 export function AgentCatalog({ onClose }: { onClose: () => void }) {
   const tx = useText();
@@ -15,6 +16,16 @@ export function AgentCatalog({ onClose }: { onClose: () => void }) {
   const [role, select] = useState('');
   const [query, search] = useState('');
   const [feedback, setFeedback] = useState({ name: '', ok: false });
+  const [entries, setEntries] = useState<Entry[]>(defaults);
+  const [warning, warn] = useState('');
+  const roles = [...new Map(entries.map(e => [e.role, e.roleEn]))];
+  useLayoutEffect(() => {
+    let active = true;
+    void getRpc()?.call<{items: Entry[]; warnings: string[]}>('agent.catalog', {}).then(data => {
+      if (active) { setEntries(data.items); warn(data.warnings.join(' · ')); }
+    }).catch(() => { if (active) warn(tx('使用构建时目录，未能加载插件指引。')); });
+    return () => { active = false; };
+  }, [tx]);
   useLayoutEffect(() => { dialog.current?.showModal(); }, []);
 
   const terms = query.trim().toLowerCase().split(/\s+/);
@@ -53,13 +64,15 @@ export function AgentCatalog({ onClose }: { onClose: () => void }) {
         {results.map(entry => {
           const { name } = entry;
           const prompt = en ? entry.promptEn : entry.prompt;
-          const command = (en ? 'Use $' : '使用 $') + name + (en ? '. ' : '，') + prompt;
+          const command = (en ? 'Use Shanque MCP to read ' : '请通过山雀 MCP 读取 ') +
+            'skill_read(name="' + name + '")' + (en ? ' and follow its guidance. ' : '，按其中的指引完成任务。') + prompt;
           const active = feedback.name === name;
           return <article key={name}>
             <span>{en ? entry.roleEn : entry.role}<b>{en ? entry.categoryEn : entry.category}</b></span>
             <div>
               <strong>{en ? entry.titleEn : entry.title}</strong>
               <code>{name}</code>
+              {entry.source && entry.source !== 'engine' && <small> · {entry.source}</small>}
               <p>{prompt}</p>
               {active && !feedback.ok && <>
                 <small role="alert">{tx('复制失败，请手动选择文字复制')}</small>
@@ -72,6 +85,8 @@ export function AgentCatalog({ onClose }: { onClose: () => void }) {
           </article>;
         })}
       </div>
-      <footer>{tx('将提示词粘贴到已安装此库的 Agent 中。')}</footer>
+      <footer>{tx('将提示词粘贴到已连接山雀 MCP 的 Agent 中，无需单独安装。')}
+        {warning && <div role="alert">{warning}</div>}
+      </footer>
     </dialog>, document.body);
 }

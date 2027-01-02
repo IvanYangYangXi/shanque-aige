@@ -2,8 +2,8 @@
   "format": "aige.skills/1",
   "product": "山雀-AI游戏编辑器",
   "codename": "AIGE",
-  "version": "0.24.0",
-  "contentHash": "sha256:ec3bae8d731e619bd126d7968806ed6eb0d74c234a8f9496a3e37e34ffae185b",
+  "version": "0.25.0",
+  "contentHash": "sha256:965b248ef11b090dde6327aff17d0d7d3e95cd929b3e3ae734e20cc60336207f",
   "skills": [
     "aige-guide",
     "aige-assets",
@@ -39,7 +39,7 @@
     "aige-design-systems"
   ],
   "hashes": {
-    "aige-guide": "sha256:33c1d4efcf0b7ef96d4e3ddd2c466f74c582df3979238379954617dababe10cf",
+    "aige-guide": "sha256:61885db98c4a4d43d1f933e62c3aba8002b7e33477d7443c6cf96fb8f2d87d27",
     "aige-assets": "sha256:f061dbf3e6782901c91e1b36999d4eb8863ecea58af76bc6eefb3e64f58257de",
     "aige-scripting": "sha256:db3621fa54792fbff50d0f50712d51412cec47d4c25c40577fc4d506b26e399f",
     "aige-debug-loop": "sha256:17511cf9b5ce1ea605b9e8ab3cf602c32425d4b5ed9dfe9bb8e6ea6235c417dd",
@@ -49,8 +49,8 @@
     "aige-cloud": "sha256:ad34d1109a4b3ff78431cdc4c283fd4823bfa113a27124e5678aaa585ae5f9bb",
     "aige-levelkit": "sha256:c23fb29fb56d6a525f884436f3acc9d65ab1ff802456bcd51c08b9b080600798",
     "aige-storykit": "sha256:402a917e74eae72b914f51d230e124c047645f333c42180400a944202d874b38",
-    "aige-terrain": "sha256:2fba33eff3ff8c7d41245f93466c528b84caa1c737d9c3c3d65f3c2a86a2ac6d",
-    "aige-playability": "sha256:95e81c6f7fce9d60de5ac654b23245c783d6db0743a8b12e3879f8a6f89b5f4f",
+    "aige-terrain": "sha256:c4af7f6bc99227997a59f27e39a77ed1ba7219889e9cb35d6fbf4b604d5d112d",
+    "aige-playability": "sha256:ee0a5b0cc3622aa19a7d1b12b0757512aef3af04ca7e3d9bcffaa04f39e7d25c",
     "aige-design-risk-reward": "sha256:6b79775d39b406feb87817dc019a37ff38f124a9401731e526a59de51199c2f3",
     "aige-design-bank-or-push": "sha256:02a9f9dd4555efe90a4d19af37957330065dcc7a94521876bdade5b68e9c826a",
     "aige-design-combo": "sha256:762f0159de7c8674c94ed5a1ca9522101f0d91e0f4ed95a1cf56344d4c50611d",
@@ -71,5 +71,25 @@
     "aige-design-pacing": "sha256:c9eb775f7a746593f754c2c3074399c4a35a8c1283e20e9324935f5d4f589431",
     "aige-design-unlock-world": "sha256:0bbdec56a385b9e543d880f47e4a6167122dc64b3517cdf1a984cc3f1f38a5e5",
     "aige-design-systems": "sha256:0524f48dfb289948bc643ed4e25e4c60e4b4b9d1e3892ce44b4d706a75660950"
+  },
+  "references": {
+    "aige-guide": [
+      "references/acceptance.md",
+      "references/catalog.json",
+      "references/roguelike.md",
+      "references/stages.md",
+      "references/tower-defense.md",
+      "references/ui.md",
+      "references/world.md"
+    ],
+    "aige-scripting": [
+      "references/rules.md"
+    ],
+    "aige-render-perf": [
+      "references/tiers.md"
+    ],
+    "aige-cloud": [
+      "references/clients.md"
+    ]
   }
 }

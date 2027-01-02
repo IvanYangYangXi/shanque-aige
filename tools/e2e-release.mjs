@@ -1,5 +1,7 @@
 // 在仓库之外解压，用包内 Node 运行，不继承源码目录或本机登记表。
 import assert from 'node:assert/strict';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
@@ -29,7 +31,15 @@ try {
   assert.match(html,/data-aige-player="game"/);
   const config=path.join(tmp,'agent.json');
   run('tools/mcp-install.mjs','install','--config',config);
-  assert.match(run('tools/mcp-install.mjs','status','--config',config),/project_status/);
+  const tools=run('tools/mcp-install.mjs','status','--config',config);
+  for (const name of ['project_status','skill_list','skill_search','skill_read']) assert.ok(tools.includes(name),name);
+  run('tools/skills/aige-skills.mjs','verify');
+  const client = new Client({name:'portable-library',version:'1'});
+  await client.connect(new StdioClientTransport({command:node,args:[cli,'mcp'],cwd:dir,env,stderr:'ignore'}));
+  try {
+    const read = await client.callTool({name:'skill_read',arguments:{name:'aige-guide',file:'references/world.md'}});
+    assert.match(JSON.parse(read.content[0].text).data.text, /terrain_edit/);
+  } finally { await client.close(); }
   child=spawn(node,[cli,'core','--project',project],{cwd:dir,env,windowsHide:true,stdio:'ignore'});
   let healthy=false;
   for(let i=0;i<100;i++){

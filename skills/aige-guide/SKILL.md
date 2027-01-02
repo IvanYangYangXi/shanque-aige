@@ -9,7 +9,7 @@ metadata:
 
 山雀是一个 3D / 2D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项技能包括 aige-cloud（云服务与跨平台 MCP）、aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
 
-按岗位选技能时查看[中英分类索引](references/catalog.json)，按 name 读取同级目录的 SKILL.md。分类用于查找，按实际任务跨岗位选用。
+连接山雀 MCP 后无需安装技能副本。用 `skill_search(query="任务目标")` 找指引，或用 `skill_list` 浏览当前构建及工程启用的插件。用 `skill_read(name="aige-guide", file="references/world.md")` 读取参考资料，省略 file 读取正文。跨岗任务按实际需求选择，切换工程后重新查询。遇到同名旧副本优先核对当前工程的 MCP 结果。离线导出模式可查看[中英分类索引](references/catalog.json)。
 
 - 策划：玩法单调、想提升可玩性时用 aige-playability，从 20 项机制中选 1～3 项。指定机制可直接调用对应的 aige-design- 前缀技能。过场分镜用 aige-storykit。
 - 美术：模型导入用 aige-assets，场景白模用 aige-levelkit，地编用 aige-terrain，材质用 aige-materials，灯光与渲染用 aige-render-perf。
@@ -20,7 +20,7 @@ metadata:
 **制作或修改游戏时，主动让用户看到制作过程。** 工程就绪后尽早打开山雀编辑器，制作中展示当前场景，交付时留给用户试玩。用户明确要求不打开窗口时遵从其选择。
 
 1. 先看当前宿主和可用工具（包括按需发现的工具），按真实前缀查找 `project_status`。山雀云 / Supabase 连接、授权和云端部署先走 **aige-cloud**，按用户选择使用本机环境变量或 MCP / OAuth；Windows 可直接打开连接助手，无需等待编辑器打开。没有编辑器工具时，按当前 Agent 平台的 MCP 管理入口查找或启用 shanque-aige：
-   - 本地编辑器需要 stdio：命令为 node，参数为引擎目录下 packages/cli/bin/aige.mjs 的绝对路径和 mcp。引擎目录可取技能安装标记 .aige-install.json 的 engineDir；没有标记则查当前工程或已安装的 aige。刷新后以真实工具调用验证；不要用手写场景来模拟编辑器操作。
+   - 本地编辑器需要 stdio。使用引擎的 `node tools/mcp-install.mjs print --hub` 输出配置山雀连接器。刷新后以真实工具调用验证，避免手写场景来模拟编辑器操作。
    - **仅当宿主为 WorkBuddy**：在引擎源码目录用 `node tools/mcp-install.mjs status --platform workbuddy` 核对。需要安装时使用同脚本 install 子命令，按连接器管理页提示信任自定义 shanque-aige；不要选同名市场占位。其他平台按其原生方式配置，不能写到 WorkBuddy。不能热加载时再新开对话。
 2. 调用 `project_status`，拿到项目路径、当前场景、工作流阶段和检查清单（`workflow.checks`）、问题列表、脚本状态、编辑器页面是否打开、`hints.next`。
    - 未绑定的会话会自动连接启动器最近工程中唯一有编辑器页面的工程。先核对返回的工程路径与用户目标，已绑定的会话不会跟随标签页切换。

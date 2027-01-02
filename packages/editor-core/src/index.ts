@@ -7,6 +7,7 @@ import { probeSession, readSession, maintenancePath } from './session';
 import { loadBinding, saveBinding } from './binding';
 
 export * from './errors';
+export * from './agent-library';
 export * from './history';
 export * from './project';
 export * from './server';

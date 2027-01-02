@@ -29,6 +29,11 @@ try {
   url.searchParams.set('noguide', '1');
   browser = await chromium.launch({ channel: 'msedge', args: ['--disable-features=WebGPU', '--use-angle=swiftshader'] });
   for (const en of [false, true]) {
+    if (en) {
+      const add = ['@aige/mod-levelkit'];
+      const { token } = await call('module_manage', {action: 'preview', add});
+      await call('module_manage', {action: 'apply', add, token});
+    }
     const page = await browser.newPage({ viewport: { width: en ? 600 : 1280, height: 800 } });
     // Exercise copying without accessing the desktop clipboard.
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
@@ -43,10 +48,11 @@ try {
     await page.getByText(en ? 'AI Skills' : 'AI 技能库', { exact: true }).first().click();
     const dialog = page.locator('dialog.agent-catalog');
     await dialog.waitFor();
-    assert.equal(await dialog.locator('article').count(), 32);
+    if (en) await dialog.getByText('mod-levelkit-routes', {exact: true}).waitFor();
+    assert.equal(await dialog.locator('article').count(), en ? 33 : 32);
     assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth));
     await dialog.getByRole('button', { name: en ? /^Art / : /^美术 / }).click();
-    assert.equal(await dialog.locator('article').count(), 5);
+    assert.equal(await dialog.locator('article').count(), en ? 6 : 5);
     await dialog.getByRole('searchbox').fill(en ? '地编' : 'terrain');
     assert.equal(await dialog.locator('code').textContent(), 'aige-terrain');
     await dialog.getByRole('searchbox').clear();
@@ -55,7 +61,7 @@ try {
     assert.equal(await dialog.locator('article').count(), 20);
     await dialog.getByRole('searchbox').fill(en ? '三选一' : 'pick three');
     await dialog.locator('article button').click();
-    assert.match(await page.evaluate(() => window.testPrompt), /\$aige-design-pick-three/);
+    assert.ok((await page.evaluate(() => window.testPrompt)).includes('skill_read(name="aige-design-pick-three")'));
     await dialog.getByRole('searchbox').fill('no-such-entry');
     assert.equal(await dialog.locator('article').count(), 0);
     await dialog.locator('header button').click();

@@ -12,7 +12,7 @@
 
 ## 1. 通用接入
 
-山雀只提供本机 stdio MCP 服务和独立的 SKILL.md。对话、模型、授权、预览和部署由宿主选择。支持本地进程的 Agent 可以直接接入；仅支持远程 HTTP 的平台需要自行提供本地桥接。Skills 是可选的，不依赖插件市场。
+山雀通过本机 stdio MCP 服务提供引擎工具与技能，无需另外安装 SKILL.md。对话、模型、授权、预览和部署由宿主选择。仅支持远程 HTTP 的平台仍需要本地桥接。
 
 ### 1.1 配置与验证
 
@@ -30,7 +30,9 @@
 - 使用 mcpServers 的标准 JSON 可以用 `node tools/mcp-install.mjs install --hub --config "<文件路径>"` 合并，原文件备份为同目录的 `.bak-aige` 后缀文件。把 install 换成 status 可启动真实进程并列出工具；换成 uninstall 仅移除此引擎的条目。不要用它写 JSONC、其他 JSON 结构或 TOML。
 - 内置适配器可将 `--config ...` 换成 `--platform cursor` 或 `--platform workbuddy`。后者在 Windows 默认注册 aige://（可加 --no-protocol），使用自定义连接器入口授权。历史插件目录见 [专用适配说明](../plugin-workbuddy/aige/README.md)。
 - 在宿主内按提示授权、刷新工具或重开会话，确认有 `project_status`。没有内置预览时用浏览器打开 `project_open` 返回的本机 URL。新建工程传当前会话工作空间的绝对路径作为 dir；没有工作空间时先询问。
-- 按需安装 Skills：`node tools/skills/aige-skills.mjs install --skills-dir "<宿主技能目录>"`。用相同目录执行 status / uninstall。通用模式不修改宿主 hook；源码始终保留在引擎的 skills/ 中。仅支持 MCP 的宿主可直接使用工具说明。
+- 刷新后检查 `skill_list`、`skill_search` 和 `skill_read`。连接器仍指向旧构建时，更新连接器指向并重新启动。开发者可运行 `node tools/mcp-call.mjs skill_list '{}'` 自测。
+- 描述目标或从「帮助 → AI 技能库」复制提示词。没选工程时可做通用策划。具体项目先用 `project_status` 或 `project_open` 确定目标，再按 `agentLibrary.recommended` 读取。客户端未采用服务端提示时可直接要求它调用 `skill_search`。
+- 已有宿主副本不会自动删除。遇到同名条目时以当前工程的山雀 MCP 为准。仅离线或特殊宿主需要[兼容导出](13-Skills源码与版本校验.md)。
 
 ### 1.2 不用终端启动后台：启动器和 aige:// 链接（2026-12-13，launcher 车道）
 
@@ -94,7 +96,9 @@
 - 允许跳过某个阶段或回退（通过 workflow_update），但要记录原因。
 - 自动检查项由引擎执行；需要人工确认的项由 agent 询问用户后再标记。
 
-## 4. 技能清单（源码和版本见 skills/skills.json）
+## 4. 常用技能举例
+
+完整清单由 `skill_list` 返回，含工程启用的内置插件指引。玩法诊断用 aige-playability，可按需读取 20 个设计机制。模型、场景和地编分别用 aige-assets、aige-levelkit、aige-terrain。
 
 | 技能 | 用途 | 主要工具 |
 |---|---|---|

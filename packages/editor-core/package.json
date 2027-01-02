@@ -11,6 +11,7 @@
     "@aige/asset-convert": "workspace:*",
     "@aige/core": "workspace:*",
     "fflate": "0.8.4",
+    "js-yaml": "4.3.3",
     "ktx2-encoder": "0.6.0",
     "recast-navigation": "0.44.0",
     "ws": "8.23.2",
