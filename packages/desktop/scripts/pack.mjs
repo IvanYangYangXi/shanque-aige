@@ -47,8 +47,6 @@ copy('modules');
 copy('packages/shanque-cloud/plugin.json');
 copy('packages/shanque-cloud/shanque-128.png');
 copy('brand/shanque.ico');
-copy('skills');
-copy('tools/skills');
 need(path.join(eng,'packages/cli/dist/shanque-edge.js'));
 copy('packages/shanque-cloud/README.md');
 need(path.join(eng,'packages/cli/dist/game-server.mjs'));

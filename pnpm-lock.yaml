@@ -305,6 +305,9 @@ importers:
       fflate:
         specifier: 0.8.4
         version: 0.8.4
+      js-yaml:
+        specifier: 4.3.3
+        version: 4.3.3
       ktx2-encoder:
         specifier: 0.6.0
         version: 0.6.0

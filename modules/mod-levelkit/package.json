@@ -8,6 +8,13 @@
   "aige": {
     "entry": "src/index.ts",
     "editor": "editor/index.ts",
+    "skills": [{
+      "name": "mod-levelkit-routes",
+      "role": "美术", "roleEn": "Art", "category": "场景", "categoryEn": "Scenes",
+      "title": "多层动线验收", "titleEn": "Multilevel route checks",
+      "prompt": "检查楼梯配对、楼层连通性和传送回程，指出不可达目标。",
+      "promptEn": "Check paired stairs, floor connectivity and return portals for unreachable goals."
+    }],
     "plugin": {
       "api": 1, "kind": "tools",
       "provides": ["level.design", "level.clearance", "level.multifloor"],

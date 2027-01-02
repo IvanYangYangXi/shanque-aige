@@ -51,6 +51,8 @@ These results come from a local regression test with the bundled level and a fix
 
 Run `node tools/mcp-install.mjs print --hub` and merge the output into a local stdio MCP client. Append `--format toml` for TOML or `--format vscode` for VS Code. [Connection guide in Chinese](docs/08-Agent接入与创作流程.md)
 
+The MCP server supplies the engine's skills directly. Ask the agent to review your game, or copy a task from Help → AI Skills. After upgrading an existing connection, restart the server and refresh the tools. No separate skill installation is required.
+
 > Open sky-hop. Keep the level and bot script unchanged. Test jumpSpeed at 14, 15 and 16 for 20 runs each. Compare the clear rate and mean coins in a table, then restore the original value.
 
 To preview a web build, run `node packages/cli/dist/aige.mjs build web ../Projects/sky-hop --serve` and open the local URL printed in your terminal. The exported files live in the project's `build/web/` directory.

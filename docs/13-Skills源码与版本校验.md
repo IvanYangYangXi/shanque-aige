@@ -2,15 +2,15 @@
 
 ## 1. 原则
 
-- **唯一来源**：Skills 的源码只放在引擎仓库的 `engine/skills/` 下，和引擎代码一起做版本管理。各 agent 平台上装的都是副本，**禁止**直接修改副本。
+- **免安装**。连接山雀 MCP 即可按需读取引擎 `skills/` 和已启用插件声明的资料。引擎与插件各自维护源码。宿主中的离线副本不会自动更新或删除。
 - **版本号必须跟着内容走**：技能内容一改就必须升版本号，CI 和 pre-commit 会拦截“内容变了但版本号没动”的提交。
-- **新对话自动校验**：支持 SessionStart hook 的平台，每次新对话开始时自动比对已装副本和引擎源码；一致就什么也不输出（不占上下文），不一致就提示用户更新。
+- **工程隔离**。没有绑定工程时使用启动 MCP 的引擎。绑定后跟随 Hub 选择，无法解析版本锁时报错。引擎没有对应指引时保留常规编辑工具，禁止跨版本回退。具体接口见 [MCP 接口](07-MCP接口.md)。
 
 ## 2. 目录
 
-从编辑器「帮助 → AI 技能库」浏览中英目录、按岗位筛选、搜索和复制提示词。小窗口先展开「更多」。这里展示当前引擎构建的清单，复制不会运行工具或更改工程。将提示词粘贴到已安装同版技能的 Agent 中使用。已有安装需按第 4 节更新。
+从编辑器「帮助 → AI 技能库」按岗位筛选、搜索和复制提示词。小窗口先展开「更多」。复制不会执行工具。将提示词粘贴到已连接山雀 MCP 的 Agent 中使用。切换工程或增删插件后重新打开面板。
 
-- 策划含可玩性诊断、20 个可单独调用的机制与剧情分镜。先用 aige-playability 分析当前玩法，也可以直接点名某项，如 $aige-design-combo。
+- 策划含可玩性诊断、20 个可单独调用的机制与剧情分镜。先用 aige-playability 分析当前玩法，也可以调用 `skill_read(name="aige-design-combo")`。
 - 美术分模型、场景、地编、材质、灯光与渲染。程序含脚本和云服务，QA 负责试玩与回归，通用含向导和发布。
 - 技能保持同级目录。新增时同步登记 skills.json 和 aige-guide/references/catalog.json 的中英文标题、分类及示例指令。分类索引跟随向导安装并计入内容哈希，重复、漏登和未知名称都会阻止校验。更新后 bump 并重新构建编辑器。
 
@@ -45,7 +45,15 @@ engine/
 
 - 每个技能的哈希：对技能目录里所有文件（按相对路径排序）计算 SHA-256；文本文件先把 CRLF 统一成 LF，避免 Windows 换行导致误报。
 - 总哈希 `contentHash`：由各技能的“名称:哈希”拼接后再算一次 SHA-256。
-- `contentHash` 和 `hashes` 都由 `bump` 命令写入，**禁止**手工编辑。
+- `contentHash`、`hashes` 和参考文件白名单 `references` 由 `bump` 生成。MCP 对外公布的文件摘要使用实际传输字节，保留换行格式。
+
+### 插件携带指引
+
+参考 [LevelKit 示例](../modules/mod-levelkit/package.json)。在含有效 `aige.plugin` 的引擎模块中添加同级 `aige.skills` 数组。每项填写 name 和中英文字段 role、roleEn、category、categoryEn、title、titleEn、prompt、promptEn。可选 references 数组列出支持文件。
+
+- 模块 `@aige/mod-abc` 使用 `mod-abc-` 前缀。正文放在模块内的 `skills/<name>/SKILL.md`，YAML 的 name 必须与目录名一致，description 说明触发条件。参考资料仅允许 `references/<文件名>.md`、.json 或 .txt，文件名用英文、数字、短横线或下划线。
+- 仅发布工程中声明且版本匹配的引擎插件，忽略工程本地模块。禁止链接、目录遍历和自动执行文件。每份资料最多 1 MiB，每项含正文最多 512 份、共 16 MiB。更新插件时维护插件自己的版本。
+- `node tools/e2e-skills.mjs` 检查标准扩展、普通 MCP 工具及插件增删。编辑器以 Core 当前目录为准，插件指引显示来源包名。
 
 ## 4. 命令
 
@@ -54,17 +62,18 @@ engine/
 | `catalog` | 无需安装，按岗位和分类浏览引擎内置技能 |
 | `verify` | 检查源码内容和清单是否一致；不一致时退出码为 1（pre-commit 和 CI 用这个） |
 | `bump [patch\|minor\|major\|x.y.z]` | 升级版本号，并写入新的哈希 |
-| `install --platform <平台> [--no-hook]` | 安装或更新到指定平台，同时配置 SessionStart hook |
+| `export --skills-dir <空目录>` | 可选，向空目录导出内置技能，不改宿主设置 |
+| `install --platform <平台> [--with-hook]` | 兼容旧版离线副本，仅显式传 --with-hook 时配置 SessionStart |
 | `uninstall --platform <平台>` | 卸载由山雀安装的技能，并移除 hook |
 | `status --platform <平台>` | 用人能读的格式列出各技能状态 |
-| `check --platform <平台> --hook` | 给 hook 用：一致时没有输出，不一致时输出 SessionStart JSON |
+| `check --platform <平台> --hook --offline-copy` | 仅检查显式订阅的离线副本 |
 | `hash` | 打印各技能哈希 |
 
 所有命令都在 `engine/` 目录下执行：`node tools/skills/aige-skills.mjs <命令>`。
 
 **版本号规则**：只改措辞或修正错误用 patch；新增或删除步骤、规则、技能用 minor；对应的 MCP 接口有不兼容变更时用 major。
 
-## 5. 安装位置和状态
+## 5. 旧版副本兼容
 
 | 平台 | 技能目录 | hook 配置文件 | 状态 |
 |---|---|---|---|
@@ -77,12 +86,12 @@ engine/
 - 引擎里已经删掉的技能，如果之前装过（带标记），重新安装时会自动卸载。
 - 修改 `settings.json` 之前会先备份成 `settings.json.bak-aige`；只增删包含 `aige-skills.mjs` 的 hook 项，其他 hook（比如 longmemory）不动。
 
-## 6. 新对话自动校验
+## 6. 离线副本的可选校验
 
-hook 配置（安装脚本会自动写入）：
+默认 MCP 接入不写入宿主配置。旧 hook 调用新版脚本时静默退出。需要继续检查离线副本时可使用 --with-hook，示例配置如下。
 
 ```json
-{ "matcher": "startup", "hooks": [{ "type": "command", "command": "node \"<engine>/tools/skills/aige-skills.mjs\" check --platform workbuddy --hook", "timeout": 10 }] }
+{ "matcher": "startup", "hooks": [{ "type": "command", "command": "node \"<engine>/tools/skills/aige-skills.mjs\" check --platform workbuddy --hook --offline-copy", "timeout": 10 }] }
 ```
 
 | 情况 | 判定 | hook 输出 |
@@ -111,7 +120,7 @@ hook 配置（安装脚本会自动写入）：
 2. `node tools/skills/aige-skills.mjs bump patch`（按第 4 节的规则选 patch、minor 或 major）。
 3. `pnpm build && node tools/check-skills-tools.mjs`（`pnpm check` 也会跑），工具名和参数要和 MCP 一致。
 4. 提交（pre-commit 会自动执行 verify）。
-5. 按目标平台执行 install；通用模式通过 status 检查更新，只有已配置 hook 的平台会自动提示。
+5. 重启 MCP 服务并刷新客户端工具列表，调用 `skill_list` 核对版本。无需安装副本。
 
 ## 8. 已验证的场景（2026-12-11，WorkBuddy 5.13.1）
 
@@ -140,6 +149,6 @@ hook 配置（安装脚本会自动写入）：
 2026-12-13 在 wp-skills 上的结果：MCP 35 个工具；7 个技能文件、213 处工具引用、覆盖全部 35 个工具；待提供 3 个（sim_run、perf_profile、editor_command）；0 错误、0 警告。故意写错的自测（不存在的工具、错误的 action 枚举值、不存在的参数）3 项都报错、退出码 1。
 
 sim、hades 车道合并后的收尾已在 0.6.0（polish 车道）完成：3 个工具从“还没有提供”表删掉并按正式工具写，check-skills-tools 0 错误 0 警告。以后再有工具从分支合并进来时同样处理：重新 `pnpm build` 再跑，按“已经提供”的警告改技能，然后 bump minor。
-## 10. 当前清单（2026-12-13 13:40）
+## 10. 历史清单（2026-12-13 13:40）
 
 Skills **0.13.5，6 个技能**：aige-guide、aige-assets、aige-scripting、aige-debug-loop、aige-render-perf、aige-share（白天新增，覆盖 project_share 和五个分享渠道；见 [16-分享与发布](16-分享与发布.md)）。0.13.3 只改 aige-guide 的编辑器卡顿引导：默认正常画质、画质只有正常 / 低两档（移除自动档）、软件渲染下阴影贴图与 MSAA 按后端适配。0.13.4 更新 aige-render-perf 的 tiers.md：T3 抗锯齿改为已接通的 TRAA（临时关 MSAA），接触阴影注明只在编辑视口渲染设置里用 SSAO 短半径近似提供。0.13.5 再更新 tiers.md：GTAO 接 `DenoiseNode` 空间降噪（修转动视角时斜面噪点）、接触阴影改成与 AO 叠加的独立开关，运行时 T3 按 `shadow.contact` 同步实现。check-skills-tools：MCP 42 个工具、技能文件 9 个、工具引用 307 处、覆盖 42 个工具，0 错误 0 警告。已执行 `node tools/skills/aige-skills.mjs install --platform workbuddy`，装到 `~/.workbuddy/skills`；连接器按 `node tools/mcp-install.mjs install` 重装，42 个工具且已信任。第 9 节里「35 个工具 / 7 个技能文件 / 213 处引用」是 wp-skills 车道当时的历史结果。

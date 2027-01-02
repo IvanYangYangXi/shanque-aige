@@ -1,5 +1,19 @@
 # 07 MCP 接口
 
+## 通过 MCP 读取引擎技能
+
+三个只读工具可在选定工程前使用。选定后按 Hub 的工程版本锁或默认构建解析，不会把宿主目录的同名技能当作工程版本。工程切换、启用或停用插件后重新查询。
+
+| 工具 | 参数与结果 |
+|---|---|
+| `skill_list` | 可选 role、category、中英文精确筛选，offset 从 0 开始，limit 默认 50，最多 100。返回 version、total、items。 |
+| `skill_search` | query 使用自然语言或技能名，可选 role、category、limit（默认 5，最多 20）。按名称、双语分类、描述、提示词和任务关键词匹配。 |
+| `skill_read` | name 必填，file 默认 SKILL.md，section 为不带井号的完整标题。返回来源、版本、正文 text 和可读的 references。 |
+
+`project_status` 的 agentLibrary 提供版本、推荐与告警，脚本或配表错误优先推荐 QA 与程序。推荐不直接执行操作，执行仍遵循宿主权限和用户要求。
+
+支持 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) 的客户端可从 initialize 或 server/discover 发现 io.modelcontextprotocol/skills。用 skills/list 枚举、skills/get 传 uri 获取条目，resources/read 读取实际内容。使用返回的 URI，例如 `skill://shanque/aige-guide/SKILL.md`。按原始 UTF-8 字节核对 size 和 digest，勿跨项目缓存。目录读取为可选项，山雀只提供声明过的文件。
+
 ## 1. 设计原则
 
 1. **粗粒度、数量少**：核心工具最初控制在 28 个左右，用批量操作代替很多个细碎的工具；到 2026-12-13 13:40 主线真实 listTools 为 **42 个**（新增工具按领域分节写在 tools/ 下，server.ts 只加一行注册；各节末尾的「工具总数 38 / 40 / 41」是该车道合并时点的历史数，当前值看第 16 节和 check-skills-tools）。

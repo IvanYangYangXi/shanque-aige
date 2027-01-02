@@ -5,6 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { EditorExtensionBuilder } from '@aige/scripting';
 import { ModuleManager } from '../module-manager';
+import { createAgentLibrary } from '../agent-library';
 import { CoreError } from '../errors';
 import type { CoreServer, Method } from '../server';
 
@@ -12,6 +13,7 @@ const DEBOUNCE_MS = 200;
 
 export function editorExtHandlers(server: CoreServer): Record<string, Method> {
   const modules = new ModuleManager(server.project, server.scripts.engineHome);
+  const library = createAgentLibrary();
   const builder = new EditorExtensionBuilder(server.project.root, server.scripts.engineHome);
   let timer: NodeJS.Timeout | null = null;
   const rebuild = async () => {
@@ -49,6 +51,10 @@ export function editorExtHandlers(server: CoreServer): Record<string, Method> {
   };
 
   return {
+    'agent.catalog': async () => {
+      const { entries, version, warnings } = library(server.scripts.engineHome, server.project.root);
+      return { version, warnings, items: [...entries.values()].map(item => item.info) };
+    },
     'modules.manage': async (params, c) => {
       if (params.action === 'apply' && server.running) throw new CoreError('BUSY', '请先停止运行');
       return modules.run(params, c.role === 'mcp' ? 'ai' : 'user');

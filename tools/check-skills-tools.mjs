@@ -48,6 +48,10 @@ async function walk(dir) {
 const NAME = /^([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?=$|[\s(])/;
 const refs = []; // { file, line, name, args, pending }
 const files = (await walk(path.join(engine, 'skills'))).sort();
+for (const mod of await fs.readdir(path.join(engine, 'modules'), {withFileTypes:true})) {
+  const library = path.join(engine, 'modules', mod.name, 'skills');
+  if (mod.isDirectory() && existsSync(library)) files.push(...await walk(library));
+}
 for (const f of files) {
   const rel = path.relative(engine, f).replace(/\\/g, '/');
   const lines = (await fs.readFile(f, 'utf8')).split(/\r?\n/);

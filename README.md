@@ -51,6 +51,8 @@ node tools/mcp-call.mjs --project ../Projects/sky-hop sim_run '{"runs":20,"durat
 
 运行 `node tools/mcp-install.mjs print --hub`，把输出合并到支持本地 stdio 的 MCP 客户端。TOML 配置加 `--format toml`，VS Code 加 `--format vscode`。[完整接入说明](docs/08-Agent接入与创作流程.md)
 
+连接山雀 MCP 即可使用技能库，无需向 Agent 安装副本。可直接描述任务，例如「用山雀分析当前游戏为什么单调，给出两个可验证的调整建议」。在「帮助 → AI 技能库」复制指定技能的调用提示词。老连接器升级后重启 MCP 服务并刷新工具列表。
+
 > 打开 sky-hop，保持关卡和机器人脚本不变。分别测试 jumpSpeed 为 14、15、16 时的通关率和平均金币数，每组 20 局。用表格比较结果，最后恢复原值。
 
 需要给朋友试玩时，运行 `node packages/cli/dist/aige.mjs build web ../Projects/sky-hop --serve`，打开终端打印的本机地址。Web 文件在工程的 `build/web/` 目录里。

@@ -77,10 +77,13 @@ function loadSource() {
   for (const name of m.skills) {
     const dir = path.join(SRC_DIR, name);
     if (!fs.existsSync(path.join(dir, 'SKILL.md'))) die('清单里的技能缺少 SKILL.md：' + name);
-    skills[name] = { dir, hash: hashDir(dir) };
+    const refs = listFiles(dir).filter(file => file !== 'SKILL.md');
+    if (refs.some(file => !/^references\/[a-zA-Z0-9_-]+\.(md|json|txt)$/.test(file))) die('不支持的 MCP 参考文件：' + name);
+    skills[name] = { dir, hash: hashDir(dir), refs };
   }
   const total = 'sha256:' + crypto.createHash('sha256').update(Object.keys(skills).sort().map(n => n + ':' + skills[n].hash).join('\n')).digest('hex');
-  return { manifest: m, skills, total, catalog };
+  const references = Object.fromEntries(Object.entries(skills).filter(([, s]) => s.refs.length).map(([name, s]) => [name, s.refs]));
+  return { manifest: m, skills, total, catalog, references };
 }
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
@@ -106,7 +109,7 @@ function platformOf(o) {
   const p = PLATFORMS[o.platform]; if (!p) die('未知或缺少 --platform，可选：' + Object.keys(PLATFORMS).join(', '));
   return Object.assign({ id: o.platform }, p, o['skills-dir'] ? { skillsDir: path.resolve(o['skills-dir']) } : {}, o.settings ? { settings: path.resolve(o.settings) } : {});
 }
-const hookCommand = p => 'node "' + SCRIPT.split(path.sep).join('/') + '" check --platform ' + p.id + ' --hook';
+const hookCommand = p => 'node "' + SCRIPT.split(path.sep).join('/') + '" check --platform ' + p.id + ' --hook --offline-copy';
 
 // ---------- 校验 ----------
 function inspect(p) {
@@ -131,6 +134,8 @@ function inspect(p) {
 }
 
 function cmdCheck(o) {
+  // Existing SessionStart hooks should stay quiet after moving to MCP.
+  if (o.hook && !o['offline-copy']) return;
   const p = platformOf(o);
   let res;
   try { res = inspect(p); }
@@ -163,7 +168,8 @@ function emitHook(systemMessage, additionalContext) {
 // ---------- 版本号 ----------
 function cmdVerify() {
   const src = loadSource();
-  if (src.manifest.contentHash !== src.total) {
+  if (src.manifest.contentHash !== src.total || JSON.stringify(src.manifest.references) !== JSON.stringify(src.references)
+      || Object.entries(src.skills).some(([name, s]) => src.manifest.hashes[name] !== s.hash)) {
     die('Skills 内容已变更但版本号未更新（清单 ' + src.manifest.version + '）。请运行：node tools/skills/aige-skills.mjs bump patch', 1);
   }
   console.log('Skills 校验通过：版本 ' + src.manifest.version + '，' + Object.keys(src.skills).length + ' 个技能');
@@ -177,6 +183,7 @@ function cmdBump(o) {
   else die('bump 参数应为 patch / minor / major / x.y.z');
   if (m.contentHash === src.total && !/^\d/.test(kind) && o.force !== true) { console.log('内容未变化，版本保持 ' + m.version + '（需要强制升级请加 --force）'); return; }
   m.version = v.join('.'); m.contentHash = src.total;
+  m.references = src.references;
   m.hashes = Object.fromEntries(Object.entries(src.skills).map(([n, s]) => [n, s.hash]));
   writeJson(MANIFEST, m);
   console.log('Skills 版本 → ' + m.version);
@@ -219,7 +226,7 @@ function cmdInstall(o) {
     fs.renameSync(tmp, dst);
     console.log('  + ' + name + ' ' + src.manifest.version);
   }
-  if (p.hook && o['no-hook'] !== true) console.log('会话启动校验 hook：' + setHook(p, true) + '（' + p.settings + '）');
+  if (p.hook && o['with-hook'] && !o['no-hook']) console.log('会话启动校验 hook：' + setHook(p, true) + '（' + p.settings + '）');
   console.log('已安装到 ' + p.label + '：' + p.skillsDir);
 }
 function cmdUninstall(o) {
@@ -241,10 +248,16 @@ try {
     }
   }
   else if (cmd === 'bump') cmdBump(o);
+  else if (cmd === 'export') {
+    if (typeof o['skills-dir'] !== 'string' || o.platform) die('export 需要 --skills-dir <空目录>');
+    const p = platformOf(o);
+    if (fs.existsSync(p.skillsDir) && fs.readdirSync(p.skillsDir).length) die('导出目录必须为空');
+    cmdInstall(o);
+  }
   else if (cmd === 'install') cmdInstall(o);
   else if (cmd === 'uninstall') cmdUninstall(o);
   else if (cmd === 'hash') { const s = loadSource(); for (const [n, v] of Object.entries(s.skills)) console.log(n, v.hash); console.log('total', s.total); }
-  else console.log('用法：aige-skills.mjs <catalog|verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy|lightai|claude|cursor|codex] [--hook] [--no-hook]');
+  else console.log('默认通过山雀 MCP 读取。用法：aige-skills.mjs <catalog|verify|bump [patch|minor|major|x.y.z]|export --skills-dir <空目录>|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy|lightai|claude|cursor|codex] [--with-hook]');
 } catch (e) {
   if (o.hook) { emitHook('山雀 Skills 版本校验出错', '[AIGE] Skills 版本校验脚本出错：' + e.message + '。请在用户提到山雀时告知此问题。'); process.exit(0); }
   die(e.stack || String(e));

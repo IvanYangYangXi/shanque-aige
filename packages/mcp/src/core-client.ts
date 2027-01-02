@@ -71,16 +71,22 @@ export async function ensureCore(projectDir: string, o: EnsureOptions): Promise<
   return CoreClient.connect((await ensureCoreSession(projectDir, o)).session);
 }
 
+// Keep document resolution and Core launch on the same Hub build, including unpinned projects.
+export function projectEngine(root: string, home: string) {
+  const lock = projectLock(root);
+  if (!lock && !existsSync(path.join(aigeUserDir(), 'hub-v1.json'))) return;
+  const pkg = path.join(home, 'package.json');
+  const version = existsSync(pkg) ? JSON.parse(readFileSync(pkg, 'utf8')).version : lock?.version ?? '';
+  return new Hub(home, version).resolve(root);
+}
+
 /** 确保项目的 Core 在运行（不连接），返回会话信息和是否复用了已有的 Core。启动器用。 */
 export async function ensureCoreSession(projectDir: string, o: EnsureOptions): Promise<{ session: SessionInfo; reused: boolean }> {
   const root = path.resolve(projectDir);
   const s = await readSession(root);
-  const lock=projectLock(root);
-  if(!o.expectedBuild && (lock || existsSync(path.join(aigeUserDir(),'hub-v1.json')))){
-    const home=process.env.AIGE_HOME || path.resolve(path.dirname(o.cliPath),'../../..');
-    const pkg=path.join(home,'package.json');
-    const version=existsSync(pkg) ? JSON.parse(readFileSync(pkg,'utf8')).version : lock?.version ?? '';
-    const engine=new Hub(home,version).resolve(root);
+  const home = o.engineHome ?? process.env.AIGE_HOME ?? path.resolve(path.dirname(o.cliPath),'../../..');
+  const engine = !o.expectedBuild && projectEngine(root, home);
+  if(engine){
     o={...o,cliPath:cliFor(engine.home),engineHome:engine.home,expectedBuild:engine.build};
   }
   const reused=!!s && await probeSession(s);

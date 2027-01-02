@@ -4,6 +4,8 @@
 // 技能里写到的错误码（NOT_RUNNING、VALIDATION_FAILED、CONFIRM_REQUIRED、NOT_FOUND）、asset_manage presets、
 // workflow_update 人工确认、tiers.md 和引擎档位实现一致、check-skills-tools 0 错误。
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { ResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { createHash } from 'node:crypto';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -37,6 +39,48 @@ check(/独立/.test(byName.get('run_stop').description) && /独立运行时/.tes
 check(/tables/.test(byName.get('sdk_docs').description), 'sdk_docs 描述列出 tables 等运行时 API');
 
 console.log('2. 新建项目，sdk_docs 四个 topic');
+for (const k of ['skill_list', 'skill_search', 'skill_read'])
+  check(instr.includes(k) && byName.get(k)?.annotations.readOnlyHint, '免安装入口 ' + k);
+const request = (method, params = {}) => client.request({ method, params: {
+  _meta: {'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': {name: 'test', version: '1'}, 'io.modelcontextprotocol/clientCapabilities': {}},
+  ...params,
+}}, ResultSchema);
+const capability = 'io.modelcontextprotocol/skills';
+check(client.getServerCapabilities().extensions?.[capability] &&
+  (await request('server/discover')).capabilities.extensions[capability], '两种发现方式均声明 MCP Skills');
+const native = (await request('skills/list')).skills;
+const manifest = JSON.parse(await fs.readFile(path.join(engine, 'skills/skills.json'), 'utf8'));
+const catalog = await call('skill_list');
+check(!catalog.warnings && native.length === manifest.skills.length &&
+  catalog.data.total === native.length && catalog.data.version === manifest.version, '未绑定项目时使用引擎目录');
+const listing = (await client.listResources()).resources;
+let verified = 0;
+for (const skill of native) {
+  const info = (await request('skills/get', {uri:skill.uri})).skill;
+  if (JSON.stringify(info) !== JSON.stringify(skill)) break;
+  for (const resource of info.resources) {
+    const {uri, size, digest} = resource;
+    const text = (await client.readResource({uri})).contents[0].text;
+    const file = uri.slice(info.uri.lastIndexOf('/')+1);
+    const viaTool = await call('skill_read', {name: info.frontmatter.name, file});
+    if (text === viaTool.data?.text && Buffer.byteLength(text) === size && listing.some(r=>r.uri===uri)
+        && 'sha256:' + createHash('sha256').update(text).digest('hex') === digest) verified++;
+  }
+}
+check(verified === listing.length && verified > native.length, '逐文件核对工具、资源、长度和摘要 ' + verified);
+check((await call('skill_search', {query:'有点无聊，不好玩'})).data.items[0].name==='aige-playability', '从诉求定位玩法诊断');
+const forest = (await call('skill_search', {query:'森林地图、隐藏道路和宝箱'})).data.items.map(i=>i.name);
+check(['aige-terrain','aige-design-shortcut','aige-design-surprise'].every(n=>forest.includes(n)), '跨岗位匹配');
+check((await call('skill_list',{role:'Art',category:'地编'})).data.total===1, '双语分类筛选');
+const chapter = await call('skill_read',{name:'aige-guide',file:'references/world.md',section:'先确定对象和范围'});
+check(chapter.data.text.startsWith('## 先确定') && !chapter.data.text.includes('## 道路和独立曲线'), '只读取目标章节');
+for (const file of ['../skills.json','..\\skills.json','references/../../package.json','C:/Windows/win.ini','references/missing.md']) {
+  check((await call('skill_read',{name:'aige-guide',file})).error?.code === 'NOT_FOUND', '拒绝未登记文件 ' + file);
+}
+const badUri = 'skill://shanque/aige-guide/%2e%2e/skills.json';
+check(await request('skills/get',{uri:badUri}).then(()=>false,e=>e.code===-32602), '拒绝未知技能 URI');
+check(await client.readResource({uri:badUri}).then(()=>false,e=>e.code===-32002), '拒绝未知资源 URI');
 const name = 'skills-e2e-' + Date.now().toString(36);
 const created = await call('project_create', { name, displayName: 'skills e2e' });
 check(created.ok, 'project_create ' + (created.data?.path ?? JSON.stringify(created.error)));
@@ -55,6 +99,16 @@ check(/instantiate/.test(se.data?.markdown ?? ''), 'sdk_docs(scene_edit) 含 ins
 
 console.log('3. project_status 的工作流字段（aige-guide 第 3 节、stages.md）');
 const st = await call('project_status');
+check(st.data.agentLibrary?.recommended?.includes('aige-playability'), '按工程阶段推荐');
+const pluginName = 'mod-levelkit-routes';
+for (const op of ['add','remove']) {
+  const args = { [op]: ['@aige/mod-levelkit'] };
+  const plan = await call('module_manage', {action:'preview', ...args});
+  const applied = await call('module_manage', {action:'apply', ...args, token:plan.data?.token});
+  const read = await call('skill_read', {name:pluginName});
+  const listed = (await request('skills/list')).skills.some(s=>s.frontmatter.name === pluginName);
+  check(applied.ok && read.ok === (op==='add') && listed === read.ok, '插件指引同步 ' + op);
+}
 const wf = st.data?.workflow;
 check(wf?.stage === 'concept', '新项目在 concept 阶段');
 const c0 = wf?.checks?.[0];

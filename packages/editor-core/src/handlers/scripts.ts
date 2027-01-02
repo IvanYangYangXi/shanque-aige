@@ -300,7 +300,8 @@ export function scriptHandlers(server: CoreServer, base: Record<string, Method>)
       const out = (await base['project.status']!(params, c)) as Record<string, unknown> & { hints: string[] };
       const r = S.builder.last;
       const errs = blocking(r);
-      out.scripts = { build: S.buildInfo(), errors: errs.length, warnings: (r?.diagnostics.length ?? 0) - errs.length, components: S.builder.manifest?.components.length ?? 0, systems: S.builder.manifest?.systems.length ?? 0 };
+      out.scripts = { build: S.buildInfo(), errors: errs.length, runtimeErrors: server.running ? S.scriptErrorList().length : 0,
+        warnings: (r?.diagnostics.length ?? 0) - errs.length, components: S.builder.manifest?.components.length ?? 0, systems: S.builder.manifest?.systems.length ?? 0 };
       if (errs.length) out.hints.unshift('脚本有 ' + errs.length + ' 个错误：先修改 ' + errs[0]!.file + ':' + errs[0]!.line + '，再调用 script_check');
       return out;
     },
