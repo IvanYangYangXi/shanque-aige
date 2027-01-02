@@ -48,9 +48,31 @@ function hashDir(dir) {
   }
   return 'sha256:' + h.digest('hex');
 }
+function loadCatalog(names) {
+  const catalog = readJson(path.join(SRC_DIR, 'aige-guide/references/catalog.json'));
+  const remaining = new Set(names);
+  if (remaining.size !== names.length) die('技能清单有重复名称');
+  const check = (obj, keys) => {
+    for (const key of keys) {
+      if (typeof obj[key] !== 'string' || !obj[key].trim()) die('分类索引缺少字段 ' + key + '：' + JSON.stringify(obj));
+    }
+  };
+  check(catalog, ['title', 'titleEn']);
+  for (const group of catalog.groups) {
+    check(group, ['role', 'roleEn', 'category', 'categoryEn']);
+    if (!group.items.length) die('空分类：' + group.category);
+    for (const item of group.items) {
+      check(item, ['name', 'title', 'titleEn', 'prompt', 'promptEn']);
+      if (!remaining.delete(item.name)) die('分类索引出现未知或重复技能：' + item.name);
+    }
+  }
+  if (remaining.size) die('技能未分类：' + [...remaining].join('、'));
+  return catalog;
+}
 function loadSource() {
   if (!fs.existsSync(MANIFEST)) die('找不到 Skills 清单：' + MANIFEST);
   const m = readJson(MANIFEST);
+  const catalog = loadCatalog(m.skills);
   const skills = {};
   for (const name of m.skills) {
     const dir = path.join(SRC_DIR, name);
@@ -58,7 +80,7 @@ function loadSource() {
     skills[name] = { dir, hash: hashDir(dir) };
   }
   const total = 'sha256:' + crypto.createHash('sha256').update(Object.keys(skills).sort().map(n => n + ':' + skills[n].hash).join('\n')).digest('hex');
-  return { manifest: m, skills, total };
+  return { manifest: m, skills, total, catalog };
 }
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
@@ -212,11 +234,17 @@ const cmd = o._[0];
 try {
   if (cmd === 'check' || cmd === 'status') cmdCheck(o);
   else if (cmd === 'verify') cmdVerify();
+  else if (cmd === 'catalog') {
+    for (const group of loadSource().catalog.groups) {
+      console.log(group.role + ' / ' + group.category);
+      for (const item of group.items) console.log('  ' + item.title + '  ' + item.name);
+    }
+  }
   else if (cmd === 'bump') cmdBump(o);
   else if (cmd === 'install') cmdInstall(o);
   else if (cmd === 'uninstall') cmdUninstall(o);
   else if (cmd === 'hash') { const s = loadSource(); for (const [n, v] of Object.entries(s.skills)) console.log(n, v.hash); console.log('total', s.total); }
-  else console.log('用法：aige-skills.mjs <verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy|lightai|claude|cursor|codex] [--hook] [--no-hook]');
+  else console.log('用法：aige-skills.mjs <catalog|verify|bump [patch|minor|major|x.y.z]|install|uninstall|check|status|hash> [--platform workbuddy|codebuddy|lightai|claude|cursor|codex] [--hook] [--no-hook]');
 } catch (e) {
   if (o.hook) { emitHook('山雀 Skills 版本校验出错', '[AIGE] Skills 版本校验脚本出错：' + e.message + '。请在用户提到山雀时告知此问题。'); process.exit(0); }
   die(e.stack || String(e));

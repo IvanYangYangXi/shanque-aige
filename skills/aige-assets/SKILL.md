@@ -1,7 +1,8 @@
 ---
 name: aige-assets
 description: 山雀-AI游戏编辑器（AIGE）的资源生成、导入和管理流程。在山雀项目里需要生成或导入图片、模型、音频，选择导入预设，替换占位资源，排查资产规范检查问题，整理、打标签、导出资源，或者导入导出 .aigepack 资源包时使用。不适用于 Unreal/UE 或其他引擎的资产工作。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 资源流程

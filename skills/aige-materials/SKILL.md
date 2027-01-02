@@ -1,7 +1,8 @@
 ---
 name: aige-materials
 description: 山雀游戏编辑器（AIGE）的母材质选择、材质实例管理、通用玩法着色开关、道路方向层及特殊表面扩展。用于新建或调整材质、设计新效果、迁移旧材质和排查贴图问题。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀材质管理

@@ -30,7 +30,14 @@ try {
   mcp('uninstall','--config',config);
   assert.deepEqual(JSON.parse(readFileSync(config,'utf8')),original);
   skills('install');
-  assert.match(skills('status'),/aige-guide\s+ok/);
+  const installed = skills('status');
+  const entries = JSON.parse(readFileSync(path.join(dir,'skills/aige-guide/references/catalog.json'),'utf8')).groups.flatMap(g => g.items);
+  assert.equal(entries.filter(e => e.name.startsWith('aige-design-')).length, 20);
+  for (const {name} of entries) {
+    assert.match(installed, new RegExp(name + '\\s+ok'));
+    const source = readFileSync(path.join(dir,'skills',name,'SKILL.md'),'utf8');
+    assert.ok(source.split(/\r?\n/).includes('name: ' + name), name);
+  }
   skills('uninstall');
   console.log('4 种配置、stdio 工具发现、通用配置增删、Skills 安装与校验通过');
 } finally { rmSync(dir,{recursive:true,force:true,maxRetries:3}); }

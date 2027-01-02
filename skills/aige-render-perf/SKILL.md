@@ -1,7 +1,8 @@
 ---
 name: aige-render-perf
 description: 山雀-AI游戏编辑器（AIGE）的写实渲染、材质制作和性能分档（T0 手机、T1 集显、T2 主流独显、T3 高端）流程。在山雀项目里新建或修改材质、灯光、天光、植被密度，排查卡顿，切换或测试性能档位，或者需要保证游戏在集显和手机浏览器上流畅运行时使用。不适用于 Unreal/UE 材质。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 写实渲染与性能分档

@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
+      "@agent-catalog": ["./skills/aige-guide/references/catalog.json"],
       "@aige/runtime/logic": ["./packages/runtime/src/logic.ts"],
       "@aige/runtime/robotics": ["./packages/runtime/src/robotics.ts"],
       "@aige/sdk/host": ["./packages/sdk/src/host.ts"],

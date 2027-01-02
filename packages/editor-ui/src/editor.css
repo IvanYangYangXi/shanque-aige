@@ -422,6 +422,38 @@ input.wide { width: 100%; }
 .world-menu .item.slider { display: flex; align-items: center; gap: 6px; }
 .world-menu .item.slider input[type=range] { flex: 1; }
 
+.agent-catalog { width:min(800px,94vw); height:min(670px,88vh); background:var(--panel); color:var(--text);
+  padding:0; border:1px solid #454d5b; border-radius:10px; box-shadow:0 18px 70px #0009; }
+.agent-catalog[open] { display:flex; flex-direction:column; }
+.agent-catalog::backdrop { background:#090d15aa; }
+.agent-catalog header,.agent-catalog nav { display:flex; align-items:center; gap:10px; padding:17px 18px 12px; }
+.agent-catalog header strong { font-size:17px; color:#f0f4ff; }
+.agent-catalog input { flex:1; padding:7px 10px; }
+.agent-catalog nav { gap:5px; padding-top:0; flex-wrap:wrap; }
+.agent-catalog button { padding:5px 10px; border-radius:5px; }
+.agent-catalog nav button { border-color:transparent; background:transparent; }
+.agent-catalog button:hover { background:#323a48; }
+.agent-catalog button[aria-pressed=true] { border-color:#40638f; background:#273f5f; color:#c7deff; }
+.agent-catalog small { font-size:11px; color:#a9b8ce; }
+.agent-catalog .catalog-list { overflow:auto; flex:1; background:var(--bg); padding:0 18px; border-block:1px solid var(--line); }
+.agent-catalog article { display:grid; grid-template-columns:116px 1fr auto; align-items:center;
+  gap:12px; padding:14px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.agent-catalog article:last-child { border:0; }
+.agent-catalog article span,.agent-catalog footer { color:#9ba9bb; }
+.agent-catalog article b { display:block; color:#9fc4ff; font-weight:500; }
+.agent-catalog article strong { font-size:14px; color:#eff4ff; margin-right:10px; }
+.agent-catalog code { font:11px Consolas,monospace; color:#abadc3; }
+.agent-catalog article p { margin:4px 0 0; color:#bcc6d3; }
+.agent-catalog textarea { display:block; width:100%; }
+.agent-catalog footer { padding:10px 18px; }
+@media(max-width:620px) {
+  .agent-catalog article { grid-template-columns:1fr auto; gap:5px; }
+  .agent-catalog article span { grid-column:1/-1; }
+  .agent-catalog article b { display:inline; margin-left:6px; }
+  .agent-catalog code { display:block; margin-top:3px; }
+  .agent-catalog nav button { padding:3px 6px; }
+}
+
 /* 新手引导（onboarding.tsx） */
 .guide { position: absolute; left: 12px; bottom: 40px; width: 340px; background: var(--panel2); border: 1px solid var(--accent, #2f6fde); border-radius: 6px; box-shadow: 0 8px 24px #000a; z-index: 15; }
 .guide-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 0; }
