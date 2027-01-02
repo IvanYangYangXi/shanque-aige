@@ -1,5 +1,9 @@
 // English display text. Keep project data and command identifiers out of this catalog.
 export const en = {
+  "搜索岗位、分类、名称或用途": "Search roles, categories, names or uses",
+  "复制提示词": "Copy prompt",
+  "没有匹配项，试试其他关键词或岗位。": "No results. Try another keyword or role.",
+  "将提示词粘贴到已安装此库的 Agent 中。": "Paste a prompt into an agent with this library installed.",
   "空实体": "Empty Entity",
   "无法连接山雀 Hub": "Cannot reach Shanque Hub",
   "请先启动原引擎的 Hub（": "Start the original Hub (",

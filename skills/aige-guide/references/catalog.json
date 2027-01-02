@@ -1,0 +1,374 @@
+{
+  "title": "AI 技能库",
+  "titleEn": "AI Skills",
+  "groups": [
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "玩法诊断",
+      "categoryEn": "Playability",
+      "items": [
+        {
+          "name": "aige-playability",
+          "title": "可玩性诊断",
+          "titleEn": "Playability review",
+          "prompt": "分析当前核心循环，挑出最适合的 1～3 项机制，说明难度变化和试玩方法。",
+          "promptEn": "Review the current loop and recommend 1–3 mechanics with difficulty impacts and playtests."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "风险与取舍",
+      "categoryEn": "Risk and choice",
+      "items": [
+        {
+          "name": "aige-design-risk-reward",
+          "title": "风险回报",
+          "titleEn": "Risk and reward",
+          "prompt": "设计一条可预判风险的高收益路线，与安全路线比较。",
+          "promptEn": "Compare a risky, rewarding route with a safe route."
+        },
+        {
+          "name": "aige-design-bank-or-push",
+          "title": "见好就收",
+          "titleEn": "Bank or continue",
+          "prompt": "设计可随时结算的连胜奖励，算清继续挑战的代价。",
+          "promptEn": "Design a streak with a clear choice to bank or continue."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "操作反馈",
+      "categoryEn": "Action feedback",
+      "items": [
+        {
+          "name": "aige-design-combo",
+          "title": "连击计量条",
+          "titleEn": "Combo meter",
+          "prompt": "按当前动作节奏设计连击、续时和中断反馈。",
+          "promptEn": "Tune combo timing and feedback around current actions."
+        },
+        {
+          "name": "aige-design-timing",
+          "title": "完美时机",
+          "titleEn": "Perfect timing",
+          "prompt": "设计普通与精准两档判定，给出可感知的时机提示。",
+          "promptEn": "Define normal and perfect timing with readable cues."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "构筑与策略",
+      "categoryEn": "Builds and strategy",
+      "items": [
+        {
+          "name": "aige-design-pick-three",
+          "title": "三选一",
+          "titleEn": "Pick one of three",
+          "prompt": "结合现有能力设计三个互斥升级，说明各自适用局面。",
+          "promptEn": "Offer three mutually exclusive upgrades for different situations."
+        },
+        {
+          "name": "aige-design-synergy",
+          "title": "组合联动",
+          "titleEn": "Synergy",
+          "prompt": "找出两个现有能力的联动，检查叠加上限与循环触发。",
+          "promptEn": "Pair two abilities and check stacking limits and trigger loops."
+        },
+        {
+          "name": "aige-design-counters",
+          "title": "硬克制",
+          "titleEn": "Hard counters",
+          "prompt": "设计清晰的克制关系，检查缺少关键能力时能否过关。",
+          "promptEn": "Map counterplay and test progress without the ideal tool."
+        },
+        {
+          "name": "aige-design-dual-resource",
+          "title": "一种资源两种用途",
+          "titleEn": "One resource, two uses",
+          "prompt": "让同一资源支持两种有取舍的操作，检查耗尽后的恢复。",
+          "promptEn": "Balance two uses for one resource and test depletion."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "挑战与平衡",
+      "categoryEn": "Challenge and balance",
+      "items": [
+        {
+          "name": "aige-design-telegraph",
+          "title": "危险预警",
+          "titleEn": "Telegraphed danger",
+          "prompt": "核对伤害范围与预警，算出玩家实际可用的反应时间。",
+          "promptEn": "Compare warning cues and hit areas with the time needed to escape."
+        },
+        {
+          "name": "aige-design-power-spike",
+          "title": "战力爆发",
+          "titleEn": "Power spike",
+          "prompt": "规划一次明显的战力跃升，比较前后同一挑战的表现。",
+          "promptEn": "Plan a power spike and compare the same challenge before and after."
+        },
+        {
+          "name": "aige-design-comeback",
+          "title": "翻盘机制",
+          "titleEn": "Comeback",
+          "prompt": "给落后方一次靠操作追回差距的机会，保留领先优势。",
+          "promptEn": "Give trailing players a skill-based way to close the gap."
+        },
+        {
+          "name": "aige-design-closing-space",
+          "title": "空间收缩",
+          "titleEn": "Closing space",
+          "prompt": "设计分阶段缩圈或坍塌路线，验证最远位置也能撤离。",
+          "promptEn": "Stage a shrinking safe area and test escape from its farthest point."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "重玩与奖励",
+      "categoryEn": "Replay and rewards",
+      "items": [
+        {
+          "name": "aige-design-near-miss",
+          "title": "差一点",
+          "titleEn": "Progress on defeat",
+          "prompt": "用真实本局进度、个人最佳与目标说明失败差距。",
+          "promptEn": "Compare actual progress with the personal best and goal on defeat."
+        },
+        {
+          "name": "aige-design-instant-retry",
+          "title": "秒重试",
+          "titleEn": "Instant retry",
+          "prompt": "缩短失败到重新操控的等待，列出重置与保留的状态。",
+          "promptEn": "Shorten time to regain control and specify what resets or persists."
+        },
+        {
+          "name": "aige-design-surprise",
+          "title": "意外奖励",
+          "titleEn": "Surprise reward",
+          "prompt": "为主动探索安排意外收获，验证没有奖励也能通关。",
+          "promptEn": "Reward exploration with an optional surprise and test a run without it."
+        },
+        {
+          "name": "aige-design-ghost",
+          "title": "与影子赛跑",
+          "titleEn": "Race your ghost",
+          "prompt": "规划个人最佳轨迹回放，处理暂停、赛道变化和无纪录首局。",
+          "promptEn": "Plan a personal-best ghost across pauses, course changes and first runs."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "探索与节奏",
+      "categoryEn": "Exploration and pacing",
+      "items": [
+        {
+          "name": "aige-design-shortcut",
+          "title": "隐藏近路",
+          "titleEn": "Hidden shortcut",
+          "prompt": "用地标和回望视角提示隐藏近路，核查跳关风险。",
+          "promptEn": "Hint at a shortcut with landmarks and check for broken progression."
+        },
+        {
+          "name": "aige-design-pacing",
+          "title": "张弛节奏",
+          "titleEn": "Tension and release",
+          "prompt": "标出连续高压段，安排可观察、整理或练习的喘息区。",
+          "promptEn": "Map pressure peaks and add space to observe, regroup or practise."
+        },
+        {
+          "name": "aige-design-unlock-world",
+          "title": "道具解锁世界",
+          "titleEn": "Tools that open the world",
+          "prompt": "用新工具打开旧区域，验证获取顺序与回程路径。",
+          "promptEn": "Reopen earlier areas with a new tool and check acquisition order."
+        },
+        {
+          "name": "aige-design-systems",
+          "title": "系统碰撞",
+          "titleEn": "Interacting systems",
+          "prompt": "让两条现有规则产生新解法，检查连锁反应的终止条件。",
+          "promptEn": "Combine existing rules into a new solution with bounded chain reactions."
+        }
+      ]
+    },
+    {
+      "role": "策划",
+      "roleEn": "Design",
+      "category": "剧情",
+      "categoryEn": "Narrative",
+      "items": [
+        {
+          "name": "aige-storykit",
+          "title": "剧情分镜",
+          "titleEn": "StoryKit sequences",
+          "prompt": "梳理当前过场的镜头、对白时长与操控交接。",
+          "promptEn": "Review shots, dialogue timing and control handoff in this sequence."
+        }
+      ]
+    },
+    {
+      "role": "美术",
+      "roleEn": "Art",
+      "category": "模型",
+      "categoryEn": "Models",
+      "items": [
+        {
+          "name": "aige-assets",
+          "title": "模型与资源导入",
+          "titleEn": "Models and assets",
+          "prompt": "核对模型比例、轴向、导入预设和替换占位资源的步骤。",
+          "promptEn": "Check model scale, axes, import presets and placeholder replacement."
+        }
+      ]
+    },
+    {
+      "role": "美术",
+      "roleEn": "Art",
+      "category": "场景",
+      "categoryEn": "Scenes",
+      "items": [
+        {
+          "name": "aige-levelkit",
+          "title": "白模与场景搭建",
+          "titleEn": "LevelKit blockout",
+          "prompt": "检查场景动线、通路净宽和地标布置，给出白模方案。",
+          "promptEn": "Review paths, clearance and landmarks, then propose a blockout."
+        }
+      ]
+    },
+    {
+      "role": "美术",
+      "roleEn": "Art",
+      "category": "地编",
+      "categoryEn": "Terrain",
+      "items": [
+        {
+          "name": "aige-terrain",
+          "title": "地形、道路与植被",
+          "titleEn": "Terrain, roads and foliage",
+          "prompt": "检查地形坡度、道路衔接和植被遮挡，规划分区调整。",
+          "promptEn": "Check slopes, road seams and foliage occlusion. Plan edits by area."
+        }
+      ]
+    },
+    {
+      "role": "美术",
+      "roleEn": "Art",
+      "category": "材质",
+      "categoryEn": "Materials",
+      "items": [
+        {
+          "name": "aige-materials",
+          "title": "材质与贴图",
+          "titleEn": "Materials and textures",
+          "prompt": "检查材质实例、贴图通道与模型材质槽的对应关系。",
+          "promptEn": "Check material instances, texture channels and model slots."
+        }
+      ]
+    },
+    {
+      "role": "美术",
+      "roleEn": "Art",
+      "category": "灯光与渲染",
+      "categoryEn": "Lighting and rendering",
+      "items": [
+        {
+          "name": "aige-render-perf",
+          "title": "灯光与性能分档",
+          "titleEn": "Lighting and performance",
+          "prompt": "评估灯光、阴影和后处理开销，给出分档建议。",
+          "promptEn": "Assess lighting, shadow and post-processing costs across quality tiers."
+        }
+      ]
+    },
+    {
+      "role": "程序",
+      "roleEn": "Engineering",
+      "category": "玩法脚本",
+      "categoryEn": "Gameplay code",
+      "items": [
+        {
+          "name": "aige-scripting",
+          "title": "脚本与模块",
+          "titleEn": "Scripts and modules",
+          "prompt": "检查当前 TypeScript 玩法组件和状态切换，列出边界条件。",
+          "promptEn": "Inspect TypeScript components and state transitions for edge cases."
+        }
+      ]
+    },
+    {
+      "role": "程序",
+      "roleEn": "Engineering",
+      "category": "云服务",
+      "categoryEn": "Cloud",
+      "items": [
+        {
+          "name": "aige-cloud",
+          "title": "云服务接入",
+          "titleEn": "Cloud integration",
+          "prompt": "梳理当前项目的云服务依赖和连接检查步骤。",
+          "promptEn": "List cloud dependencies and connection checks for this project."
+        }
+      ]
+    },
+    {
+      "role": "QA",
+      "roleEn": "QA",
+      "category": "测试与调试",
+      "categoryEn": "Testing",
+      "items": [
+        {
+          "name": "aige-debug-loop",
+          "title": "试玩与回归测试",
+          "titleEn": "Playtesting and regression",
+          "prompt": "围绕当前玩法制定复现步骤，用运行观察或无头模拟验证，区分实测和待测项。",
+          "promptEn": "Reproduce issues with runtime observation or simulation. Separate verified and pending checks."
+        }
+      ]
+    },
+    {
+      "role": "通用",
+      "roleEn": "General",
+      "category": "创作流程",
+      "categoryEn": "Workflow",
+      "items": [
+        {
+          "name": "aige-guide",
+          "title": "项目向导",
+          "titleEn": "Project guide",
+          "prompt": "检查当前工程的创作阶段，列出下一步和待验证项。",
+          "promptEn": "Check project stage and list next steps and pending checks."
+        }
+      ]
+    },
+    {
+      "role": "通用",
+      "roleEn": "General",
+      "category": "发布",
+      "categoryEn": "Distribution",
+      "items": [
+        {
+          "name": "aige-share",
+          "title": "分享与发布",
+          "titleEn": "Sharing and publishing",
+          "prompt": "评估当前项目的分享渠道与打包要求，先给方案，不上传。",
+          "promptEn": "Compare sharing channels and packaging requirements without uploading."
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { useToolbarMenu } from './toolbar-menu';
 import * as A from './actions';
 import { addLocalLog, get, toast, useStore } from './store';
 import { openBackendStatus, restartBackend } from './backend';
+import { AgentCatalog, catalogTitle } from './agent-catalog';
 
 const KEY = 'aige.onboarding.v1';
 
@@ -58,11 +59,14 @@ export async function exportReport(): Promise<void> {
 
 export function HelpMenu() {
   const tx = useText();
+  const [browse, setBrowse] = useState(false);
   const {open, setOpen, ref} = useToolbarMenu();
   return (
     <div ref={ref} className="group menu-wrap">
       <button title={tx('帮助')} aria-expanded={open} onClick={() => setOpen(!open)}>{tx('帮助 ▾')}</button>
+      {browse && <AgentCatalog onClose={() => setBrowse(false)} />}
       {open && <div className="menu">
+        <button className="item" onClick={() => { setOpen(false); setBrowse(true); }}>{catalogTitle(tx.locale)}</button>
         <div className="item" onClick={() => { setOpen(false); (window as unknown as { __aigeShowGuide?: () => void }).__aigeShowGuide?.(); }}>{tx('新手引导')}</div>
         <div className="item" onClick={() => { setOpen(false); void exportReport(); }}>{tx('导出问题报告…')}</div>
         <div className="sep" />

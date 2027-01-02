@@ -1,7 +1,8 @@
 ---
 name: aige-debug-loop
 description: 山雀-AI游戏编辑器（AIGE）的“运行、观察、修复”调试闭环，以及无头模拟验证数值。在山雀项目里需要试玩验证、排查运行时报错或行为异常、暂停单步查看、自动测试关卡，或者用 Bot 跑数值平衡时使用。不适用于 Unreal/UE 或其他引擎的调试。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 调试闭环

@@ -109,7 +109,9 @@ const playSrc = await fs.readFile(path.join(engine, 'packages/runtime/src/play-r
 const postSrc = await fs.readFile(path.join(engine, 'packages/runtime/src/post.ts'), 'utf8');
 const aaRow = tiersMd.split('\n').find(l => l.startsWith('| 抗锯齿'))?.split('|').map(x => x.trim());
 check(/T3: \{[^\n]*aa: 'taa'/.test(perfSrc) && /aa: s\.aa,/.test(playSrc)
-  && /outputNode = traa\(.*getTextureNode\('velocity'\)/.test(postSrc)
+  && /T2: \{[^\n]*aa: 'smaa'/.test(perfSrc)
+  && /color = traa\(.*getTextureNode\('velocity'\)/.test(postSrc)
+  && postSrc.includes('p.outputNode = color') && postSrc.includes('this.grade.output(color)')
   && aaRow?.[4] === 'SMAA' && aaRow?.[5]?.includes('TRAA') && aaRow[5].includes('velocity'),
   'T2 保持 SMAA，T3 按运行时实现标注 TRAA 与速度缓冲');
 

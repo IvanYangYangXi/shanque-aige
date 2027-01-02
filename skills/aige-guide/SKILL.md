@@ -9,6 +9,12 @@ metadata:
 
 山雀是一个 3D / 2D 游戏编辑器。对话在你（agent）这里，编辑能力通过名为 shanque-aige 的 MCP 连接器提供。专项技能包括 aige-cloud（云服务与跨平台 MCP）、aige-scripting（脚本）、aige-debug-loop（运行和调试、无头模拟）、aige-assets（资源）、aige-render-perf（材质、灯光、性能档位）。
 
+按岗位选技能时查看[中英分类索引](references/catalog.json)，按 name 读取同级目录的 SKILL.md。分类用于查找，按实际任务跨岗位选用。
+
+- 策划：玩法单调、想提升可玩性时用 aige-playability，从 20 项机制中选 1～3 项。指定机制可直接调用对应的 aige-design- 前缀技能。过场分镜用 aige-storykit。
+- 美术：模型导入用 aige-assets，场景白模用 aige-levelkit，地编用 aige-terrain，材质用 aige-materials，灯光与渲染用 aige-render-perf。
+- 程序：脚本与模块用 aige-scripting，云服务用 aige-cloud。QA 的复现、试玩和回归用 aige-debug-loop。通用流程用本向导，发布用 aige-share。
+
 ## 0. 每次使用前
 
 **制作或修改游戏时，主动让用户看到制作过程。** 工程就绪后尽早打开山雀编辑器，制作中展示当前场景，交付时留给用户试玩。用户明确要求不打开窗口时遵从其选择。

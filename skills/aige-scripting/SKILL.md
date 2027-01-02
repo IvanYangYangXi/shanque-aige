@@ -1,7 +1,8 @@
 ---
 name: aige-scripting
 description: 山雀-AI游戏编辑器（AIGE）的 TypeScript 玩法脚本规范和热重载自测流程。在山雀项目里新增或修改组件、系统、玩法逻辑、玩法模块、编辑器扩展，读配表、用音频/UI/存档/物理/寻路/场景切换/动画/相机等运行时 API，或者修复脚本报错时使用。不适用于 Unreal/UE、Unity 或其他引擎的脚本。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 脚本规范

@@ -1,7 +1,8 @@
 ---
 name: aige-share
 description: 山雀-AI游戏编辑器（AIGE）把做好的游戏分享给好友：网页链接、微信里转发、微信小程序、小红书小工具、多人联机网页版。用户说“CloudBase 静态托管”“分享给朋友”“发给好友玩”“生成链接”“发到微信 / 朋友圈”“做成小程序”“上架小红书小工具”“发布游戏”时使用。只负责山雀项目的打包和流程编排；真正的发布、上传都要用户当轮确认。不适用于 Unreal/UE。
-agent_created: true
+metadata:
+  agent_created: "true"
 ---
 
 # 山雀 · 分享给好友
